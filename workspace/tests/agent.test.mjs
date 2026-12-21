@@ -34,7 +34,7 @@ for (const it of INTENTS) {
   assert.ok(row.description && row.sizes, `${it.id}: catalogue row`);
 }
 for (const id of Object.keys(META)) assert.ok(INTENTS.some((x) => x.id === id), `META ${id}: no such intent`);
-assert.equal(AGENT_INTENTS.length, 47); // 43 + the four web search tools
+assert.equal(AGENT_INTENTS.length, 50); // 43 + the four web search tools + explain_contribution, explain_prediction, explain_spread
 assert.ok(loopAllows("read_variable", "M") && !loopAllows("read_variable", "S") && !loopAllows("go_log", "L") && !loopAllows("confirm_relation", "L"));
 assert.deepEqual(LOOP_CONTROLS.map((x) => x.id), ["answer", "ask_user"]);
 
@@ -43,6 +43,13 @@ assert.ok(tools.length > 80, `the loop offers ${tools.length} tools`);
 const top = (q, n = 5) => rankTools(q, tools).slice(0, n).map((t) => t.name);
 assert.ok(top("Why does the population fall after 2030?").includes("why_chain"));
 assert.ok(top("waarom daalt de bevolking?").includes("why_chain"), "Dutch through the phrase packs");
+// Why-questions about data results, predictions and spreads (owner, 2026-12-21).
+assert.ok(top("which regions contribute most to the change in deaths?").includes("explain_contribution"), top("which regions contribute most to the change in deaths?"));
+assert.ok(top("welke regio draagt het meest bij aan de stijging?").includes("explain_contribution"));
+assert.ok(top("why does the regression predict a higher value for Gentoo?").includes("explain_prediction"));
+assert.ok(top("waarom is de voorspelling voor 2027 zo hoog?").includes("explain_prediction"));
+assert.ok(top("which input causes most of the spread in the Monte Carlo?").includes("explain_spread"));
+assert.ok(top("welke onzekerheid heeft de meeste invloed op de uitkomst?").includes("explain_spread"));
 assert.ok(top("remove the step filter").includes("remove_step"));
 assert.ok(top("verwijder de stap filter").includes("remove_step"));
 assert.ok(top("which step was the slowest in the last run?").some((n) => ["read_run", "read_pipeline"].includes(n)));

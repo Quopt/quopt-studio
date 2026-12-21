@@ -31,6 +31,7 @@ import { TERM_PAGES, termMatcher, linkTerms, termExplanation } from "./terms.js"
 import { normCell } from "../llm/legacy-0.1.js";
 import { createPool } from "../editor/pool.js";
 import { latestDefs, findDef, addStep, removeStep, moveStep, defaultParams, uniqueId, renameStep } from "../editor/model.js";
+import { explainPipeline, contributionStep, predictionStep, spreadStep, SPREAD_MODULES, scenarioSpread, toolTable, importanceText } from "./explain-tools.js";
 import { stepProblems, paramFields, readParams } from "./step-check.js";
 import { mdToHTML, mdSections } from "./markdown.js";
 import { datasetOfStep, pipelineRows, groupedRows, rowIds, groupState, dataReads, workerCount, compact, stepLabel, readsFrom, MB_PER_WORKER, MAX_PER_ROW } from "./layout.js";
@@ -642,7 +643,7 @@ function homeChips() {
   const mv = isSimulation() || !m.assistant?.main_result ? mainVariable() : null; // a table model with a named result gets the result chip
   if (mv) {
     const obj = { type: "chart", id: `chart:${mv.name}`, variable: mv.name, label: mv.title };
-    out.push({ q: ASK_DEFAULT.chart(obj), obj, needsRun: !canExplain() });
+    out.push({ q: ASK_DEFAULT.chart(obj), obj, needsRun: !(canExplain() && whyLabels().some((l) => l.name === mv.name)) });
   } else {
     const r = resultTable(), obj = { type: "result", id: "result", label: "Main result" };
     out.push({ q: r ? `Which ${r.group} has the highest ${r.value}?` : ASK_DEFAULT.result(obj), obj, needsRun: true });
@@ -1070,14 +1071,38 @@ function whyLabels() {
   const ref = S.model.pipeline.steps.map((s) => s.inputs?.labels).find(Boolean);
   const src = ref && S.model.pipeline.steps.find((s) => s.id === ref.split(".")[0]);
   const emb = src && S.model.data?.[src.params?.data]?.embedded;
-  return emb ? emb.rows.map((r) => ({ name: r[emb.columns.indexOf("name")], title: r[emb.columns.indexOf("title")] })) : [];
+  if (emb?.columns?.includes("title")) return emb.rows.map((r) => ({ name: r[emb.columns.indexOf("name")], title: r[emb.columns.indexOf("title")] }));
+  // A System dynamics model (sim.sd_explain, owner 2026-12-21): its variables from the equations or the last run's structure.
+  const solver = whySolver(S.model.pipeline, S.defs)?.step;
+  if (solver?.module === "sim.system_dynamics") return modelVariables(true).filter((v) => v.kind !== "constant").map((v) => ({ name: v.name, title: v.title }));
+  if (solver?.module === "sim.discrete_event") return desOutcomes(solver);
+  return [];
 }
+// The outcomes a Discrete event model's why-analysis explains (sim.des_explain, owner 2026-12-21),
+// titled as the step's own chart labels: the waits, the throughput and per resource its queue and use.
+function desOutcomes(step) {
+  const src = S.model.pipeline.steps.find((s) => s.id === String(step.inputs?.resources ?? "").split(".")[0]);
+  const emb = src && S.model.data?.[src.params?.data]?.embedded;
+  const k = emb?.columns?.findIndex((c) => (typeof c === "string" ? c : c.name) === "name") ?? -1;
+  const res = k >= 0 ? emb.rows.map((r) => String(r[k] ?? "").trim()).filter(Boolean) : [];
+  const ent = String(step.params?.entity || "entities"), unit = String(step.params?.time_unit || "minute");
+  const out = [{ name: "wait", title: `Mean waiting time [${unit}]` }, { name: "time_in_system", title: `Mean time in the system [${unit}]` },
+    { name: "throughput", title: `Departures per ${unit}` }, { name: "in_system", title: `${cap(ent)} in the system [${ent}]` }];
+  for (const r of res) out.push({ name: `${r}_queue`, title: `Waiting for ${r} [${ent}]` }, { name: `${r}_busy`, title: `${cap(r)} in use [units]` }, { name: `${r}_utilisation`, title: `Utilisation of ${r}` });
+  return out;
+}
+const desWhy = () => whySolver(S.model?.pipeline, S.defs)?.step.module === "sim.discrete_event";
+// The why-analysis of a System dynamics model (not World3's own solver).
+const sdWhy = () => whySolver(S.model?.pipeline, S.defs)?.step.module === "sim.system_dynamics";
 const canExplain = () => !!(S.model?.pipeline && whySolver(S.model.pipeline, S.defs));
 function whyPlan(q, forced = null) {
   if ((!forced && !WHY_RE.test(q)) || !canExplain()) return null;
   const labels = whyLabels();
   const hit = forced && labels.find((l) => l.name === forced);
-  const target = hit ? { name: hit.name, title: hit.title, matched: hit.title } : whyTarget(q, labels, S.model.assistant?.aliases ?? {});
+  // no variable named: the model's main variable (★), if it has one
+  const main = labels.find((l) => l.name === S.model.assistant?.main_variable);
+  const target = hit ? { name: hit.name, title: hit.title, matched: hit.title } : whyTarget(q, labels, S.model.assistant?.aliases ?? {})
+    ?? (main ? { name: main.name, title: main.title, matched: main.title } : null);
   if (!target) return { none: `Which variable do you mean? Name it as in the charts, for example “${labels[0]?.title ?? "Population"}”, or click ✦ on its chart.` };
   const year = whyYear(q);
   return { target, year, labels, pipeline: whyPipeline(S.model.pipeline, S.defs, target, year, q, { loop_names: S.model.assistant?.loop_names ?? {} }) };
@@ -1313,6 +1338,8 @@ function stepResultFacts(kind, id, out = null) {
   for (const [k, v] of ins) { const d = def?.inputs?.find((x) => x.name === k)?.description; if (d) notes.push(`Input “${k}” (${from(v)}): ${d}`); }
   const params = Object.entries(s.params ?? {}).filter(([k]) => k !== "primary" && k !== "data").map(([k, v]) => `${k} = ${typeof v === "string" ? v : JSON.stringify(v)}`.slice(0, 120));
   if (params.length) notes.push(`Settings of the step: ${params.join("; ")}.`);
+  const why = explainToolFor(s.module);
+  if (why) notes.push(`Why its numbers are what they are: the tool ${why} computes it (${WHY_TOOL_TEXT[why]}).`);
   // back to the data it starts from
   const seen = new Set(), sources = [], walk = (st) => { if (!st || seen.has(st.id)) return; seen.add(st.id); const d = datasetFor(st); if (d) sources.push(d.title); for (const v of Object.values(st.inputs ?? {})) walk(byId(v)); };
   walk(s);
@@ -1330,6 +1357,16 @@ function stepResultFacts(kind, id, out = null) {
   const rows = t?.rows ?? sm?.rows;
   if (rows) tables.result_sample = { columns: cols, rows: rows.slice(0, 20), num_rows: (t ?? sm).num_rows };
   return { text: `${what} ${how}`, notes, tables };
+}
+// The why-tool for a step's result (owner, 2026-12-21; ADR-0026).
+const WHY_TOOL_TEXT = { explain_contribution: "the parts that make a total or a change, with their shares", explain_prediction: "the part of every term, of trend and season, or of every feature",
+  explain_spread: "which varied inputs make the outcome spread", why_chain: "the chain of causes from the model itself" };
+function explainToolFor(module) {
+  if (/^stats\.(linear|logistic|count|panel|quantile|iv|choice)_regression$|^ts\.forecast$|^ml\.train$/.test(module)) return "explain_prediction";
+  if (["sim.monte_carlo", "sim.sensitivity", "sim.experiment_design"].includes(module)) return "explain_spread";
+  if (["sim.system_dynamics", "sim.discrete_event", "sim.world3_solve"].includes(module) && canExplain()) return "why_chain";
+  if (/^(stats\.aggregate|data\.compute|data\.|io\.)/.test(module)) return "explain_contribution";
+  return null;
 }
 // How the pipeline uses a dataset (owner, 2026-12-20): the step that reads it and what the
 // steps after it do with it, with the meaning of the input it goes into.
@@ -1729,7 +1766,8 @@ async function ask(q, obj = null) {
       cellStatus(c, `Looking at the columns of '${d.name}'…`);
       await profileSource(d).catch((e) => log("WARN", "data", `Could not read the columns of '${d.name}': ${e.message}`));
     }
-    const plan = obj?.type === "chart" && obj.variable && canExplain() && (isDefault || WHY_RE.test(q)) ? whyPlan(q, obj.variable) : obj ? null : whyPlan(q);
+    const chartWhy = obj?.type === "chart" && obj.variable && canExplain() && ((isDefault && !sdWhy()) || WHY_RE.test(q)) && whyLabels().some((l) => l.name === obj.variable);
+    const plan = chartWhy ? whyPlan(q, obj.variable) : obj ? null : whyPlan(q);
     if (plan) { await askWhy(q, c, plan); return; }
     // M and L: a free question goes to the tool loop over the whole registry
     // (ADR-0035 layer 3); the routes below stay for XS and S, and as the fallback.
@@ -2153,7 +2191,7 @@ const lc = (s) => String(s ?? "").trim().toLowerCase();
 // The variables of the open model: a System dynamics step's structure (after a
 // run) or its equations and constants (before), else the labels of a model with
 // a why-analysis (World3). [{name, title, kind, units, equation, reads, doc}]
-function modelVariables() {
+function modelVariables(forWhy = false) {
   const out = new Map();
   const add = (v) => { if (v.name && !out.has(lc(v.name))) out.set(lc(v.name), v); };
   for (const s of S.model.pipeline?.steps ?? []) {
@@ -2174,7 +2212,7 @@ function modelVariables() {
     for (const r of eqs) add({ name: r.name, title: r.doc || r.name, kind: r.kind, units: r.units ?? "", equation: String(r.equation ?? ""), reads: readsOf(r), doc: r.doc ?? "", step: s.id });
     for (const r of consts) add({ name: r.name, title: r.doc || r.name, kind: "constant", units: r.units ?? "", equation: String(r.value ?? ""), reads: [], doc: r.doc ?? "", step: s.id });
   }
-  if (!out.size) for (const l of whyLabels()) add({ name: l.name, title: l.title, kind: "", units: (String(l.title).match(/\[([^\]]+)\]\s*$/) ?? [])[1] ?? "", equation: "", reads: [], doc: "" });
+  if (!out.size && !forWhy) for (const l of whyLabels()) add({ name: l.name, title: l.title, kind: "", units: (String(l.title).match(/\[([^\]]+)\]\s*$/) ?? [])[1] ?? "", equation: "", reads: [], doc: "" });
   return [...out.values()];
 }
 function findVariable(name) {
@@ -2214,6 +2252,25 @@ async function runWhyChain(target, year) {
   if (reply.errors) throw new Error(reply.errors[0]);
   return (reply.tables?.["why.text"]?.rows ?? []).map((r) => String(r[0]));
 }
+// One explain step on a step result (explain_contribution, explain_prediction,
+// explain_spread; owner 2026-12-21): run in a Worker with the steps it reads.
+function explainTarget(step, pipeline = "model") {
+  const kind = pipeline === "analysis" ? "analysis" : "model";
+  const st = (wfOf(kind)?.steps ?? []).find((x) => x.id === step || lc(stepLabel(x)) === lc(step));
+  if (!st) throw new Error(`no step “${step}” in the ${kind} pipeline; read_pipeline lists the steps`);
+  return { kind, st };
+}
+async function runExplainStep(kind, xs) {
+  const def = latestDefs(S.defs).find((d) => d.id === xs.module);
+  if (!def) throw new Error(`the step type ${xs.module} is not loaded`);
+  const wf = explainPipeline(wfOf(kind), { ...xs, version: def.version });
+  const run = runnable(wf, S.model, S.baseDir);
+  delete run.__defs;
+  const reply = await (await ensurePool()).runWorkflow(JSON.stringify(run), { label: `assistant ${xs.module}` });
+  if (reply.errors) throw new Error(reply.errors[0]);
+  return reply.tables ?? {};
+}
+const explainReply = (tables, out) => ({ text: (tables["explain.text"]?.rows ?? []).map((r) => String(r[0])).join("\n"), tables: { [out]: toolTable(tables[`explain.${out}`]) } });
 function workspaceCard() {
   const m = S.model, steps = m.pipeline?.steps ?? [], runs = S.cells.filter((c) => c.kind === "run"), last = runs[0];
   const asks = S.cells.filter((c) => c.kind === "ask" && !c.status);
@@ -2273,7 +2330,7 @@ const AGENT_HANDLERS = {
   },
   read_loops: ({ variable = "", limit = 8 } = {}) => {
     const vs = modelVariables().filter((v) => v.kind);
-    if (!vs.length) return { text: canExplain() ? "This model's feedback loops come from its why-analysis: why_loops and why_dominance compute them for a variable." : "This model has no stock-and-flow structure, so it has no feedback loops to list." };
+    if (!vs.length) return { text: canExplain() && !desWhy() ? "This model's feedback loops come from its why-analysis: why_loops and why_dominance compute them for a variable." : "This model has no stock-and-flow structure, so it has no feedback loops to list." };
     const rows = vs.map((v) => [v.name, v.kind, "", "", v.reads.join(",")]);
     let loops = describeModel(rows).loops;
     if (variable) { const t = findVariable(variable); if (!t) throw new Error(`no variable “${variable}”`); loops = loops.filter((l) => l.variables.map(lc).includes(lc(t.name))); }
@@ -2380,6 +2437,29 @@ const AGENT_HANDLERS = {
       const target = whyTargetOf(variable);
       return { text: (await runWhyTool({ target }, { tool: t, target: target.name, from, to, loop })).join("\n") };
     }])),
+  explain_contribution: async ({ step, output = null, pipeline = "model", ...args } = {}) => {
+    const { kind, st } = explainTarget(step, pipeline);
+    return explainReply(await runExplainStep(kind, contributionStep(st, output || outputsOf(st)[0] || "data", args)), "contributions");
+  },
+  explain_prediction: async ({ step, pipeline = "model", ...args } = {}) => {
+    const { kind, st } = explainTarget(step, pipeline);
+    const fit = S.results[kind]?.tables?.[`${st.id}.fit`], k = fit?.schema?.findIndex((f) => f.name === "season") ?? -1;
+    const xs = predictionStep(st, args, k >= 0 ? Number(fit.rows?.[0]?.[k]) || 0 : 0);
+    const tables = await runExplainStep(kind, xs);
+    if (xs.module === "ml.explain") return { text: importanceText(tables["explain.importance"], st.id), tables: { importance: toolTable(tables["explain.importance"]) } };
+    return explainReply(tables, "contributions");
+  },
+  explain_spread: async ({ step = null, output = null, variable = null } = {}) => {
+    let st = step ? explainTarget(step).st : null;
+    if (!st && !(variable && scenarioCell())) st = (S.model.pipeline?.steps ?? []).find((x) => SPREAD_MODULES.includes(x.module)) ?? null;
+    if (st) return explainReply(await runExplainStep("model", spreadStep(st, { output, variable })), "influence");
+    const cell = scenarioCell();
+    if (!cell) throw new Error(Object.keys(S.model.scenarios ?? {}).length ? "the scenarios have not run yet: run_model runs them next to the base" : "this model has no Monte Carlo, sensitivity or experiment step and no scenarios to explain a spread from");
+    const v = findVariable(variable ?? mainVariable()?.name ?? "");
+    const out = scenarioSpread(scenarioTable(cell).rows, v?.name ?? variable, cell.scenarios, S.model.variants ?? {});
+    if (!out) throw new Error(`“${variable}” is not in the scenario results; compare_scenarios shows them`);
+    return { text: out.text, tables: { scenarios: out.table } };
+  },
   ask_analysis: async ({ question, dataset = null } = {}) => {
     let datasets = promptDatasets(S.model, S.datasets);
     if (dataset) datasets = datasets.filter((d) => lc(d.name) === lc(dataset) || lc(d.title) === lc(dataset));

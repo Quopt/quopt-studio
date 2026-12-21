@@ -1,0 +1,93 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.explain_contribution",
+  "version": "1.0.0",
+  "title": "Explain a total or a change by its parts",
+  "description": "Which parts make a total, or a change, what it is? Splits the total of a column over the groups of another (region, product), or the change between two rows or periods (by, from, to) into the change of every group, so the parts add up to the change. For a mean or a rate with a weight (a death rate with the population) the change is split per group into a rate effect and a mix effect (shift-share, exact). For a computed column (expr, as in data.compute) every input is set back to its earlier value, one at a time, and the expression evaluated again: the difference is that input's part of the change, as the link scores of Loops That Matter do for one equation. The assistant's tool explain_contribution runs it on a step result (ADR-0026).",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The table to explain, usually the result of a step (stats.aggregate, data.compute, a source)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "text",
+      "type": "dataset",
+      "description": "The explanation as short lines (the prompt for the language model)."
+    },
+    {
+      "name": "contributions",
+      "type": "dataset",
+      "description": "One row per part (or per input of the expression): the value before and after, the change or contribution and its share of the change in %; for a rate also the rate effect and the mix effect."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "value": {
+        "type": "string",
+        "default": "",
+        "description": "The number column to explain (not needed with expr)."
+      },
+      "parts": {
+        "type": "string",
+        "default": "",
+        "description": "The column whose groups make the total (region, age group). Empty: no split into groups."
+      },
+      "by": {
+        "type": "string",
+        "default": "",
+        "description": "The column that tells the two rows or periods apart (year, scenario). Empty: the share of every part in the total."
+      },
+      "from": {
+        "type": [
+          "string",
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "The earlier value of by. Empty: its first value."
+      },
+      "to": {
+        "type": [
+          "string",
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "The later value of by. Empty: its last value."
+      },
+      "weight": {
+        "type": "string",
+        "default": "",
+        "description": "For a mean or a rate: the weight of every row (population, number of cases). Gives the rate effect and the mix effect per group."
+      },
+      "expr": {
+        "type": "string",
+        "default": "",
+        "description": "A computed column's expression, as in data.compute (for example deaths / population * 1000): its change between from and to is split over its inputs."
+      },
+      "name": {
+        "type": "string",
+        "default": "",
+        "description": "The computed column's name (for the text)."
+      },
+      "where": {
+        "type": "object",
+        "default": {},
+        "description": "Only rows with these values, {column: value}, for example {\"region\": \"North\"}."
+      }
+    },
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_explain_contribution"
+  }
+}

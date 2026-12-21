@@ -45,7 +45,7 @@ import math
 
 import numpy as np
 
-from qstudio.explain import Explainer, canonical, fmt
+from qstudio.explain import Explainer, canonical, fmt, tf, time_digits
 
 
 class Dominance:
@@ -201,6 +201,7 @@ class Dominance:
     def text(self, result, title=None, top=6):
         """Short lines for the assistant and the notebook."""
         m = self.m
+        d = time_digits(m.time)
         loops, periods = result["loops"], result["periods"]
         if not loops:
             return [f"No feedback loops found{f' through {title}' if title else ''}."]
@@ -208,16 +209,16 @@ class Dominance:
         lines.append("Which loop dominates when:")
         for p in periods:
             nm = f" ({p['name']})" if p["name"] else ""
-            lines.append(f"- {p['from']:.0f}-{p['to']:.0f}: {p['loop'] or 'no loop active'}{nm}"
+            lines.append(f"- {tf(p['from'], d)}-{tf(p['to'], d)}: {p['loop'] or 'no loop active'}{nm}"
                          f"{', ' + p['polarity'] + ', ' + format(p['share_pct'], '.0f') + '% of the strength' if p['loop'] else ''}")
         steps = result.get("steps") or []
         if steps:
             span = steps[-1]["time"] - steps[0]["time"]
-            every = 25.0 if span > 100 else 10.0 if span > 40 else max(1.0, span / 4)
+            every = 25.0 if span > 100 else 10.0 if span > 40 else max(1.0, span / 4) if span >= 4 else span / 4
             marks, nxt = [], steps[0]["time"]
             for s in steps:
                 if s["time"] >= nxt - 1e-9:
-                    marks.append(f"{s['time']:.0f} {s['reinforcing_pct']:.0f}%")
+                    marks.append(f"{tf(s['time'], d)} {s['reinforcing_pct']:.0f}%")
                     nxt += every
             lines.append("Share of reinforcing loops in all loop strength: " + ", ".join(marks) + ".")
         lines.append("Strongest loops over the whole period:")

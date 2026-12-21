@@ -143,6 +143,46 @@
       "src": "python/modules/world3_explain.json"
     },
     {
+      "dest": "modules/sd_explain.py",
+      "src": "python/modules/sd_explain.py"
+    },
+    {
+      "dest": "modules/sd_explain.json",
+      "src": "python/modules/sd_explain.json"
+    },
+    {
+      "dest": "modules/des_explain.py",
+      "src": "python/modules/des_explain.py"
+    },
+    {
+      "dest": "modules/des_explain.json",
+      "src": "python/modules/des_explain.json"
+    },
+    {
+      "dest": "modules/stats_explain_contribution.py",
+      "src": "python/modules/stats_explain_contribution.py"
+    },
+    {
+      "dest": "modules/stats_explain_contribution.json",
+      "src": "python/modules/stats_explain_contribution.json"
+    },
+    {
+      "dest": "modules/stats_explain_prediction.py",
+      "src": "python/modules/stats_explain_prediction.py"
+    },
+    {
+      "dest": "modules/stats_explain_prediction.json",
+      "src": "python/modules/stats_explain_prediction.json"
+    },
+    {
+      "dest": "modules/sim_explain_spread.py",
+      "src": "python/modules/sim_explain_spread.py"
+    },
+    {
+      "dest": "modules/sim_explain_spread.json",
+      "src": "python/modules/sim_explain_spread.json"
+    },
+    {
       "dest": "modules/viz_chart.py",
       "src": "python/modules/viz_chart.py"
     },

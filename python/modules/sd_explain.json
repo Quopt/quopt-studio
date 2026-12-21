@@ -1,0 +1,167 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.sd_explain",
+  "version": "1.0.0",
+  "title": "Explain why a variable changes (system dynamics)",
+  "description": "Runs the equations of a System dynamics step again and explains the change of one variable: where it peaks or bottoms out (nearest to the time asked, else the first turn), which flows change it, and which inputs caused that change, a few levels back. Every equation is evaluated again with one input set back to its earlier value (link scores, as in Loops That Matter), so each cause has a share of the change. Feedback loops met on the way are listed with their polarity (reinforcing or balancing), and the loop dominance through the variable over the run. The assistant turns the result into words; from size M it can also ask the step's tools (causes, loops, loop_score, compare, dominance) itself (ADR-0026, ADR-0033). Works for every model of the System dynamics step.",
+  "kind": "simulation",
+  "mergeable": false,
+  "origin": "builtin",
+  "explains": "sim.system_dynamics",
+  "inputs": [
+    {
+      "name": "equations",
+      "type": "dataset",
+      "description": "One row per variable: name, kind (stock, flow, aux, constant, table, delay, smooth), equation (for a stock: its initial value), inflows and outflows (for a stock), table (for a graphical function), group, units, doc."
+    },
+    {
+      "name": "constants",
+      "type": "dataset",
+      "optional": true,
+      "description": "name and value; these win over a constant row in the equations."
+    },
+    {
+      "name": "tables",
+      "type": "dataset",
+      "optional": true,
+      "description": "Graphical functions in long form: table, x, y."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "text",
+      "type": "dataset",
+      "description": "The explanation as short lines (the prompt for the language model)."
+    },
+    {
+      "name": "chain",
+      "type": "dataset",
+      "description": "One row per variable on the path: value at the turn and later, change, share of its effect's change, polarity."
+    },
+    {
+      "name": "loops",
+      "type": "dataset",
+      "description": "Feedback loops met on the way, reinforcing or balancing."
+    },
+    {
+      "name": "dominance",
+      "type": "dataset",
+      "description": "Loop dominance through the target per time step (ROADMAP 7l): the dominant loop, its polarity and share of all loop strength, the share of reinforcing loops, and the smallest set of loops that carries half of the strength."
+    },
+    {
+      "name": "dominance_periods",
+      "type": "dataset",
+      "description": "Periods in which one loop dominates: from, to, loop, its name from the model file, polarity and average share."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "target": {
+        "type": "string",
+        "default": "",
+        "description": "The variable to explain (name, as in the equations). Empty: the first stock."
+      },
+      "year": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Time in the question; the nearest peak or trough is used. Empty: the first peak or trough."
+      },
+      "window": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Time after the turn to compare with. Empty: a twentieth of the run."
+      },
+      "depth": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20,
+        "default": 12,
+        "description": "How many levels back to look for causes."
+      },
+      "tool": {
+        "type": "string",
+        "enum": [
+          "chain",
+          "causes",
+          "loops",
+          "loop_score",
+          "compare",
+          "dominance"
+        ],
+        "default": "chain",
+        "description": "chain: the turning point and its chain of causes. The assistant's tools (from size M): causes (direct inputs and their share of the change between from and to), loops (strongest feedback loops through target in from..to), loop_score (strength of one loop over from..to, every `every` time units), compare (the chain of causes between the times from and to). Tools return only the text output. dominance (which feedback loops through target dominate when, in from..to: loops found as strongest paths, as in Loops That Matter)."
+      },
+      "from": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Tools: start of the period (empty: the start of the run)."
+      },
+      "to": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Tools: end of the period (empty: the end of the run)."
+      },
+      "loop": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null,
+        "description": "loop_score: the loop, written as a -> b -> ... -> a."
+      },
+      "every": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "loop_score: time between the lines. Empty: a tenth of the period."
+      },
+      "loop_names": {
+        "type": "object",
+        "default": {},
+        "description": "Readable names of loops, from the model file (assistant.loop_names)."
+      },
+      "start": {
+        "type": "number",
+        "default": 0,
+        "description": "Start time."
+      },
+      "stop": {
+        "type": "number",
+        "default": 100,
+        "description": "End time."
+      },
+      "dt": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "default": 0.25,
+        "description": "Time step of the Euler integration."
+      },
+      "loop_dominance": {
+        "type": "boolean",
+        "default": true,
+        "description": "chain: also compute the loop dominance through the target over the whole run (outputs dominance and dominance_periods)."
+      }
+    },
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "sd_explain"
+  }
+}

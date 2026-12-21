@@ -74,6 +74,20 @@ class Model:
 
 
 # ------------------------------------------------------------------ helpers
+def time_digits(t):
+    """Decimals for a time in the text: none for a run of 50 time units or
+    more (World3's years), two for a short run (a pendulum's seconds)."""
+    span = float(t[-1] - t[0]) if t is not None and len(t) > 1 else 0.0
+    return 0 if span >= 50 else 2
+
+
+def tf(x, digits=0):
+    """A time as people read it: whole for long runs, else without trailing zeros."""
+    if not digits:
+        return f"{x:.0f}"
+    return f"{x:.{digits}f}".rstrip("0").rstrip(".") or "0"
+
+
 def _rel(before, after):
     base = max(abs(before), abs(after))
     return 0.0 if base == 0 else (after - before) / base
@@ -114,6 +128,7 @@ class Explainer:
         self.m = model
         self.window, self.depth, self.top = window, depth, top
         self.min_share, self.max_nodes, self.min_weight = min_share, max_nodes, min_weight
+        self.digits = time_digits(model.time)
 
     # -------------------------------------------------------------- steps
     def _moments(self, k, turn):
@@ -135,7 +150,10 @@ class Explainer:
         if kind != "aux" or name in seen:
             return None
         parents = self.m.parents(name)
-        if not parents or not self._is_sum(name, parents):
+        # a sum of two or more stocks (population = p1+..+p4); one input is a
+        # copy (a flow equal to a stock, as a pendulum's swing = its velocity):
+        # that is a cause to follow, not bookkeeping
+        if len(parents) < 2 or not self._is_sum(name, parents):
             return None
         total = {}
         for p in parents:
@@ -222,7 +240,8 @@ class Explainer:
             ka, kb = self.k_of(between[0]), self.k_of(between[1])
             k, turn = kb, "between"
         else:
-            k, turn = turning_point(t, s, year)
+            span = float(t[-1] - t[0]) if len(t) > 1 else 0.0
+            k, turn = turning_point(t, s, year, 25.0 if span >= 50 else span / 4)
             ka, kb = self._moments(k, turn)
         rows, loops = [], []
 
@@ -293,7 +312,7 @@ class Explainer:
         summary = {
             "target": target, "title": m.title(target), "turn": turn, "year": float(t[k]),
             "value": float(s[k]), "before_year": float(t[ka]), "after_year": float(t[kb]),
-            "time_unit": m.time_unit,
+            "time_unit": m.time_unit, "time_digits": self.digits,
         }
         return summary, rows, loop_rows
 
@@ -319,7 +338,8 @@ class Explainer:
         """The direct inputs of `name` and their share of its change between two years."""
         ka, kb = self.k_of(y_from), self.k_of(y_to)
         b, a = self._value(name, ka), self._value(name, kb)
-        lines = [f"{self.m.title(name)}: {fmt(b)} in {self.m.time[ka]:.0f} -> {fmt(a)} in {self.m.time[kb]:.0f} ({100 * _rel(b, a):+.0f}%)."]
+        d = self.digits
+        lines = [f"{self.m.title(name)}: {fmt(b)} in {tf(self.m.time[ka], d)} -> {fmt(a)} in {tf(self.m.time[kb], d)} ({100 * _rel(b, a):+.0f}%)."]
         flows = self._net_flows(name) if self.m.kind(name) == "aux" else None
         if flows:
             lines.append("It is a sum of stocks; its flows:")
@@ -410,7 +430,7 @@ class Explainer:
         per, rel = self._scores(cycles, ka, kb)
         strength = np.abs(rel).mean(axis=1)
         order = np.argsort(-strength)[:top]
-        lines = [f"Feedback loops through {self.m.title(name)}, {self.m.time[ka]:.0f}-{self.m.time[kb]:.0f} "
+        lines = [f"Feedback loops through {self.m.title(name)}, {tf(self.m.time[ka], self.digits)}-{tf(self.m.time[kb], self.digits)} "
                  f"({len(cycles)} found; share = average part of the loop strength among these loops):"]
         out = []
         for i in order:
@@ -444,7 +464,8 @@ class Explainer:
             yr = self.m.time[min(len(self.m.time) - 1, max(1, ka) + j)]
             seg = rel[0, j:j + stepn]
             pol = "reinforcing" if np.mean(per[0, j:j + stepn]) > 0 else "balancing"
-            lines.append(f"- {math.floor(yr):d}: {100 * float(np.mean(np.abs(seg))):.0f}% ({pol})")
+            when = f"{math.floor(yr):d}" if not self.digits else tf(yr, self.digits)
+            lines.append(f"- {when}: {100 * float(np.mean(np.abs(seg))):.0f}% ({pol})")
         return lines
 
 
@@ -473,15 +494,16 @@ def chain_text(summary, rows, loops):
     """The explanation as short plain lines: the prompt for the language model,
     and the answer when there is none."""
     s = summary
+    d = s.get("time_digits", 0)
     if s["turn"] == "between":
-        lines = [f"{s['title']}: compared {s['before_year']:.0f} with {s['after_year']:.0f} (now {fmt(s['value'])})."]
+        lines = [f"{s['title']}: compared {tf(s['before_year'], d)} with {tf(s['after_year'], d)} (now {fmt(s['value'])})."]
     elif s["turn"] == "year":
-        lines = [f"{s['title']} in {s['year']:.0f}: {fmt(s['value'])} (no peak or low point near that year). "
-                 f"Compared: {s['before_year']:.0f} with {s['after_year']:.0f}."]
+        lines = [f"{s['title']} in {tf(s['year'], d)}: {fmt(s['value'])} (no peak or low point near that year). "
+                 f"Compared: {tf(s['before_year'], d)} with {tf(s['after_year'], d)}."]
     else:
         kind = "reaches its peak" if s["turn"] == "peak" else "reaches its lowest point"
-        lines = [f"{s['title']} {kind} around {s['year']:.0f} ({fmt(s['value'])}). "
-                 f"Compared: {s['before_year']:.0f} with {s['after_year']:.0f}."]
+        lines = [f"{s['title']} {kind} around {tf(s['year'], d)} ({fmt(s['value'])}). "
+                 f"Compared: {tf(s['before_year'], d)} with {tf(s['after_year'], d)}."]
     by_parent = {}
     for r in rows[1:]:
         by_parent.setdefault(r["effect_on"], []).append(r)

@@ -1,0 +1,124 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.explain_prediction",
+  "version": "1.0.0",
+  "title": "Explain a prediction of a regression or a forecast",
+  "description": "Why does a model predict this value? For a regression (a coefficients table with a term and a coefficient per row, as linear, logistic, count, panel, quantile and IV regression give, and the data it was fitted on) the prediction for a row, or the difference between the means of two groups, is split per term into coefficient × (value − reference value); the parts add up exactly on the model's scale (the value, the log-odds of a logistic model with the probabilities too, the log of the rate of a count model). For a forecast (the forecast output of ts.forecast) the series is split into a straight trend fitted on the past, a season and the rest, so a forecast period reads as trend + season + rest. The assistant's tool explain_prediction runs it on a step (ADR-0026); for a machine learning model it runs ml.explain instead.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "coefficients",
+      "type": "dataset",
+      "optional": true,
+      "description": "A regression's coefficients: term (a predictor, predictor=level or (constant)) and B or coefficient."
+    },
+    {
+      "name": "data",
+      "type": "dataset",
+      "optional": true,
+      "description": "The data the regression was fitted on."
+    },
+    {
+      "name": "forecast",
+      "type": "dataset",
+      "optional": true,
+      "description": "The forecast output of ts.forecast (past values and forecast, with a column kind)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "text",
+      "type": "dataset",
+      "description": "The explanation as short lines (the prompt for the language model)."
+    },
+    {
+      "name": "contributions",
+      "type": "dataset",
+      "description": "A regression: per term the coefficient, the reference value, the value, the contribution and its share of the difference. A forecast: per period the value, trend, season and rest."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "row": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null,
+        "description": "Regression: the row to explain (from 1), against the mean row of the data."
+      },
+      "by": {
+        "type": "string",
+        "default": "",
+        "description": "Regression: a column with groups; the difference between the mean prediction of two of its values (from, to) is explained."
+      },
+      "from": {
+        "type": [
+          "string",
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Regression: the reference group (a value of by). Empty: its first value."
+      },
+      "to": {
+        "type": [
+          "string",
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Regression: the group to explain. Empty: its last value."
+      },
+      "link": {
+        "type": "string",
+        "enum": [
+          "identity",
+          "logit",
+          "log"
+        ],
+        "default": "identity",
+        "description": "The model's scale: identity (linear, panel, quantile, IV), logit (logistic) or log (count)."
+      },
+      "period": {
+        "type": [
+          "string",
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Forecast: the period to explain. Empty: the last forecast period."
+      },
+      "time": {
+        "type": "string",
+        "default": "",
+        "description": "Forecast: the time column. Empty: the first column that is not the value."
+      },
+      "value": {
+        "type": "string",
+        "default": "",
+        "description": "Forecast: the value column. Empty: the first number column."
+      },
+      "season": {
+        "type": "integer",
+        "minimum": 0,
+        "default": 0,
+        "description": "Forecast: periods in a season (12 for months). 0: no season."
+      },
+      "where": {
+        "type": "object",
+        "default": {},
+        "description": "Only rows with these values, {column: value}, for example one group of a forecast."
+      }
+    },
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_explain_prediction"
+  }
+}

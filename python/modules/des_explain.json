@@ -1,0 +1,159 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.des_explain",
+  "version": "1.0.0",
+  "title": "Explain an outcome of a discrete event model",
+  "description": "Why is the waiting time, a queue, the throughput or the utilisation of a Discrete event model what it is? The step runs the model a few times (replications) and then once more for every change, one at a time: one more unit of each resource, arrivals 10% more and 10% less often, every service time 10% longer and shorter. Every arrival stream and service step draws from its own random stream, so each change meets the same random numbers (common random numbers) and the difference is the change, not chance. It returns the busiest resource (the bottleneck), the utilisation, queue and wait of every resource, and each change's effect on the outcome and its share of all effects. The assistant turns the lines into words; from size M it can ask the tools causes and compare itself (ADR-0026). A discrete event model has no feedback loops computed: the tools loops, loop_score and dominance say so.",
+  "kind": "simulation",
+  "mergeable": false,
+  "origin": "builtin",
+  "explains": "sim.discrete_event",
+  "inputs": [
+    {
+      "name": "sources",
+      "type": "dataset",
+      "description": "Arrival streams: process, interarrival (a duration), first (time of the first arrival), limit (at most this many), doc."
+    },
+    {
+      "name": "resources",
+      "type": "dataset",
+      "description": "Resources: name, capacity (whole units), doc."
+    },
+    {
+      "name": "processes",
+      "type": "dataset",
+      "description": "The scripts, one row per step: process, step (label), action (seize, hold, release, branch, goto, leave), resource, amount, duration, next, probability, doc."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "text",
+      "type": "dataset",
+      "description": "The explanation as short lines (the prompt for the language model)."
+    },
+    {
+      "name": "effects",
+      "type": "dataset",
+      "description": "One row per change: what changed, the input, the outcome before and after, the effect, the effect in % and its share of all effects, largest first."
+    },
+    {
+      "name": "resources",
+      "type": "dataset",
+      "description": "Per resource, busiest first: capacity, utilisation, mean queue, mean wait and number served (mean of the replications)."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "target": {
+        "type": "string",
+        "default": "",
+        "description": "The outcome to explain: wait (mean wait), time_in_system, throughput, in_system, or per resource <resource>_queue, <resource>_busy, <resource>_utilisation. Empty: wait."
+      },
+      "replications": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50,
+        "default": 5,
+        "description": "Runs per change, with seeds seed, seed + 1, …; the outcome is their mean."
+      },
+      "tool": {
+        "type": "string",
+        "enum": [
+          "chain",
+          "causes",
+          "compare",
+          "loops",
+          "loop_score",
+          "dominance"
+        ],
+        "default": "chain",
+        "description": "chain: the outcome, the resources and the effect of every change. The assistant's tools (from size M): causes (the same as lines), compare (the outcome and every resource in the period from..to against the time before it; empty: the two halves of the run). loops, loop_score and dominance answer that a discrete event model has no feedback loops computed. Tools return only the text output."
+      },
+      "from": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "compare: start of the later period."
+      },
+      "to": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "compare: end of the later period."
+      },
+      "year": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Not used (a time in the question; kept for the why-questions of every model)."
+      },
+      "loop": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null,
+        "description": "Not used: a discrete event model has no feedback loops computed."
+      },
+      "every": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Not used."
+      },
+      "loop_names": {
+        "type": "object",
+        "default": {},
+        "description": "Not used."
+      },
+      "stop": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "default": 480,
+        "description": "End of the run (time units)."
+      },
+      "warmup": {
+        "type": "number",
+        "minimum": 0,
+        "default": 0,
+        "description": "Statistics start at this time (the system fills up first)."
+      },
+      "seed": {
+        "type": "integer",
+        "default": 1,
+        "description": "Seed of the random generator; the same seed gives the same run."
+      },
+      "entity": {
+        "type": "string",
+        "default": "entities",
+        "description": "What the entities are called in titles, for example patients."
+      },
+      "time_unit": {
+        "type": "string",
+        "default": "minute",
+        "description": "The time unit, for texts."
+      },
+      "max_entities": {
+        "type": "integer",
+        "minimum": 1,
+        "default": 200000,
+        "description": "Stop with an error beyond this many entities."
+      }
+    },
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "des_explain"
+  }
+}

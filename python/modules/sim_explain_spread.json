@@ -1,0 +1,56 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.explain_spread",
+  "version": "1.0.0",
+  "title": "Explain the spread of an outcome over many runs",
+  "description": "Which varied inputs make an outcome spread over the runs of a Monte Carlo, sensitivity or experiment step? Over a table of runs (one row per run with the inputs and the outcome) it ranks the inputs by their standardised regression coefficient (SRC; SRC² is an input's share of the variance when the inputs are independent), with R², Spearman's rank correlation and a tornado table: the outcome with each input at its 5th and 95th percentile. From the sensitivity output of sim.monte_carlo (Spearman correlations) it ranks by |ρ|. The assistant's tool explain_spread runs it on a step; for scenarios it ranks the scenarios' differences from the base (ADR-0026).",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "runs",
+      "type": "dataset",
+      "description": "One row per run: the varied inputs and the outcome (sim.sensitivity runs, sim.experiment_design results), or the sensitivity output of sim.monte_carlo."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "text",
+      "type": "dataset",
+      "description": "The explanation as short lines (the prompt for the language model)."
+    },
+    {
+      "name": "influence",
+      "type": "dataset",
+      "description": "Per input, most influential first: SRC, share of the variance, Spearman ρ, the input's 5th and 95th percentile, the outcome there and the swing (tornado)."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "output": {
+        "type": "string",
+        "default": "",
+        "description": "The outcome column (for Monte Carlo correlations: the output variable; empty: the first)."
+      },
+      "inputs": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The varied inputs. Empty: every number column except the outcome and run, point, replication."
+      }
+    },
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "sim_explain_spread",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

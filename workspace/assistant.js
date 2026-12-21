@@ -164,7 +164,12 @@ export function whyPipeline(pipeline, defs, target, year, question, extra = {}) 
   const { def, step } = found;
   const viz = new Set((defs ?? []).filter((d) => d.kind === "visualization" || String(d.id).startsWith("viz.")).map((d) => d.id));
   // The explain step runs the model itself: charts and the solver step are left out.
-  const steps = JSON.parse(JSON.stringify(pipeline.steps.filter((s) => !viz.has(s.module) && s.id !== step.id)));
+  const gone = new Set([step.id]);
+  const steps = JSON.parse(JSON.stringify(pipeline.steps.filter((s) => {
+    // a step that reads the solver's result (a replication or a scenario step after it) goes too
+    if (viz.has(s.module) || gone.has(s.id) || Object.values(s.inputs ?? {}).some((v) => gone.has(String(v).split(".")[0]))) { gone.add(s.id); return false; }
+    return true;
+  })));
   const labels = pipeline.steps.map((s) => s.inputs?.labels).find(Boolean);
   const keep = new Set(Object.keys(def.params?.properties ?? {}));
   const params = Object.fromEntries(Object.entries(step.params ?? {}).filter(([k]) => keep.has(k)));
