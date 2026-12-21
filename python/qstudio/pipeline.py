@@ -398,6 +398,9 @@ def run(workflow, registry, ctx):
                 values[f"{sid}.{next(iter(mod.outputs))}"] = _Stream(sid, schema, [])
                 continue
             if mod.kind in ("simulation", "combine"):
+                # These run here and now (a streamed step runs later, in flush, and a source
+                # reports the bytes it reads): the run bar shows "Step k of n" from this (owner, 2026-12-21).
+                ctx.report(started=True)
                 extra = {}
                 if refs:  # 7c: a simulation may read small tables (constants, lookup tables); 7g: combine
                     extra["inputs"] = {name: materialize(step, ref) for name, ref in refs.items()}

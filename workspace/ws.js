@@ -2319,7 +2319,11 @@ const AGENT_HANDLERS = {
     if (!d) throw new Error(`no data “${name}” in this model; read_model lists its data`);
     return datasetFacts({ type: "dataset", id: d.id, name: d.name, label: d.title });
   },
-  read_run: ({ pipeline = "model" } = {}) => (toolKind(pipeline) === "model" ? runFacts() : pipelineFacts("analysis")),
+  read_run: ({ pipeline = "model" } = {}) => {
+    const f = toolKind(pipeline) === "model" ? runFacts() : pipelineFacts("analysis");
+    if (S.running && S.runProgress) f.notes = [`A run is going now: ${S.runProgress}.`, ...(f.notes ?? [])];
+    return f;
+  },
   list_runs: () => {
     const runs = S.cells.filter((c) => c.kind === "run");
     return runs.length ? runs.slice(0, 20).map((c) => ({ cell: c.n, at: c.at, seconds: round(Number(c.seconds ?? 0)), failed: !!c.errors, scenarios: c.scenarios?.length ?? 0, title: c.title ?? null })) : { text: "No run in the notebook yet." };
@@ -3858,6 +3862,7 @@ async function runPipeline(kind, { into = null } = {}) {
   use.ran = new Set(); use.usedAt = {}; use.on = true;
   runBusy(true);
   $("run-state").textContent = `running ${kind}…`;
+  runBar({ text: S.pool ? "Preparing the run" : "Preparing the run · the first run loads Python", pct: 0 });
   refreshFlows();
   log("INFO", "run", `${kind} “${wf.title || wf.id}” started`);
   let reply, prep = null;
@@ -3875,7 +3880,8 @@ async function runPipeline(kind, { into = null } = {}) {
           setActive(sources);
           refreshFlows();
         }
-        if (ev.state === "progress" && ev.info?.phase === "libraries") $("run-state").textContent = `loading the statistics libraries (${ev.info.packages.join(", ")})…`;
+        if (ev.state === "progress" && ev.info?.phase === "libraries") { $("run-state").textContent = `loading the statistics libraries (${ev.info.packages.join(", ")})…`; runBar({ text: `Loading the statistics libraries (${ev.info.packages.join(", ")})`, pct: 0 }); }
+        if (ev.state === "progress" && ev.info?.step) runBarStep(wf, ev.info);
         if (ev.state === "progress" && ev.info?.step && ev.info.step !== use.activeSteps?.[0]) { setActive([ev.info.step]); }
       },
     });
@@ -3890,6 +3896,7 @@ async function runPipeline(kind, { into = null } = {}) {
   setActive([]);
   S.running = null;
   runBusy(false);
+  runBar(null);
   if (reply.errors) {
     wf.steps.forEach((s) => (st[s.id] = reply.step === s.id ? "err" : st[s.id] === "run" ? "waiting" : st[s.id]));
     if (!reply.step) wf.steps.forEach((s) => (st[s.id] = "err"));
@@ -3914,6 +3921,30 @@ async function runPipeline(kind, { into = null } = {}) {
   refreshFlows();
   renderDataBlock();
   renderMode(current());
+}
+// Run model shows a bar under the command bar while it runs, as the language model
+// does while it loads: "Step k of n · step", filled by the steps' own progress
+// (rows read, simulation steps); scenarios follow as "Scenario k of m" (owner, 2026-12-21).
+function runBar(p) {
+  const el = $("run-bar");
+  if (!el) return;
+  el.hidden = !p;
+  S.runProgress = p ? p.text : null; // read_run tells the assistant how far a run is
+  if (!p) { S.runPct = 0; return; }
+  const pct = Math.max(0, Math.min(100, Math.round(p.pct)));
+  el.querySelector(".lbtext").textContent = p.text;
+  el.querySelector(".lbtrack i").style.width = `${pct}%`;
+  el.querySelector(".lbtrack").setAttribute("aria-valuenow", String(pct));
+}
+function runBarStep(wf, info) {
+  const n = wf.steps.length, i = wf.steps.findIndex((s) => s.id === info.step);
+  if (i < 0) return;
+  const of = (a, b) => (Number(b) > 0 ? Math.min(1, Number(a) / Number(b)) : 0);
+  const frac = info.steps_total ? of(info.steps_done, info.steps_total) : info.bytes_total ? of(info.bytes_done, info.bytes_total) : 0;
+  const pct = ((i + frac) / n) * 100;
+  if (pct < (S.runPct ?? 0)) return; // a lazily read source reports after the steps that read it: the bar never goes back
+  S.runPct = pct;
+  runBar({ text: `Step ${i + 1} of ${n} · ${stepLabel(wf.steps[i])}${frac > 0 && frac < 1 ? ` · ${Math.round(frac * 100)}%` : ""}`, pct });
 }
 // Run model is disabled while a run (or its scenarios) goes. A disabled button
 // loses the focus to the page itself, so a keyboard or screen reader user
@@ -5370,6 +5401,7 @@ async function runScenarios(base) {
   for (const name of names) {
     const sc = S.model.scenarios[name], t0 = performance.now();
     $("run-state").textContent = `scenario ${name}…`;
+    runBar({ text: `Scenario ${names.indexOf(name) + 1} of ${names.length} · ${sc.title || name}`, pct: (names.indexOf(name) / names.length) * 100 });
     log("INFO", "run", `scenario '${name}' started (${(sc.variants ?? []).join(", ") || "no variants"})`);
     let reply;
     try {
@@ -5392,6 +5424,7 @@ async function runScenarios(base) {
     saveNotebook(); renderNotebooks();
   }
   S.running = null;
+  runBar(null);
   runBusy(false);
   $("run-state").textContent = `${names.length} scenario(s) done`;
   saveNotebook(); renderNotebooks(); renderMode(current());
