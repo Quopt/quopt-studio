@@ -230,6 +230,7 @@ export default {
     why: ["waarom", "oorzaak", "oorzaken", "doordat"],
     search: ["waar", "welke", "vind", "zoek"],
     sources: ["bronnen", "bureau", "statistiek", "eurostat", "oecd", "cbs"],
+    web: ["internet", "web", "online", "wikipedia", "nieuws", "opzoeken", "googlen"],
     result: ["resultaat", "resultaten", "uitkomst", "waarde", "waarden"],
     series: ["reeks", "verloop", "trend", "tussen", "jaar", "jaren"],
     set: ["zet", "verander", "wijzig", "op"],

@@ -79,8 +79,8 @@ export const AGENT_INTENTS = [
   { id: "undo", kind: "tool", description: "Undo the last change the assistant or a tool made (pipeline, variants, scenarios, texts)" },
   { id: "redo", kind: "tool", description: "Make the last undone change again" },
   // Web search (owner, 2026-12-20): opt-in, off until the person turns it on in Settings (web-search.js).
-  { id: "search_news", kind: "tool", description: "Search news articles on the web (GDELT) by words, optionally a source country (two letters, e.g. NL) and a period (from, to: 2020 or 2020-03): title, date, source and link; only when web search is on", params: { query: S, country: S, from: S, to: S, max: I }, required: ["query"] },
-  { id: "search_reference", kind: "tool", description: "Look up background or a definition on Wikipedia: a short excerpt and link per page, in the language given (en, nl); only when web search is on", params: { query: S, lang: S, max: I }, required: ["query"] },
+  { id: "search_news", kind: "tool", description: "Search news articles on the internet (GDELT) by words, optionally a source country (two letters, e.g. NL) and a period (from, to: 2020 or 2020-03): title, date, source and link; says so when web search is off in Settings", params: { query: S, country: S, from: S, to: S, max: I }, required: ["query"] },
+  { id: "search_reference", kind: "tool", description: "Look up background, a formula or a definition on the internet (Wikipedia): a short excerpt and link per page, in the language given (en, nl); says so when web search is off in Settings", params: { query: S, lang: S, max: I }, required: ["query"] },
   { id: "web_search", kind: "tool", description: "Search the web with the search engine this installation set up: title, short text and link; only when web search is on and the installation has one", params: { query: S }, required: ["query"] },
   { id: "set_web_search", kind: "tool", description: "Turn web search for the assistant on or off (Settings): on, the search words of a question may go to GDELT, Wikipedia and the installation's search engine; works after a reload", params: { on: B } },
 ];

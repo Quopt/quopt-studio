@@ -53,6 +53,10 @@ assert.ok(top("what does the equation of the stock water say?").includes("read_v
 assert.ok(top("how much higher is the north than the south, in percent?").includes("compute"));
 assert.ok(top("undo that").includes("undo"));
 assert.ok(top("show the errors in the log").includes("read_log"));
+// "On the internet" goes to the web tools, not to the statistics offices' source search (2026-12-21).
+assert.ok(top("can you find something about pendulums and their formulas on the internet", 3).includes("search_reference"), top("can you find something about pendulums and their formulas on the internet"));
+assert.ok(top("kun je op internet iets over slingers vinden?", 3).includes("search_reference"));
+assert.ok(top("any news about unemployment in 2020?", 3).includes("search_news"));
 
 const cat = catalogueText(rankTools("why does water rise", tools));
 assert.equal(cat.split("\n").length, 13, "twelve with one line, then the other names");

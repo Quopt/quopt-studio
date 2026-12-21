@@ -26,7 +26,7 @@ import { rx, PACKS, words } from "../locales/index.js";
 import { META, loopAllows } from "./tool-meta.js";
 import { toolText } from "../llm/context-budget.js";
 import { estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
-import { WEB_HOSTS, gdeltUrl, gdeltResults, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf } from "./web-search.js";
+import { WEB_HOSTS, GDELT_HOST, gdeltUrl, gdeltResults, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf } from "./web-search.js";
 import { TERM_PAGES, termMatcher, linkTerms, termExplanation } from "./terms.js";
 import { normCell } from "../llm/legacy-0.1.js";
 import { createPool } from "../editor/pool.js";
@@ -2525,17 +2525,17 @@ const AGENT_HANDLERS = {
     return { removed: name };
   },
   search_news: async ({ query, country = "", from = "", to = "", max = 8 } = {}) => {
-    webCheck(query);
+    if (!webCheck(query)) return WEB_OFF;
     const r = gdeltResults(await webFetch(gdeltUrl({ query, country, from, to, max }), "GDELT"), query);
     return webNote(r, "GDELT");
   },
   search_reference: async ({ query, lang = "en", max = 3 } = {}) => {
-    webCheck(query);
+    if (!webCheck(query)) return WEB_OFF;
     const r = wikiResults(await webFetch(wikiUrl({ query, lang, max }), "Wikipedia"), query, lang);
     return webNote(r, "Wikipedia");
   },
   web_search: async ({ query } = {}) => {
-    webCheck(query);
+    if (!webCheck(query)) return WEB_OFF;
     const url = customUrl(S.site.webSearch, query);
     if (!url) throw new Error("this installation has no search engine of its own (site.json webSearch); search_news and search_reference work without one");
     return webNote(customResults(await webFetch(url, webHostOf(url)), query), webHostOf(url));
@@ -2579,16 +2579,43 @@ function setWebSearch(on) {
   log("INFO", "assistant", `web search ${on ? "on: the assistant may send search words to GDELT and Wikipedia (after a reload of the page)" : "off"}`);
   return { web_search: on, hosts: webHosts(), text: on ? "Web search is on. Reload the page once so the browser may reach GDELT and Wikipedia." : "Web search is off: no question leaves this computer." };
 }
+// Off, the web tools stay in the loop's catalogue but search nothing: they say
+// so, so the assistant tells the person how to turn it on instead of saying the
+// internet has nothing (a question "on the internet" went to the statistics
+// offices' source search before, 2026-12-21).
+const WEB_OFF = { web_search: false, results: [], text: "Web search is off, so nothing was searched on the internet and no question left this computer. Tell the person: turn on Web search in Settings, reload the page once, and ask again." };
+// false when web search is off (nothing is sent); an error for empty search words.
 function webCheck(query) {
-  if (!webOn()) throw new Error("web search is off; the person can turn it on in Settings (Web search)");
   if (!String(query ?? "").trim()) throw new Error("give the search words in query");
+  return webOn();
 }
+// Hosts the page's Content-Security-Policy refused: web search was turned on
+// after the page loaded, so the browser may reach them only after a reload.
+const cspRefused = new Set();
+document.addEventListener("securitypolicyviolation", (e) => { const h = webHostOf(e.blockedURI); if (h) cspRefused.add(h); });
+// GDELT answers at most one request per 5 seconds from an address; a faster one
+// gets HTTP 429 without CORS headers, which the browser reports as "Failed to fetch".
+const WEB_GAP = { [GDELT_HOST]: 5500 };
+const webLast = {};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function webFetch(url, name) {
   log("INFO", "assistant", `🌐 searching the web (${name}): ${url.split("?")[0]}`);
   S.webUsed = true;
+  const host = webHostOf(url), gap = WEB_GAP[host] ?? 0;
+  const once = async () => {
+    const wait = (webLast[host] ?? 0) + gap - Date.now();
+    if (wait > 0) await sleep(wait);
+    webLast[host] = Date.now();
+    return fetch(url, { headers: { accept: "application/json" }, credentials: "omit", referrerPolicy: "no-referrer" });
+  };
   let r;
-  try { r = await fetch(url, { headers: { accept: "application/json" }, credentials: "omit", referrerPolicy: "no-referrer" }); }
-  catch (e) { throw new Error(`${name} could not be reached (${e.message}); after turning web search on, reload the page once`); }
+  try { r = await once(); }
+  catch (e) {
+    if (cspRefused.has(host)) throw new Error(`${name} could not be reached: web search was turned on after this page opened; reload the page once`);
+    if (!gap) throw new Error(`${name} could not be reached (${e.message})`);
+    try { r = await once(); } // busy (HTTP 429): once more after the gap
+    catch { throw new Error(`${name} is busy (it answers one request every few seconds); try again in a moment${host === GDELT_HOST ? ", or use search_reference" : ""}`); }
+  }
   if (!r.ok) throw new Error(`${name} answered HTTP ${r.status}`);
   try { return await r.json(); } catch { throw new Error(`${name} did not answer with JSON (too many requests? try again in a moment)`); }
 }
@@ -2626,8 +2653,9 @@ function askPermission(id, params, cell) {
 }
 // The tools the loop offers to a size: the registry entries tool-meta.js allows.
 function loopTools(size) {
-  const web = webOn(), custom = !!customUrl(S.site.webSearch, "x");
-  return toolList().filter((t) => loopAllows(t.name, size) && (META[t.name]?.category !== "Web search" || (web && (t.name !== "web_search" || custom)))).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
+  // The web tools are offered on or off (off, they say how to turn it on); web_search only with the installation's engine.
+  const custom = !!customUrl(S.site.webSearch, "x");
+  return toolList().filter((t) => loopAllows(t.name, size) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
 }
 // A typed command: run it and say true, or false when the text is no command.
 function runCommand(q) {

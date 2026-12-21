@@ -212,6 +212,7 @@ export default {
     why: ["why", "cause", "causes", "because"],
     search: ["where", "which", "find", "search"],
     sources: ["sources", "office", "statistics", "eurostat", "oecd", "cbs"],
+    web: ["internet", "web", "online", "wikipedia", "news", "look up", "google"],
     result: ["result", "results", "outcome", "value", "values"],
     series: ["series", "trend", "over time", "between", "year", "years"],
     set: ["set", "change", "to"],
