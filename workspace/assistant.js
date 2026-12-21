@@ -689,6 +689,17 @@ export class Assistant {
     } finally { clearTimeout(timer); }
   }
 
+  // A small JSON job of the build recipes (recipe.js AI_JOBS: check the
+  // columns, pick a recipe, a rule from words): one short request; the caller
+  // checks the answer and keeps its form when this fails (SPEC-006).
+  async json(msgs, schema, { size, task = "form" } = {}) {
+    await this.ensure(size);
+    const out = await this.#complete(msgs, schema, { task });
+    const parsed = P.parseModelOutput(out.text);
+    if (parsed.error) throw new Error(`the assistant's answer was not valid JSON (${parsed.error}); use the form`);
+    return parsed.workflow;
+  }
+
   stop() { this.llm.stop?.(); }
 
   // "Use it here": the tab that holds the assistant lets go of it. True when it did.

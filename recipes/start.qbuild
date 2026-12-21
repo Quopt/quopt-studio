@@ -1,0 +1,30 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "start",
+  "version": 1,
+  "kind": "start",
+  "title": "Start your own pipeline",
+  "goal": "Choose your data; the app looks at it and proposes what you can do with it.",
+  "group": "Start",
+  "words": [],
+  "any_tables": true,
+  "steps": [
+    {
+      "type": "ask", "ask": "data", "title": "Your data",
+      "card": {
+        "in": "Files you upload, or data that is already in this model. One table or several.",
+        "does": "The app reads the first 200 rows of each table: the columns, their type, how many values are missing, and which columns link one table to another.",
+        "out": "A short profile of your data, and proposals for what to do with it."
+      }
+    },
+    {
+      "type": "ask", "ask": "pick", "title": "What do you want to do with this data?",
+      "card": {
+        "in": "The profile of your data.",
+        "does": "Every recipe checks whether your data has what it needs. The three that fit best are on top; below them every recipe, by goal, and for the ones that do not fit, why not.",
+        "out": "The recipe you choose. It starts with your data and the columns it found already filled in; you check them."
+      }
+    }
+  ]
+}

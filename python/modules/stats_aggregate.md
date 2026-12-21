@@ -5,7 +5,7 @@
 
 ## What this step does
 
-*group by* names the columns whose combinations form the groups, for example `province`, or `province` and `year`. *aggregates* lists what to compute, one row each: a function (`count`, `missing`, `sum`, `mean`, `median`, `min`, `max`, `std`, `share`), the column it works on, and optionally a name for the result. The result has one row per group, ordered by the group values; rows with a missing group value form their own group, at the end. Without *group by* you get one row for the whole table. *weight* lets every row count as many times as its weight, and *totals* adds a last row over all rows.
+*group by* names the columns whose combinations form the groups, for example `province`, or `province` and `year`. *aggregates* lists what to compute, one row each: a function (`count`, `count_distinct`, `missing`, `sum`, `mean`, `median`, `min`, `max`, `std`, `share`), the column it works on, and optionally a name for the result. The result has one row per group, ordered by the group values; rows with a missing group value form their own group, at the end. Without *group by* you get one row for the whole table. *weight* lets every row count as many times as its weight, and *totals* adds a last row over all rows.
 
 ## The theory
 
@@ -50,6 +50,10 @@ A table of groups tells you about groups. If municipalities with more students h
 ### Spread and share
 
 `std` is the sample standard deviation, √(Σ (x − mean)² / (n − 1)): the typical distance of a value from the group mean. With one value there is no spread to estimate, so the result is missing. `share` is the group's part of the total: its sum of the column divided by the sum over all rows, or, without a column, its count divided by all rows. The shares of all groups add up to 1.
+
+### Counting different values
+
+`count_distinct` counts how many *different* values a column has in a group: the number of customers that used one card, or the number of products in an order. Missing values are not counted, and weights do not change the count, except that a row with weight 0 is left out. Without it you would need *Remove duplicates* first and then a count.
 
 ## Worked example
 

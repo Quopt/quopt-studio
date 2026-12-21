@@ -1,0 +1,95 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.rules",
+  "version": "1.0.0",
+  "title": "Flag rows by rules",
+  "description": "Flags rows by named rules, each a condition like amount > order_amount * 1.1 with a weight and a reason, adds a score and the reasons per row, and lists the flagged rows highest score first. For screening payments, claims or records. Reads the table whole, up to 1,000,000 rows.",
+  "aliases": [
+    "rules",
+    "business rules",
+    "flag rows",
+    "screening",
+    "red flags",
+    "fraud rules",
+    "exception rules",
+    "suspicious rows",
+    "scoring rules"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows to check, one per case."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The table with a 0/1 column per rule (rule_<name>), rule_score, rule_reasons and flagged."
+    },
+    {
+      "name": "flagged",
+      "type": "dataset",
+      "description": "Only the flagged rows, highest score first, with their reasons."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Per rule: the condition, its weight, how many rows meet it and which share of all rows."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "rules": {
+        "type": "array",
+        "default": [],
+        "description": "The rules, one per row: a name, a condition (when), a weight and the reason a reader gets. The reason may name columns in braces: amount {amount} above the order {order_amount}.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Short name: letters, digits and _, such as amount_above_order."
+            },
+            "when": {
+              "type": "string",
+              "format": "expression",
+              "description": "The condition, written as in Compute column: amount > order_amount * 1.1, is_missing(order_id), card_country != shipping_country."
+            },
+            "weight": {
+              "type": "number",
+              "default": 1,
+              "description": "How much the rule adds to the score when met."
+            },
+            "reason": {
+              "type": "string",
+              "default": "",
+              "description": "What a reader gets for a row that meets the rule; {column} is filled in with the row's value."
+            }
+          },
+          "required": [
+            "name",
+            "when"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "min_score": {
+        "type": "number",
+        "default": 1,
+        "description": "A row is flagged when its score reaches this value (1: any rule of weight 1)."
+      }
+    },
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_rules"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "pivot",
+  "version": 1,
+  "kind": "fragment",
+  "title": "Add a pivot table",
+  "goal": "Turn the result of a step into a cross table: rows by one or more columns, a column per value of another, with totals, subtotals and shares.",
+  "group": "Combine and report",
+  "words": ["pivot", "pivot table", "cross table", "crosstab", "draaitabel", "kruistabel", "totals", "subtotals", "percentages"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "data", "title": "The result to pivot", "from_step": true,
+      "columns": [
+        { "role": "rows", "title": "Rows", "many": true, "pick": true },
+        { "role": "key", "title": "A column for each value of", "pick": true },
+        { "role": "values", "title": "Values", "many": true, "optional": true, "type": "number", "pick": true }
+      ]
+    }
+  ],
+  "options": [
+    { "id": "fn", "title": "Combine the values by", "type": "choice", "default": "sum", "choices": [{ "value": "sum", "title": "Sum" }, { "value": "mean", "title": "Mean" }, { "value": "count", "title": "Count" }, { "value": "min", "title": "Smallest" }, { "value": "max", "title": "Largest" }] },
+    { "id": "row_totals", "title": "A total column", "type": "yesno", "default": true },
+    { "id": "column_totals", "title": "A total row", "type": "yesno", "default": true },
+    { "id": "subtotals", "title": "Subtotals per first row column", "type": "yesno", "default": false },
+    { "id": "percent", "title": "Show as share", "type": "choice", "default": "none", "choices": [{ "value": "none", "title": "No, the numbers" }, { "value": "row", "title": "% of the row" }, { "value": "column", "title": "% of the column" }, { "value": "total", "title": "% of the total" }] },
+    { "id": "export", "title": "Export the pivot table", "type": "yesno", "default": false }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which result?",
+      "card": { "in": "The steps of your pipeline.", "does": "You choose the step whose result you want as a pivot table.", "out": "{data:data}." } },
+    { "type": "ask", "ask": "roles", "title": "Rows, columns and values",
+      "card": { "in": "The columns of {data:data}.", "does": "You choose what goes down the side, which column gives the columns across, and which numbers fill the cells. Without values the cells count rows.", "out": "Rows {col:data.rows}, a column per {col:data.key}, values {col:data.values}." } },
+    { "type": "ask", "ask": "options", "options": ["fn", "row_totals", "column_totals", "subtotals", "percent", "export"], "title": "Totals and shares",
+      "card": { "in": "The cross table.", "does": "You choose how values are combined and which totals and shares you want.", "out": "{opt:fn}, shares: {opt:percent}." } },
+    { "type": "build", "title": "Add the steps",
+      "card": { "in": "Your answers.", "does": "Adds a pivot step after {data:data}, a table to show it and (if you want) an export. The rest of your pipeline stays as it is.", "out": "A pivot table you can tune in the step's settings." },
+      "pipeline": [
+        { "id": "pivot", "module": "data.pivot", "title": "Pivot table", "if": "has:data.values", "inputs": { "data": "@data" },
+          "params": { "rows": "{col:data.rows}", "key": "{col:data.key}",
+            "measures": [{ "$each": "{col:data.values}", "do": { "values": "{item}", "fn": "{opt:fn}", "name": "{item}" } }],
+            "row_totals": "{opt:row_totals}", "column_totals": "{opt:column_totals}", "subtotals": "{opt:subtotals}", "percent": "{opt:percent}" } },
+        { "id": "pivot_count", "module": "data.pivot", "title": "Pivot table (counts)", "if": "!has:data.values", "inputs": { "data": "@data" },
+          "params": { "rows": "{col:data.rows}", "key": "{col:data.key}", "fn": "count",
+            "row_totals": "{opt:row_totals}", "column_totals": "{opt:column_totals}", "subtotals": "{opt:subtotals}", "percent": "{opt:percent}" } },
+        { "id": "pivot_table", "module": "viz.table", "title": "Pivot table", "inputs": { "data": "pivot.data|pivot_count.data" }, "params": {} },
+        { "id": "export_pivot", "module": "out.export", "title": "Export the pivot table", "if": "opt:export", "inputs": { "data": "pivot.data|pivot_count.data" }, "params": { "format": "xlsx", "filename": "pivot", "sheet": "Pivot" } }
+      ] },
+    { "type": "run", "title": "Run",
+      "card": { "in": "{data:data}.", "does": "Runs the pipeline.", "out": "A pivot table of {rows:pivot.data} rows." } }
+  ]
+}

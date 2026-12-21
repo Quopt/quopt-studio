@@ -81,6 +81,15 @@ export const AGENT_INTENTS = [
   { id: "export_notebook", changes: true, kind: "tool", description: "Download the notebook as Markdown, HTML or JSON", params: { format: { enum: ["md", "html", "json"] } }, required: [] },
   { id: "undo", kind: "tool", description: "Undo the last change the assistant or a tool made (pipeline, variants, scenarios, texts)" },
   { id: "redo", kind: "tool", description: "Make the last undone change again" },
+  // Build recipes, "Start your own pipeline" (owner, 2026-12-21; SPEC-006): a recipe asks which
+  // data and columns play which part and a few options, then adds ordinary steps to the pipeline.
+  { id: "find_recipes", kind: "tool", description: "The build recipes (ready-made pipelines for a goal: screen payments for fraud, remove duplicates, combine files into a report, make norms, add a pivot table), optionally matching words", params: { words: S }, required: [] },
+  { id: "read_recipe", kind: "tool", description: "One build recipe: the tables and columns it needs, its options, and per step what goes in, what happens and what comes out, with the pipeline steps it adds", params: { recipe: S }, required: ["recipe"] },
+  { id: "start_recipe", kind: "tool", description: "Start a build recipe in the window “Start your own pipeline” (recipe start: choose data first and get proposals); data: the data names, as a list for start or {table role: name}; words: what the person wants", params: { recipe: S, data: { type: ["array", "object"] }, words: S }, required: [] },
+  { id: "read_recipe_state", kind: "tool", description: "Where the running build recipe is: the current question with its card, the choices (data, columns, options, the columns a rule may use, the proposed recipes) and the answers so far" },
+  { id: "answer_recipe_question", kind: "tool", description: "Answer the current question of the running build recipe: data {role: name} (start: {tables: [names]}), columns {\"table.role\": column}, options {id: value}, rules [{name, when, reason}], pick {recipe: id}, confirm true/false; at the run step it runs the pipeline", params: { answer: { type: ["object", "array", "boolean"] } }, required: ["answer"] },
+  { id: "build_recipe", changes: true, kind: "tool", description: "At the build step of the running recipe: add its steps to the model pipeline with the answers filled in (replaces the steps of the same recipe when it runs again)" },
+  { id: "rerun_recipe", kind: "tool", description: "Start the build recipe this model was built with again, with the answers of last time filled in" },
   // Web search (owner, 2026-12-20): opt-in, off until the person turns it on in Settings (web-search.js).
   { id: "search_news", kind: "tool", description: "Search news articles on the internet (GDELT) by words, optionally a source country (two letters, e.g. NL) and a period (from, to: 2020 or 2020-03): title, date, source and link; says so when web search is off in Settings", params: { query: S, country: S, from: S, to: S, max: I }, required: ["query"] },
   { id: "search_reference", kind: "tool", description: "Look up background, a formula or a definition on the internet (Wikipedia): a short excerpt and link per page, in the language given (en, nl); says so when web search is off in Settings", params: { query: S, lang: S, max: I }, required: ["query"] },
@@ -154,6 +163,8 @@ export const META = {
   create_variant: tool("Model", "W"), set_variant_value: tool("Model", "W"), delete_variant: tool("Model", "W"),
   create_scenario: tool("Model", "W"), edit_scenario: tool("Model", "W"), delete_scenario: tool("Model", "W"),
   save_model: tool("Model", "W"), export_notebook: tool("Notebook", "W"), undo: tool("App and help", "W"), redo: tool("App and help", "W"),
+  find_recipes: tool("Pipeline and steps", "L"), read_recipe: tool("Pipeline and steps", "L"), read_recipe_state: tool("Pipeline and steps", "L"),
+  start_recipe: tool("Pipeline and steps", "U"), answer_recipe_question: tool("Pipeline and steps", "R"), build_recipe: tool("Pipeline and steps", "W"), rerun_recipe: tool("Pipeline and steps", "U"),
   search_news: tool("Web search", "L"), search_reference: tool("Web search", "L"), web_search: tool("Web search", "L"), set_web_search: m("Web search", "U"),
 };
 

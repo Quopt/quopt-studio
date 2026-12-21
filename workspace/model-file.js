@@ -24,7 +24,7 @@ import { mappingProblems } from "./compare.js";
 export const FORMAT = "1.0";
 export const PIPELINE_VERSION = "1.0"; // a pipeline's schema_version (SPEC-002)
 export const SIZES = ["XS", "S", "M", "L", "XL"];
-const TOP = ["_copyright", "qs_model", "id", "title", "version", "assistant", "data", "catalogues", "variants", "scenarios", "mappings", "pipeline", "analyses", "notebook", "provenance"];
+const TOP = ["_copyright", "qs_model", "id", "title", "version", "assistant", "data", "catalogues", "variants", "scenarios", "mappings", "pipeline", "analyses", "recipe", "notebook", "provenance"];
 
 export function newModel(pipeline, { id, title } = {}) {
   return {

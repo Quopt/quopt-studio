@@ -1,0 +1,72 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "join_report",
+  "version": 1,
+  "title": "Combine two files into a report",
+  "goal": "Link two tables on a shared key, then make a list, totals per group and a chart.",
+  "group": "Combine and report",
+  "words": ["join", "combine", "link", "merge", "lookup", "report", "totals", "koppelen", "rapport", "rapportage", "vlookup"],
+  "min_size": "XS",
+  "preview": { "kind": "link", "from": "main.key", "to": "other.key", "text": "{overlap} of the keys in the main table are found in the other table." },
+  "tables": [
+    {
+      "role": "main", "title": "Main table",
+      "columns": [
+        { "role": "key", "title": "Key to the other table", "refers": "other.key", "hints": ["id", "code", "key", "number", "nr"] },
+        { "role": "group", "title": "Group by", "optional": true, "type": "text", "hints": ["category", "group", "type", "region", "department", "segment", "status", "categorie", "afdeling"] },
+        { "role": "value", "title": "Numbers to add up", "optional": true, "many": true, "type": "number", "hints": ["amount", "total", "revenue", "sales", "price", "quantity", "bedrag", "omzet", "aantal"] }
+      ]
+    },
+    {
+      "role": "other", "title": "Table with details",
+      "columns": [
+        { "role": "key", "title": "Key", "key": true, "hints": ["id", "code", "key", "number", "nr"] },
+        { "role": "group", "title": "Group by (from this table)", "optional": true, "type": "text", "hints": ["category", "group", "type", "region", "segment", "categorie"] }
+      ]
+    }
+  ],
+  "options": [
+    { "id": "how", "title": "Rows without a match", "type": "choice", "default": "left", "choices": [{ "value": "left", "title": "Keep them (empty details)" }, { "value": "inner", "title": "Leave them out" }] },
+    { "id": "chart", "title": "Make a chart of the totals", "type": "yesno", "default": true },
+    { "id": "chart_type", "title": "Chart type", "type": "choice", "default": "bar", "if": "opt:chart", "choices": [{ "value": "bar", "title": "Bars" }, { "value": "column", "title": "Columns" }, { "value": "pie", "title": "Pie" }] },
+    { "id": "export", "title": "Export the combined table and the totals", "type": "yesno", "default": false }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which two tables?",
+      "card": { "in": "Your tables.", "does": "You choose the main table (one row per record you report on) and the table with details.", "out": "{data:main} with details from {data:other}." } },
+    { "type": "ask", "ask": "roles", "title": "Which columns?",
+      "card": { "in": "The columns of both tables.", "does": "The app proposes the key that links them, a column to group by and the numbers to add up.", "out": "Link {col:main.key} to {col:other.key}; group by {col:main.group}." } },
+    { "type": "ask", "ask": "options", "options": ["how", "chart", "chart_type", "export"], "title": "What should the report show?",
+      "card": { "in": "The linked table.", "does": "You choose what happens to rows without a match, and whether there is a chart and an export.", "out": "A list, totals and (if you want) a chart." } },
+    { "type": "build", "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds steps that link the tables, count and add up per group, and show a table and a chart.", "out": "A pipeline you can run and tune." },
+      "pipeline": [
+        { "id": "combined", "module": "data.join", "title": "Link {data:main} to {data:other}", "inputs": { "left": "@main", "right": "@other" },
+          "params": { "how": "{opt:how}", "left_on": ["{col:main.key}"], "right_on": ["{col:other.key}"] } },
+        { "id": "combined_table", "module": "viz.table", "title": "Combined list", "inputs": { "data": "combined.data" }, "params": { "max_rows": 500 } },
+        { "id": "totals", "module": "stats.aggregate", "title": "Totals per group", "if": "has:main.group", "inputs": { "data": "combined.data" },
+          "params": {
+            "group_by": [
+              { "if": "has:main.group", "$each": "{col:main.group@combined}", "do": "{item}" },
+              { "if": "has:other.group", "$each": "{col:other.group@combined}", "do": "{item}" }
+            ],
+            "aggregates": [
+              { "fn": "count", "name": "rows" },
+              { "if": "has:main.value", "$each": "{col:main.value@combined}", "do": { "fn": "sum", "column": "{item}", "name": "total_{item}" } }
+            ]
+          } },
+        { "id": "totals_table", "module": "viz.table", "title": "Totals per group", "if": "has:main.group", "inputs": { "data": "totals.data" }, "params": { "totals": true } },
+        { "id": "totals_chart", "module": "viz.chart", "title": "Chart of the totals", "if": "has:main.group and opt:chart", "inputs": { "data": "totals.data" },
+          "params": { "x": "{col:main.group@combined}", "type": "{opt:chart_type}", "title": "Totals per {col:main.group}",
+            "primary": [
+              { "if": "has:main.value", "$each": "{col:main.value@combined}", "do": "total_{item}" },
+              { "if": "!has:main.value", "$each": "rows", "do": "rows" }
+            ] } },
+        { "id": "export_combined", "module": "out.export", "title": "Export the combined table", "if": "opt:export", "inputs": { "data": "combined.data" }, "params": { "format": "xlsx", "filename": "combined", "sheet": "Combined" } },
+        { "id": "export_totals", "module": "out.export", "title": "Export the totals", "if": "opt:export and has:main.group", "inputs": { "data": "totals.data" }, "params": { "format": "xlsx", "filename": "totals", "sheet": "Totals" } }
+      ] },
+    { "type": "run", "title": "Run and look at the report",
+      "card": { "in": "{data:main} and {data:other}.", "does": "Runs the pipeline.", "out": "{rows:combined.data} combined rows; {rows:totals.data} groups." } }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "renorm",
+  "version": 1,
+  "title": "Make new norms for a test",
+  "goal": "Turn the raw scores of a new norm sample into percentiles and norm scores (T, stanine, sten, IQ scale), per norm group or continuously by age.",
+  "group": "Tests and questionnaires",
+  "words": ["norms", "norm", "renorm", "norm table", "raw score", "percentile", "stanine", "t score", "psychological test", "normering", "hernormeren", "normen"],
+  "min_size": "XS",
+  "preview": { "kind": "rows", "table": "data", "text": "A norm sample of {rows} people." },
+  "tables": [
+    {
+      "role": "data", "title": "The norm sample",
+      "columns": [
+        { "role": "score", "title": "Raw score", "type": "number", "hints": ["raw score", "raw", "score", "total", "total score", "ruwe score", "ruw", "totaal"] },
+        { "role": "groups", "title": "Norm groups", "optional": true, "many": true, "hints": ["sex", "gender", "age group", "age band", "education", "level", "geslacht", "leeftijdsgroep", "opleiding"] },
+        { "role": "age", "title": "Age (for continuous norms)", "optional": true, "type": "number", "hints": ["age", "age in years", "leeftijd"] },
+        { "role": "weight", "title": "Weight", "optional": true, "type": "number", "hints": ["weight", "gewicht"] }
+      ]
+    }
+  ],
+  "options": [
+    { "id": "method", "title": "How to norm", "type": "choice", "default": "groups", "choices": [{ "value": "groups", "title": "A norm table per group" }, { "value": "continuous", "title": "Continuous by age (needs an age column)" }] },
+    { "id": "min_group", "title": "Smallest norm group", "type": "number", "default": 100, "min": 10, "max": 10000, "if": "opt:method=groups", "why": "Smaller groups are flagged: their norms are not reliable." },
+    { "id": "scale", "title": "Norm scale", "type": "choice", "default": "T", "if": "opt:method=continuous", "choices": [{ "value": "T", "title": "T (50, 10)" }, { "value": "z", "title": "z (0, 1)" }, { "value": "IQ", "title": "IQ scale (100, 15)" }, { "value": "wechsler", "title": "Wechsler subtest (10, 3)" }] },
+    { "id": "export", "title": "Export the norm table", "type": "yesno", "default": true }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which norm sample?",
+      "card": { "in": "Your tables.", "does": "You choose the table with one row per person of the norm sample.", "out": "{data:data}." } },
+    { "type": "ask", "ask": "roles", "title": "Which columns?",
+      "card": { "in": "The columns of {data:data}.", "does": "You say which column holds the raw score, and optionally the norm groups, the age and a weight.", "out": "Raw score {col:data.score}, norm groups {col:data.groups}." } },
+    { "type": "ask", "ask": "options", "options": ["method", "min_group", "scale", "export"], "title": "How to norm?",
+      "card": { "in": "The raw scores.", "does": "A norm table per group counts, for every raw score, how many people score lower. Continuous norms fit a smooth curve over age, so every age gets its own norms.", "out": "Norms per {opt:method}." } },
+    { "type": "build", "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds the norm step, a table of the norms and (if you want) an export.", "out": "A pipeline you can run and tune." },
+      "pipeline": [
+        { "id": "norms", "module": "psy.norm_table", "title": "Norm table per group", "if": "opt:method=groups", "inputs": { "data": "@data" },
+          "params": { "score": "{col:data.score}", "groups": [{ "if": "has:data.groups", "$each": "{col:data.groups}", "do": "{item}" }], "weight": "", "min_group": "{opt:min_group}" } },
+        { "id": "cnorms", "module": "psy.continuous_norms", "title": "Continuous norms by age", "if": "opt:method=continuous and has:data.age", "inputs": { "data": "@data" },
+          "params": { "score": "{col:data.score}", "age": "{col:data.age}", "scale": "{opt:scale}" } },
+        { "id": "norms_table", "module": "viz.table", "title": "The norm table", "inputs": { "data": "norms.norms|cnorms.norms" }, "params": { "max_rows": 1000 } },
+        { "id": "groups_table", "module": "viz.table", "title": "Size of the norm groups", "if": "opt:method=groups", "inputs": { "data": "norms.groups" }, "params": {} },
+        { "id": "export_norms", "module": "out.export", "title": "Export the norm table", "if": "opt:export", "inputs": { "data": "norms.norms|cnorms.norms" }, "params": { "format": "xlsx", "filename": "norms", "sheet": "Norms" } }
+      ] },
+    { "type": "run", "title": "Run and check the norms",
+      "card": { "in": "{data:data}.", "does": "Runs the pipeline. Check the groups that are too small before you use the norms.", "out": "{rows:norms.norms} rows in the norm table." } }
+  ]
+}

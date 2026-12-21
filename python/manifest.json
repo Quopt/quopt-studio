@@ -299,6 +299,22 @@
       "src": "python/modules/data_distinct.py"
     },
     {
+      "dest": "modules/data_dedupe.json",
+      "src": "python/modules/data_dedupe.json"
+    },
+    {
+      "dest": "modules/data_dedupe.py",
+      "src": "python/modules/data_dedupe.py"
+    },
+    {
+      "dest": "modules/data_rules.json",
+      "src": "python/modules/data_rules.json"
+    },
+    {
+      "dest": "modules/data_rules.py",
+      "src": "python/modules/data_rules.py"
+    },
+    {
       "dest": "modules/data_sample.json",
       "src": "python/modules/data_sample.json"
     },

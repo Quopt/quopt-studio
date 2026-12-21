@@ -1,0 +1,121 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.dedupe",
+  "version": "1.0.0",
+  "title": "Find duplicate records",
+  "description": "Finds rows of one table that are the same record, also when names or addresses are spelled differently: compares the chosen columns after removing case, accents and punctuation, joins matches into groups and keeps one row per group (first, last or the most complete). Reads the table whole, up to 1,000,000 rows.",
+  "aliases": [
+    "deduplicate",
+    "dedupe",
+    "duplicate records",
+    "fuzzy duplicates",
+    "record linkage",
+    "merge duplicates",
+    "ontdubbelen",
+    "master data cleaning"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The table with possible duplicates."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "One row per record: the kept row of every group."
+    },
+    {
+      "name": "groups",
+      "type": "dataset",
+      "description": "Every row of a group with more than one row: group number, size, kept (1 or 0), similarity to the kept row and the row number, then the row itself."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Rows, records, rows removed, groups with duplicates, pairs compared and the threshold."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "columns": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The columns that together say which record a row is, such as name, address and city."
+      },
+      "match": {
+        "type": "string",
+        "enum": [
+          "similar",
+          "exact"
+        ],
+        "default": "similar",
+        "description": "similar: alike at or above the threshold; exact: equal after removing case, accents and punctuation."
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "jaro_winkler",
+          "levenshtein",
+          "token_set"
+        ],
+        "default": "jaro_winkler",
+        "description": "jaro_winkler (good for names), levenshtein (edits), token_set (word order and extra words do not matter)."
+      },
+      "threshold": {
+        "type": "number",
+        "default": 0.9,
+        "minimum": 0.01,
+        "maximum": 1,
+        "description": "Lowest record similarity, from 0 to 1, that counts as the same record."
+      },
+      "block_on": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Optional: columns that must be exactly equal before two rows are compared, such as a postcode or a birth date. Much faster on large tables."
+      },
+      "keep": {
+        "type": "string",
+        "enum": [
+          "most_complete",
+          "first",
+          "last"
+        ],
+        "default": "most_complete",
+        "description": "Which row of a group stays: the one with the most filled columns, the first or the last."
+      },
+      "ignore_words": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Words to leave out before comparing, such as bv, ltd, the."
+      },
+      "max_pairs": {
+        "type": "integer",
+        "default": 2000000,
+        "minimum": 1000,
+        "description": "The most pairs the step compares; above it, it asks for block_on columns."
+      }
+    },
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_dedupe"
+  }
+}

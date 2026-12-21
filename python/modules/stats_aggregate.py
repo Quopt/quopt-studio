@@ -28,6 +28,9 @@ Aggregates (missing values in the column are left out; `missing` counts them):
 - sum, mean, median, min, max, std (sample standard deviation, n - 1)
 - share: the group's sum of the column as a fraction of the total sum
   (without a column: the group's count as a fraction of all rows)
+- count_distinct: how many different values the column has in the group
+  (text or numbers; missing values are not counted; weights do not matter,
+  except that a row with weight 0 is left out)
 
 With a `weight` column every row counts `weight` times: count becomes the sum
 of the weights, sum is Σ w·x, mean Σ w·x / Σ w, median the weighted median
@@ -42,7 +45,7 @@ import numpy as np
 
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
 
-FNS = ("count", "missing", "sum", "mean", "median", "min", "max", "std", "share")
+FNS = ("count", "count_distinct", "missing", "sum", "mean", "median", "min", "max", "std", "share")
 _MISSING_KEY = "\x00missing"
 
 
@@ -126,13 +129,15 @@ def plan(params, schema):
         fn, col = a.get("fn"), (a.get("column") or None)
         if fn not in FNS:
             raise ValueError(f"aggregates[{i}]: fn must be one of {', '.join(FNS)}")
+        if col is None and fn == "count_distinct":
+            raise ValueError(f"aggregates[{i}]: count_distinct needs a column")
         if col is None and fn not in ("count", "share"):
             raise ValueError(f"aggregates[{i}]: {fn} needs a column")
         if col is not None:
             if col not in schema:
                 raise ValueError(f"aggregates[{i}]: column '{col}' does not exist. Columns: {schema.names}")
-            if schema[col].type != NUMBER and fn not in ("count", "missing"):
-                raise ValueError(f"aggregates[{i}]: column '{col}' is text; {fn} needs a number column (count and missing work on text)")
+            if schema[col].type != NUMBER and fn not in ("count", "count_distinct", "missing"):
+                raise ValueError(f"aggregates[{i}]: column '{col}' is text; {fn} needs a number column (count, count_distinct and missing work on text)")
         name = (a.get("name") or "").strip() or (fn if col is None else f"{fn}_{col}")
         out.append((fn, col, name))
     names = group + [n for _, _, n in out]
@@ -158,6 +163,14 @@ def combine(params, ctx, inputs=None):
         if col is not None and col not in cols:
             a = T[col]
             cols[col] = a.astype(float) if T.schema[col].type == NUMBER else np.array([0.0 if v is not None else np.nan for v in a])
+    raw = {col: T[col].tolist() for fn, col, _ in aggs if fn == "count_distinct"}
+
+    def distinct(col, idx):
+        vals = raw[col]
+        return float(len({vals[i] for i in idx if w[i] > 0 and not (vals[i] is None or (isinstance(vals[i], float) and vals[i] != vals[i]))}))
+
+    def value(fn, col, idx, x):
+        return distinct(col, idx) if fn == "count_distinct" else _agg(fn, None if col is None else x, w[idx], totals.get(col), total_n)
     totals = {c: float((np.where(np.isnan(a), 0, a) * w).sum()) for c, a in cols.items()}
     total_n = float(w.sum())
     if group:
@@ -171,9 +184,9 @@ def combine(params, ctx, inputs=None):
     rows = []
     for k, idx in groups:
         label = [None if v in (_MISSING_KEY, np.inf) else v for v in k]
-        rows.append(label + [_agg(fn, None if col is None else cols[col][idx], w[idx], totals.get(col), total_n) for fn, col, _ in aggs])
+        rows.append(label + [value(fn, col, idx, None if col is None else cols[col][idx]) for fn, col, _ in aggs])
     if params.get("totals") and group:
         label = ["Total" if T.schema[g].type == STRING else None for g in group]
-        rows.append(label + [_agg(fn, None if col is None else cols[col], w, totals.get(col), total_n) for fn, col, _ in aggs])
+        rows.append(label + [value(fn, col, np.arange(n), None if col is None else cols[col]) for fn, col, _ in aggs])
     rows = [[None if isinstance(v, float) and np.isnan(v) else v for v in r] for r in rows]
     return {"data": Batch.from_rows(schema, rows)}

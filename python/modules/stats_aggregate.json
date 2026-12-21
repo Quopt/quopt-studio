@@ -4,7 +4,7 @@
   "id": "stats.aggregate",
   "version": "1.0.0",
   "title": "Group and aggregate",
-  "description": "Groups the rows by one or more columns and computes count, missing, sum, mean, median, min, max, standard deviation or share per group, optionally weighted, with an optional total row. Missing values are left out of each statistic. The table is read whole, up to 1,000,000 rows.",
+  "description": "Groups the rows by one or more columns and computes count, count of different values, missing, sum, mean, median, min, max, standard deviation or share per group, optionally weighted, with an optional total row. Missing values are left out of each statistic. The table is read whole, up to 1,000,000 rows.",
   "kind": "combine",
   "mergeable": false,
   "origin": "builtin",
@@ -21,7 +21,7 @@
         "items": {
           "type": "object",
           "properties": {
-            "fn": { "type": "string", "enum": ["count", "missing", "sum", "mean", "median", "min", "max", "std", "share"] },
+            "fn": { "type": "string", "enum": ["count", "count_distinct", "missing", "sum", "mean", "median", "min", "max", "std", "share"] },
             "column": { "type": "string", "default": "", "description": "The column to summarise. count and share work without one." },
             "name": { "type": "string", "default": "", "description": "Name of the result column. Empty = fn_column, like mean_income." }
           },

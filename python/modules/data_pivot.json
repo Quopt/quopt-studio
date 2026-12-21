@@ -4,7 +4,7 @@
   "id": "data.pivot",
   "version": "1.0.0",
   "title": "Pivot to columns",
-  "description": "Long to wide: one column per value of a key column, holding the values per group of row columns, combined by sum, mean, count, min, max or first when a group has a key more than once. Reads the table whole, up to 1,000,000 rows.",
+  "description": "Long to wide: one column per value of a key column, holding the values per group of row columns, combined by sum, mean, count, min, max or first when a group has a key more than once. As a pivot table: several measures, row and column totals, subtotals and percentages. Reads the table whole, up to 1,000,000 rows.",
   "kind": "combine",
   "mergeable": false,
   "origin": "builtin",
@@ -50,6 +50,41 @@
           "first"
         ],
         "default": "sum"
+      },
+      "measures": {
+        "type": "array",
+        "default": [],
+        "description": "For a pivot table with several numbers per key: one row per measure, a values column, a function and a name; the new columns are called <key value>_<name>. Empty: values and fn above.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "values": { "type": "string", "format": "column", "description": "The column to combine. Not needed for count." },
+            "fn": { "type": "string", "enum": ["sum", "mean", "count", "min", "max", "first"], "default": "sum" },
+            "name": { "type": "string", "default": "", "description": "Name of the measure in the new column names. Empty: fn_values, like sum_amount." }
+          },
+          "additionalProperties": false
+        }
+      },
+      "row_totals": {
+        "type": "boolean",
+        "default": false,
+        "description": "Add a Total column per measure, computed over all the group's rows (a mean stays a mean)."
+      },
+      "column_totals": {
+        "type": "boolean",
+        "default": false,
+        "description": "Add a last Total row over all rows."
+      },
+      "subtotals": {
+        "type": "boolean",
+        "default": false,
+        "description": "Add a Subtotal row after each value of the first row column (needs two or more row columns)."
+      },
+      "percent": {
+        "type": "string",
+        "enum": ["none", "row", "column", "total"],
+        "default": "none",
+        "description": "Show sums and counts as a share (0 to 1) of the row total, the column total or the grand total."
       },
       "max_columns": {
         "type": "integer",

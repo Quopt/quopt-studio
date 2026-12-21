@@ -24,7 +24,7 @@ import { PACKS } from "../locales/index.js";
 export const CATEGORIES = [
   { id: "get", title: "Get data", text: "Read files, web APIs, statistical offices and the data in the model", fits: (id) => id.startsWith("io.") },
   { id: "prepare", title: "Clean and prepare", text: "Types, new columns, filters, missing values, recoding, dates, text, weights",
-    fits: (id) => ["data.cast", "data.compute", "data.filter", "data.missing", "data.recode", "data.text", "data.dates", "data.validate", "data.select", "data.sort", "data.distinct", "data.sample", "data.head", "data.bin", "data.rank", "data.weight", "data.window", "data.split", "stats.outliers"].includes(id) },
+    fits: (id) => ["data.cast", "data.compute", "data.filter", "data.missing", "data.recode", "data.text", "data.dates", "data.validate", "data.select", "data.sort", "data.distinct", "data.sample", "data.head", "data.bin", "data.rank", "data.weight", "data.window", "data.split", "stats.outliers", "data.dedupe", "data.rules"].includes(id) },
   { id: "combine", title: "Combine and reshape", text: "Join, stack, pivot, group and summarise, SQL", fits: (id) => id.startsWith("data.") || id === "stats.aggregate" },
   { id: "harmonise", title: "Compare and harmonise sources", text: "Units, frequency, reference period, age groups, seasonal adjustment", fits: (id) => id.startsWith("harm.") },
   { id: "describe", title: "Describe and count", text: "Summary statistics, frequencies, crosstabs, survey estimates, indices",

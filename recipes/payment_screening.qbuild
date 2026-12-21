@@ -1,0 +1,82 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "payment_screening",
+  "version": 1,
+  "title": "Screen payments for possible fraud",
+  "goal": "Link payments to their orders and flag the payments that break one or more rules, with the reasons, for someone to check.",
+  "group": "Find unusual records",
+  "words": ["fraud", "suspicious", "payments", "payment", "orders", "screening", "check payments", "audit", "fraude", "betalingen"],
+  "min_size": "XS",
+  "preview": { "kind": "link", "from": "payments.order", "to": "orders.order", "text": "{overlap} of the order numbers in the payments are found in the orders." },
+  "tables": [
+    {
+      "role": "payments", "title": "Payments",
+      "columns": [
+        { "role": "payment", "title": "Payment id", "key": true, "hints": ["payment id", "payment", "transaction id", "transaction", "betaling"] },
+        { "role": "order", "title": "Order number", "refers": "orders.order", "hints": ["order id", "order", "order number", "ordernummer"] },
+        { "role": "amount", "title": "Amount paid", "type": "number", "hints": ["amount", "paid", "payment amount", "bedrag"] },
+        { "role": "card", "title": "Card or account", "optional": true, "hints": ["card id", "card", "account", "iban", "rekening"] },
+        { "role": "customer", "title": "Customer", "optional": true, "hints": ["customer id", "customer", "client", "klant"] },
+        { "role": "card_country", "title": "Country of the card", "optional": true, "type": "text", "hints": ["card country", "issuer country", "country"] }
+      ]
+    },
+    {
+      "role": "orders", "title": "Orders",
+      "columns": [
+        { "role": "order", "title": "Order number", "key": true, "hints": ["order id", "order", "order number", "ordernummer"] },
+        { "role": "amount", "title": "Order amount", "type": "number", "hints": ["order amount", "amount", "total", "order total", "bedrag"] },
+        { "role": "country", "title": "Delivery country", "optional": true, "type": "text", "hints": ["shipping country", "delivery country", "country", "land"] }
+      ]
+    }
+  ],
+  "options": [
+    { "id": "margin", "title": "Allowed difference between paid and ordered", "type": "number", "default": 0.1, "min": 0, "max": 1, "why": "0.1 means a payment up to 10% above the order amount is fine (shipping, rounding)." },
+    { "id": "shared_card", "title": "Customers on one card before it counts as shared", "type": "number", "default": 3, "min": 2, "max": 100, "why": "Families share a card; many customers on one card is a known fraud pattern." },
+    { "id": "anomaly", "title": "Also flag unusually high amounts", "type": "yesno", "default": true, "why": "Compares each amount with the typical amount (median and spread), so it needs no threshold in euros." },
+    { "id": "unusual", "title": "How unusual (robust z)", "type": "number", "default": 5, "min": 2, "max": 20, "why": "5 flags only amounts far from the rest; 3 flags more." },
+    { "id": "export", "title": "Export the flagged payments to Excel", "type": "yesno", "default": false }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which data?",
+      "card": { "in": "Your tables.", "does": "You say which table holds the payments and which the orders.", "out": "Payments: {data:payments}. Orders: {data:orders}." } },
+    { "type": "ask", "ask": "roles", "title": "Which columns?",
+      "card": { "in": "The columns of {data:payments} and {data:orders}.", "does": "The app proposes which column is the order number, the amount and so on; you correct what is wrong. Card, customer and countries are optional: without them those rules are left out.", "out": "Order number {col:payments.order} links to {col:orders.order}; amount paid {col:payments.amount}, order amount {col:orders.amount}." } },
+    { "type": "ask", "ask": "options", "options": ["margin", "shared_card", "anomaly", "unusual", "export"], "title": "How strict?",
+      "card": { "in": "The rules of this recipe.", "does": "You set how much difference is allowed and when a card counts as shared.", "out": "Margin {opt:margin}, shared card from {opt:shared_card} customers, unusual amounts: {opt:anomaly}." } },
+    { "type": "ask", "ask": "rule", "title": "Rules of your own (optional)",
+      "card": { "in": "The columns after linking.", "does": "Add a rule in your own words, such as 'payment by card from another country above 500'. A larger assistant turns it into a condition; otherwise you write the condition yourself.", "out": "{rules} rules of your own." } },
+    { "type": "build", "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds steps to the pipeline: link payments to orders, number the payments per order, count customers per card, score unusual amounts, and apply the rules.", "out": "A pipeline you can run, change and run again." },
+      "pipeline": [
+        { "id": "linked", "module": "data.join", "title": "Link each payment to its order", "inputs": { "left": "@payments", "right": "@orders" },
+          "params": { "how": "left", "left_on": ["{col:payments.order}"], "right_on": ["{col:orders.order}"], "suffix": "_order" } },
+        { "id": "numbered", "module": "data.window", "title": "Number the payments of each order", "inputs": { "data": "linked.data" },
+          "params": { "order_by": "{col:payments.payment@linked}", "group_by": ["{col:payments.order@linked}"], "column": "{col:payments.amount@linked}", "function": "row_number", "into": "payment_number" } },
+        { "id": "per_card", "module": "stats.aggregate", "title": "Count the customers on each card", "if": "has:payments.card and has:payments.customer", "inputs": { "data": "@payments" },
+          "params": { "group_by": ["{col:payments.card}"], "aggregates": [{ "fn": "count_distinct", "column": "{col:payments.customer}", "name": "customers_on_card" }] } },
+        { "id": "with_card", "module": "data.join", "title": "Add the customers per card", "if": "has:payments.card and has:payments.customer", "inputs": { "left": "numbered.data", "right": "per_card.data" },
+          "params": { "how": "left", "on": ["{col:payments.card@numbered}"] } },
+        { "id": "unusual", "module": "ml.anomaly", "title": "Score unusual amounts", "if": "opt:anomaly", "inputs": { "data": "with_card.data|numbered.data" },
+          "params": { "features": ["{col:payments.amount@numbered}"], "method": "robust_z", "threshold": "{opt:unusual}" } },
+        { "id": "screened", "module": "data.rules", "title": "Apply the rules", "inputs": { "data": "unusual.data|with_card.data|numbered.data" },
+          "params": {
+            "min_score": 1,
+            "rules": [
+              { "name": "amount_mismatch", "when": "{col:payments.amount@numbered} > {col:orders.amount@numbered} * (1 + {opt:margin})", "reason": "paid {{col:payments.amount@numbered}} for an order of {{col:orders.amount@numbered}}" },
+              { "name": "no_order", "when": "is_missing({col:orders.amount@numbered})", "reason": "order {{col:payments.order@numbered}} not found" },
+              { "name": "paid_twice", "when": "payment_number > 1", "reason": "payment {payment_number} for the same order" },
+              { "if": "has:payments.card and has:payments.customer", "name": "shared_card", "when": "customers_on_card >= {opt:shared_card}", "reason": "card used by {customers_on_card} customers" },
+              { "if": "has:payments.card_country and has:orders.country", "name": "foreign_card", "when": "{col:payments.card_country@numbered} != {col:orders.country@numbered}", "reason": "card from {{col:payments.card_country@numbered}}, delivery to {{col:orders.country@numbered}}" },
+              { "if": "opt:anomaly", "name": "unusual_amount", "when": "anomaly == 1", "reason": "unusual amount {{col:payments.amount@numbered}}" },
+              { "$rules": true }
+            ]
+          } },
+        { "id": "flagged_table", "module": "viz.table", "title": "Flagged payments", "inputs": { "data": "screened.flagged" }, "params": { "max_rows": 500 } },
+        { "id": "rules_table", "module": "viz.table", "title": "How often each rule fired", "inputs": { "data": "screened.summary" }, "params": {} },
+        { "id": "export_flagged", "module": "out.export", "title": "Export the flagged payments", "if": "opt:export", "inputs": { "data": "screened.flagged" }, "params": { "format": "xlsx", "filename": "flagged_payments", "sheet": "Flagged" } }
+      ] },
+    { "type": "run", "title": "Run and look at the result",
+      "card": { "in": "{data:payments} with {data:orders}.", "does": "Runs the pipeline. Every flagged payment gets a score (the number of rules it breaks) and the reasons in words.", "out": "{rows:screened.flagged} flagged payments, the most suspicious first; a table of how often each rule fired." } }
+  ]
+}

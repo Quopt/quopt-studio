@@ -65,6 +65,7 @@ import { seriesFacts } from "./chart-facts.js";
 import * as Charts from "./charts.js";
 import { detectEnv, detectEnvAsync, supportReport, supportLine } from "./support.js";
 import { PROFILES, sdmxEntry, catalogueUrl, structureUrl, dimensionsOf, definitionDiffs } from "./sdmx.js";
+import { createRecipeUI } from "./recipe-ui.js";
 
 const WORKSPACE = new URL("../../", import.meta.url);
 const $ = (id) => document.getElementById(id);
@@ -2176,7 +2177,7 @@ const HANDLERS = {
 // language model (and for scripts, QuoptStudio.do). The app computes; a tool
 // never asks the language model. Changes keep the workspace undo (tool_undo).
 const toolUndo = { done: [], undone: [] }; // model snapshots around changes made by tools
-const MODEL_KEYS = ["title", "description", "data", "catalogues", "variants", "scenarios", "mappings", "pipeline", "analyses", "assistant", "tour", "notebook", "provenance"];
+const MODEL_KEYS = ["title", "description", "data", "catalogues", "variants", "scenarios", "mappings", "pipeline", "analyses", "recipe", "assistant", "tour", "notebook", "provenance"];
 function modelSnap() {
   const m = JSON.parse(serializeModel(S.model));
   return JSON.stringify(Object.fromEntries(MODEL_KEYS.filter((k) => k in m).map((k) => [k, m[k]])));
@@ -2664,6 +2665,39 @@ const AGENT_HANDLERS = {
   },
 };
 Object.assign(HANDLERS, AGENT_HANDLERS);
+// Build recipes, "Start your own pipeline" (owner, 2026-12-21; SPEC-006): the
+// window and the assistant's recipe tools share one session (recipe-ui.js).
+const recipes = createRecipeUI({
+  esc, log,
+  fetchText,
+  model: () => S.model,
+  results: () => S.results.model,
+  size: () => S.size ?? null,
+  readTable: async (name, n) => {
+    const e = S.model.data?.[name];
+    if (e?.embedded) return { schema: e.embedded.columns.map((c) => (typeof c === "string" ? { name: c } : { name: c.name, type: c.type })), rows: e.embedded.rows.slice(0, n), num_rows: e.embedded.rows.length };
+    const d = S.datasets.find((x) => x.name === name);
+    if (!d) throw new Error(`no data named '${name}'`);
+    return readHead(d, n);
+  },
+  rowsOf: (name) => S.model.data?.[name]?.embedded?.rows.length ?? S.datasets.find((x) => x.name === name)?.rows ?? null,
+  sourceFor: (name) => { if (S.model.data?.[name]?.embedded) return { module: "io.embedded_source", version: defVersion("io.embedded_source") ?? "1.0.0", params: {} }; const k = sourceStepFor(S.datasets.find((x) => x.name === name) ?? { name, ...(S.model.data?.[name] ?? {}) }); return { ...k, version: defVersion(k.module) }; },
+  versionOf: (id) => defVersion(id),
+  // Through build_recipe (runIntent or QuoptStudio.do), which keeps the tool undo.
+  addSteps: (steps, rec, replace = []) => {
+    const wf = S.model.pipeline;
+    wf.steps = wf.steps.filter((x) => !replace.includes(x.id)).concat(steps);
+    S.model.recipe = rec;
+    S.dirty = true; S.results.model = null; S.sel.model = steps.at(-1)?.id ?? S.sel.model;
+    remember();
+    route();
+  },
+  tool: (id, params = {}) => QS_API.do(id, params, { origin: "user" }),
+  run: async () => { await runPipeline("model"); return S.results.model ?? null; },
+  aiJson: (msgs, schema) => assistant.json(msgs, schema, { size: S.size }),
+  openAddData: () => HANDLERS.open_add_data({}),
+});
+Object.assign(HANDLERS, recipes.handlers);
 // Web search (owner, 2026-12-20; web-search.js): off until the person turns it on in
 // Settings. Turning it on adds the services' hosts to the data hosts, so the
 // Content-Security-Policy lets the browser reach them after a reload; off removes them.
@@ -5830,7 +5864,8 @@ function renderModel() {
     ${loopsCard(m)}
     ${aboutCard(m)}
    </div>
-   <aside class="pane w320 right" tabindex="0" aria-label="Open an example"><h3>Open an example</h3><div id="m-examples">${examplesHTML(m)}</div>
+   <aside class="pane w320 right" tabindex="0" aria-label="Open an example"><h3>Build my own</h3><div class="pad"><button class="primary" id="m-recipe">✦ Start your own pipeline</button><div class="small muted">Choose your data; the app looks at it, proposes what to do with it and builds the pipeline with you.${m.recipe?.id ? `<br>Built with “${esc(recipes.recipeTitle(m.recipe.id))}”. <button id="m-rerun">Run that recipe again</button>` : ""}</div></div>
+   <h3>Open an example</h3><div id="m-examples">${examplesHTML(m)}</div>
    <h3>Start link</h3><div class="pad small muted">Open the workspace with a model: <span class="mono">workspace.html?model=models/…qs</span>. Everyone who opens that link sees the same model.</div>
    <h3>Before it runs</h3><div class="pad small muted">Opening a model reads only the file and the statistics at rest. Nothing runs until you press Run.</div></aside></div></div>`;
   wireRelations($("v-model") ?? document);
@@ -5839,6 +5874,8 @@ function renderModel() {
   $("m-openurl").onclick = () => openFromURL($("m-url").value.trim()).catch((e) => log("ERROR", "model", e.message));
   $("m-save").onclick = () => { if (S.dirty) S.model.version += 1; S.dirty = false; saveModel(); remember(); renderModel(); };
   $("m-check").onclick = checkSources;
+  $("m-recipe").onclick = () => recipes.open();
+  $("m-rerun")?.addEventListener("click", () => recipes.handlers.rerun_recipe().then(() => recipes.open()).catch((e) => toast(e.message)));
   $("m-tour")?.addEventListener("click", () => { startTour(true); saveTour(); });
   $("m-tourstep")?.addEventListener("click", () => QS_API.do("add_tour_step", { title: "New step", text: "" }, { origin: "user" }).then(() => { renderModel(); $("tour")?.querySelector(".tour-edit")?.setAttribute("open", ""); }).catch((e) => toast(e.message)));
   $("m-mainvar")?.addEventListener("change", (e) => { editModelText("main_variable", e.target.value, { label: "the main chart" }); renderModel(); });

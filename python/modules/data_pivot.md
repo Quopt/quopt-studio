@@ -21,6 +21,10 @@ If region S has two rows for 2023, the single cell "S, 2023" must hold one numbe
 
 Every distinct key value becomes a column. A key of person numbers gives a million columns. The step stops at *max columns* (default 200); filter or recode the key first.
 
+### A pivot table with totals and shares
+
+A spreadsheet pivot table shows several numbers per key at once, with totals. Give **measures** (for example the sum of the amount and the number of orders): each key value then gets one column per measure, named *2024_sum_amount*, *2024_count*. **Row totals** add a Total column per measure and **column totals** a last Total row. A total is computed over all the rows it covers, not by adding the cells, so the total of a mean is the mean of all those rows, not a sum of means. **Subtotals** add a row after each value of the first row column, such as a subtotal per region above its cities. **Percent** turns sums and counts into shares between 0 and 1 of the row total (how a region's amount is spread over the years), the column total (which region has the largest part of a year) or the grand total. A share of a mean has no meaning, so percent works on sums and counts only.
+
 ## Worked example
 
 Rows (N, 2023, 1), (N, 2024, 2), (S, 2023, 3), (S, 2023, 4), (S, 2024, missing), pivoted with rows *region*, key *year*, values *v*: N gives 1 and 2; S gives 3 + 4 = 7 for 2023 and missing for 2024 (no value to add). With mean, S 2023 is 3.5; with count, S has 2 and 1.

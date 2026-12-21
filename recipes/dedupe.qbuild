@@ -1,0 +1,47 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "dedupe",
+  "version": 1,
+  "title": "Remove duplicate records",
+  "goal": "Find rows that describe the same customer, company or person, also when they are spelled a little differently, and keep one of each.",
+  "group": "Clean up data",
+  "words": ["duplicates", "duplicate", "dedupe", "deduplicate", "double", "same customer", "clean", "ontdubbelen", "dubbele"],
+  "min_size": "XS",
+  "preview": { "kind": "duplicates", "table": "data", "columns": "match", "text": "{duplicates} of the first {rows} rows repeat an earlier row, apart from capitals and spaces; similar spellings come on top of that." },
+  "tables": [
+    {
+      "role": "data", "title": "Your file",
+      "columns": [
+        { "role": "match", "title": "Columns that say who it is", "many": true, "default_all": true, "hints": ["name", "company", "company name", "address", "street", "email", "e-mail", "phone", "naam", "bedrijf", "adres", "first name", "last name"] },
+        { "role": "block", "title": "Only compare rows with the same", "optional": true, "many": true, "hints": ["postcode", "zip", "postal code", "city", "place", "plaats", "woonplaats"] }
+      ]
+    }
+  ],
+  "options": [
+    { "id": "match", "title": "How alike must two rows be?", "type": "choice", "default": "similar", "choices": [{ "value": "similar", "title": "Similar (spelling, capitals, BV/B.V.)" }, { "value": "exact", "title": "Exactly the same (after capitals and spaces)" }] },
+    { "id": "threshold", "title": "Similarity needed (0.5 to 1)", "type": "number", "default": 0.9, "min": 0.5, "max": 1, "why": "0.9 catches typing errors; lower catches more but also wrong pairs." },
+    { "id": "keep", "title": "Which row to keep", "type": "choice", "default": "most_complete", "choices": [{ "value": "most_complete", "title": "The most complete row" }, { "value": "first", "title": "The first row" }, { "value": "last", "title": "The last row" }] },
+    { "id": "export", "title": "Export the clean file", "type": "yesno", "default": false },
+    { "id": "format", "title": "File type", "type": "choice", "default": "xlsx", "if": "opt:export", "choices": [{ "value": "xlsx", "title": "Excel" }, { "value": "csv", "title": "CSV" }] }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which file?",
+      "card": { "in": "Your tables.", "does": "You choose the file with the duplicates.", "out": "{data:data}." } },
+    { "type": "ask", "ask": "roles", "title": "Which columns say who it is?",
+      "card": { "in": "The columns of {data:data}.", "does": "Two rows are the same record when these columns are alike. Comparing only within the same postcode or city is faster and safer.", "out": "Compare {col:data.match}." } },
+    { "type": "ask", "ask": "options", "options": ["match", "threshold", "keep", "export", "format"], "title": "How strict?",
+      "card": { "in": "The columns to compare.", "does": "You say how alike rows must be and which row of a group is kept.", "out": "{opt:match} at {opt:threshold}, keep {opt:keep}." } },
+    { "type": "build", "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds a step that groups the rows that belong together and keeps one of each group, and a table of the groups to check.", "out": "A pipeline you can run and tune." },
+      "pipeline": [
+        { "id": "deduped", "module": "data.dedupe", "title": "Remove duplicates", "inputs": { "data": "@data" },
+          "params": { "columns": "{col:data.match}", "match": "{opt:match}", "threshold": "{opt:threshold}", "keep": "{opt:keep}",
+            "block_on": [{ "if": "has:data.block", "$each": "{col:data.block}", "do": "{item}" }] } },
+        { "id": "groups_table", "module": "viz.table", "title": "Groups of duplicates", "inputs": { "data": "deduped.groups" }, "params": { "max_rows": 500 } },
+        { "id": "export_clean", "module": "out.export", "title": "Export the clean file", "if": "opt:export", "inputs": { "data": "deduped.data" }, "params": { "format": "{opt:format}", "filename": "{data:data}_clean" } }
+      ] },
+    { "type": "run", "title": "Run and check the groups",
+      "card": { "in": "{data:data}.", "does": "Runs the pipeline. Look at the groups: is each group really one record? If not, raise the similarity or compare within a postcode.", "out": "{rows:deduped.data} rows kept; {rows:deduped.groups} rows in groups of duplicates." } }
+  ]
+}
