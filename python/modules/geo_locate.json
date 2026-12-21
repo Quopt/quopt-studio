@@ -1,0 +1,99 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "geo.locate",
+  "version": "1.0.0",
+  "title": "Find region for location",
+  "description": "Finds the municipality, province or COROP region of each point (WGS84 or RD New coordinates) from the CBS boundaries, or of each postcode from a postcode table.",
+  "aliases": [
+    "point in polygon",
+    "geocode",
+    "which municipality",
+    "coordinates to region",
+    "postcode to municipality",
+    "RD New"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows with coordinates or postcodes."
+    },
+    {
+      "name": "postcodes",
+      "type": "dataset",
+      "optional": true,
+      "description": "postcode and region (a region code), for postcode lookups."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows with the region's code and name added."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "How many rows were located, and the boundaries used."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "x": {
+        "type": "string",
+        "format": "column",
+        "description": "Longitude (WGS84) or RD x in metres."
+      },
+      "y": {
+        "type": "string",
+        "format": "column",
+        "description": "Latitude (WGS84) or RD y in metres."
+      },
+      "coordinates": {
+        "type": "string",
+        "enum": [
+          "wgs84",
+          "rd"
+        ],
+        "default": "wgs84",
+        "description": "wgs84 (degrees) or rd (RD New, metres)."
+      },
+      "postcode": {
+        "type": "string",
+        "format": "column",
+        "description": "Instead of coordinates: a postcode column, looked up in the postcode table (second input)."
+      },
+      "level": {
+        "type": "string",
+        "enum": [
+          "municipality",
+          "province",
+          "corop"
+        ],
+        "default": "municipality",
+        "description": "Which regions."
+      },
+      "year": {
+        "type": "string",
+        "enum": [
+          "2024",
+          "2025",
+          "2026"
+        ],
+        "default": "2025",
+        "description": "Boundaries of which year (municipalities merge)."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "geo_locate"
+  }
+}

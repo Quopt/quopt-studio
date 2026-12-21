@@ -1,0 +1,91 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// This file is part of Quopt Studio. It is dual licensed. You may use it
+// under the terms of:
+//   - the GNU Affero General Public License, version 3, as published by the
+//     Free Software Foundation (see the LICENSE file), or
+//   - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+//
+//
+// node app/workspace/tests/intents.test.mjs — the intent registry (ADR-0035,
+// ROADMAP A6c): complete, and every example phrase of every language pack is
+// understood as its own intent. The examples are the test set of the matcher.
+import assert from "node:assert/strict";
+import { INTENTS, byId, matchCommand, recognise, toolList, SLASH_INTENTS, findModule, CHANGING, needsConfirmation } from "../intents.js";
+import { PACKS, examples, language, rx, alt } from "../../locales/index.js";
+
+// Complete: id, kind, description; an English example; patterns build.
+const ids = new Set();
+const ex = examples();
+for (const it of INTENTS) {
+  assert.ok(/^[a-z_]+$/.test(it.id) && !ids.has(it.id), `unique snake_case id: ${it.id}`);
+  ids.add(it.id);
+  assert.ok(["command", "question", "tool"].includes(it.kind), `${it.id}: kind`);
+  assert.ok(it.description?.length > 5, `${it.id}: description`);
+  if (it.kind !== "tool") assert.ok((ex[it.id] ?? []).some((e) => e.lang === "en"), `${it.id}: at least one English example`);
+  if (it.kind === "command") assert.ok(it.match || it.test, `${it.id}: a command is recognised by match or test`);
+  if (it.match) assert.ok(rx(it.match) instanceof RegExp);
+}
+for (const p of PACKS) for (const id of Object.keys(p.examples ?? {})) assert.ok(byId[id], `pack ${p.id}: example for unknown intent ${id}`);
+// Fragments use only non-capturing groups, so the registry's own groups keep their numbers.
+for (const p of PACKS) for (const [k, list] of Object.entries(p.words ?? {})) for (const f of list) assert.ok(!/\((?!\?)/.test(f.replace(/\\\(/g, "")), `pack ${p.id}, ${k}: "${f}" has a capturing group`);
+
+// Every example is understood as its own intent, in every language.
+const wrong = [];
+for (const [id, list] of Object.entries(ex)) for (const e of list) {
+  const r = recognise(e.text);
+  if (r?.id !== id) wrong.push(`${e.lang} "${e.text}": ${r?.id ?? "nothing"}, expected ${id}`);
+}
+// explain_model and describe_chart are reached by their slash command or a
+// button; their phrases go to the language model, which is not the matcher.
+assert.deepEqual(wrong.filter((w) => !/expected (explain_model|describe_chart)$/.test(w)), []);
+
+// Parameters come out of the text.
+assert.deepEqual(matchCommand("export the result to csv"), { id: "export_result", params: { format: "csv" } });
+assert.deepEqual(matchCommand("exporteer naar excel"), { id: "export_result", params: { format: "xlsx" } });
+assert.deepEqual(matchCommand("toon als staafdiagram"), { id: "chart_type", params: { type: "bar" } });
+assert.deepEqual(matchCommand("make it a scatter plot"), { id: "chart_type", params: { type: "scatter" } });
+assert.deepEqual(matchCommand("verwijder cel 3"), { id: "delete_cell", params: { n: 3 } });
+assert.deepEqual(recognise("what is a standard deviation?"), { id: "explain_term", params: { term: "standard deviation" } });
+assert.equal(matchCommand("why does the population fall?"), null, "a question is no command");
+assert.equal(recognise("waarom daalt de bevolking?").id, "why", "why comes before explain");
+
+// The tool list: one entry per intent, with a JSON schema and examples.
+const tools = toolList();
+assert.equal(tools.length, INTENTS.length);
+assert.deepEqual(tools.find((t) => t.name === "export_result").parameters, { type: "object", properties: { format: { enum: ["xlsx", "csv"] } }, required: ["format"] });
+assert.deepEqual(SLASH_INTENTS.map((x) => x.slash), ["run", "explain", "chart", "table", "scenario", "export", "tour", "maketour", "review", "where", "help"]);
+assert.equal(matchCommand("make tour from notebook").id, "make_tour");
+assert.equal(matchCommand("Review concepts and relations").id, "review_concepts");
+assert.equal(matchCommand("maak een rondleiding van het notebook").id, "make_tour");
+assert.equal(matchCommand("begrippen en relaties nalopen").id, "review_concepts");
+
+// The answer language follows the question.
+assert.deepEqual(matchCommand("add remove duplicates"), { id: "add_step", params: { module: "remove duplicates" } });
+assert.deepEqual(matchCommand("voeg stap sample rows toe"), { id: "add_step", params: { module: "sample rows" } });
+assert.equal(matchCommand("add Germany graphs the same way as the Netherlands").id, "copy_branch", "a copy request is no new step");
+const defs = [{ id: "data.distinct", title: "Remove duplicates" }, { id: "data.sample", title: "Sample rows" }, { id: "data.head", title: "Take first rows" }, { id: "stats.describe", title: "Describe columns" }];
+assert.equal(findModule(defs, "remove duplicates").id, "data.distinct");
+assert.equal(findModule(defs, "Data.Sample").id, "data.sample");
+assert.equal(findModule(defs, "distinct").id, "data.distinct");
+assert.equal(findModule(defs, "duplicates").id, "data.distinct", "one title holds the word");
+assert.equal(findModule(defs, "rows"), null, "two titles hold it: no guess");
+
+assert.equal(language("Waarom daalt de bevolking na 2030?").id, "nl");
+assert.equal(language("Why does the population fall after 2030?").id, "en");
+assert.equal(language("rows?").id, "en", "English when no pack has more words");
+assert.throws(() => alt("no_such_concept"), /no phrases/);
+// ADR-0038: what changes the model, the notebook or storage waits for the person when a model or a file proposes it.
+for (const id of ["add_step", "set_params", "copy_branch", "delete_cell", "delete_answers", "discard_draft", "open_model", "chart_type", "export_result"]) {
+  assert.ok(CHANGING.includes(id), `${id} is marked as changing`);
+  assert.equal(needsConfirmation(id, "assistant"), true); assert.equal(needsConfirmation(id, "file"), true);
+  assert.equal(needsConfirmation(id, "user"), false, "a person's own command runs at once");
+  assert.equal(toolList().find((x) => x.name === id).confirm, true, "the tool list says so");
+}
+for (const id of ["list_modules", "read_step", "read_diagnostics", "list_drafts", "storage_status", "explain_model", "go_data", "help"]) assert.equal(needsConfirmation(id, "assistant"), false, `${id} only reads`);
+console.log(`intents: ${INTENTS.length} intents, ${Object.values(ex).flat().length} example phrases in ${PACKS.length} languages, all understood`);

@@ -1,0 +1,76 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.correlation_large",
+  "version": "1.0.0",
+  "title": "Correlate columns (large data)",
+  "description": "Pearson correlations between number columns of any size, in one streaming pass that never holds the table in memory: n, r, a confidence interval (Fisher z) and p per pair, and the matrix. For Spearman or Kendall on smaller tables use Correlate columns.",
+  "aliases": [
+    "correlation on big data",
+    "pearson large",
+    "correlate many rows"
+  ],
+  "kind": "streaming",
+  "mergeable": true,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "columns": {
+        "select": "numeric",
+        "min": 2
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "pairs",
+      "type": "dataset",
+      "description": "Per pair of columns: r, p, n and the confidence interval of r."
+    },
+    {
+      "name": "matrix",
+      "type": "dataset",
+      "description": "The correlation matrix, one row and one column per chosen column."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "columns": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The number columns to correlate. Empty: all number columns (at most 50)."
+      },
+      "missing": {
+        "type": "string",
+        "enum": [
+          "pairwise",
+          "listwise"
+        ],
+        "default": "pairwise",
+        "description": "pairwise: each pair uses the rows where both have a value; listwise: only rows complete in every chosen column."
+      },
+      "confidence": {
+        "type": "number",
+        "description": "Confidence level of the interval of r.",
+        "default": 0.95,
+        "minimum": 0.5,
+        "maximum": 0.999
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_correlation_large",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

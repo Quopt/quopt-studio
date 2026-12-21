@@ -1,0 +1,105 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.scenario_compare",
+  "version": "1.0.0",
+  "title": "Compare scenarios",
+  "description": "Runs a model once per scenario and compares indicators with the base run: value, difference, ratio, rank and the first time the scenario crosses the base. Random models run with the same seeds in every scenario (common random numbers), averaged over replications.",
+  "aliases": ["scenario comparison", "what if", "compare policies", "compare scenarios"],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "model",
+      "type": "dataset",
+      "description": "Any output of the simulation step to run (System dynamics or Discrete events)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "comparison",
+      "type": "dataset",
+      "description": "Per scenario and indicator: the base value, the scenario's value, difference, ratio, difference in %, rank among all runs (1 = highest) and when it crosses the base."
+    },
+    {
+      "name": "series",
+      "type": "dataset",
+      "description": "Every indicator per scenario over time, one column per indicator and scenario, for a chart."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "scenarios": {
+        "type": "array",
+        "default": [],
+        "items": {
+          "type": "object",
+          "properties": {
+            "scenario": {
+              "type": "string",
+              "description": "The scenario's name; several rows with the same name change several things."
+            },
+            "change": {
+              "type": "string",
+              "description": "What it changes: a constant, a resource, an arrival process or a setting."
+            },
+            "value": {
+              "type": [
+                "number",
+                "string",
+                "null"
+              ],
+              "description": "The new value."
+            }
+          },
+          "required": [
+            "scenario"
+          ],
+          "additionalProperties": false
+        },
+        "description": "The scenarios: one row per change."
+      },
+      "base": {
+        "type": "string",
+        "default": "base",
+        "description": "Name of the unchanged run."
+      },
+      "indicators": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The number columns to compare. Empty: all of them."
+      },
+      "table": {
+        "type": "string",
+        "default": "",
+        "description": "Which output of the model to summarise. Empty: data for System dynamics, summary for Discrete events."
+      },
+      "at": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Compare at this time. Empty: the last time."
+      },
+      "replications": {
+        "type": "integer",
+        "description": "For a random model: runs per scenario, with the same seeds in every scenario.",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 200
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_scenario_compare"
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "harm.reference_period",
+  "version": "1.0.0",
+  "title": "Change reference period",
+  "description": "A visible reference-period correction for comparing sources: rebase an index to another base period (one period or a range = 100), turn figures on a moment (1 January) into period averages, or shift period labels.",
+  "aliases": [
+    "rebase index",
+    "base year",
+    "reference period",
+    "average population",
+    "1 January",
+    "harmonise reference period"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The input with the corrected column."
+    },
+    {
+      "name": "log",
+      "type": "dataset",
+      "description": "Per group the change, the base value and a note when the base is incomplete."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "The period column."
+      },
+      "value": {
+        "type": "string",
+        "format": "column",
+        "description": "The value column."
+      },
+      "mode": {
+        "type": "string",
+        "enum": [
+          "rebase",
+          "average_adjacent",
+          "shift"
+        ],
+        "default": "rebase",
+        "description": "Rebase an index, average adjacent moments, or shift the periods."
+      },
+      "base_from": {
+        "type": [
+          "string",
+          "number",
+          "null"
+        ],
+        "description": "Rebase: the (first) base period, such as 2015 or 2015-01."
+      },
+      "base_to": {
+        "type": [
+          "string",
+          "number",
+          "null"
+        ],
+        "description": "Rebase: the last base period, for a range such as 2015-01 to 2015-12."
+      },
+      "level": {
+        "type": "number",
+        "description": "Rebase: the value of the base period.",
+        "default": 100,
+        "minimum": 1e-09,
+        "maximum": 1000000000.0
+      },
+      "periods": {
+        "type": "integer",
+        "description": "Shift: by how many periods.",
+        "default": 1,
+        "minimum": -1000,
+        "maximum": 1000
+      },
+      "group_by": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Optional: per group."
+      },
+      "new_column": {
+        "type": "string",
+        "default": "",
+        "description": "Name of the new column; empty: value_mode."
+      }
+    },
+    "required": [
+      "time",
+      "value"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "harm_reference_period"
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.nonparametric",
+  "version": "1.0.0",
+  "title": "Test without assumptions",
+  "description": "Rank tests for when the values are not normal or only ordinal: Mann-Whitney U (two groups), Wilcoxon signed-rank (paired), Kruskal-Wallis H (more groups) and the sign test (paired). Gives the statistic, Z, the p-value (two-sided, as SPSS asymptotic) and the effect size r.",
+  "aliases": [
+    "mann-whitney",
+    "mann whitney",
+    "wilcoxon",
+    "kruskal-wallis",
+    "kruskal wallis",
+    "sign test",
+    "rank test",
+    "nonparametric"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "result",
+      "type": "dataset",
+      "description": "The test: statistic, Z, p-value, n and effect size."
+    },
+    {
+      "name": "ranks",
+      "type": "dataset",
+      "description": "Per group: n, mean rank, sum of ranks and median."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "type": {
+        "type": "string",
+        "enum": [
+          "mann_whitney",
+          "wilcoxon",
+          "kruskal_wallis",
+          "sign"
+        ],
+        "default": "mann_whitney",
+        "description": "mann_whitney: two independent groups. wilcoxon and sign: two measurements of the same rows (value and second). kruskal_wallis: two or more groups."
+      },
+      "value": {
+        "type": "string",
+        "format": "column",
+        "description": "The column to test (for paired: the first measurement)."
+      },
+      "group": {
+        "type": "string",
+        "format": "column",
+        "description": "mann_whitney and kruskal_wallis: the column with the groups.",
+        "default": ""
+      },
+      "second": {
+        "type": "string",
+        "format": "column",
+        "description": "wilcoxon and sign: the second measurement.",
+        "default": ""
+      }
+    },
+    "required": [
+      "value"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_nonparametric",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

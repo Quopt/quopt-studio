@@ -1,0 +1,110 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.fuzzy_join",
+  "version": "1.0.0",
+  "title": "Join on similar text",
+  "description": "Joins two tables on names that are spelled differently ('s-Gravenhage and Den Haag aside): each left row gets its most similar right row at or above a threshold, by Levenshtein, Jaro-Winkler or token set similarity, after removing case, accents and punctuation.",
+  "aliases": [
+    "fuzzy matching",
+    "approximate join",
+    "match names",
+    "record linkage",
+    "Levenshtein",
+    "Jaro-Winkler"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "left",
+      "type": "dataset",
+      "description": "The table whose rows look for a match."
+    },
+    {
+      "name": "right",
+      "type": "dataset",
+      "description": "The table with the names to match against."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The joined rows with a similarity column (1 is an exact match after cleaning)."
+    },
+    {
+      "name": "matches",
+      "type": "dataset",
+      "description": "The approximate matches, lowest similarity first, to check by hand."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Left rows, exact matches, approximate matches and rows without a match."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "left_key": {
+        "type": "string",
+        "format": "column",
+        "description": "The name column of the left table."
+      },
+      "right_key": {
+        "type": "string",
+        "format": "column",
+        "description": "The name column of the right table. Empty: the same name as the left key."
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "levenshtein",
+          "jaro_winkler",
+          "token_set"
+        ],
+        "default": "jaro_winkler",
+        "description": "levenshtein (edits), jaro_winkler (good for short names and typos) or token_set (word order and extra words matter less)."
+      },
+      "threshold": {
+        "type": "number",
+        "description": "Lowest similarity that counts as a match, from 0 to 1.",
+        "default": 0.9,
+        "minimum": 0.01,
+        "maximum": 1
+      },
+      "how": {
+        "type": "string",
+        "enum": [
+          "inner",
+          "left"
+        ],
+        "default": "inner",
+        "description": "inner: only matched rows; left: every left row, empty where no match."
+      },
+      "ignore_words": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Words to leave out before comparing, such as gemeente, municipality, bv."
+      },
+      "blocking": {
+        "type": "boolean",
+        "default": false,
+        "description": "Compare only names that start with the same character: much faster on large tables, misses a typo in the first letter."
+      }
+    },
+    "required": [
+      "left_key"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_fuzzy_join"
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "net.analyse",
+  "version": "1.0.0",
+  "title": "Analyse network",
+  "description": "Centrality, communities, shortest paths and feedback loops of a network given as an edge list (from, to, weight): degree, betweenness, closeness, PageRank and greedy-modularity communities.",
+  "aliases": [
+    "network analysis",
+    "centrality",
+    "betweenness",
+    "PageRank",
+    "community detection",
+    "shortest path",
+    "feedback loops",
+    "graph"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "edges",
+      "type": "dataset",
+      "description": "One row per edge: from, to and optionally weight."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "nodes",
+      "type": "dataset",
+      "description": "Per node the chosen measures: degree, strength, betweenness, closeness, PageRank and community."
+    },
+    {
+      "name": "paths",
+      "type": "dataset",
+      "description": "Shortest paths from the source node: distance, steps and the path."
+    },
+    {
+      "name": "cycles",
+      "type": "dataset",
+      "description": "Simple cycles (feedback loops) of a directed network, shortest first."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Nodes, edges, density, components, communities, modularity and cycles."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "from": {
+        "type": "string",
+        "format": "column",
+        "description": "The column with the start of each edge (default: from)."
+      },
+      "to": {
+        "type": "string",
+        "format": "column",
+        "description": "The column with the end of each edge (default: to)."
+      },
+      "weight": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: a number column with edge weights."
+      },
+      "weight_means": {
+        "type": "string",
+        "enum": [
+          "distance",
+          "strength"
+        ],
+        "default": "distance",
+        "description": "A weight is a distance (larger is farther) or a strength (larger is closer)."
+      },
+      "directed": {
+        "type": "boolean",
+        "default": false,
+        "description": "The edges have a direction (from → to)."
+      },
+      "measures": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "degree",
+            "betweenness",
+            "closeness",
+            "pagerank",
+            "communities",
+            "paths",
+            "cycles"
+          ]
+        },
+        "default": [
+          "degree",
+          "betweenness",
+          "pagerank",
+          "communities"
+        ],
+        "description": "Which measures to compute."
+      },
+      "source": {
+        "type": "string",
+        "default": "",
+        "description": "The node to measure shortest paths from (measure paths)."
+      },
+      "max_cycle_length": {
+        "type": "integer",
+        "description": "Longest cycle to list (measure cycles).",
+        "default": 8,
+        "minimum": 2,
+        "maximum": 20
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "net_analyse"
+  }
+}

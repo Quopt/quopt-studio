@@ -1,0 +1,93 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "out.export",
+  "version": "1.0.0",
+  "title": "Export file",
+  "description": "Writes the input table as a file to download: an Excel workbook (.xlsx) with a bold header row, or a CSV file. Missing values become empty cells. The file is made in the browser and offered as a download button.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The table to export."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "file",
+      "type": "dataset",
+      "description": "One row: name, mime, bytes, rows and the file itself in base64."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "format": {
+        "type": "string",
+        "enum": [
+          "xlsx",
+          "csv"
+        ],
+        "default": "xlsx",
+        "description": "xlsx = Excel workbook, csv = comma-separated text."
+      },
+      "filename": {
+        "type": "string",
+        "default": "export",
+        "description": "File name without extension; .xlsx or .csv is added."
+      },
+      "sheet": {
+        "type": "string",
+        "default": "Data",
+        "description": "Name of the sheet in the Excel file (at most 31 characters)."
+      },
+      "delimiter": {
+        "type": "string",
+        "enum": [
+          ",",
+          ";",
+          "\t"
+        ],
+        "default": ",",
+        "description": "Separator of a CSV file (; for a Dutch Excel)."
+      },
+      "sources": {
+        "type": "array",
+        "description": "The data sources named in an Excel file's Sources sheet. Left empty, the app fills in the sources this table comes from, with their licence and attribution (CC BY asks for that). A CSV file has no room for it.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "Name of the data set."
+            },
+            "licence": {
+              "type": "string",
+              "description": "Its licence, such as CC-BY-4.0."
+            },
+            "attribution": {
+              "type": "string",
+              "description": "The attribution the licence asks for."
+            },
+            "source": {
+              "type": "string",
+              "description": "Where it comes from (link or file)."
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "out_export"
+  }
+}

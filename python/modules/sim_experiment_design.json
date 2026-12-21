@@ -1,0 +1,148 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.experiment_design",
+  "version": "1.0.0",
+  "title": "Design simulation experiment",
+  "description": "Builds a set of runs over chosen constants: full or fractional factorial, one at a time, Latin hypercube or Sobol sequence, with replications; runs the model at every point and estimates the main effects and two-way interactions.",
+  "aliases": [
+    "design of experiments",
+    "DOE",
+    "factorial design",
+    "fractional factorial",
+    "Latin hypercube",
+    "main effects",
+    "interaction effects"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "model",
+      "type": "dataset",
+      "description": "Any output of the simulation step to run (System dynamics, Discrete events, Agents, Supply chain or World3)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "design",
+      "type": "dataset",
+      "description": "Every design point: the value of each factor and its coded value from −1 to +1."
+    },
+    {
+      "name": "results",
+      "type": "dataset",
+      "description": "Every run: point, replication, factors and responses."
+    },
+    {
+      "name": "effects",
+      "type": "dataset",
+      "description": "Per response and term (factor or two factors together): the effect from low to high, the coefficient, and with replications its standard error and p."
+    },
+    {
+      "name": "info",
+      "type": "dataset",
+      "description": "The design, its number of points and runs, and for a fractional design its generators and which effects are mixed up (aliases)."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "factors": {
+        "type": "array",
+        "default": [],
+        "description": "The constants to vary (factors), each with a low and a high value and a number of levels.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The constant: a row of the constants table, a World3 constant, a resource, an arrival process or a setting."
+            },
+            "low": {
+              "type": "number",
+              "description": "Low value."
+            },
+            "high": {
+              "type": "number",
+              "description": "High value."
+            },
+            "levels": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 2,
+              "maximum": 9,
+              "description": "Levels in a full factorial design (2 to 9); 2 when empty."
+            }
+          },
+          "required": [
+            "name",
+            "low",
+            "high"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "design": {
+        "type": "string",
+        "enum": [
+          "full_factorial",
+          "fractional",
+          "one_at_a_time",
+          "latin_hypercube",
+          "sobol"
+        ],
+        "default": "full_factorial",
+        "description": "full_factorial (every combination), fractional (a 2^(k−p) fraction, two levels), one_at_a_time, latin_hypercube or sobol (space-filling)."
+      },
+      "runs": {
+        "type": "integer",
+        "description": "Points of a Latin hypercube or Sobol design.",
+        "default": 20,
+        "minimum": 2,
+        "maximum": 5000
+      },
+      "replications": {
+        "type": "integer",
+        "description": "Runs per point, for a random model (different seeds, the same at every point).",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 200
+      },
+      "responses": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The number columns of the model's result to measure, at the last time."
+      },
+      "table": {
+        "type": "string",
+        "default": "",
+        "description": "Which result table of the model step; empty: its usual one."
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed of the design and the first replication.",
+        "default": 1,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "factors",
+      "responses"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "sim_experiment_design",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

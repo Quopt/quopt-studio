@@ -1,0 +1,91 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "harm.age_group",
+  "version": "1.0.0",
+  "title": "Combine age groups",
+  "description": "A visible age-group correction for comparing sources, where the source has the breakdown: adds age classes into the target groups of another source and rebuilds rates from counts and denominators (a rate is never simply added). Reports classes that are missing.",
+  "aliases": [
+    "age groups",
+    "combine age classes",
+    "15-74",
+    "15-64",
+    "harmonise age",
+    "rebuild rate"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "Per target group (and kept columns) the count, the denominator, the rate and the classes used."
+    },
+    {
+      "name": "issues",
+      "type": "dataset",
+      "description": "Target groups that could not be built and the classes they lack."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "age": {
+        "type": "string",
+        "format": "column",
+        "description": "The age class column."
+      },
+      "count": {
+        "type": "string",
+        "format": "column",
+        "description": "The count column (for example unemployed persons)."
+      },
+      "denominator": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: the denominator column (for example the labour force)."
+      },
+      "rate": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional, instead of a denominator: the rate in percent, from which the denominator is derived."
+      },
+      "targets": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "description": "Each target group with its age classes, such as {\"15-74\": [\"15-24\", \"25-74\"]}."
+      },
+      "keep": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Columns that identify a row besides age (year, country, sex)."
+      }
+    },
+    "required": [
+      "age",
+      "count",
+      "targets"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "harm_age_group"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.sample",
+  "version": "1.0.0",
+  "title": "Sample rows",
+  "description": "Takes the first n rows, n rows at random, or a random share of the rows, optionally per group (stratified). The same seed gives the same rows every run. Reads the table whole, up to 1,000,000 rows.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [{ "name": "data", "type": "dataset" }],
+  "outputs": [{ "name": "data", "type": "dataset" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "method": { "type": "string", "enum": ["random", "share", "first"], "default": "random", "description": "random: n rows at random; share: a share of the rows at random; first: the first n rows (a peek, not a sample)." },
+      "n": { "type": "integer", "minimum": 1, "default": 100, "description": "How many rows (per group, with by)." },
+      "share": { "type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1, "description": "The share of the rows, for method share: 0.1 is 10 %." },
+      "by": { "type": "array", "items": { "type": "string" }, "description": "Sample per group of these columns (stratified): n rows or the share from every group." },
+      "seed": { "type": "integer", "default": 1, "description": "The same seed gives the same rows; change it for another sample." }
+    },
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "data_sample" }
+}

@@ -1,0 +1,23 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "io.embedded_source",
+  "version": "1.0.0",
+  "title": "Read data from the model file",
+  "description": "Reads a small table that is stored inside the model file (SPEC-004 embedded data), such as constants or lookup tables. In the model the step names the data (params.data); the page puts the table in params.table before the run.",
+  "kind": "source",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [],
+  "outputs": [{ "name": "data", "type": "dataset" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "table": { "type": "object", "description": "{columns: [names or {name, type}], rows: [[...]]}" },
+      "batch_rows": { "type": "integer", "minimum": 1, "maximum": 1000000, "default": 65536 }
+    },
+    "required": ["table"],
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "io_embedded_source" }
+}

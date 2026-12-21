@@ -1,0 +1,95 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "ml.explain",
+  "version": "1.0.0",
+  "title": "Explain model",
+  "description": "Shows which features drive a trained model (permutation importance: how much worse it gets when a feature is shuffled) and how the prediction changes with each feature (partial dependence).",
+  "aliases": [
+    "feature importance",
+    "permutation importance",
+    "partial dependence",
+    "why does the model predict",
+    "explainable AI"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "model",
+      "type": "dataset",
+      "description": "The model output of Train prediction model."
+    },
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows to apply the model to; they need the model's feature columns."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "importance",
+      "type": "dataset",
+      "description": "Per feature the drop in score (R² or accuracy) when it is shuffled, with its spread over the repeats."
+    },
+    {
+      "name": "dependence",
+      "type": "dataset",
+      "description": "Per feature and value: the mean prediction (or class probability) when every row gets that value."
+    },
+    {
+      "name": "about",
+      "type": "dataset",
+      "description": "What the dependence column shows and how many rows were used."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "features": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The features to explain. Empty: all features of the model."
+      },
+      "repeats": {
+        "type": "integer",
+        "description": "How often each feature is shuffled.",
+        "default": 5,
+        "minimum": 1,
+        "maximum": 50
+      },
+      "grid": {
+        "type": "integer",
+        "description": "Number of values per number feature in the partial dependence.",
+        "default": 20,
+        "minimum": 3,
+        "maximum": 100
+      },
+      "class": {
+        "type": "string",
+        "default": "",
+        "description": "Classification: the class whose probability the dependence shows. Empty: the second of two classes, or the first."
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Random seed: the same seed gives the same result.",
+        "default": 1,
+        "minimum": 0,
+        "maximum": 2147483647
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "ml_explain",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

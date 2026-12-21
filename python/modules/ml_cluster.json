@@ -1,0 +1,99 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "ml.cluster",
+  "version": "1.0.0",
+  "title": "Group similar rows",
+  "description": "Groups rows that are alike over several number columns, with k-means or hierarchical clustering (Ward), and describes each group. The number of groups can be chosen automatically by the silhouette.",
+  "aliases": [
+    "clustering",
+    "k-means",
+    "segmentation",
+    "hierarchical clustering",
+    "groups of similar"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows, one per case."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows with a cluster column (1 is the largest cluster)."
+    },
+    {
+      "name": "profiles",
+      "type": "dataset",
+      "description": "Per cluster its size and the mean of each feature, and the overall mean."
+    },
+    {
+      "name": "choice",
+      "type": "dataset",
+      "description": "Per number of clusters tried: within-cluster sum of squares (for the elbow) and mean silhouette."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "features": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The number columns that define similarity."
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "kmeans",
+          "hierarchical"
+        ],
+        "default": "kmeans",
+        "description": "kmeans or hierarchical (Ward linkage)."
+      },
+      "k": {
+        "type": "integer",
+        "description": "Number of clusters. 0: the k from 2 to 10 with the highest silhouette.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 50
+      },
+      "standardise": {
+        "type": "boolean",
+        "default": true,
+        "description": "Put every column on the same scale first (recommended unless they share a unit)."
+      },
+      "into": {
+        "type": "string",
+        "default": "cluster",
+        "description": "Name of the cluster column."
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Random seed: the same seed gives the same result.",
+        "default": 1,
+        "minimum": 0,
+        "maximum": 2147483647
+      }
+    },
+    "required": [
+      "features"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "ml_cluster",
+    "packages": [
+      "scikit-learn"
+    ]
+  }
+}

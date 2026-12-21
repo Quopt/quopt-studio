@@ -1,0 +1,94 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.replications",
+  "version": "1.0.0",
+  "title": "Summarise replications",
+  "description": "Runs a random model (queues, agents) with many seeds and gives the mean, a confidence interval and percentiles of every output, the value of every replication, and how many replications a wanted precision needs.",
+  "aliases": ["replications", "confidence interval of a simulation", "many seeds", "how many runs"],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "model",
+      "type": "dataset",
+      "description": "Any output of the simulation step to run (System dynamics or Discrete events)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Per row (and time) and output: replications, mean, sd, confidence interval of the mean and the percentiles 5, 25, 50, 75 and 95."
+    },
+    {
+      "name": "bands",
+      "type": "dataset",
+      "description": "The same as a wide table for a chart: per output p5, p50, p95 and mean."
+    },
+    {
+      "name": "runs",
+      "type": "dataset",
+      "description": "Every replication's value of every output."
+    },
+    {
+      "name": "precision",
+      "type": "dataset",
+      "description": "When a precision is asked: per output the relative half-width of the interval now and the replications needed for the wanted one."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "replications": {
+        "type": "integer",
+        "description": "How many runs, each with its own seed.",
+        "default": 20,
+        "minimum": 2,
+        "maximum": 1000
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed of the first replication; replication i uses seed + i - 1. The same seeds in two models compare them with common random numbers.",
+        "default": 1
+      },
+      "table": {
+        "type": "string",
+        "default": "",
+        "description": "Which output of the model to summarise. Empty: data for System dynamics, summary for Discrete events."
+      },
+      "outputs": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The number columns to summarise. Empty: all of them."
+      },
+      "confidence": {
+        "type": "number",
+        "description": "Confidence level of the interval.",
+        "default": 0.95,
+        "minimum": 0.5,
+        "maximum": 0.999
+      },
+      "precision": {
+        "type": "number",
+        "description": "Wanted half-width of the interval as a share of the mean, such as 0.05 for ±5 %. 0: not asked.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 1
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "sim_replications",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

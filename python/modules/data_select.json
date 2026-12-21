@@ -1,0 +1,37 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.select",
+  "version": "1.0.0",
+  "title": "Select and rename columns",
+  "description": "Keeps, drops, renames and reorders columns. Listed columns come first, in the order given; the other columns follow unchanged, or are dropped when 'others' is 'drop'.",
+  "kind": "transform",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [{ "name": "data", "type": "dataset" }],
+  "outputs": [{ "name": "data", "type": "dataset" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "columns": {
+        "type": "array",
+        "default": [],
+        "description": "One row per column you want to keep, drop or rename, in the order they should appear.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "column": { "type": "string", "description": "The column as it is called now." },
+            "keep": { "type": "boolean", "default": true, "description": "Untick to drop the column." },
+            "rename": { "type": "string", "default": "", "description": "New name. Empty keeps the name." }
+          },
+          "required": ["column"],
+          "additionalProperties": false
+        }
+      },
+      "others": { "type": "string", "enum": ["keep", "drop"], "default": "keep", "description": "What happens to columns that are not listed: keep them after the listed ones, or drop them." }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "data_select" }
+}

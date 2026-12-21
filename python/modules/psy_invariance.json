@@ -1,0 +1,106 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "psy.invariance",
+  "version": "1.0.0",
+  "title": "Test measurement invariance",
+  "description": "Whether a test measures the same thing in different groups: multi-group confirmatory factor analysis at configural, metric (equal loadings), scalar (equal intercepts) and strict (equal residuals) level, compared by Δχ², ΔCFI and ΔRMSEA, with partial invariance by freeing items.",
+  "aliases": [
+    "measurement invariance",
+    "multi-group CFA",
+    "configural invariance",
+    "metric invariance",
+    "scalar invariance",
+    "partial invariance",
+    "test fairness"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "fits",
+      "type": "dataset",
+      "description": "Per level the fit indices and the change from the level before, and whether invariance holds."
+    },
+    {
+      "name": "parameters",
+      "type": "dataset",
+      "description": "Per level and group the loadings, intercepts, residual variances, factor means and variances."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Groups, rows and the highest level that holds."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "factors": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "description": "Which items measure which factor: {\"factor\": [\"item1\", \"item2\", ...]}. Each factor needs at least two items."
+      },
+      "group": {
+        "type": "string",
+        "format": "column",
+        "description": "The group column (gender, language, test version)."
+      },
+      "levels": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "configural",
+            "metric",
+            "scalar",
+            "strict"
+          ]
+        },
+        "default": [],
+        "description": "Levels to test; empty: all four."
+      },
+      "free_intercepts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Items whose intercepts may differ between groups (partial scalar invariance)."
+      },
+      "free_loadings": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Items whose loadings may differ between groups (partial metric invariance)."
+      }
+    },
+    "required": [
+      "factors",
+      "group"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "psy_invariance",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

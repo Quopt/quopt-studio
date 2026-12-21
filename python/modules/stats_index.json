@@ -1,0 +1,86 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.index",
+  "version": "1.0.0",
+  "title": "Index and growth",
+  "description": "Index numbers with a base period at 100, growth against the previous period, a chain index, and the compound annual growth rate (CAGR) between the first and last period, per group. Optional deflating: divide by a price index first to get real values.",
+  "aliases": [
+    "index number",
+    "base year",
+    "growth rate",
+    "cagr",
+    "compound growth",
+    "deflate",
+    "real terms",
+    "chain index"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The table with the new columns index, growth_pct and (chain) chain_index."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Per group: first and last period, their values, total growth and CAGR."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "value": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column."
+      },
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "The column with the period (a year, or any column that sorts in time)."
+      },
+      "base": {
+        "type": [
+          "string",
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "The base period whose value becomes 100. Empty: the first period."
+      },
+      "group_by": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Optional: do it per group, for each combination of these columns."
+      },
+      "deflator": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: a price index column (base 100); the value is divided by it first, so the index is in real terms.",
+        "default": ""
+      }
+    },
+    "required": [
+      "value",
+      "time"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_index"
+  }
+}

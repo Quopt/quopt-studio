@@ -1,0 +1,193 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.calibrate",
+  "version": "1.0.0",
+  "title": "Calibrate model to data",
+  "description": "Fits model constants so the simulated series match observed data, by running the model: least squares, Nelder–Mead or differential evolution within bounds, with standard errors, correlations between the constants, Theil statistics and a held-out test period.",
+  "aliases": [
+    "calibration",
+    "fit model to data",
+    "parameter estimation",
+    "history matching",
+    "Theil statistics",
+    "model validation"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "model",
+      "type": "dataset",
+      "description": "Any output of the simulation step to run (System dynamics, Discrete events, Agents, Supply chain or World3)."
+    },
+    {
+      "name": "observed",
+      "type": "dataset",
+      "description": "The observed data: a time column and the observed series."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "constants",
+      "type": "dataset",
+      "description": "Per constant: start, estimate, range, approximate standard error (least squares) and whether it ended on a bound."
+    },
+    {
+      "name": "fit",
+      "type": "dataset",
+      "description": "Per observed time and series: observed, simulated, error and whether it was fitted or held out."
+    },
+    {
+      "name": "statistics",
+      "type": "dataset",
+      "description": "Per series, for the fitted and the held-out part: RMSE, MAPE, R² and Theil's U^M, U^S and U^C."
+    },
+    {
+      "name": "correlation",
+      "type": "dataset",
+      "description": "Correlations between the estimates; above 0.9 the data cannot separate them."
+    },
+    {
+      "name": "runs",
+      "type": "dataset",
+      "description": "Every run of the search: the constants and the objective."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Runs, objective, observations fitted and whether the search converged."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "constants": {
+        "type": "array",
+        "default": [],
+        "description": "The constants to fit, each with its range.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The constant: a row of the constants table, a World3 constant, a resource, an arrival process or a setting."
+            },
+            "min": {
+              "type": "number",
+              "description": "Lowest value."
+            },
+            "max": {
+              "type": "number",
+              "description": "Highest value."
+            },
+            "start": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Where the search starts; empty: the model's value."
+            }
+          },
+          "required": [
+            "name",
+            "min",
+            "max"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "pairs": {
+        "type": "array",
+        "default": [],
+        "description": "Each observed column with the column of the model's result it should match, and its weight.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "observed": {
+              "type": "string",
+              "description": "A column of the observed data."
+            },
+            "simulated": {
+              "type": "string",
+              "description": "A column of the model's result; empty: the same name."
+            },
+            "weight": {
+              "type": "number",
+              "minimum": 0,
+              "default": 1,
+              "description": "How much this pair counts."
+            }
+          },
+          "required": [
+            "observed"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "time": {
+        "type": "string",
+        "default": "time",
+        "description": "The time column of the observed data."
+      },
+      "objective": {
+        "type": "string",
+        "enum": [
+          "sse",
+          "weighted",
+          "relative"
+        ],
+        "default": "sse",
+        "description": "sse (squared errors), weighted (each series scaled by its variance, for series in different units) or relative (errors as a share of the observed value)."
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "least_squares",
+          "nelder_mead",
+          "differential_evolution"
+        ],
+        "default": "least_squares",
+        "description": "least_squares (fast, with standard errors), nelder_mead (bounded simplex) or differential_evolution (global, slower)."
+      },
+      "budget": {
+        "type": "integer",
+        "description": "Most model runs.",
+        "default": 300,
+        "minimum": 10,
+        "maximum": 20000
+      },
+      "holdout_from": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Observations from this time on are not fitted but used to test the fit."
+      },
+      "table": {
+        "type": "string",
+        "default": "",
+        "description": "Which result table of the model step; empty: its usual one."
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed (differential evolution, and a random model's runs).",
+        "default": 1,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "constants",
+      "pairs"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "sim_calibrate",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

@@ -1,0 +1,132 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// This file is part of Quopt Studio. It is dual licensed. You may use it
+// under the terms of:
+//   - the GNU Affero General Public License, version 3, as published by the
+//     Free Software Foundation (see the LICENSE file), or
+//   - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+//
+//
+// node app/workspace/tests/agent.test.mjs — the assistant's tool loop (owner,
+// 2026-12-20): ranking, the compact catalogue, schemas, the loop with a
+// scripted engine (no language model), grammar fallback, refused changes.
+import assert from "node:assert/strict";
+import { rankTools, catalogueText, chooseSchema, callSchema, argSchema, signature, checkArgs, parseCall, runAgent, resultNumbers, MAX_STEPS } from "../agent.js";
+import { toolList, INTENTS } from "../intents.js";
+import { META, AGENT_INTENTS, loopAllows, catalogueRow, LOOP_CONTROLS } from "../tool-meta.js";
+import { TokenCounter } from "../../llm/context-budget.js";
+
+// Every intent has catalogue facts; the new tools are in the registry.
+for (const it of INTENTS) {
+  const m = META[it.id];
+  assert.ok(m, `${it.id}: an entry in tool-meta.js META`);
+  assert.ok(["L", "R", "W", "U"].includes(m.kind), `${it.id}: kind`);
+  assert.ok(m.category, `${it.id}: category`);
+  if (it.changes) assert.equal(m.kind, "W", `${it.id}: changes, so W`);
+  if (m.kind === "W" && it.id !== "undo" && it.id !== "redo") assert.ok(it.changes, `${it.id}: W asks the person first (changes)`);
+  if (!m.loop && it.kind === "question") assert.ok(m.via && META[m.via]?.loop, `${it.id}: a question names the loop tool with its facts (via)`);
+  const row = catalogueRow(it);
+  assert.ok(row.description && row.sizes, `${it.id}: catalogue row`);
+}
+for (const id of Object.keys(META)) assert.ok(INTENTS.some((x) => x.id === id), `META ${id}: no such intent`);
+assert.equal(AGENT_INTENTS.length, 47); // 43 + the four web search tools
+assert.ok(loopAllows("read_variable", "M") && !loopAllows("read_variable", "S") && !loopAllows("go_log", "L") && !loopAllows("confirm_relation", "L"));
+assert.deepEqual(LOOP_CONTROLS.map((x) => x.id), ["answer", "ask_user"]);
+
+const tools = toolList().filter((t) => loopAllows(t.name, "L")).map((t) => ({ ...t, changes: !!t.confirm }));
+assert.ok(tools.length > 80, `the loop offers ${tools.length} tools`);
+const top = (q, n = 5) => rankTools(q, tools).slice(0, n).map((t) => t.name);
+assert.ok(top("Why does the population fall after 2030?").includes("why_chain"));
+assert.ok(top("waarom daalt de bevolking?").includes("why_chain"), "Dutch through the phrase packs");
+assert.ok(top("remove the step filter").includes("remove_step"));
+assert.ok(top("verwijder de stap filter").includes("remove_step"));
+assert.ok(top("which step was the slowest in the last run?").some((n) => ["read_run", "read_pipeline"].includes(n)));
+assert.ok(top("make a scenario with the variant slow_tap").includes("create_scenario"));
+assert.ok(top("maak een scenario met variant slow_tap").includes("create_scenario"));
+assert.ok(top("set the tap flow to 6 in a new variant").some((n) => ["create_variant", "set_variant_value"].includes(n)));
+assert.ok(top("what does the equation of the stock water say?").includes("read_variable"));
+assert.ok(top("how much higher is the north than the south, in percent?").includes("compute"));
+assert.ok(top("undo that").includes("undo"));
+assert.ok(top("show the errors in the log").includes("read_log"));
+
+const cat = catalogueText(rankTools("why does water rise", tools));
+assert.equal(cat.split("\n").length, 13, "twelve with one line, then the other names");
+assert.match(cat.split("\n").at(-1), /^Other tools: /);
+assert.ok(new TokenCounter().text(cat) < 900, `the catalogue is small: ${new TokenCounter().text(cat)} tokens`);
+assert.deepEqual(chooseSchema(["a", "b"]).properties.tools.items.enum, ["a", "b"]);
+const rv = tools.find((t) => t.name === "read_variable"), sv = tools.find((t) => t.name === "set_variant_value");
+const cs = callSchema([rv], ["read_variable", "read_loops"]);
+assert.equal(cs.anyOf.length, 4);
+assert.deepEqual(cs.anyOf[0].properties.tool.enum, ["read_variable"]);
+assert.deepEqual(argSchema(sv).properties.row, {}, "a union type becomes any value for the grammar");
+assert.match(signature(sv), /^set_variant_value\(variant: string, row: object\|integer, column: string, value: number\|string\|null\) \[changes the model; the person confirms\]/);
+assert.deepEqual(checkArgs(rv, { variable: "water" }).problems, []);
+assert.deepEqual(checkArgs(rv, {}).problems, ["variable is required"]);
+assert.deepEqual(checkArgs(rv, { variable: "w", year: "x" }).problems, ["year must be number"]);
+assert.deepEqual(checkArgs(rv, { variable: "w", foo: 1 }).problems, ["read_variable has no parameter foo"]);
+assert.deepEqual(parseCall('<think>x</think> {"tool":"answer","text":"Hi"} trailing'), { tool: "answer", text: "Hi" });
+assert.equal(parseCall("no json"), null);
+
+// The loop with a scripted engine.
+const script = (outs, seen = []) => async (msgs, schema, opts) => { seen.push({ msgs, schema, opts }); const o = outs.shift(); if (o instanceof Error) throw o; return { text: typeof o === "string" ? o : JSON.stringify(o) }; };
+{
+  const seen = [], ran = [];
+  const r = await runAgent({
+    question: "What is the equation of water?", card: "Model: Bathtub", tools,
+    complete: script([{ tools: ["read_variable"] }, { tool: "read_variable", args: { variable: "water" } }, { tool: "answer", text: "Water starts at 0 litres and changes by tap minus drain." }], seen),
+    runTool: async (name, args) => { ran.push([name, args]); return { variable: "water", equation: "tap - drain", unit: "litre", start: 0, end: 240 }; },
+  });
+  assert.deepEqual(ran, [["read_variable", { variable: "water" }]]);
+  assert.equal(r.text, "Water starts at 0 litres and changes by tap minus drain.");
+  assert.equal(r.steps.length, 1);
+  assert.match(r.steps[0].lines.join("\n"), /equation: tap - drain/);
+  assert.deepEqual(r.chosen, ["read_variable"]);
+  assert.equal(seen[0].opts.task, "choose");
+  assert.equal(seen[0].opts.maxTokens, 120, "a small room for the choice");
+  assert.match(seen[1].msgs[0].content, /read_variable\(variable: string, year\?: number\)/, "step 2 has the full schema of the chosen tool");
+  assert.ok(!seen[1].msgs[0].content.includes("set_variant_value"), "and not the others");
+  assert.ok(resultNumbers(r.seen).includes(240));
+}
+{ // more tools, an invalid call, the step limit, older results shrink
+  const seen = [];
+  const outs = [{ tools: ["read_series"] }, { tool: "more_tools", names: ["read_loops"] }, "garbage",
+    { tool: "read_series", args: { variable: "water" } }, { tool: "read_loops", args: {} }, { tool: "read_series", args: { variable: "tap" } }, { tool: "read_series", args: { variable: "drain" } },
+    { tool: "answer", text: "Done." }];
+  const r = await runAgent({ question: "q", tools, maxSteps: MAX_STEPS, complete: script(outs, seen), runTool: async (n, a) => ({ text: `${n} ${a.variable ?? ""}\nline 2\nline 3` }) });
+  assert.equal(r.text, "Done.");
+  assert.equal(r.steps.length, 4);
+  const last = seen.at(-1).msgs;
+  assert.ok(last.some((m) => /No more tool calls/.test(m.content)), "after the limit it must answer");
+  assert.ok(last.some((m) => /^Result of read_series \{"variable":"water"\}:\nread_series water \(\+2 line\(s\), shortened\)$/.test(m.content)), "an older result is one line");
+  assert.equal(seen.at(-1).opts.task, "answer");
+}
+{ // the grammar breaks (WebLLM with Qwen3.5): plain text from then on
+  const seen = [];
+  const r = await runAgent({ question: "q", tools, complete: script([Object.assign(new Error("GrammarMatcher"), { cause: "grammar" }), '{"tools":[]}', 'Sure: {"tool":"answer","text":"From the workspace: 3 steps."}'], seen), runTool: async () => ({}) });
+  assert.equal(r.text, "From the workspace: 3 steps.");
+  assert.equal(r.grammar, false);
+  assert.equal(seen[1].schema, null);
+  assert.match(seen[1].msgs.at(-1).content, /Write only the JSON object/);
+  assert.equal(seen[2].schema, null, "no grammar for the rest of the loop");
+}
+{ // a change the person refuses; an unknown tool; asking the person
+  const r = await runAgent({ question: "remove filter", tools,
+    complete: script([{ tools: ["remove_step"] }, { tool: "read_log", args: {} }, { tool: "remove_step", args: { step: "filter" } }, { tool: "answer", text: "The step stays." }]),
+    runTool: async () => { throw Object.assign(new Error("refused"), { cause: "refused" }); } });
+  assert.equal(r.steps.length, 1);
+  assert.match(r.steps[0].lines[0], /did not allow remove_step/);
+  const a = await runAgent({ question: "change it", tools, complete: script([{ tools: [] }, { tool: "ask_user", question: "Which step?", options: ["filter", "sort"] }]), runTool: async () => ({}) });
+  assert.deepEqual(a.asked, { question: "Which step?", options: ["filter", "sort"] });
+}
+{ // no usable choice: the app's two best; no usable answer: an error
+  const seen = [];
+  await runAgent({ question: "why does water rise", tools, complete: script(["nothing", { tool: "answer", text: "ok" }], seen), runTool: async () => ({}) });
+  assert.equal((seen[1].msgs[0].content.match(/^- /gm) ?? []).length, 2, "two tools offered");
+  await assert.rejects(runAgent({ question: "q", tools, complete: script([{ tools: [] }, "x", "y"]), runTool: async () => ({}) }), /no usable answer/);
+}
+console.log(`agent: ${tools.length} loop tools, ranking in English and Dutch, two-step loop, grammar fallback, refusals ok`);

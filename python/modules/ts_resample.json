@@ -1,0 +1,103 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "ts.resample",
+  "version": "1.0.0",
+  "title": "Change time frequency",
+  "description": "Turns days into weeks, months, quarters or years, months into quarters or years, or quarters into years, per group: sum for flows, last for stocks, mean for rates. Empty periods can be filled with zero, the previous value or a straight line.",
+  "aliases": [
+    "aggregate per month",
+    "per quarter",
+    "to yearly",
+    "frequency",
+    "downsample"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The series: one row per period (per group)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "One row per new period (per group) with the aggregated values and the number of rows it holds."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "The time column: dates (2024-03-15), months (2024-03), quarters (2024Q1) or years."
+      },
+      "values": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The number columns to aggregate."
+      },
+      "to": {
+        "type": "string",
+        "enum": [
+          "week",
+          "month",
+          "quarter",
+          "year"
+        ],
+        "default": "year",
+        "description": "The new, longer period. Weeks start on Monday."
+      },
+      "function": {
+        "type": "string",
+        "enum": [
+          "sum",
+          "mean",
+          "last",
+          "first",
+          "min",
+          "max",
+          "count"
+        ],
+        "default": "sum",
+        "description": "sum for flows (sales, births), last for stocks (population, stock on hand), mean for rates and prices."
+      },
+      "fill": {
+        "type": "string",
+        "enum": [
+          "none",
+          "zero",
+          "previous",
+          "linear"
+        ],
+        "default": "none",
+        "description": "Periods without data between the first and the last: leave them out, or add them with zero, the previous value or a straight line."
+      },
+      "group_by": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Resample each group separately."
+      }
+    },
+    "required": [
+      "time",
+      "values"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "ts_resample"
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "harm.seasonal_adjust",
+  "version": "1.0.0",
+  "title": "Adjust for season (approximation)",
+  "description": "A visible seasonal-adjustment correction for comparing sources: STL per group, additive or multiplicative, labelled as an approximation of the offices' X-13ARIMA-SEATS adjustment, with an optional comparison against the office's own adjusted series.",
+  "aliases": [
+    "seasonal adjustment",
+    "STL",
+    "X-13",
+    "seasonally adjusted",
+    "deseasonalise",
+    "harmonise adjustment"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The input with the adjusted series, trend, seasonal and remainder."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Period, seasonal window, model and the method note."
+    },
+    {
+      "name": "comparison",
+      "type": "dataset",
+      "description": "With the office's series: per group the mean and largest difference and the correlation of the monthly changes."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "The period column (months or quarters)."
+      },
+      "value": {
+        "type": "string",
+        "format": "column",
+        "description": "The series to adjust."
+      },
+      "official": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: the office's own seasonally adjusted series, to compare."
+      },
+      "group_by": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Optional: per group."
+      },
+      "model": {
+        "type": "string",
+        "enum": [
+          "additive",
+          "multiplicative"
+        ],
+        "default": "additive",
+        "description": "Additive, or multiplicative (season proportional to the level, on logarithms)."
+      },
+      "period": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 2,
+        "description": "Season length; empty: 12 for months, 4 for quarters."
+      },
+      "seasonal_window": {
+        "type": "integer",
+        "description": "STL seasonal smoother length (odd; larger: a steadier season).",
+        "default": 7,
+        "minimum": 3,
+        "maximum": 99
+      },
+      "robust": {
+        "type": "boolean",
+        "default": true,
+        "description": "Robust fitting, so outliers do not distort the season."
+      }
+    },
+    "required": [
+      "time",
+      "value"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "harm_seasonal_adjust",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

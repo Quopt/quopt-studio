@@ -1,0 +1,91 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.sd_structures",
+  "version": "1.0.0",
+  "title": "Add delay or standard structure",
+  "description": "Adds a tested building block to a stock-and-flow model's equations table, written out as plain stocks and flows: a material delay or an information delay of any order, a trend, an aging chain, goal seeking or S-shaped growth.",
+  "aliases": ["delay", "smooth", "trend", "aging chain", "goal seeking", "logistic growth", "molecule"],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "equations",
+      "type": "dataset",
+      "description": "The equations table of a stock-and-flow model."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "equations",
+      "type": "dataset",
+      "description": "The equations table with the structure added; connect it to System dynamics."
+    },
+    {
+      "name": "added",
+      "type": "dataset",
+      "description": "Only the rows that were added."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "structure": {
+        "type": "string",
+        "enum": [
+          "material_delay",
+          "information_delay",
+          "trend",
+          "aging_chain",
+          "goal_seeking",
+          "s_shaped_growth"
+        ],
+        "default": "material_delay",
+        "description": "material_delay: things in transit (orders, people in training); information_delay: a perception that lags (smoothing); trend: the growth rate people perceive; aging_chain: cohorts that move on; goal_seeking: a state that closes the gap to a goal; s_shaped_growth: logistic growth to a capacity."
+      },
+      "input": {
+        "type": "string",
+        "default": "",
+        "description": "The variable that goes in. For goal seeking: the goal; for S-shaped growth: the capacity."
+      },
+      "time": {
+        "type": "string",
+        "default": "",
+        "description": "Delay, averaging or adjustment time: a number or a constant's name. For S-shaped growth: 1 / the growth rate."
+      },
+      "order": {
+        "type": "integer",
+        "description": "How many stages (material delay, information delay, aging chain). 1 reacts at once and fades slowly; 3 waits, then reacts.",
+        "default": 3,
+        "minimum": 1,
+        "maximum": 10
+      },
+      "name": {
+        "type": "string",
+        "default": "",
+        "description": "Name of the structure's output; its parts get this as prefix. Empty: from the input and the structure."
+      },
+      "initial": {
+        "type": "string",
+        "default": "",
+        "description": "Initial value of the stocks. Empty: in balance with the input (0 for an aging chain and goal seeking, 1 for S-shaped growth)."
+      },
+      "group": {
+        "type": "string",
+        "default": "",
+        "description": "Group of the new rows in the model map. Empty: the structure's name."
+      }
+    },
+    "required": [
+      "structure",
+      "input",
+      "time"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "sim_sd_structures"
+  }
+}

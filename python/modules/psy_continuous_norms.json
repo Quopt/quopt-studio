@@ -1,0 +1,151 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "psy.continuous_norms",
+  "version": "1.0.0",
+  "title": "Build continuous norms",
+  "description": "Norms that change smoothly with age instead of jumping between age bands: ranks the raw scores within age groups, models the raw score as a polynomial in the norm score and age (Lenhard and colleagues' continuous norming) and inverts it into a norm table per age, with a check that the model stays monotonic.",
+  "aliases": [
+    "continuous norming",
+    "cNORM",
+    "norm table by age",
+    "Taylor polynomial",
+    "growth norms",
+    "age norms",
+    "percentile curves"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "norms",
+      "type": "dataset",
+      "description": "Per age and raw score the norm score and percentile, with a note outside the norm range."
+    },
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The input with each person's continuous norm score."
+    },
+    {
+      "name": "model",
+      "type": "dataset",
+      "description": "The polynomial terms and their coefficients."
+    },
+    {
+      "name": "percentile_curves",
+      "type": "dataset",
+      "description": "Per age the raw score at percentiles 2, 16, 50, 84 and 98, for a chart."
+    },
+    {
+      "name": "selection",
+      "type": "dataset",
+      "description": "The terms in the order they were added, with R² and adjusted R²."
+    },
+    {
+      "name": "checks",
+      "type": "dataset",
+      "description": "Ages where the model is not monotonic and how often."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Rows, age groups, terms, R², ages with violations and the age range."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "score": {
+        "type": "string",
+        "format": "column",
+        "description": "The raw score column."
+      },
+      "age": {
+        "type": "string",
+        "format": "column",
+        "description": "The age column (or another continuous explanatory variable such as grade)."
+      },
+      "weight": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: sampling weights."
+      },
+      "scale": {
+        "type": "string",
+        "enum": [
+          "T",
+          "z",
+          "IQ",
+          "wechsler"
+        ],
+        "default": "T",
+        "description": "The norm scale: T (50, 10), z, IQ (100, 15) or Wechsler subtest (10, 3)."
+      },
+      "degree": {
+        "type": "integer",
+        "description": "Highest power of the norm score and of age.",
+        "default": 4,
+        "minimum": 1,
+        "maximum": 6
+      },
+      "age_groups": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 2,
+        "description": "Age groups for the first ranking; empty: about one per 150 rows."
+      },
+      "target_r2": {
+        "type": "number",
+        "description": "Stop adding terms once the adjusted R² reaches this.",
+        "default": 0.99,
+        "minimum": 0.5,
+        "maximum": 0.9999
+      },
+      "max_terms": {
+        "type": "integer",
+        "description": "Fixed number of terms (0: until target_r2).",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 48
+      },
+      "ages": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "default": [],
+        "description": "Ages for the norm table; empty: whole years over the range."
+      },
+      "raw_step": {
+        "type": "number",
+        "description": "Step between raw scores in the table.",
+        "default": 1,
+        "minimum": 0.01,
+        "maximum": 100
+      }
+    },
+    "required": [
+      "score",
+      "age"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "psy_continuous_norms",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

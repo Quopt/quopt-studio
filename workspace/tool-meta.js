@@ -1,0 +1,180 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// This file is part of Quopt Studio. It is dual licensed. You may use it
+// under the terms of:
+//   - the GNU Affero General Public License, version 3, as published by the
+//     Free Software Foundation (see the LICENSE file), or
+//   - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+//
+// The AI tool catalogue (owner, 2026-12-20): the tools the assistant's tool
+// loop adds to the intent registry, and for every intent its category, what it
+// does (read, compute, write, screen), which sizes may use it in the loop and
+// its status. Docs/01-architecture/AI_TOOLS.md is generated from this file and
+// the registry (test/assistant/ai_tools_doc.mjs); a test fails when an intent
+// has no entry here. Pure, no DOM.
+
+// kind: L reads, R computes or runs (changes no model text), W changes the
+// model, data or notebook (asks the person first when the language model
+// proposes it), U changes only the screen.
+// loop: the tool loop may offer it to the language model (sizes M, L and XL).
+// via: for an intent the loop does not offer, the tool that gives the model the same facts.
+
+const LOOP = ["M", "L", "XL"];
+const m = (category, kind, extra = {}) => ({ category, kind, loop: false, ...extra });
+const tool = (category, kind, extra = {}) => ({ category, kind, loop: true, sizes: LOOP, ...extra });
+
+// New intents of the tool loop. Their handlers are in ws.js (HANDLERS).
+const S = { type: "string" }, I = { type: "integer" }, N = { type: "number" }, B = { type: "boolean" }, O = { type: "object" };
+const PIPE = { enum: ["model", "analysis"] };
+export const AGENT_INTENTS = [
+  // Model context: small, bounded answers (at most ~300 tokens, with offset).
+  { id: "read_workspace", kind: "tool", description: "The workspace in a few lines: the model, the page on screen, the selected object, the last run, the notebook, the language model" },
+  { id: "search_model", kind: "tool", description: "Search the model for words: variables, steps, data, variants, scenarios and texts; one line per hit with its type and id", params: { words: S, limit: I }, required: ["words"] },
+  { id: "read_model", kind: "tool", description: "What the model is: title, description, its data, the pipeline steps and the scenarios" },
+  { id: "list_variables", kind: "tool", description: "The variables of a simulation model with title, kind and unit; filter by words, page with offset", params: { words: S, offset: I, limit: I }, required: [] },
+  { id: "read_variable", kind: "tool", description: "One variable: equation or definition, unit, what it reads and what reads it, and its value at the start, the end and a chosen year of the last run", params: { variable: S, year: N }, required: ["variable"] },
+  { id: "read_loops", kind: "tool", description: "The feedback loops of the model structure (without a run), optionally through one variable, with their stocks and known names", params: { variable: S, limit: I }, required: [] },
+  { id: "read_series", kind: "tool", description: "The values of a variable of the last run between two years, every n-th value", params: { variable: S, from: N, to: N, every: I }, required: ["variable"] },
+  { id: "read_pipeline", kind: "tool", description: "The pipeline as a short table: step, module, what it reads, state, rows and seconds of the last run", params: { pipeline: PIPE }, required: [] },
+  { id: "read_module", kind: "tool", description: "One step module: title, description, inputs, outputs and its parameters with types and defaults", params: { module: S }, required: ["module"] },
+  { id: "read_result", kind: "tool", description: "A result of a step from the last run: columns, row count and rows from offset (default the main result of the model)", params: { step: S, output: S, offset: I, limit: I, pipeline: PIPE }, required: [] },
+  { id: "read_dataset", kind: "tool", description: "One data source of the model: rows, columns with types, where it comes from and which steps read it", params: { name: S }, required: ["name"] },
+  { id: "read_run", kind: "tool", description: "The last run of a pipeline: time, workers, per-step time, cache hits, warnings and errors", params: { pipeline: PIPE }, required: [] },
+  { id: "list_runs", kind: "tool", description: "The runs in the notebook: cell number, time, seconds, scenarios and whether it failed" },
+  { id: "read_log", kind: "tool", description: "Log lines, newest first: filter by level (ERROR, WARN, INFO) and step, the last n", params: { level: S, step: S, last: I }, required: [] },
+  { id: "list_cells", kind: "tool", description: "The notebook cells, newest first: number, kind, question and a short outcome", params: { offset: I, limit: I }, required: [] },
+  { id: "read_cell", kind: "tool", description: "One notebook cell by its number: the question or run, the answer, its notes and its tables", params: { n: I }, required: ["n"] },
+  { id: "read_variants", kind: "tool", description: "The variants of the model's tables: what each changes (row, column, old and new value)" },
+  { id: "read_scenarios", kind: "tool", description: "The scenarios: which variants each uses, and the comparison with the base after a run" },
+  // Computing: the app computes, the language model never does.
+  { id: "compute", kind: "tool", description: "Compute from two numbers, with b as the base: difference (a − b), ratio (a / b), percent_change (a against b) or share (a as % of b); give the numbers as they appear in a result", params: { op: { enum: ["difference", "ratio", "percent_change", "share"] }, a: N, b: N, label_a: S, label_b: S }, required: ["op", "a", "b"] },
+  { id: "compare_scenarios", kind: "tool", description: "One variable in every scenario next to the base: value at the end, minimum, maximum and the difference with the base", params: { variable: S }, required: [] },
+  { id: "why_chain", kind: "tool", description: "Why a variable of a simulation changes: the computed chain of causes around its turning point (runs the why-analysis)", params: { variable: S, year: N }, required: ["variable"] },
+  { id: "why_causes", kind: "tool", description: "The direct influences on a variable between two years and their share of its change", params: { variable: S, from: N, to: N }, required: ["variable"] },
+  { id: "why_loops", kind: "tool", description: "The strongest feedback loops through a variable between two years, reinforcing or balancing", params: { variable: S, from: N, to: N }, required: ["variable"] },
+  { id: "why_loop_score", kind: "tool", description: "How strong one feedback loop (a -> b -> ... -> a) is over time", params: { variable: S, loop: S, from: N, to: N }, required: ["variable", "loop"] },
+  { id: "why_compare", kind: "tool", description: "The chain of causes of a variable between two chosen years", params: { variable: S, from: N, to: N }, required: ["variable", "from", "to"] },
+  { id: "why_dominance", kind: "tool", description: "Which feedback loops through a variable dominate in which period (Loops That Matter)", params: { variable: S, from: N, to: N }, required: ["variable"] },
+  { id: "ask_analysis", kind: "tool", description: "Make and run an analysis of one data source from a question in words (the question form); returns the result table", params: { question: S, dataset: S }, required: ["question"] },
+  { id: "run_scenario", kind: "tool", description: "Run the model with its scenarios and compare one scenario with the base", params: { name: S }, required: ["name"] },
+  // Building: every change can be undone; proposed by the language model, the person confirms first.
+  { id: "remove_step", changes: true, kind: "tool", description: "Remove a step from a pipeline; says which steps then miss an input", params: { step: S, pipeline: PIPE }, required: ["step"] },
+  { id: "move_step", changes: true, kind: "tool", description: "Move a step up or down in a pipeline by a number of places", params: { step: S, by: I, pipeline: PIPE }, required: ["step", "by"] },
+  { id: "connect_step", changes: true, kind: "tool", description: "Connect an input of a step to an output of another step (rewire); output is step.output, such as source.data", params: { step: S, input: S, output: S, pipeline: PIPE }, required: ["step", "input", "output"] },
+  { id: "rename_step", changes: true, kind: "tool", description: "Give a step another id or title; steps that read it follow", params: { step: S, id: S, title: S, pipeline: PIPE }, required: ["step"] },
+  { id: "build_pipeline", changes: true, kind: "tool", description: "Several step changes at once, all or nothing, undone as one: a list of {op: add|remove|move|connect|rename|set_params, ...the op's parameters}", params: { ops: { type: "array", items: O }, pipeline: PIPE }, required: ["ops"] },
+  { id: "create_variant", changes: true, kind: "tool", description: "Make a variant of a table stored in the model (the base stays as it is); then set_variant_value changes its cells", params: { name: S, of: S, title: S }, required: ["name", "of"] },
+  { id: "set_variant_value", changes: true, kind: "tool", description: "Set one value in a variant: the row by its key (such as {name: \"tap_flow\"}) or number, the column and the new value", params: { variant: S, row: { type: ["object", "integer"] }, column: S, value: { type: ["number", "string", "null"] } }, required: ["variant", "row", "column", "value"] },
+  { id: "delete_variant", changes: true, kind: "tool", description: "Delete a variant; scenarios that use it no longer do", params: { name: S }, required: ["name"] },
+  { id: "create_scenario", changes: true, kind: "tool", description: "Make a scenario from variants (at most one per table); it runs after every model run", params: { name: S, variants: { type: "array", items: S }, title: S }, required: ["name", "variants"] },
+  { id: "edit_scenario", changes: true, kind: "tool", description: "Change the title or the variants of a scenario", params: { name: S, variants: { type: "array", items: S }, title: S }, required: ["name"] },
+  { id: "delete_scenario", changes: true, kind: "tool", description: "Delete a scenario", params: { name: S }, required: ["name"] },
+  { id: "save_model", changes: true, kind: "tool", description: "Save the model as a .qs file (a download); unsaved changes are kept in this browser until then" },
+  { id: "export_notebook", changes: true, kind: "tool", description: "Download the notebook as Markdown, HTML or JSON", params: { format: { enum: ["md", "html", "json"] } }, required: [] },
+  { id: "undo", kind: "tool", description: "Undo the last change the assistant or a tool made (pipeline, variants, scenarios, texts)" },
+  { id: "redo", kind: "tool", description: "Make the last undone change again" },
+  // Web search (owner, 2026-12-20): opt-in, off until the person turns it on in Settings (web-search.js).
+  { id: "search_news", kind: "tool", description: "Search news articles on the web (GDELT) by words, optionally a source country (two letters, e.g. NL) and a period (from, to: 2020 or 2020-03): title, date, source and link; only when web search is on", params: { query: S, country: S, from: S, to: S, max: I }, required: ["query"] },
+  { id: "search_reference", kind: "tool", description: "Look up background or a definition on Wikipedia: a short excerpt and link per page, in the language given (en, nl); only when web search is on", params: { query: S, lang: S, max: I }, required: ["query"] },
+  { id: "web_search", kind: "tool", description: "Search the web with the search engine this installation set up: title, short text and link; only when web search is on and the installation has one", params: { query: S }, required: ["query"] },
+  { id: "set_web_search", kind: "tool", description: "Turn web search for the assistant on or off (Settings): on, the search words of a question may go to GDELT, Wikipedia and the installation's search engine; works after a reload", params: { on: B } },
+];
+
+// Per intent: category, kind, loop, sizes, via, status. Intents that are not
+// offered to the loop say which loop tool gives the same facts (via).
+const ALL = "All (fixed)";
+export const META = {
+  // Commands and questions of the command bar (phrase packs, ✦).
+  run_model: tool("Runs and results", "R", { fixed: ALL }), run_analysis: tool("Runs and results", "R", { fixed: ALL }),
+  go_notebook: m("Navigation", "U", { fixed: ALL }), go_log: m("Navigation", "U", { fixed: ALL }), go_data: m("Navigation", "U", { fixed: ALL }),
+  go_scenarios: m("Navigation", "U", { fixed: ALL }), go_pipeline: m("Navigation", "U", { fixed: ALL }), go_analysis: m("Navigation", "U", { fixed: ALL }),
+  go_model: m("Navigation", "U", { fixed: ALL }), go_overview: m("Navigation", "U", { fixed: ALL }),
+  delete_cell: tool("Notebook", "W", { fixed: ALL }), delete_answers: m("Notebook", "W", { fixed: ALL }),
+  restore_run_pipeline: tool("Runs and results", "W"), restore_cells: tool("Notebook", "W", { fixed: ALL }),
+  export_result: tool("Output", "W", { fixed: ALL }), chart_type: tool("Runs and results", "W", { fixed: ALL }),
+  copy_branch: tool("Pipeline and steps", "W", { fixed: ALL }), add_step: tool("Pipeline and steps", "W", { fixed: ALL }),
+  make_tour: tool("Tour", "W", { fixed: ALL }), review_concepts: m("Concepts and relations", "L", { fixed: ALL, via: "read_review" }),
+  start_tour: m("Tour", "U", { fixed: ALL }), help: m("Navigation", "L", { fixed: ALL, via: "list_help" }), where_am_i: m("Model", "L", { fixed: ALL, via: "read_workspace" }),
+  theme_dark: m("Navigation", "U", { fixed: ALL }), theme_light: m("Navigation", "U", { fixed: ALL }), text_mode: m("Navigation", "U", { fixed: ALL }),
+  explain_model: m("Model", "L", { fixed: ALL, via: "read_model" }), describe_chart: m("Runs and results", "L", { fixed: ALL, via: "read_series" }),
+  scenarios: m("Runs and results", "L", { fixed: ALL, via: "read_scenarios" }), catalogue: m("Pipeline and steps", "L", { fixed: ALL, via: "find_steps" }),
+  discover: m("Data and sources", "L", { fixed: ALL, via: "find_sources_for_question" }), sources: m("Data and sources", "L", { fixed: ALL, via: "read_relations" }),
+  dominance: m("Runs and results", "L", { fixed: ALL, via: "why_dominance" }), runbook: m("Runs and results", "L", { fixed: ALL, via: "read_pipeline" }),
+  notebook: m("Notebook", "L", { fixed: ALL, via: "list_cells" }), pipeline: m("Runs and results", "L", { fixed: ALL, via: "read_run" }),
+  why: m("Runs and results", "L", { fixed: ALL, via: "why_chain" }), explain_term: m("App and help", "L", { fixed: ALL, via: "read_term" }),
+  explain_result: m("Runs and results", "L", { fixed: ALL, via: "read_result" }), show_rows: m("Data and sources", "L", { fixed: ALL, via: "read_data_rows" }),
+  summarise: m("Data and sources", "L", { fixed: ALL, via: "read_dataset" }), columns: m("Data and sources", "L", { fixed: ALL, via: "read_dataset" }),
+  // Tools that already were in the registry (QuoptStudio.do).
+  list_data_hosts: tool("Data and sources", "L"), add_data_host: tool("Data and sources", "W"), remove_data_host: tool("Data and sources", "W"),
+  find_public_sources: tool("Data and sources", "L"), read_public_source: tool("Data and sources", "L"),
+  cbs_search: tool("Data and sources", "L"), cbs_table: tool("Data and sources", "L"), cbs_preview: tool("Data and sources", "L"),
+  read_tour: tool("Tour", "L"), add_tour_step: tool("Tour", "W"), edit_tour_step: tool("Tour", "W"), delete_tour_step: tool("Tour", "W"), tour_step: m("Tour", "U"), end_tour: m("Tour", "U"),
+  read_report: tool("Output", "L"), write_code_step: tool("Pipeline and steps", "W", { sizes: ["L", "XL"] }),
+  export_xmile_model: tool("Pipeline and steps", "W"), import_xmile_model: tool("Pipeline and steps", "W"),
+  read_publication: tool("Output", "L"), download_publication: tool("Output", "W"),
+  read_dashboard: tool("Output", "L"), set_dashboard_filter: tool("Output", "W"), download_dashboard: tool("Output", "W"), download_report: tool("Output", "W"),
+  list_examples: tool("Model", "L"), read_model_texts: tool("Model", "L"), edit_model_text: tool("Model", "W"), remember_alias: tool("Model", "W"),
+  show_chart_full_size: m("Navigation", "U"), read_assistant_size: tool("App and help", "L"), set_assistant_size: m("App and help", "U"), set_load_at_start: m("App and help", "U"),
+  set_main_variable: tool("Runs and results", "W"), read_review: tool("Concepts and relations", "L"), delete_relation: tool("Concepts and relations", "W"),
+  list_terms: tool("App and help", "L"), read_term: tool("App and help", "L"), open_term: m("Navigation", "U"),
+  list_concepts: tool("Concepts and relations", "L"), read_relations: tool("Concepts and relations", "L"), map_series: tool("Concepts and relations", "W"),
+  propose_relation: tool("Concepts and relations", "W"), confirm_relation: m("Concepts and relations", "W", { note: "a person confirms; never offered to the language model" }),
+  office_search: tool("Data and sources", "L"), office_table: tool("Data and sources", "L"), add_office_data: tool("Data and sources", "W"),
+  add_cbs_data: tool("Data and sources", "W"), add_sdmx_data: tool("Data and sources", "W"), add_data: tool("Data and sources", "W"), add_table_data: tool("Data and sources", "W"), embed_data: tool("Data and sources", "W"),
+  list_model_file_data: tool("Data and sources", "L"), copy_model_file_data: tool("Data and sources", "W"),
+  find_sources_for_question: tool("Data and sources", "L"), read_data_rows: tool("Data and sources", "L"),
+  open_add_data: m("Navigation", "U"), open_model: m("Model", "W", { note: "throws the open model away; only the person opens another model" }),
+  read_diagnostics: tool("App and help", "L"), list_drafts: tool("App and help", "L"), open_draft: m("App and help", "W"), discard_draft: m("App and help", "W"), read_tabs: tool("App and help", "L"), take_over_editing: m("App and help", "W", { note: "moves editing from another tab; the person chooses Edit here" }), use_assistant_here: m("App and help", "W", { note: "takes the assistant from another tab; the person chooses Use it here" }),
+  read_version: tool("App and help", "L"), list_help: tool("App and help", "L"), read_help: tool("App and help", "L"), open_help: m("Navigation", "U"),
+  read_support: tool("App and help", "L"), storage_status: tool("App and help", "L"), find_steps: tool("Pipeline and steps", "L"),
+  list_modules: tool("Pipeline and steps", "L"), explain_step_result: tool("Pipeline and steps", "L"), read_step: tool("Pipeline and steps", "L"),
+  set_params: tool("Pipeline and steps", "W"),
+  // The tool loop's own tools.
+  read_workspace: tool("Model", "L", { sizes: ["XS", "S", "M", "L", "XL"] }), search_model: tool("Model", "L"), read_model: tool("Model", "L"),
+  list_variables: tool("Model", "L"), read_variable: tool("Model", "L"), read_loops: tool("Model", "L"), read_series: tool("Runs and results", "L"),
+  read_pipeline: tool("Pipeline and steps", "L"), read_module: tool("Pipeline and steps", "L"), read_result: tool("Runs and results", "L"),
+  read_dataset: tool("Data and sources", "L"), read_run: tool("Runs and results", "L"), list_runs: tool("Runs and results", "L"),
+  read_log: tool("Runs and results", "L"), list_cells: tool("Notebook", "L"), read_cell: tool("Notebook", "L"),
+  read_variants: tool("Model", "L"), read_scenarios: tool("Model", "L"),
+  compute: tool("Runs and results", "R"), compare_scenarios: tool("Runs and results", "R"), why_chain: tool("Runs and results", "R"),
+  why_causes: tool("Runs and results", "R"), why_loops: tool("Runs and results", "R"), why_loop_score: tool("Runs and results", "R"),
+  why_compare: tool("Runs and results", "R"), why_dominance: tool("Runs and results", "R"), ask_analysis: tool("Data and sources", "R"),
+  run_scenario: tool("Runs and results", "R"),
+  remove_step: tool("Pipeline and steps", "W"), move_step: tool("Pipeline and steps", "W"), connect_step: tool("Pipeline and steps", "W"),
+  rename_step: tool("Pipeline and steps", "W"), build_pipeline: tool("Pipeline and steps", "W", { sizes: ["L", "XL"] }),
+  create_variant: tool("Model", "W"), set_variant_value: tool("Model", "W"), delete_variant: tool("Model", "W"),
+  create_scenario: tool("Model", "W"), edit_scenario: tool("Model", "W"), delete_scenario: tool("Model", "W"),
+  save_model: tool("Model", "W"), export_notebook: tool("Notebook", "W"), undo: tool("App and help", "W"), redo: tool("App and help", "W"),
+  search_news: tool("Web search", "L"), search_reference: tool("Web search", "L"), web_search: tool("Web search", "L"), set_web_search: m("Web search", "U"),
+};
+
+// The loop's control steps: not intents (they have no handler), but part of the catalogue.
+export const LOOP_CONTROLS = [
+  { id: "answer", description: "The final answer in words; every number in it must come from a tool result" },
+  { id: "ask_user", description: "Ask the person one short question with up to four options, instead of guessing" },
+];
+
+export const CATEGORIES = ["Model", "Data and sources", "Pipeline and steps", "Runs and results", "Notebook", "Output", "Concepts and relations", "Tour", "Web search", "App and help", "Navigation"];
+
+// Whether a size may use an intent in the tool loop.
+export function loopAllows(id, size) {
+  const x = META[id];
+  return !!x?.loop && (x.sizes ?? LOOP).includes(size);
+}
+
+// One row of the catalogue for an intent (for AI_TOOLS.md and the tests).
+export function catalogueRow(it) {
+  const x = META[it.id] ?? {};
+  const reach = it.kind === "tool" ? "script" : it.kind === "question" ? "phrase, ✦" : "phrase";
+  return {
+    id: it.id, category: x.category ?? "", kind: x.kind ?? "", confirm: !!it.changes,
+    reach: x.loop ? `${reach}, loop` : reach,
+    sizes: [x.fixed, x.loop ? (x.sizes ?? LOOP).join(", ") + " (loop)" : null].filter(Boolean).join("; ") || "—",
+    via: x.via ?? "", description: it.description, note: x.note ?? "",
+  };
+}

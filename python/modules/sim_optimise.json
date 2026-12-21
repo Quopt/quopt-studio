@@ -1,0 +1,277 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.optimise",
+  "version": "1.0.0",
+  "title": "Optimise policy",
+  "description": "Searches the values of decision constants that give the best outcome of a model under constraints, by running it; with scenarios also finds the best policy per scenario and the robust policy with the smallest largest regret.",
+  "aliases": [
+    "optimisation",
+    "optimal policy",
+    "policy search",
+    "constraints",
+    "robust decision making",
+    "minimax regret",
+    "scenarios"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "model",
+      "type": "dataset",
+      "description": "Any output of the simulation step to run (System dynamics, Discrete events, Agents, Supply chain or World3)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "best",
+      "type": "dataset",
+      "description": "Per scenario the best policy, its outcome, whether it keeps all constraints and the constrained outputs."
+    },
+    {
+      "name": "runs",
+      "type": "dataset",
+      "description": "Every candidate policy with its outcome and violation."
+    },
+    {
+      "name": "robustness",
+      "type": "dataset",
+      "description": "With scenarios: every scenario's best policy run in every scenario, with its regret."
+    },
+    {
+      "name": "robust",
+      "type": "dataset",
+      "description": "With scenarios: per policy its largest regret; the robust one has the smallest."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Scenarios, candidate policies, model runs and the robust policy's largest regret."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "decisions": {
+        "type": "array",
+        "default": [],
+        "description": "The constants the policy sets, each with its range.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The constant: a row of the constants table, a World3 constant, a resource, an arrival process or a setting."
+            },
+            "min": {
+              "type": "number",
+              "description": "Lowest value."
+            },
+            "max": {
+              "type": "number",
+              "description": "Highest value."
+            },
+            "integer": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whole numbers only."
+            }
+          },
+          "required": [
+            "name",
+            "min",
+            "max"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "objective": {
+        "type": "string",
+        "default": "",
+        "description": "The number column of the model's result to optimise."
+      },
+      "at": {
+        "type": "string",
+        "enum": [
+          "last",
+          "time",
+          "mean",
+          "sum",
+          "max",
+          "min"
+        ],
+        "default": "last",
+        "description": "Which value: at the last time, at a given time, or its mean, sum, maximum or minimum over time."
+      },
+      "time": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "The time, with at = time."
+      },
+      "direction": {
+        "type": "string",
+        "enum": [
+          "minimise",
+          "maximise"
+        ],
+        "default": "minimise",
+        "description": "minimise or maximise the objective."
+      },
+      "constraints": {
+        "type": "array",
+        "default": [],
+        "description": "Limits the policy must keep: an output, how it is read, <= or >= and the limit.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "output": {
+              "type": "string",
+              "description": "A number column of the model's result."
+            },
+            "at": {
+              "type": "string",
+              "enum": [
+                "last",
+                "time",
+                "mean",
+                "sum",
+                "max",
+                "min"
+              ],
+              "description": "How it is read; empty: max for <=, min for >= (never above or below the limit)."
+            },
+            "time": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "The time, with at = time."
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "<=",
+                ">="
+              ],
+              "default": "<="
+            },
+            "value": {
+              "type": "number",
+              "description": "The limit."
+            }
+          },
+          "required": [
+            "output",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "nelder_mead",
+          "differential_evolution",
+          "grid"
+        ],
+        "default": "nelder_mead",
+        "description": "nelder_mead (local, fast), differential_evolution (global, integers) or grid (every combination)."
+      },
+      "budget": {
+        "type": "integer",
+        "description": "Most candidate policies per scenario.",
+        "default": 200,
+        "minimum": 5,
+        "maximum": 20000
+      },
+      "levels": {
+        "type": "integer",
+        "description": "Grid: values per decision; 0: from the budget.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 1000
+      },
+      "replications": {
+        "type": "integer",
+        "description": "Runs per candidate for a random model (same seeds for every candidate).",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "penalty": {
+        "type": "number",
+        "description": "Cost per unit of constraint violation, times the objective's scale.",
+        "default": 1000,
+        "minimum": 0
+      },
+      "scenarios": {
+        "type": "array",
+        "default": [],
+        "description": "Futures to optimise in and compare across: a name and constant changes.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "changes"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "include_base": {
+        "type": "boolean",
+        "default": true,
+        "description": "With scenarios: also optimise the model as it is."
+      },
+      "table": {
+        "type": "string",
+        "default": "",
+        "description": "Which result table of the model step; empty: its usual one."
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed.",
+        "default": 1,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "decisions",
+      "objective"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "sim_optimise",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

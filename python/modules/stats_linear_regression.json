@@ -1,0 +1,132 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.linear_regression",
+  "version": "1.0.0",
+  "title": "Run linear regression",
+  "description": "Ordinary least squares: how does a number column depend on one or more predictors? Gives the coefficients with standard errors, t, p, confidence intervals, standardised betas and VIF, the model fit (R², adjusted R², F, standard error of the estimate) and the residuals, as SPSS Regression. Optional weights, and robust, clustered or HAC standard errors.",
+  "aliases": [
+    "linear regression",
+    "ols",
+    "least squares",
+    "regression",
+    "multiple regression",
+    "r squared"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "coefficients",
+      "type": "dataset",
+      "description": "One row per term: coefficient, standard error, t, p, confidence interval, standardised beta, VIF."
+    },
+    {
+      "name": "fit",
+      "type": "dataset",
+      "description": "R, R², adjusted R², standard error of the estimate, F with its df and p, n, AIC, BIC, Durbin-Watson."
+    },
+    {
+      "name": "residuals",
+      "type": "dataset",
+      "description": "Per row used: the fitted value, the residual and the standardised residual."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "dependent": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column to explain."
+      },
+      "predictors": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The columns that explain it."
+      },
+      "categorical": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Predictors to treat as groups (dummy variables against a reference). Text columns are always treated so."
+      },
+      "reference": {
+        "type": "object",
+        "default": {},
+        "additionalProperties": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "description": "Per categorical predictor the reference group, as {\"province\": \"Utrecht\"}. Empty: the first value in sorted order."
+      },
+      "weight": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: a weight per row (WLS; as SPSS's WLS weight). Empty: the case weight of a Weight cases step, if any.",
+        "default": ""
+      },
+      "errors": {
+        "type": "string",
+        "enum": [
+          "ordinary",
+          "HC0",
+          "HC1",
+          "HC2",
+          "HC3",
+          "clustered",
+          "HAC"
+        ],
+        "default": "ordinary",
+        "description": "Standard errors. ordinary: the textbook ones. HC0-HC3: robust to unequal variance (HC3 is safest in small samples; SPSS calls it HC3 too). clustered: rows in the same cluster (pupils in a school) are not independent. HAC: Newey-West for time series."
+      },
+      "cluster": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "errors clustered: the column(s) that form the clusters (one or two ways)."
+      },
+      "lags": {
+        "type": "integer",
+        "description": "errors HAC: the number of lags.",
+        "default": 1,
+        "minimum": 0
+      },
+      "confidence": {
+        "type": "number",
+        "description": "Confidence level of the intervals.",
+        "default": 0.95,
+        "minimum": 0.5,
+        "maximum": 0.999
+      }
+    },
+    "required": [
+      "dependent",
+      "predictors"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_linear_regression",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

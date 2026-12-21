@@ -1,0 +1,106 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "out.publish",
+  "version": "1.0.0",
+  "title": "Publish model page",
+  "description": "A page with the model's results, charts and guided tour for others, with sources and licences, written for the public, colleagues or experts; downloaded as one HTML file to put on a website.",
+  "aliases": [
+    "publish",
+    "share results",
+    "web page",
+    "model page",
+    "communicate results"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [],
+  "outputs": [
+    {
+      "name": "outline",
+      "type": "dataset",
+      "description": "What the page will contain: title, audience, items, tour, data and the uncertainty text."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "default": "",
+        "description": "Title of the page."
+      },
+      "summary": {
+        "type": "string",
+        "default": "",
+        "description": "The main message in one or two sentences, at the top."
+      },
+      "items": {
+        "type": "array",
+        "default": [],
+        "description": "The results to publish, in order: a step, which of its outputs (empty: its first; a chart step: its chart) and a caption.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "step": {
+              "type": "string",
+              "description": "The id of a step in this pipeline."
+            },
+            "output": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Which output of the step; empty: the first."
+            },
+            "caption": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Caption above the item."
+            }
+          },
+          "required": [
+            "step"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "audience": {
+        "type": "string",
+        "enum": [
+          "public",
+          "colleagues",
+          "experts"
+        ],
+        "default": "public",
+        "description": "public (plain words), colleagues (with method and sources) or experts (also the steps and the result fingerprint)."
+      },
+      "uncertainty": {
+        "type": "string",
+        "default": "",
+        "description": "How certain the results are, in plain words (ranges, assumptions)."
+      },
+      "include_tour": {
+        "type": "boolean",
+        "default": true,
+        "description": "Add the model's guided tour."
+      },
+      "include_data": {
+        "type": "boolean",
+        "default": false,
+        "description": "Add the tables in full as CSV downloads (only for data whose licence allows it)."
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "out_publish"
+  }
+}

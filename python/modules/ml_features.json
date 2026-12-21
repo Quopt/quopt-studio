@@ -1,0 +1,92 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "ml.features",
+  "version": "1.0.0",
+  "title": "Prepare features",
+  "description": "Prepares columns for a model: one-hot encoding of categories, standardising, min-max scaling, log or square-root transforms, ranks, and products of pairs (interactions). Scaling learns from the train rows only when a split column is given.",
+  "aliases": [
+    "feature engineering",
+    "one-hot encoding",
+    "dummy variables",
+    "standardise",
+    "normalise",
+    "scaling",
+    "log transform"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows, one per case."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows with the new feature columns."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "columns": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The columns to transform."
+      },
+      "transform": {
+        "type": "string",
+        "enum": [
+          "one_hot",
+          "standardise",
+          "min_max",
+          "log",
+          "log1p",
+          "square_root",
+          "rank"
+        ],
+        "default": "standardise",
+        "description": "The transform applied to each chosen column."
+      },
+      "drop_first": {
+        "type": "boolean",
+        "default": false,
+        "description": "one_hot: leave out the first value (needed for linear models with a constant)."
+      },
+      "interactions": {
+        "type": "boolean",
+        "default": false,
+        "description": "Also add the product of every pair of chosen number columns."
+      },
+      "replace": {
+        "type": "boolean",
+        "default": false,
+        "description": "Replace the original columns instead of adding new ones."
+      },
+      "split_column": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: a column with train and test; standardising and scaling use the train rows only."
+      }
+    },
+    "required": [
+      "columns"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "ml_features",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

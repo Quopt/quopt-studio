@@ -1,0 +1,132 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.agent_based",
+  "version": "1.0.0",
+  "title": "Simulate agents",
+  "description": "Agents with simple rules on a grid, a network or in a well-mixed population: each step an agent changes state with a probability, which can depend on its neighbours (as in an epidemic); on a grid agents can move when too few neighbours are like them (Schelling). Gives the count per state over time.",
+  "aliases": [
+    "agent-based model",
+    "ABM",
+    "Schelling model",
+    "segregation model",
+    "epidemic on a network",
+    "cellular automaton",
+    "small world"
+  ],
+  "kind": "simulation",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "agents",
+      "type": "dataset",
+      "description": "state and count: the starting number of agents per state; 'empty' is empty grid cells."
+    },
+    {
+      "name": "rules",
+      "type": "dataset",
+      "optional": true,
+      "description": "from, to, probability and optionally contact: the chance per step to change state, per neighbour in the contact state when given."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "Per time: the number of agents in each state (mean over replications), and the similarity of neighbours when agents move."
+    },
+    {
+      "name": "runs",
+      "type": "dataset",
+      "description": "Per replication and time the count per state."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Per state: start, end (mean, minimum, maximum over replications), peak and time of the peak."
+    },
+    {
+      "name": "final",
+      "type": "dataset",
+      "description": "The agents at the end of the first replication: grid cell (x, y) or network degree, and state."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "space": {
+        "type": "string",
+        "enum": [
+          "well_mixed",
+          "grid",
+          "network"
+        ],
+        "default": "well_mixed",
+        "description": "well_mixed (random contacts), grid (eight neighbours, edges wrap round) or network (small world)."
+      },
+      "steps": {
+        "type": "integer",
+        "description": "Time steps.",
+        "default": 50,
+        "minimum": 1,
+        "maximum": 10000
+      },
+      "width": {
+        "type": "integer",
+        "description": "Grid: cells per side; the counts must fill width × width cells. Empty: the square root of the number of agents.",
+        "minimum": 2,
+        "maximum": 1000
+      },
+      "neighbours": {
+        "type": "integer",
+        "description": "Network: neighbours per agent (even).",
+        "default": 4,
+        "minimum": 2,
+        "maximum": 100
+      },
+      "rewire": {
+        "type": "number",
+        "description": "Network: chance that a link is rewired to a random agent (0: a ring, 1: random).",
+        "default": 0.1,
+        "minimum": 0,
+        "maximum": 1
+      },
+      "contacts": {
+        "type": "integer",
+        "description": "Well mixed: contacts per agent per step.",
+        "default": 5,
+        "minimum": 0,
+        "maximum": 1000
+      },
+      "move_threshold": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 1,
+        "description": "Grid with empty cells: an agent moves when the share of like neighbours is below this (Schelling). Empty: no moving."
+      },
+      "replications": {
+        "type": "integer",
+        "description": "Runs with seeds seed, seed + 1, …",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 200
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Random seed.",
+        "default": 1,
+        "minimum": 0
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "sim_agent_based"
+  }
+}

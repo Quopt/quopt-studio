@@ -1,0 +1,164 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.monte_carlo",
+  "version": "1.0.0",
+  "title": "Run Monte Carlo",
+  "description": "Runs a model many times with constants drawn from distributions (uniform, triangular, normal, lognormal; random or Latin hypercube) and gives percentile bands over time, a summary per output, the draws and which constant matters most (rank correlation with the final values).",
+  "aliases": ["monte carlo", "uncertainty", "sensitivity analysis", "fan chart", "latin hypercube"],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "model",
+      "type": "dataset",
+      "description": "Any output of the simulation step to run (System dynamics or Discrete events)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "bands",
+      "type": "dataset",
+      "description": "Per time (and key): p5, p50, p95 and mean of every output, for a fan chart."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Per time (and key) and output: runs, mean, sd, confidence interval of the mean and the percentiles 5, 25, 50, 75 and 95."
+    },
+    {
+      "name": "draws",
+      "type": "dataset",
+      "description": "The value of every varied constant in every run."
+    },
+    {
+      "name": "inputs",
+      "type": "dataset",
+      "description": "Per varied constant: its distribution, its value in the model, and the mean and 5th and 95th percentile of the draws."
+    },
+    {
+      "name": "sensitivity",
+      "type": "dataset",
+      "description": "Spearman rank correlation of every varied constant with every output at the last time: which uncertainty matters most."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "draws": {
+        "type": "array",
+        "default": [],
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The constant to vary: a row of the constants table, a resource (its capacity), an arrival process (its mean time between arrivals) or a setting."
+            },
+            "distribution": {
+              "type": "string",
+              "enum": [
+                "uniform",
+                "triangular",
+                "normal",
+                "lognormal"
+              ],
+              "default": "uniform"
+            },
+            "min": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "mode": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "max": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "mean": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "sd": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "description": "The constants to vary, each with its distribution."
+      },
+      "runs": {
+        "type": "integer",
+        "description": "How many runs. 200 gives stable 5th and 95th percentiles for most models.",
+        "default": 200,
+        "minimum": 2,
+        "maximum": 5000
+      },
+      "sampling": {
+        "type": "string",
+        "enum": [
+          "latin_hypercube",
+          "random"
+        ],
+        "default": "latin_hypercube",
+        "description": "Latin hypercube covers every distribution evenly with fewer runs; random draws independently."
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed of the draws: the same seed gives the same runs.",
+        "default": 1
+      },
+      "vary_seed": {
+        "type": "boolean",
+        "default": true,
+        "description": "For a random model: give every run its own seed (seed + run), so chance and the uncertain constants are both in the bands."
+      },
+      "table": {
+        "type": "string",
+        "default": "",
+        "description": "Which output of the model to summarise. Empty: data for System dynamics, summary for Discrete events."
+      },
+      "outputs": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The number columns to summarise. Empty: all of them."
+      },
+      "confidence": {
+        "type": "number",
+        "description": "Confidence level of the interval of the mean.",
+        "default": 0.95,
+        "minimum": 0.5,
+        "maximum": 0.999
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "sim_monte_carlo",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

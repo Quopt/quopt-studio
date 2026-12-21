@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<!--
+  Copyright (C) 2026 Quopt IT Services B.V.
+  SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+
+  This file is part of Quopt Studio. It is dual licensed. You may use it
+  under the terms of:
+    - the GNU Affero General Public License, version 3, as published by the
+      Free Software Foundation (see the LICENSE file), or
+    - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+
+  This program is distributed in the hope that it will be useful, but WITHOUT
+  ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+  FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quopt Studio — Model workspace</title>
+<!-- The policy serve.py and nginx send (ADR-0016), as a fallback. connect-src is
+     "https:" here because the server's header narrows it to this server, the
+     trusted data hosts and the hosts the person added (A9b, ADR-0038); a meta
+     tag can only narrow, so it must not shut those out. No inline styles or scripts. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https:; img-src 'self' data: blob:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="workspace/ws.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand" role="img" aria-label="Quopt Studio"><span class="lq" aria-hidden="true">Q</span><span class="lw"><b>QUOPT</b><i><span>S</span><span>T</span><span>U</span><span>D</span><span>I</span><span>O</span></i></span></div>
+  <a class="modelname" href="#model" title="Open, save or inspect the model: where its data and pipelines come from">
+    <span class="modelbtn">📂 <span id="model-title">…</span> <span class="muted">▾</span></span>
+    <span class="warnchip hidden" id="model-missing">data missing</span>
+  </a>
+  <div class="cmdbar" id="cmdbar" title="Ask or give a command. ✦ on any object asks about that object.">
+    <span class="cmdic" aria-hidden="true">✦</span>
+    <span class="ctxchip hidden" id="cmd-ctx"><span id="cmd-ctx-label"></span><button id="cmd-ctx-x" title="Not about this object (Esc)">×</button></span>
+    <input id="cmd" placeholder="Ask a question, or / for commands (Ctrl+K)" autocomplete="off" spellcheck="false" aria-label="Ask or give a command" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cmd-list">
+    <ul id="cmd-list" class="cmdlist" role="listbox" aria-label="Commands" hidden></ul>
+    <span class="pill llmstate" id="llm-state" title="Language model of the assistant"></span>
+    <div class="llmbar cmdprog" id="llm-bar" hidden><div class="lbtext small"></div><div class="lbtrack"><i></i></div></div>
+  </div>
+  <span class="small muted" id="run-state"></span>
+  <button class="primary" id="btn-run">▶ Run model</button>
+  <button id="btn-nb" title="Notebook: every answer and every run lands here">▣ Notebook<span class="nbdot hidden" id="nb-dot"></span></button>
+  <button class="pill exp" id="btn-exp" data-help="about" title="Quopt Studio is experimental: check every number that matters">Experimental</button>
+  <button id="btn-help" data-help="start" aria-haspopup="dialog" title="Help: getting started, shortcuts, requirements, privacy, terms, source code">? Help</button>
+  <div class="settings-wrap">
+    <button id="btn-settings" aria-haspopup="true" aria-expanded="false" aria-controls="settings">⚙ Settings</button>
+    <div class="settings" id="settings" role="group" aria-label="Settings" hidden>
+      <div class="setrow"><span class="setlbl" id="sizes-lbl">Assistant size</span>
+        <div class="seg sizes" id="sizes" role="group" aria-labelledby="sizes-lbl" title="Assistant size: decides what the assistant may do">
+          <button data-s="XS">XS</button><button data-s="S">S</button><button data-s="M">M</button><button data-s="L">L</button>
+        </div>
+        <span class="small muted">What the assistant may do; larger needs a stronger computer.</span></div>
+      <div class="setrow"><span class="setlbl">Start</span><label><input type="checkbox" id="set-autoload"> Load assistant at start</label>
+        <span class="small muted">Loads the chosen size in the background when its weights are already on this computer and no other tab uses the GPU.</span></div>
+      <div class="setrow"><span class="setlbl">Web search</span><label><input type="checkbox" id="set-websearch"> Let the assistant search the web</label>
+        <span class="small muted">Off by default. When on, the search words of a question may go to GDELT (news) and Wikipedia, and every answer that used them says so with its sources.</span> <span class="small" id="websearch-msg" role="status"></span></div>
+      <div class="setrow"><span class="setlbl">Theme</span><button id="btn-theme" title="Light / dark">Dark</button></div>
+      <div class="setrow"><span class="setlbl">Text mode</span><button id="btn-text" title="Text mode: charts as text and tables, for screen readers and keyboard use" aria-pressed="false">Aa Text</button>
+        <span class="small muted">Charts as text and tables, for screen readers and keyboard use.</span></div>
+      <div class="setrow" id="set-hosts"></div>
+      <div class="setrow"><span class="setlbl">About</span><button data-help="privacy">Privacy</button><button data-help="terms">Terms</button><button data-help="licences">Sources and licences</button><button data-help="source">Source code</button></div>
+    </div>
+  </div>
+</header>
+
+<div id="app">
+  <nav id="rail" aria-label="Work modes">
+    <a href="#home" data-m="home"><b>⌂</b>Home</a>
+    <a href="#model" data-m="model"><b>📂</b>Model</a>
+    <a href="#" data-m="overview"><b>▦</b>All</a>
+    <div class="sep"></div>
+    <a href="#prompt" data-m="prompt"><b>✦</b>Assistant</a>
+    <a href="#data" data-m="data"><b>▤</b>Data</a>
+    <a href="#scenarios" data-m="scenarios"><b>⇄</b>Scenarios</a>
+    <a href="#pipeline" data-m="pipeline"><b>⇣</b>Pipeline</a>
+    <a href="#output" data-m="output"><b>▣</b>Notebook</a>
+    <a href="#log" data-m="log"><b>≡</b>Log<span class="badge hidden" id="rail-logbadge"></span></a>
+    <div class="sep"></div>
+    <a href="#run" data-m="run"><b>▶</b>Run</a>
+  </nav>
+
+  <main id="main">
+    <!-- ======================================================== OVERVIEW -->
+    <section class="view" id="v-overview">
+     <div class="ov">
+      <div class="ov-cols" id="ovcols">
+        <svg id="links" aria-hidden="true"></svg>
+        <section class="block" id="b-data">
+          <header><h2>Data</h2><a class="x" href="#data" title="Open data mode">⤢</a></header>
+          <div class="body" id="ov-data"></div>
+        </section>
+        <section class="block" id="b-pipes">
+          <header class="ptabs">
+            <a class="on" data-pt="model">Model pipeline</a>
+            <a data-pt="analysis" id="tab-analysis">Answer pipeline</a>
+            <a class="x" href="#pipeline" id="pipe-x" title="Open pipeline mode">⤢</a>
+          </header>
+          <div class="body">
+            <div class="vflow" id="ov-flow"></div>
+          </div>
+        </section>
+        <section class="block" id="b-output">
+          <header><h2>Notebook</h2><span class="small muted">answers and runs</span><a class="x" href="#output" title="Open the notebook">⤢</a></header>
+          <div class="body"><div class="suggest" id="ov-suggest"></div><div id="ov-cells"></div></div>
+        </section>
+      </div>
+
+      <div class="logbar" id="b-log">
+        <div class="lh" id="logbar-head">
+          <h2>Log</h2><span class="dot err hidden" id="log-dot"></span>
+          <span class="small muted grow" id="log-last"></span>
+          <span class="muted">▾</span>
+          <a class="x" href="#log" id="log-x" title="Open log mode">⤢</a>
+        </div>
+        <div class="lines" id="log-lines"></div>
+      </div>
+     </div>
+    </section>
+
+    <!-- ======================================================== WORK MODES (filled by ws.js) -->
+    <section class="view" id="v-home"></section>
+    <section class="view" id="v-model"></section>
+    <section class="view" id="v-prompt"></section>
+    <section class="view" id="v-data"></section>
+    <section class="view" id="v-scenarios"></section>
+    <section class="view" id="v-pipeline"></section>
+    <section class="view" id="v-analysis"></section>
+    <section class="view" id="v-output"></section>
+    <section class="view" id="v-log"></section>
+    <section class="view" id="v-run"></section>
+
+    <div id="toast" hidden></div>
+  </main>
+  <aside id="nbside" aria-label="Notebook">
+    <header><h2>Notebook</h2><span class="small muted grow">answers and runs</span><a class="x" href="#output" title="Open the whole notebook">⤢</a><button class="x" id="nbs-close" title="Close the notebook">×</button></header>
+    <div class="body"><div class="suggest" id="nbs-suggest"></div><div id="nbs-cells"></div></div>
+  </aside>
+</div>
+<button id="spark" class="spark" hidden title="Ask about this">✦</button>
+<div id="live" class="sr-only" role="status" aria-live="polite"></div>
+<input type="file" id="file-open" accept=".qs,.json,application/json">
+<script type="module" src="workspace/ws.js"></script>
+</body>
+</html>

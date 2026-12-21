@@ -1,0 +1,111 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "harm.unit",
+  "version": "1.0.0",
+  "title": "Convert units",
+  "description": "A visible unit correction for comparing sources: thousands to persons, percent to share, per capita, a rate from a count and its base (or the base from a rate), a currency, or any factor. Lists what it did.",
+  "aliases": [
+    "unit conversion",
+    "per capita",
+    "thousands",
+    "percent to share",
+    "currency conversion",
+    "harmonise units",
+    "labour force from rate"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The input with the converted columns (new names, or replaced)."
+    },
+    {
+      "name": "log",
+      "type": "dataset",
+      "description": "Per column what was converted, by which factor or column, and how many values were lost."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "columns": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The number columns to convert."
+      },
+      "conversion": {
+        "type": "string",
+        "enum": [
+          "factor",
+          "thousands_to_units",
+          "units_to_thousands",
+          "millions_to_units",
+          "percent_to_share",
+          "share_to_percent",
+          "per_capita",
+          "rate_from_counts",
+          "base_from_rate",
+          "currency"
+        ],
+        "default": "factor",
+        "description": "Which conversion."
+      },
+      "factor": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "The factor (for factor) or the exchange rate (for currency)."
+      },
+      "by": {
+        "type": "string",
+        "format": "column",
+        "description": "The column to divide by (per capita, rate from counts), the rate (base from rate) or the exchange rate per row (currency)."
+      },
+      "per": {
+        "type": "number",
+        "description": "Per how many (per capita: 1, 1000, 100000).",
+        "default": 1,
+        "minimum": 1e-09,
+        "maximum": 1000000000.0
+      },
+      "suffix": {
+        "type": "string",
+        "default": "",
+        "description": "Name suffix of the new columns; empty: _ and the conversion."
+      },
+      "replace": {
+        "type": "boolean",
+        "default": false,
+        "description": "Replace the columns instead of adding new ones."
+      },
+      "unit_label": {
+        "type": "string",
+        "default": "",
+        "description": "The new unit, for the log (for example persons, EUR)."
+      }
+    },
+    "required": [
+      "columns"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "harm_unit"
+  }
+}

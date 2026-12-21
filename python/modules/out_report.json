@@ -1,0 +1,112 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "out.report",
+  "version": "1.0.0",
+  "title": "Build report",
+  "description": "Writes up an analysis as one HTML file (print it for a PDF) or Markdown: the question, the data with licences and attribution, the method (the pipeline's steps), the chosen results (tables and charts with their text lines), conclusions, caveats and how to reproduce it. The file is made in the browser and offered as a download.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [],
+  "outputs": [
+    {
+      "name": "outline",
+      "type": "dataset",
+      "description": "The report's sections and items as the step will write them: section, item and content."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "default": "Report",
+        "description": "Title of the report."
+      },
+      "question": {
+        "type": "string",
+        "default": "",
+        "description": "The question the analysis answers, or an introduction."
+      },
+      "items": {
+        "type": "array",
+        "default": [],
+        "description": "The results to include, in order: a step, which of its outputs (empty: its first) and a caption.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "step": {
+              "type": "string",
+              "description": "The id of a step in this pipeline."
+            },
+            "output": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Which output of the step; empty: the first (a chart step: its chart)."
+            },
+            "caption": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Caption above the item."
+            }
+          },
+          "required": [
+            "step"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "conclusions": {
+        "type": "string",
+        "default": "",
+        "description": "What the results mean."
+      },
+      "caveats": {
+        "type": "string",
+        "default": "",
+        "description": "Limits of the data and the method (research template)."
+      },
+      "template": {
+        "type": "string",
+        "enum": [
+          "research",
+          "plain"
+        ],
+        "default": "research",
+        "description": "research: question, data, method, results, conclusions, caveats, how to reproduce. plain: introduction, results, conclusions."
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "html",
+          "markdown"
+        ],
+        "default": "html",
+        "description": "The file to download."
+      }
+    },
+    "required": [
+      "title"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "out_report"
+  },
+  "aliases": [
+    "report",
+    "build report",
+    "write up",
+    "write-up",
+    "pdf report",
+    "html report",
+    "export report",
+    "summary report"
+  ]
+}

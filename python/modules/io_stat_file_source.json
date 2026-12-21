@@ -1,0 +1,93 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "io.stat_file_source",
+  "version": "1.0.0",
+  "title": "Read SPSS or Stata",
+  "description": "Reads an SPSS (.sav, .zsav) or Stata (.dta) file with its variable labels, value labels and missing values. SPSS files are read by Quopt Studio's own reader; Stata files by pandas. Dates become ISO text.",
+  "kind": "source",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The cases, or the variable list when read is dictionary."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "File path relative to the workspace root, e.g. data/survey.sav (SPSS) or data/panel.dta (Stata)"
+      },
+      "read": {
+        "type": "string",
+        "enum": [
+          "data",
+          "dictionary"
+        ],
+        "default": "data",
+        "description": "data: the cases. dictionary: one row per variable with its label, type, value labels and missing values."
+      },
+      "labels": {
+        "type": "string",
+        "enum": [
+          "codes",
+          "labels",
+          "both"
+        ],
+        "default": "labels",
+        "description": "Variables with value labels: keep the codes, show the labels, or both (codes plus a column name_label)."
+      },
+      "user_missing": {
+        "type": "string",
+        "enum": [
+          "missing",
+          "keep"
+        ],
+        "default": "missing",
+        "description": "Values the file marks as missing (SPSS user-missing, Stata .a–.z): make them missing, or keep the codes."
+      },
+      "columns": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Variables to read. Empty = all."
+      },
+      "batch_rows": {
+        "type": "integer",
+        "minimum": 1000,
+        "maximum": 1000000,
+        "default": 50000,
+        "description": "Rows per batch passed on to the next step."
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "io_stat_file_source",
+    "packages": [
+      "pandas"
+    ]
+  },
+  "aliases": [
+    "spss",
+    "sav",
+    "stata",
+    "dta",
+    "read spss",
+    "read stata",
+    "open sav file",
+    "spss file",
+    "stata file"
+  ]
+}

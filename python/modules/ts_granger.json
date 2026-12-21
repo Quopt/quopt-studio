@@ -1,0 +1,83 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "ts.granger",
+  "version": "1.0.0",
+  "title": "Test causal direction",
+  "description": "Lead and lag between series: cross-correlations and Granger causality tests (does the past of one series help predict another?). Granger causality is about prediction, not real causation.",
+  "aliases": [
+    "Granger causality",
+    "cross-correlation",
+    "lead lag",
+    "causal direction",
+    "which series leads"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "granger",
+      "type": "dataset",
+      "description": "Per cause, effect and lag: F, degrees of freedom and p."
+    },
+    {
+      "name": "cross_correlation",
+      "type": "dataset",
+      "description": "Per pair and lag the correlation of x now with y lag steps later."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Per direction the lag with the smallest p and whether it Granger-causes at 5 %."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "series": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Two or more number columns, one value per time point."
+      },
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: the time column to sort by."
+      },
+      "max_lag": {
+        "type": "integer",
+        "description": "Most lags to test.",
+        "default": 4,
+        "minimum": 1,
+        "maximum": 50
+      },
+      "difference": {
+        "type": "boolean",
+        "default": false,
+        "description": "Difference the series first (for trending series: Granger tests assume stationary series)."
+      }
+    },
+    "required": [
+      "series"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "ts_granger",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

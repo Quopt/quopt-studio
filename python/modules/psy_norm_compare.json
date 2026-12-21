@@ -1,0 +1,84 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "psy.norm_compare",
+  "version": "1.0.0",
+  "title": "Compare norm versions",
+  "description": "Old norms against new norms per norm group and raw score: the shift in norm score and whether the category changes (very low to very high). With counts in the new norms it estimates the share of people whose category changes.",
+  "aliases": [
+    "norm comparison",
+    "renorming",
+    "norm shift",
+    "old versus new norms",
+    "category change"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "old",
+      "type": "dataset",
+      "description": "The old norm table (for example a Build norm table result)."
+    },
+    {
+      "name": "new",
+      "type": "dataset",
+      "description": "The new norm table."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "comparison",
+      "type": "dataset",
+      "description": "Per norm group and raw score: old and new score, the shift, old and new category, and whether the category changed."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Per norm group: raw scores compared, the mean and largest shift and the share changing category."
+    },
+    {
+      "name": "checks",
+      "type": "dataset",
+      "description": "Raw scores found in only one of the two tables, and whether counts were used as weights."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "raw_score": {
+        "type": "string",
+        "default": "raw_score",
+        "description": "The raw score column in both tables."
+      },
+      "score": {
+        "type": "string",
+        "default": "T",
+        "description": "The norm score column in both tables (T, IQ, z, stanine or sten)."
+      },
+      "groups": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The norm group columns, the same in both tables."
+      },
+      "cuts": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "default": [],
+        "description": "Category boundaries; empty: the usual bands for the scale (T: 30, 40, 60, 70)."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "psy_norm_compare"
+  }
+}

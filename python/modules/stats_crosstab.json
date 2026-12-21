@@ -1,0 +1,104 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.crosstab",
+  "version": "1.0.0",
+  "title": "Crosstab",
+  "description": "Two-way table of counts of two columns, with a Total row and column; or row, column or total percentages. Rows with a missing value in either column are left out and counted. Optionally weighted. With test on: the chi-square test of independence (Pearson and likelihood ratio, Fisher's exact test for a 2×2 table) and Cramér's V, as SPSS shows them.",
+  "aliases": [
+    "crosstab",
+    "contingency table",
+    "chi-square",
+    "chi square",
+    "chi2",
+    "cramer's v",
+    "fisher's exact"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "table",
+      "type": "dataset",
+      "description": "One row per value of rows, one column per value of columns, with totals."
+    },
+    {
+      "name": "missing",
+      "type": "dataset",
+      "description": "How many rows were left out for a missing value, and how many were used."
+    },
+    {
+      "name": "test",
+      "type": "dataset",
+      "description": "With test on: Pearson chi-square, likelihood ratio, Fisher's exact test (2×2), degrees of freedom, p-values, Cramér's V and the number of cells with an expected count below 5."
+    },
+    {
+      "name": "expected",
+      "type": "dataset",
+      "description": "With expected on: the counts expected if rows and columns were independent."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "rows": {
+        "type": "string",
+        "description": "The column whose values become the rows."
+      },
+      "columns": {
+        "type": "string",
+        "description": "The column whose values become the columns."
+      },
+      "show": {
+        "type": "string",
+        "description": "What the cells hold. Row %: each row adds to 100 (of the renters, how many are poor?). Column %: each column adds to 100 (of the poor, how many rent?).",
+        "enum": [
+          "counts",
+          "row_percent",
+          "column_percent",
+          "total_percent"
+        ],
+        "default": "counts"
+      },
+      "weight": {
+        "type": "string",
+        "description": "A column of weights: each row counts its weight. Empty: every row counts 1.",
+        "default": ""
+      },
+      "test": {
+        "type": "boolean",
+        "default": false,
+        "description": "Test whether rows and columns are related (chi-square test of independence)."
+      },
+      "expected": {
+        "type": "boolean",
+        "default": false,
+        "description": "Also give the expected counts under independence."
+      },
+      "exact": {
+        "type": "boolean",
+        "default": true,
+        "description": "For a 2×2 table: also Fisher's exact test, which holds when expected counts are small."
+      }
+    },
+    "required": [
+      "rows",
+      "columns"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_crosstab",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

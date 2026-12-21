@@ -1,0 +1,101 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.quantile_regression",
+  "version": "1.0.0",
+  "title": "Run quantile regression",
+  "description": "Effects on the median or other quantiles of the outcome instead of its mean (wages, house prices, waiting times), with ordinary regression alongside and a test whether a slope differs between the lowest and highest quantile.",
+  "aliases": [
+    "quantile regression",
+    "median regression",
+    "wage gap at the top",
+    "conditional quantiles",
+    "Koenker"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "coefficients",
+      "type": "dataset",
+      "description": "Per quantile per term B, standard error, t (or z), p and 95 % interval."
+    },
+    {
+      "name": "ols",
+      "type": "dataset",
+      "description": "Ordinary regression for comparison: per term B, standard error, t (or z), p and 95 % interval."
+    },
+    {
+      "name": "slopes_differ",
+      "type": "dataset",
+      "description": "Per predictor the slope at the highest minus the lowest quantile, with z and p."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Per quantile the pseudo R² and rows."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "dependent": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column to explain."
+      },
+      "predictors": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The predictors."
+      },
+      "categorical": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Predictors to treat as categories."
+      },
+      "quantiles": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "default": [
+          0.1,
+          0.25,
+          0.5,
+          0.75,
+          0.9
+        ],
+        "description": "The quantiles, such as 0.1, 0.5 and 0.9."
+      }
+    },
+    "required": [
+      "dependent",
+      "predictors"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_quantile_regression",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

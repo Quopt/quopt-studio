@@ -1,0 +1,113 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.causal_effect",
+  "version": "1.0.0",
+  "title": "Estimate causal effect",
+  "description": "The effect of a policy or treatment from observational data: difference-in-differences (treated against others, before against after, with clustered errors and a parallel trends check) or propensity score matching (with balance before and after).",
+  "aliases": [
+    "difference in differences",
+    "DiD",
+    "propensity score matching",
+    "policy evaluation",
+    "treatment effect",
+    "counterfactual",
+    "causal inference"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "effect",
+      "type": "dataset",
+      "description": "The estimated effect with standard error, p and 95 % interval (and the model's other terms or the naive difference)."
+    },
+    {
+      "name": "groups",
+      "type": "dataset",
+      "description": "Difference-in-differences: the mean per group and period, for the picture. Matching: covariate balance (standardised mean differences) before and after."
+    },
+    {
+      "name": "checks",
+      "type": "dataset",
+      "description": "Difference-in-differences: the pre-period trend difference. Matching: how many rows were matched and how often controls were reused."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "method": {
+        "type": "string",
+        "enum": [
+          "did",
+          "matching"
+        ],
+        "default": "did",
+        "description": "did (difference-in-differences) or matching (propensity score)."
+      },
+      "outcome": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column the policy should change."
+      },
+      "treated": {
+        "type": "string",
+        "format": "column",
+        "description": "1 (or yes) for the treated rows, 0 (or no) for the others."
+      },
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "Difference-in-differences: the period column."
+      },
+      "after": {
+        "type": [
+          "number",
+          "string",
+          "null"
+        ],
+        "description": "Difference-in-differences: the first period after the policy started."
+      },
+      "unit": {
+        "type": "string",
+        "format": "column",
+        "description": "Difference-in-differences: the unit column (region, school) to cluster standard errors by."
+      },
+      "covariates": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Characteristics to control for (did) or to match on (matching)."
+      },
+      "caliper": {
+        "type": "number",
+        "description": "Matching: the largest allowed distance in standard deviations of the logit score.",
+        "default": 0.2,
+        "minimum": 0,
+        "maximum": 5
+      }
+    },
+    "required": [
+      "outcome",
+      "treated"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_causal_effect",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

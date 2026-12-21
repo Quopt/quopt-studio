@@ -1,0 +1,96 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.event_history",
+  "version": "1.0.0",
+  "title": "Model event histories",
+  "description": "Discrete-time event history analysis: expands one row per unit to person-period data and fits a logit for the event (or a multinomial logit for competing risks) on a baseline and predictors; with a life table.",
+  "aliases": [
+    "event history analysis",
+    "discrete-time hazard",
+    "competing risks",
+    "government duration",
+    "policy adoption",
+    "person-period data"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "coefficients",
+      "type": "dataset",
+      "description": "Per event type and term B, standard error, z, p, interval and odds ratio."
+    },
+    {
+      "name": "life_table",
+      "type": "dataset",
+      "description": "Per period and event type: at risk, events and hazard."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Units, person-periods, events, event types and log-likelihood."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "The period of the event or the last period seen (whole numbers from 1)."
+      },
+      "event": {
+        "type": "string",
+        "format": "column",
+        "description": "Whether the event happened (1 or 0), or which kind of event (empty, 0 or none for censored)."
+      },
+      "predictors": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Predictors."
+      },
+      "categorical": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Predictors to treat as categories."
+      },
+      "baseline": {
+        "type": "string",
+        "enum": [
+          "dummies",
+          "linear",
+          "quadratic"
+        ],
+        "default": "dummies",
+        "description": "How the hazard changes over time: one dummy per period, or a linear or quadratic trend."
+      }
+    },
+    "required": [
+      "time",
+      "event"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_event_history",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

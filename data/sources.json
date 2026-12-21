@@ -1,0 +1,1263 @@
+{
+ "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+ "comment": "The catalogue of public data sources for the Add data wizard (ROADMAP A9c, ADR-0037). From the research of 2026-12-18 into freely usable public sources. Class A: open licence, trusted maintainer, works from the browser without a key. B: licence fine, but a key, no CORS, or a licence per dataset. C: usable with a restriction (flag shown, the assistant warns). Class D (licence forbids commercial use, or no trustworthy origin) is left out on purpose: WHO GHO, Kaggle, Hugging Face Datasets, commercial market APIs, hobby projects. Checked by python/tools/check_licenses.py (check 11).",
+ "themes": [
+  "Population and society",
+  "Economy and finance",
+  "Labour and income",
+  "Health and care",
+  "Education and science",
+  "Climate, weather and environment",
+  "Energy",
+  "Agriculture, food and nature",
+  "Geo, addresses and infrastructure",
+  "Government, politics and law",
+  "Trade, business and markets",
+  "Humanitarian and development"
+ ],
+ "provider_types": [
+  "Statistical office",
+  "International organisation",
+  "Central bank",
+  "Government agency",
+  "Scientific infrastructure",
+  "Research institute or non-profit",
+  "Catalogue or portal"
+ ],
+ "excluded": [
+  {
+   "name": "WHO Global Health Observatory",
+   "why": "Use for public-health purposes only; no promotion of a company, no resale; no CORS. WHO series are available through the World Bank, OWID or ECDC under their own licence."
+  },
+  {
+   "name": "Kaggle, Hugging Face Datasets",
+   "why": "Anyone can upload; licence and origin uncertain per dataset."
+  },
+  {
+   "name": "Commercial market APIs (prices, crypto)",
+   "why": "Free tiers are non-commercial or forbid redistribution. Open alternatives: ECB exchange rates, FRED (flagged), SEC EDGAR."
+  },
+  {
+   "name": "Hobby projects (such as REST Countries)",
+   "why": "No guarantee of maintenance; the same data is in Wikidata or the World Bank."
+  },
+  {
+   "name": "BIS (Bank for International Settlements)",
+   "why": "Statistics may go into a commercial product only when they add no charge for its users; that is a restriction on a commercial product."
+  }
+ ],
+ "sources": [
+  {
+   "id": "cbs",
+   "name": "CBS StatLine (Statistics Netherlands)",
+   "maintainer": "Centraal Bureau voor de Statistiek",
+   "provider_type": "Statistical office",
+   "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Climate, weather and environment",
+    "Energy",
+    "Geo, addresses and infrastructure"
+   ],
+   "protocol": "OData v4",
+   "licence": "CC BY 4.0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Netherlands, down to neighbourhoods",
+   "frequency": "monthly to yearly",
+   "home": "https://www.cbs.nl/en-gb/our-services/open-data",
+   "api": "https://datasets.cbs.nl/odata/v1/CBS",
+   "adapter": "cbs",
+   "notes": "About 5,000 tables; titles in Dutch, many also in English."
+  },
+  {
+   "id": "estat",
+   "name": "Eurostat",
+   "maintainer": "European Commission",
+   "provider_type": "Statistical office",
+   "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Climate, weather and environment",
+    "Energy",
+    "Agriculture, food and nature"
+   ],
+   "protocol": "SDMX",
+   "licence": "CC BY 4.0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "EU and EFTA countries, regions",
+   "frequency": "monthly to yearly",
+   "home": "https://ec.europa.eu/eurostat/data",
+   "api": "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1",
+   "adapter": "sdmx:ESTAT",
+   "notes": "Large answers can come later; always ask with a filter."
+  },
+  {
+   "id": "oecd",
+   "name": "OECD Data Explorer",
+   "maintainer": "OECD",
+   "provider_type": "International organisation",
+   "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Climate, weather and environment",
+    "Energy"
+   ],
+   "protocol": "SDMX",
+   "licence": "CC BY 4.0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "OECD members and partners",
+   "frequency": "monthly to yearly",
+   "home": "https://data-explorer.oecd.org",
+   "api": "https://sdmx.oecd.org/public/rest",
+   "adapter": "sdmx:OECD",
+   "notes": "At most 60 data downloads per hour."
+  },
+  {
+   "id": "ilo",
+   "name": "ILOSTAT",
+   "maintainer": "International Labour Organization",
+   "provider_type": "International organisation",
+   "themes": [
+    "Labour and income",
+    "Population and society"
+   ],
+   "protocol": "SDMX",
+   "licence": "CC BY 4.0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "World",
+   "frequency": "monthly to yearly",
+   "home": "https://ilostat.ilo.org",
+   "api": "https://sdmx.ilo.org/rest",
+   "adapter": "sdmx:ILO"
+  },
+  {
+   "id": "cso",
+   "name": "CSO Ireland (PxStat)",
+   "maintainer": "Central Statistics Office",
+   "provider_type": "Statistical office",
+   "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Climate, weather and environment",
+    "Energy"
+   ],
+   "protocol": "PxStat (JSON-stat)",
+   "licence": "CC BY 4.0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Ireland, down to counties",
+   "frequency": "monthly to yearly",
+   "home": "https://data.cso.ie",
+   "api": "https://ws.cso.ie/public/api.restful",
+   "adapter": "jsonstat:CSO",
+   "notes": "A table is read whole."
+  },
+  {
+   "id": "scb",
+   "name": "Statistics Sweden (Statistical Database)",
+   "maintainer": "Statistiska centralbyrån",
+   "provider_type": "Statistical office",
+   "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Climate, weather and environment",
+    "Energy"
+   ],
+   "protocol": "PxWebApi 2 (JSON-stat)",
+   "licence": "CC0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Sweden, down to municipalities",
+   "frequency": "monthly to yearly",
+   "home": "https://www.scb.se/en/services/open-data-api",
+   "api": "https://statistikdatabasen.scb.se/api/v2",
+   "adapter": "jsonstat:SCB",
+   "notes": "At most 30 queries per 10 seconds."
+  },
+  {
+   "id": "dst",
+   "name": "Statistics Denmark (StatBank)",
+   "maintainer": "Danmarks Statistik",
+   "provider_type": "Statistical office",
+   "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Climate, weather and environment",
+    "Energy"
+   ],
+   "protocol": "StatBank API (JSON-stat)",
+   "licence": "CC BY 4.0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Denmark, down to municipalities",
+   "frequency": "monthly to yearly",
+   "home": "https://www.dst.dk/en/Statistik/brug-statistikken/muligheder-i-statistikbanken/api",
+   "api": "https://api.statbank.dk/v1",
+   "adapter": "jsonstat:DST",
+   "notes": "Free use, also commercial, with the source named; processed figures as “own calculations based on data from Statistics Denmark”."
+  },
+  {
+   "id": "ssb",
+   "name": "Statistics Norway (StatBank)",
+   "maintainer": "Statistisk sentralbyrå",
+   "provider_type": "Statistical office",
+   "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Climate, weather and environment",
+    "Energy"
+   ],
+   "protocol": "PxWebApi 2 (JSON-stat)",
+   "licence": "CC BY 4.0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Norway, down to municipalities",
+   "frequency": "monthly to yearly",
+   "home": "https://www.ssb.no/en/statbank",
+   "api": "https://data.ssb.no/api/pxwebapi/v2",
+   "adapter": "jsonstat:SSB",
+   "notes": "At most 30 queries a minute."
+  },
+  {
+   "id": "abs",
+   "name": "Australian Bureau of Statistics",
+   "maintainer": "Australian Bureau of Statistics",
+   "provider_type": "Statistical office",
+   "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Climate, weather and environment",
+    "Energy"
+   ],
+   "protocol": "SDMX",
+   "licence": "CC BY 4.0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Australia, down to regions",
+   "frequency": "monthly to yearly",
+   "home": "https://www.abs.gov.au",
+   "api": "https://data.api.abs.gov.au/rest",
+   "adapter": "sdmx:ABS"
+  },
+  {
+   "id": "worldbank",
+   "name": "World Bank Open Data (WDI and more)",
+   "maintainer": "World Bank",
+   "provider_type": "International organisation",
+   "themes": [
+    "Economy and finance",
+    "Humanitarian and development",
+    "Population and society",
+    "Health and care",
+    "Education and science"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "CC BY 4.0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "World, by country",
+   "frequency": "yearly",
+   "home": "https://data.worldbank.org",
+   "api": "https://api.worldbank.org/v2",
+   "notes": "29,544 indicators from 71 sources."
+  },
+  {
+   "id": "owid",
+   "name": "Our World in Data",
+   "maintainer": "Global Change Data Lab (University of Oxford)",
+   "provider_type": "Research institute or non-profit",
+   "themes": [
+    "Population and society",
+    "Health and care",
+    "Climate, weather and environment",
+    "Energy",
+    "Humanitarian and development"
+   ],
+   "protocol": "CSV + JSON metadata",
+   "licence": "CC BY 4.0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "World",
+   "frequency": "yearly",
+   "home": "https://ourworldindata.org",
+   "api": "https://ourworldindata.org/grapher",
+   "notes": "Credit per chart; the underlying data can carry another licence."
+  },
+  {
+   "id": "ecb",
+   "name": "ECB Data Portal",
+   "maintainer": "European Central Bank",
+   "provider_type": "Central bank",
+   "themes": [
+    "Economy and finance"
+   ],
+   "protocol": "SDMX",
+   "licence": "Reuse with attribution",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Euro area, EU",
+   "frequency": "daily to yearly",
+   "home": "https://data.ecb.europa.eu",
+   "api": "https://data-api.ecb.europa.eu/service",
+   "notes": "Exchange rates, interest rates, money supply.",
+   "adapter": "sdmx:ECB"
+  },
+  {
+   "id": "nasa_power",
+   "name": "NASA POWER",
+   "maintainer": "NASA",
+   "provider_type": "Government agency",
+   "themes": [
+    "Climate, weather and environment",
+    "Energy"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "Public domain",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Any coordinate, since 1981",
+   "frequency": "daily",
+   "home": "https://power.larc.nasa.gov",
+   "api": "https://power.larc.nasa.gov/api",
+   "notes": "Weather and solar radiation per coordinate."
+  },
+  {
+   "id": "noaa_ncei",
+   "name": "NOAA NCEI",
+   "maintainer": "NOAA",
+   "provider_type": "Government agency",
+   "themes": [
+    "Climate, weather and environment"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "Public domain",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Weather stations worldwide",
+   "frequency": "daily to yearly",
+   "home": "https://www.ncei.noaa.gov",
+   "api": "https://www.ncei.noaa.gov/access/services/data/v1"
+  },
+  {
+   "id": "noaa_gml",
+   "name": "NOAA GML (CO2 at Mauna Loa)",
+   "maintainer": "NOAA",
+   "provider_type": "Government agency",
+   "themes": [
+    "Climate, weather and environment"
+   ],
+   "protocol": "CSV",
+   "licence": "Public domain",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Mauna Loa and global",
+   "frequency": "monthly",
+   "home": "https://gml.noaa.gov/ccgg/trends/",
+   "api": "https://gml.noaa.gov/webdata/ccgg/trends/co2/",
+   "notes": "The classic CO2 series."
+  },
+  {
+   "id": "usgs_quakes",
+   "name": "USGS Earthquakes",
+   "maintainer": "US Geological Survey",
+   "provider_type": "Government agency",
+   "themes": [
+    "Climate, weather and environment",
+    "Geo, addresses and infrastructure"
+   ],
+   "protocol": "GeoJSON feeds",
+   "licence": "Public domain",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "World",
+   "frequency": "real time",
+   "home": "https://earthquake.usgs.gov",
+   "api": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/"
+  },
+  {
+   "id": "nasa_eonet",
+   "name": "NASA EONET",
+   "maintainer": "NASA",
+   "provider_type": "Government agency",
+   "themes": [
+    "Climate, weather and environment"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "Public domain",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "World",
+   "frequency": "real time",
+   "home": "https://eonet.gsfc.nasa.gov",
+   "api": "https://eonet.gsfc.nasa.gov/api/v3",
+   "notes": "Wildfires, storms, volcanoes."
+  },
+  {
+   "id": "wikidata",
+   "name": "Wikidata",
+   "maintainer": "Wikimedia Foundation",
+   "provider_type": "Scientific infrastructure",
+   "themes": [
+    "Population and society",
+    "Geo, addresses and infrastructure",
+    "Trade, business and markets"
+   ],
+   "protocol": "SPARQL",
+   "licence": "CC0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "World",
+   "frequency": "continuous",
+   "home": "https://www.wikidata.org",
+   "api": "https://query.wikidata.org/sparql",
+   "notes": "A link table for codes: countries, municipalities, companies."
+  },
+  {
+   "id": "wikimedia_pageviews",
+   "name": "Wikimedia pageviews",
+   "maintainer": "Wikimedia Foundation",
+   "provider_type": "Scientific infrastructure",
+   "themes": [
+    "Population and society"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "CC0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Every Wikipedia article",
+   "frequency": "daily",
+   "home": "https://wikimedia.org/api/rest_v1/",
+   "api": "https://wikimedia.org/api/rest_v1/metrics/pageviews",
+   "notes": "Views per article per day."
+  },
+  {
+   "id": "gleif",
+   "name": "GLEIF (Legal Entity Identifiers)",
+   "maintainer": "Global Legal Entity Identifier Foundation",
+   "provider_type": "International organisation",
+   "themes": [
+    "Trade, business and markets",
+    "Economy and finance"
+   ],
+   "protocol": "REST (JSON:API)",
+   "licence": "CC0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "World",
+   "frequency": "daily",
+   "home": "https://www.gleif.org",
+   "api": "https://api.gleif.org/api/v1",
+   "notes": "Every LEI registration."
+  },
+  {
+   "id": "unhcr",
+   "name": "UNHCR Refugee Data",
+   "maintainer": "UNHCR",
+   "provider_type": "International organisation",
+   "themes": [
+    "Humanitarian and development",
+    "Population and society"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "CC BY 4.0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "World, since 1951",
+   "frequency": "yearly",
+   "home": "https://www.unhcr.org/refugee-statistics",
+   "api": "https://api.unhcr.org/population/v1"
+  },
+  {
+   "id": "ecdc",
+   "name": "ECDC Open Data",
+   "maintainer": "European Centre for Disease Prevention and Control",
+   "provider_type": "International organisation",
+   "themes": [
+    "Health and care"
+   ],
+   "protocol": "JSON/CSV",
+   "licence": "Reuse with attribution",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Europe",
+   "frequency": "weekly",
+   "home": "https://www.ecdc.europa.eu/en/data",
+   "api": "https://opendata.ecdc.europa.eu",
+   "notes": "Infectious diseases in Europe."
+  },
+  {
+   "id": "pubchem",
+   "name": "PubChem",
+   "maintainer": "National Institutes of Health (US)",
+   "provider_type": "Scientific infrastructure",
+   "themes": [
+    "Education and science"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "Public domain (mostly)",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Chemical substances",
+   "frequency": "continuous",
+   "home": "https://pubchem.ncbi.nlm.nih.gov",
+   "api": "https://pubchem.ncbi.nlm.nih.gov/rest/pug"
+  },
+  {
+   "id": "crossref",
+   "name": "Crossref",
+   "maintainer": "Crossref",
+   "provider_type": "Scientific infrastructure",
+   "themes": [
+    "Education and science"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "CC0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Scholarly publications",
+   "frequency": "daily",
+   "home": "https://www.crossref.org",
+   "api": "https://api.crossref.org",
+   "notes": "Publication metadata."
+  },
+  {
+   "id": "tweede_kamer",
+   "name": "Tweede Kamer Gegevensmagazijn",
+   "maintainer": "Tweede Kamer der Staten-Generaal",
+   "provider_type": "Government agency",
+   "themes": [
+    "Government, politics and law"
+   ],
+   "protocol": "OData v4",
+   "licence": "CC0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Netherlands",
+   "frequency": "daily",
+   "home": "https://opendata.tweedekamer.nl",
+   "api": "https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0",
+   "notes": "Votes, motions, members of parliament."
+  },
+  {
+   "id": "pdok_locatie",
+   "name": "PDOK Locatieserver",
+   "maintainer": "Kadaster / PDOK",
+   "provider_type": "Government agency",
+   "themes": [
+    "Geo, addresses and infrastructure"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "CC0",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Netherlands",
+   "frequency": "continuous",
+   "home": "https://www.pdok.nl",
+   "api": "https://api.pdok.nl/bzk/locatieserver/search/v3_1",
+   "notes": "Geocoding of addresses and areas."
+  },
+  {
+   "id": "luchtmeetnet",
+   "name": "Luchtmeetnet",
+   "maintainer": "RIVM and partners",
+   "provider_type": "Government agency",
+   "themes": [
+    "Climate, weather and environment",
+    "Health and care"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "Open (terms to read)",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Netherlands, measuring stations",
+   "frequency": "hourly",
+   "home": "https://www.luchtmeetnet.nl",
+   "api": "https://api.luchtmeetnet.nl/open_api"
+  },
+  {
+   "id": "data_europa",
+   "name": "data.europa.eu",
+   "maintainer": "European Commission",
+   "provider_type": "Catalogue or portal",
+   "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Climate, weather and environment",
+    "Energy",
+    "Agriculture, food and nature",
+    "Geo, addresses and infrastructure",
+    "Government, politics and law",
+    "Trade, business and markets",
+    "Humanitarian and development"
+   ],
+   "protocol": "DCAT-AP search API",
+   "licence": "Per dataset",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "EU",
+   "frequency": "continuous",
+   "home": "https://data.europa.eu",
+   "api": "https://data.europa.eu/api/hub/search",
+   "notes": "1.9 million datasets from all EU portals. The licence differs per dataset."
+  },
+  {
+   "id": "govdata_de",
+   "name": "GovData.de",
+   "maintainer": "German government",
+   "provider_type": "Catalogue or portal",
+   "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Climate, weather and environment",
+    "Energy",
+    "Agriculture, food and nature",
+    "Geo, addresses and infrastructure",
+    "Government, politics and law",
+    "Trade, business and markets",
+    "Humanitarian and development"
+   ],
+   "protocol": "CKAN",
+   "licence": "Per dataset",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Germany",
+   "frequency": "continuous",
+   "home": "https://www.govdata.de",
+   "api": "https://www.govdata.de/ckan/api/3",
+   "notes": "174,765 datasets."
+  },
+  {
+   "id": "data_gov_au",
+   "name": "data.gov.au",
+   "maintainer": "Australian government",
+   "provider_type": "Catalogue or portal",
+   "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Climate, weather and environment",
+    "Energy",
+    "Agriculture, food and nature",
+    "Geo, addresses and infrastructure",
+    "Government, politics and law",
+    "Trade, business and markets",
+    "Humanitarian and development"
+   ],
+   "protocol": "CKAN",
+   "licence": "Per dataset (mostly CC BY)",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Australia",
+   "frequency": "continuous",
+   "home": "https://data.gov.au",
+   "api": "https://data.gov.au/data/api/3",
+   "notes": "142,693 datasets."
+  },
+  {
+   "id": "data_gouv_fr",
+   "name": "data.gouv.fr",
+   "maintainer": "French government",
+   "provider_type": "Catalogue or portal",
+   "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Climate, weather and environment",
+    "Energy",
+    "Agriculture, food and nature",
+    "Geo, addresses and infrastructure",
+    "Government, politics and law",
+    "Trade, business and markets",
+    "Humanitarian and development"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "Per dataset (Licence Ouverte)",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "France",
+   "frequency": "continuous",
+   "home": "https://www.data.gouv.fr",
+   "api": "https://www.data.gouv.fr/api/1",
+   "notes": "78,181 datasets."
+  },
+  {
+   "id": "open_canada",
+   "name": "open.canada.ca",
+   "maintainer": "Government of Canada",
+   "provider_type": "Catalogue or portal",
+   "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Climate, weather and environment",
+    "Energy",
+    "Agriculture, food and nature",
+    "Geo, addresses and infrastructure",
+    "Government, politics and law",
+    "Trade, business and markets",
+    "Humanitarian and development"
+   ],
+   "protocol": "CKAN",
+   "licence": "Open Government Licence",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "Canada",
+   "frequency": "continuous",
+   "home": "https://open.canada.ca",
+   "api": "https://open.canada.ca/data/api/3",
+   "notes": "48,594 datasets."
+  },
+  {
+   "id": "hdx",
+   "name": "Humanitarian Data Exchange (HDX)",
+   "maintainer": "UN OCHA",
+   "provider_type": "Catalogue or portal",
+   "themes": [
+    "Humanitarian and development",
+    "Health and care",
+    "Population and society"
+   ],
+   "protocol": "CKAN",
+   "licence": "Per dataset (often CC BY-IGO)",
+   "licence_class": "A",
+   "access": "direct",
+   "coverage": "World",
+   "frequency": "continuous",
+   "home": "https://data.humdata.org",
+   "api": "https://data.humdata.org/api/3",
+   "notes": "27,979 datasets."
+  },
+  {
+   "id": "knmi",
+   "name": "KNMI Data Platform",
+   "maintainer": "KNMI",
+   "provider_type": "Government agency",
+   "themes": [
+    "Climate, weather and environment"
+   ],
+   "protocol": "REST + files",
+   "licence": "CC BY 4.0",
+   "licence_class": "B",
+   "access": "key",
+   "coverage": "Netherlands",
+   "frequency": "hourly to daily",
+   "home": "https://dataplatform.knmi.nl",
+   "api": "https://api.dataplatform.knmi.nl/open-data/v1",
+   "notes": "An API key is needed; no CORS."
+  },
+  {
+   "id": "copernicus_cds",
+   "name": "Copernicus Climate Data Store",
+   "maintainer": "ECMWF for the European Commission",
+   "provider_type": "Government agency",
+   "themes": [
+    "Climate, weather and environment"
+   ],
+   "protocol": "STAC + asynchronous API",
+   "licence": "Copernicus licence (commercial use allowed)",
+   "licence_class": "B",
+   "access": "account",
+   "coverage": "World (ERA5 and more)",
+   "frequency": "hourly to monthly",
+   "home": "https://cds.climate.copernicus.eu",
+   "api": "https://cds.climate.copernicus.eu/api",
+   "notes": "The catalogue works; data needs an account and a queue."
+  },
+  {
+   "id": "ecmwf_open",
+   "name": "ECMWF Open Data",
+   "maintainer": "ECMWF",
+   "provider_type": "Government agency",
+   "themes": [
+    "Climate, weather and environment"
+   ],
+   "protocol": "Files (GRIB)",
+   "licence": "CC BY 4.0",
+   "licence_class": "B",
+   "access": "relay",
+   "coverage": "World",
+   "frequency": "4 times a day",
+   "home": "https://www.ecmwf.int/en/forecasts/datasets/open-data",
+   "api": "https://data.ecmwf.int/forecasts",
+   "notes": "No CORS; a heavy format."
+  },
+  {
+   "id": "gistemp",
+   "name": "NASA GISTEMP",
+   "maintainer": "NASA",
+   "provider_type": "Government agency",
+   "themes": [
+    "Climate, weather and environment"
+   ],
+   "protocol": "CSV",
+   "licence": "Public domain",
+   "licence_class": "B",
+   "access": "relay",
+   "coverage": "World",
+   "frequency": "monthly",
+   "home": "https://data.giss.nasa.gov/gistemp/",
+   "api": "https://data.giss.nasa.gov/gistemp/tabledata_v4/",
+   "notes": "No CORS: download it and use the downloaded file."
+  },
+  {
+   "id": "eia",
+   "name": "EIA (US energy)",
+   "maintainer": "US Energy Information Administration",
+   "provider_type": "Government agency",
+   "themes": [
+    "Energy"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "Public domain",
+   "licence_class": "B",
+   "access": "key",
+   "coverage": "United States, world",
+   "frequency": "monthly to yearly",
+   "home": "https://www.eia.gov/opendata/",
+   "api": "https://api.eia.gov/v2",
+   "notes": "An API key is needed."
+  },
+  {
+   "id": "ember",
+   "name": "Ember",
+   "maintainer": "Ember",
+   "provider_type": "Research institute or non-profit",
+   "themes": [
+    "Energy",
+    "Climate, weather and environment"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "CC BY 4.0",
+   "licence_class": "B",
+   "access": "key",
+   "coverage": "World",
+   "frequency": "monthly to yearly",
+   "home": "https://ember-energy.org/data/",
+   "api": "https://api.ember-energy.org",
+   "notes": "An API key is needed."
+  },
+  {
+   "id": "energy_charts",
+   "name": "Energy-Charts",
+   "maintainer": "Fraunhofer ISE",
+   "provider_type": "Research institute or non-profit",
+   "themes": [
+    "Energy"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "CC BY 4.0",
+   "licence_class": "B",
+   "access": "relay",
+   "coverage": "Europe",
+   "frequency": "15 minutes to yearly",
+   "home": "https://www.energy-charts.info",
+   "api": "https://api.energy-charts.info",
+   "notes": "No CORS."
+  },
+  {
+   "id": "pdok_ogc",
+   "name": "PDOK OGC APIs (BGT, BAG and more)",
+   "maintainer": "Kadaster / PDOK",
+   "provider_type": "Government agency",
+   "themes": [
+    "Geo, addresses and infrastructure"
+   ],
+   "protocol": "OGC API Features",
+   "licence": "CC0 / CC BY",
+   "licence_class": "B",
+   "access": "relay",
+   "coverage": "Netherlands",
+   "frequency": "continuous",
+   "home": "https://www.pdok.nl",
+   "api": "https://api.pdok.nl",
+   "notes": "No CORS on these endpoints."
+  },
+  {
+   "id": "waterinfo",
+   "name": "Rijkswaterstaat Waterinfo",
+   "maintainer": "Rijkswaterstaat",
+   "provider_type": "Government agency",
+   "themes": [
+    "Climate, weather and environment",
+    "Geo, addresses and infrastructure"
+   ],
+   "protocol": "REST",
+   "licence": "Open (terms to read)",
+   "licence_class": "B",
+   "access": "relay",
+   "coverage": "Netherlands",
+   "frequency": "10 minutes",
+   "home": "https://waterinfo.rws.nl",
+   "api": "https://waterwebservices.rijkswaterstaat.nl",
+   "notes": "No CORS."
+  },
+  {
+   "id": "rivm_catalogue",
+   "name": "RIVM data catalogue",
+   "maintainer": "RIVM",
+   "provider_type": "Catalogue or portal",
+   "themes": [
+    "Health and care",
+    "Climate, weather and environment"
+   ],
+   "protocol": "DCAT (RDF)",
+   "licence": "Per dataset",
+   "licence_class": "B",
+   "access": "relay",
+   "coverage": "Netherlands",
+   "frequency": "continuous",
+   "home": "https://data.rivm.nl",
+   "api": "https://data.rivm.nl/meta/srv",
+   "notes": "Metadata only, as RDF."
+  },
+  {
+   "id": "ckan_portals_nl_uk_us",
+   "name": "data.overheid.nl, data.gov.uk, catalog.data.gov",
+   "maintainer": "Dutch, UK and US governments",
+   "provider_type": "Catalogue or portal",
+   "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Climate, weather and environment",
+    "Energy",
+    "Agriculture, food and nature",
+    "Geo, addresses and infrastructure",
+    "Government, politics and law",
+    "Trade, business and markets",
+    "Humanitarian and development"
+   ],
+   "protocol": "CKAN",
+   "licence": "Per dataset (CC0 / OGL / public domain)",
+   "licence_class": "B",
+   "access": "relay",
+   "coverage": "Netherlands, United Kingdom, United States",
+   "frequency": "continuous",
+   "home": "https://data.overheid.nl",
+   "api": "https://data.overheid.nl/data/api/3",
+   "notes": "No CORS."
+  },
+  {
+   "id": "sec_edgar",
+   "name": "SEC EDGAR",
+   "maintainer": "US Securities and Exchange Commission",
+   "provider_type": "Government agency",
+   "themes": [
+    "Trade, business and markets",
+    "Economy and finance"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "Public domain",
+   "licence_class": "B",
+   "access": "relay",
+   "coverage": "US listed companies",
+   "frequency": "daily",
+   "home": "https://www.sec.gov/edgar",
+   "api": "https://data.sec.gov",
+   "notes": "No CORS; asks for a User-Agent; at most 10 requests a second."
+  },
+  {
+   "id": "openalex",
+   "name": "OpenAlex",
+   "maintainer": "OurResearch",
+   "provider_type": "Scientific infrastructure",
+   "themes": [
+    "Education and science"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "CC0",
+   "licence_class": "B",
+   "access": "direct",
+   "coverage": "Scholarly publications",
+   "frequency": "daily",
+   "home": "https://openalex.org",
+   "api": "https://api.openalex.org",
+   "notes": "Without a key a shared daily budget."
+  },
+  {
+   "id": "arxiv",
+   "name": "arXiv",
+   "maintainer": "Cornell University",
+   "provider_type": "Scientific infrastructure",
+   "themes": [
+    "Education and science"
+   ],
+   "protocol": "Atom feed",
+   "licence": "Metadata CC0",
+   "licence_class": "B",
+   "access": "relay",
+   "coverage": "Preprints",
+   "frequency": "daily",
+   "home": "https://arxiv.org",
+   "api": "https://export.arxiv.org/api",
+   "notes": "No CORS."
+  },
+  {
+   "id": "gbif",
+   "name": "GBIF",
+   "maintainer": "Global Biodiversity Information Facility",
+   "provider_type": "Scientific infrastructure",
+   "themes": [
+    "Agriculture, food and nature"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "Per dataset: CC0, CC BY or CC BY-NC",
+   "licence_class": "B",
+   "access": "direct",
+   "coverage": "World",
+   "frequency": "continuous",
+   "home": "https://www.gbif.org",
+   "api": "https://api.gbif.org/v1",
+   "notes": "Filter on licence: CC BY-NC records may not be used."
+  },
+  {
+   "id": "research_repos",
+   "name": "Zenodo, Harvard Dataverse",
+   "maintainer": "CERN; Harvard University",
+   "provider_type": "Catalogue or portal",
+   "themes": [
+    "Education and science"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "Per record",
+   "licence_class": "B",
+   "access": "direct",
+   "coverage": "Research data",
+   "frequency": "continuous",
+   "home": "https://zenodo.org",
+   "api": "https://zenodo.org/api",
+   "notes": "Quality differs per upload; only through search."
+  },
+  {
+   "id": "socrata",
+   "name": "Socrata portals (such as NYC and CDC)",
+   "maintainer": "Per portal",
+   "provider_type": "Catalogue or portal",
+   "themes": [
+    "Government, politics and law",
+    "Health and care"
+   ],
+   "protocol": "SODA (REST)",
+   "licence": "Per portal",
+   "licence_class": "B",
+   "access": "direct",
+   "coverage": "Mostly United States",
+   "frequency": "continuous",
+   "home": "https://dev.socrata.com",
+   "api": "https://api.us.socrata.com/api/catalog/v1",
+   "notes": "One adapter for hundreds of portals."
+  },
+  {
+   "id": "geonames",
+   "name": "GeoNames",
+   "maintainer": "GeoNames",
+   "provider_type": "Scientific infrastructure",
+   "themes": [
+    "Geo, addresses and infrastructure"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "CC BY 4.0",
+   "licence_class": "B",
+   "access": "key",
+   "coverage": "World",
+   "frequency": "continuous",
+   "home": "https://www.geonames.org",
+   "api": "https://secure.geonames.org",
+   "notes": "A user name of your own is needed."
+  },
+  {
+   "id": "open_meteo",
+   "name": "Open-Meteo",
+   "maintainer": "Open-Meteo",
+   "provider_type": "Research institute or non-profit",
+   "themes": [
+    "Climate, weather and environment"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "Data CC BY 4.0; free API non-commercial",
+   "licence_class": "C",
+   "access": "direct",
+   "coverage": "Any coordinate",
+   "frequency": "hourly",
+   "home": "https://open-meteo.com",
+   "api": "https://api.open-meteo.com/v1",
+   "flag": "The free API may only be used non-commercially (at most 10,000 calls a day); commercial use is paid or self-hosted."
+  },
+  {
+   "id": "faostat",
+   "name": "FAOSTAT",
+   "maintainer": "Food and Agriculture Organization",
+   "provider_type": "International organisation",
+   "themes": [
+    "Agriculture, food and nature"
+   ],
+   "protocol": "REST",
+   "licence": "CC BY 4.0 with own terms",
+   "licence_class": "C",
+   "access": "relay",
+   "coverage": "World",
+   "frequency": "yearly",
+   "home": "https://www.fao.org/faostat",
+   "api": "https://faostatservices.fao.org/api/v1",
+   "flag": "The terms forbid use to promote a company; no CORS."
+  },
+  {
+   "id": "imf",
+   "name": "IMF",
+   "maintainer": "International Monetary Fund",
+   "provider_type": "International organisation",
+   "themes": [
+    "Economy and finance"
+   ],
+   "protocol": "SDMX",
+   "licence": "Own terms",
+   "licence_class": "C",
+   "access": "direct",
+   "coverage": "World",
+   "frequency": "monthly to yearly",
+   "home": "https://data.imf.org",
+   "api": "https://api.imf.org/external/sdmx/2.1",
+   "flag": "Commercial use on request; no bulk download."
+  },
+  {
+   "id": "unesco_uis",
+   "name": "UNESCO Institute for Statistics",
+   "maintainer": "UNESCO",
+   "provider_type": "International organisation",
+   "themes": [
+    "Education and science"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "To be read (probably share-alike)",
+   "licence_class": "C",
+   "access": "direct",
+   "coverage": "World",
+   "frequency": "yearly",
+   "home": "https://uis.unesco.org",
+   "api": "https://api.uis.unesco.org",
+   "flag": "No licence found on the UIS site; check it before use."
+  },
+  {
+   "id": "undp_hdr",
+   "name": "UNDP Human Development",
+   "maintainer": "UNDP",
+   "provider_type": "International organisation",
+   "themes": [
+    "Humanitarian and development"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "CC BY 3.0 IGO (to be read)",
+   "licence_class": "C",
+   "access": "key",
+   "coverage": "World",
+   "frequency": "yearly",
+   "home": "https://hdr.undp.org/data-center",
+   "api": "https://hdrdata.org/api",
+   "flag": "An API key is needed; check the licence before use."
+  },
+  {
+   "id": "fred",
+   "name": "FRED",
+   "maintainer": "Federal Reserve Bank of St. Louis",
+   "provider_type": "Central bank",
+   "themes": [
+    "Economy and finance"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "Per series; many third-party series with copyright",
+   "licence_class": "C",
+   "access": "key",
+   "coverage": "United States, world",
+   "frequency": "daily to yearly",
+   "home": "https://fred.stlouisfed.org",
+   "api": "https://api.stlouisfed.org/fred",
+   "flag": "The licence differs per series: many series of third parties are copyrighted. Key needed, no CORS."
+  },
+  {
+   "id": "comtrade",
+   "name": "UN Comtrade",
+   "maintainer": "United Nations Statistics Division",
+   "provider_type": "International organisation",
+   "themes": [
+    "Trade, business and markets"
+   ],
+   "protocol": "REST/JSON",
+   "licence": "Own terms",
+   "licence_class": "C",
+   "access": "key",
+   "coverage": "World",
+   "frequency": "monthly to yearly",
+   "home": "https://comtradeplus.un.org",
+   "api": "https://comtradeapi.un.org",
+   "flag": "Own terms that limit redistribution; key needed, no CORS."
+  },
+  {
+   "id": "osm",
+   "name": "OpenStreetMap (Overpass, Nominatim)",
+   "maintainer": "OpenStreetMap Foundation",
+   "provider_type": "Scientific infrastructure",
+   "themes": [
+    "Geo, addresses and infrastructure"
+   ],
+   "protocol": "Overpass QL / REST",
+   "licence": "ODbL (share-alike)",
+   "licence_class": "C",
+   "access": "direct",
+   "coverage": "World",
+   "frequency": "continuous",
+   "home": "https://www.openstreetmap.org",
+   "api": "https://overpass-api.de/api",
+   "flag": "ODbL: a database derived from it must be ODbL too. Nominatim allows 1 request a second."
+  }
+ ]
+}

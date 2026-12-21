@@ -1,0 +1,162 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.logistic_regression",
+  "version": "1.0.0",
+  "title": "Run logistic regression",
+  "description": "A yes/no outcome explained by predictors: binary logistic regression (or probit). Gives the coefficients with odds ratios and their confidence intervals, the model fit (-2 log likelihood, chi-square against the empty model, Cox & Snell and Nagelkerke R², McFadden R²), the classification table and optionally marginal effects, as SPSS Logistic Regression.",
+  "aliases": [
+    "logistic regression",
+    "logit",
+    "probit",
+    "odds ratio",
+    "binary regression"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "coefficients",
+      "type": "dataset",
+      "description": "One row per term: B, standard error, Wald, p, odds ratio Exp(B) with its confidence interval (logit)."
+    },
+    {
+      "name": "fit",
+      "type": "dataset",
+      "description": "n, -2 log likelihood, model chi-square with df and p, pseudo R² (Cox & Snell, Nagelkerke, McFadden), AIC."
+    },
+    {
+      "name": "classification",
+      "type": "dataset",
+      "description": "Observed against predicted (cut-off 0.5), with the percentage correct."
+    },
+    {
+      "name": "marginal_effects",
+      "type": "dataset",
+      "description": "With marginal effects on: the change in probability per unit of each predictor."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "outcome": {
+        "type": "string",
+        "format": "column",
+        "description": "The column with the outcome."
+      },
+      "event": {
+        "type": [
+          "string",
+          "number"
+        ],
+        "description": "The value of outcome that counts as the event (1, yes, sick). Empty: the outcome must be 0/1."
+      },
+      "predictors": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The columns that explain the outcome."
+      },
+      "categorical": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Predictors to treat as groups (dummy variables against a reference). Text columns are always treated so."
+      },
+      "reference": {
+        "type": "object",
+        "default": {},
+        "additionalProperties": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "description": "Per categorical predictor the reference group, as {\"province\": \"Utrecht\"}. Empty: the first value in sorted order."
+      },
+      "link": {
+        "type": "string",
+        "enum": [
+          "logit",
+          "probit"
+        ],
+        "default": "logit",
+        "description": "logit: logistic regression (odds ratios). probit: the normal curve instead; coefficients are on another scale, read the marginal effects."
+      },
+      "marginal_effects": {
+        "type": "string",
+        "enum": [
+          "none",
+          "average",
+          "at_means"
+        ],
+        "default": "none",
+        "description": "average: the average over all rows of the change in probability. at_means: at the mean of every predictor."
+      },
+      "weight": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: a frequency weight per row. Empty: the case weight of a Weight cases step, if any.",
+        "default": ""
+      },
+      "errors": {
+        "type": "string",
+        "enum": [
+          "ordinary",
+          "HC0",
+          "HC1",
+          "HC2",
+          "HC3",
+          "clustered",
+          "HAC"
+        ],
+        "default": "ordinary",
+        "description": "Standard errors. ordinary: the textbook ones. HC0-HC3: robust to unequal variance (HC3 is safest in small samples; SPSS calls it HC3 too). clustered: rows in the same cluster (pupils in a school) are not independent. HAC: Newey-West for time series."
+      },
+      "cluster": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "errors clustered: the column(s) that form the clusters (one or two ways)."
+      },
+      "lags": {
+        "type": "integer",
+        "description": "errors HAC: the number of lags.",
+        "default": 1,
+        "minimum": 0
+      },
+      "confidence": {
+        "type": "number",
+        "description": "Confidence level of the intervals.",
+        "default": 0.95,
+        "minimum": 0.5,
+        "maximum": 0.999
+      }
+    },
+    "required": [
+      "outcome",
+      "predictors"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_logistic_regression",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

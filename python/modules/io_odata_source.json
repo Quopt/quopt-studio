@@ -1,0 +1,51 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "io.odata_source",
+  "version": "1.0.0",
+  "title": "Read OData source",
+  "description": "Reads the answer of an OData service (v4, also v2 and v3): municipalities, provinces, CBS and many governments publish this way. The page follows the next links and stores all pages; this step makes one table and leaves out OData's own annotations.",
+  "aliases": [
+    "OData",
+    "open data API",
+    "government data",
+    "$filter",
+    "read odata"
+  ],
+  "kind": "source",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "One row per record of the service."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "The JSON file; for a source in the model file the page fills this in from the data name."
+      },
+      "select": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Keep only these fields. Empty: all. Filtering is done in the address with $filter, so less data travels."
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "io_odata_source"
+  }
+}

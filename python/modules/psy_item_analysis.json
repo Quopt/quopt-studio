@@ -1,0 +1,81 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "psy.item_analysis",
+  "version": "1.0.0",
+  "title": "Analyse items",
+  "description": "Classical item analysis of one scale: difficulty (p), standard deviation, item-rest correlation, alpha if the item is deleted, the answer distribution, and for the scale Cronbach's alpha and McDonald's omega (one factor). With keyed answers, every item is first scored right (1) or wrong (0).",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "items",
+      "type": "dataset",
+      "description": "One row per item: n, mean, p (difficulty), sd, item-rest correlation, alpha if deleted, loading on the common factor and the answer distribution."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Items, persons, Cronbach's alpha, standardised alpha, McDonald's omega, mean inter-item correlation and the mean score."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The items of one scale (reverse them first with Score a test, or use reversed)."
+      },
+      "reversed": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Items scored the other way round."
+      },
+      "key": {
+        "type": "string",
+        "default": "",
+        "description": "For tests with right answers: item=answer pairs, like q1=B, q2=D, q3=A. Empty: the answers are scores."
+      },
+      "scale_min": {
+        "type": "number",
+        "description": "Lowest possible answer (for p and reversing). Empty: from the data."
+      },
+      "scale_max": {
+        "type": "number",
+        "description": "Highest possible answer. Empty: from the data."
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "psy_item_analysis"
+  },
+  "aliases": [
+    "item analysis",
+    "item difficulty",
+    "discrimination",
+    "item-rest correlation",
+    "omega",
+    "mcdonald's omega",
+    "classical test theory",
+    "p value of an item"
+  ]
+}

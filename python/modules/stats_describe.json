@@ -1,0 +1,24 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.describe",
+  "version": "1.0.0",
+  "title": "Describe (statistics)",
+  "description": "Count, missing, mean, standard deviation, min, max and sum per numeric column, in one pass, optionally per group. Missing values are left out and counted.",
+  "kind": "streaming",
+  "passes": 1,
+  "mergeable": true,
+  "origin": "builtin",
+  "inputs": [{ "name": "data", "type": "dataset", "columns": { "select": "numeric", "min": 1 } }],
+  "outputs": [{ "name": "table", "type": "dataset" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "columns": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Columns to describe. Empty = all numeric columns." },
+      "group_by": { "type": ["string", "null"], "default": null, "description": "Optional column to group by. Missing group values form their own group." }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "stats_describe" }
+}

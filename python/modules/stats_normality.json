@@ -1,0 +1,69 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.normality",
+  "version": "1.0.0",
+  "title": "Test normality",
+  "description": "Is a column normally distributed? Per column (and group): skewness and kurtosis with their standard errors, the Shapiro-Wilk test and the Kolmogorov-Smirnov test with Lilliefors correction (as SPSS Explore), and the points of a normal Q-Q plot.",
+  "aliases": [
+    "normality",
+    "shapiro-wilk",
+    "shapiro wilk",
+    "kolmogorov-smirnov",
+    "q-q plot",
+    "qq plot",
+    "skewness",
+    "kurtosis"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "tests",
+      "type": "dataset",
+      "description": "Per column and group: n, mean, sd, skewness, kurtosis, Shapiro-Wilk W and p, Kolmogorov-Smirnov D and p."
+    },
+    {
+      "name": "qq",
+      "type": "dataset",
+      "description": "Per column and group: the expected normal value against the observed value, for a Q-Q plot."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "columns": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The number columns to test."
+      },
+      "group": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: test per value of this column.",
+        "default": ""
+      }
+    },
+    "required": [
+      "columns"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_normality",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

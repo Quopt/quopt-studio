@@ -1,0 +1,142 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.count_regression",
+  "version": "1.0.0",
+  "title": "Run count regression",
+  "description": "Counts explained by predictors (accidents, visits, claims): Poisson, negative binomial or zero-inflated Poisson regression, with an optional exposure (population, years at risk), so the coefficients read as rate ratios.",
+  "aliases": [
+    "poisson",
+    "negative binomial",
+    "count regression",
+    "zero-inflated",
+    "rate ratio"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "coefficients",
+      "type": "dataset",
+      "description": "One row per term: coefficient, standard error, z, p, rate ratio with its confidence interval."
+    },
+    {
+      "name": "fit",
+      "type": "dataset",
+      "description": "n, log likelihood, deviance, Pearson chi-square / df (overdispersion), alpha (negative binomial), AIC, BIC."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "outcome": {
+        "type": "string",
+        "format": "column",
+        "description": "The count column (0, 1, 2, ...)."
+      },
+      "predictors": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The columns that explain the count."
+      },
+      "categorical": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Predictors to treat as groups (dummy variables against a reference). Text columns are always treated so."
+      },
+      "reference": {
+        "type": "object",
+        "default": {},
+        "additionalProperties": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "description": "Per categorical predictor the reference group, as {\"province\": \"Utrecht\"}. Empty: the first value in sorted order."
+      },
+      "exposure": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: the exposure per row (inhabitants, years); its log is the offset, so the model is about rates.",
+        "default": ""
+      },
+      "family": {
+        "type": "string",
+        "enum": [
+          "poisson",
+          "negative_binomial",
+          "zero_inflated_poisson"
+        ],
+        "default": "poisson",
+        "description": "poisson: variance equals the mean. negative_binomial: allows more spread (overdispersion). zero_inflated_poisson: extra zeros from a separate process."
+      },
+      "weight": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: a frequency weight per row (Poisson and negative binomial).",
+        "default": ""
+      },
+      "errors": {
+        "type": "string",
+        "enum": [
+          "ordinary",
+          "HC0",
+          "HC1",
+          "HC2",
+          "HC3",
+          "clustered",
+          "HAC"
+        ],
+        "default": "ordinary",
+        "description": "Standard errors. ordinary: the textbook ones. HC0-HC3: robust to unequal variance (HC3 is safest in small samples; SPSS calls it HC3 too). clustered: rows in the same cluster (pupils in a school) are not independent. HAC: Newey-West for time series."
+      },
+      "cluster": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "errors clustered: the column(s) that form the clusters (one or two ways)."
+      },
+      "lags": {
+        "type": "integer",
+        "description": "errors HAC: the number of lags.",
+        "default": 1,
+        "minimum": 0
+      },
+      "confidence": {
+        "type": "number",
+        "description": "Confidence level of the intervals.",
+        "default": 0.95,
+        "minimum": 0.5,
+        "maximum": 0.999
+      }
+    },
+    "required": [
+      "outcome",
+      "predictors"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_count_regression",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

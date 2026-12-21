@@ -1,0 +1,39 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.world3_solve",
+  "version": "1.0.0",
+  "title": "Solve World3",
+  "description": "Integrates the five World3 sectors together (they are coupled in every time step) from the parts their sector steps pass on: constants and lookup tables. Returns one table per sector and one table with all variables, one row per time step, time first. Runs that share their past start from a stored checkpoint (ADR-0014). Same numbers as sim.world3 1.0.0 (ADR-0020).",
+  "kind": "simulation",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    { "name": "population", "type": "dataset", "description": "Parts of the population sector (sim.world3_sector)." },
+    { "name": "capital", "type": "dataset", "description": "Parts of the capital sector." },
+    { "name": "agriculture", "type": "dataset", "description": "Parts of the agriculture sector." },
+    { "name": "pollution", "type": "dataset", "description": "Parts of the pollution sector." },
+    { "name": "resource", "type": "dataset", "description": "Parts of the resource sector." }
+  ],
+  "outputs": [
+    { "name": "population", "type": "dataset" },
+    { "name": "capital", "type": "dataset" },
+    { "name": "agriculture", "type": "dataset" },
+    { "name": "pollution", "type": "dataset" },
+    { "name": "resource", "type": "dataset" },
+    { "name": "all", "type": "dataset", "description": "Every variable of every sector: time plus 147 columns." }
+  ],
+  "sectors": ["population", "capital", "agriculture", "pollution", "resource"],
+  "params": {
+    "type": "object",
+    "properties": {
+      "year_min": { "type": "number", "default": 1900, "description": "First year." },
+      "year_max": { "type": "number", "default": 2100, "description": "Last year." },
+      "dt": { "type": "number", "minimum": 0.015625, "maximum": 5, "default": 0.5, "description": "Time step in years." },
+      "pyear": { "type": "number", "default": 1975, "description": "Policy year: constants ending in 2 act after this year." },
+      "iphst": { "type": "number", "default": 1940, "description": "Year health services start to act." }
+    },
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "world3_solve" }
+}

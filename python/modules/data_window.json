@@ -1,0 +1,96 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.window",
+  "version": "1.0.0",
+  "title": "Calculate over time",
+  "description": "Running total, moving average, lag or lead, change and percentage change against the previous row, or the share of the group total, per group in the order of a column (usually time). The result is a new column next to the others.",
+  "aliases": [
+    "moving average",
+    "running total",
+    "cumulative",
+    "lag",
+    "lead",
+    "year on year",
+    "rolling",
+    "window function"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The table with the new column, in the original row order."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "order_by": {
+        "type": "string",
+        "format": "column",
+        "description": "The column that gives the order, usually a year or date."
+      },
+      "group_by": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Optional: do it per group, for each combination of these columns."
+      },
+      "column": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column to calculate with."
+      },
+      "function": {
+        "type": "string",
+        "enum": [
+          "running_total",
+          "moving_average",
+          "lag",
+          "lead",
+          "change",
+          "percent_change",
+          "share_of_group",
+          "row_number"
+        ],
+        "default": "moving_average",
+        "description": "running_total: the sum so far. moving_average: the mean of the last size rows. lag and lead: the value size rows before or after. change and percent_change: against the value size rows before. share_of_group: % of the group total. row_number: 1, 2, 3 in order."
+      },
+      "size": {
+        "type": "integer",
+        "description": "The window size or the number of rows back (default 3 for a moving average, 1 for the others).",
+        "minimum": 1
+      },
+      "centered": {
+        "type": "boolean",
+        "default": false,
+        "description": "moving_average: centre the window on the row instead of ending at it."
+      },
+      "into": {
+        "type": "string",
+        "default": "",
+        "description": "Name of the new column. Empty: function_column, like moving_average_sales."
+      }
+    },
+    "required": [
+      "order_by",
+      "function"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_window"
+  }
+}

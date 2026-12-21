@@ -1,0 +1,102 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.ideal_points",
+  "version": "1.0.0",
+  "title": "Estimate ideal points",
+  "description": "Places legislators, parties or judges on one or two dimensions from their votes with an item response model of voting, with each motion's cutting point and discrimination, correct classification and APRE.",
+  "aliases": [
+    "ideal points",
+    "roll call",
+    "spatial voting",
+    "NOMINATE",
+    "item response",
+    "left-right scale",
+    "legislative voting"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "votes",
+      "type": "dataset",
+      "description": "One row per member and motion: member, motion and vote."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "ideal_points",
+      "type": "dataset",
+      "description": "Per member the position on each dimension, the number of votes and the share classified correctly."
+    },
+    {
+      "name": "motions",
+      "type": "dataset",
+      "description": "Per motion its discrimination, difficulty, cutting point, yea and nay votes and correct classification."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Members and motions used and dropped, dimensions, correct classification, APRE and log-likelihood."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "member": {
+        "type": "string",
+        "format": "column",
+        "description": "The member column."
+      },
+      "motion": {
+        "type": "string",
+        "format": "column",
+        "description": "The motion (roll call) column."
+      },
+      "vote": {
+        "type": "string",
+        "format": "column",
+        "description": "The vote: yea or nay (yes/no, 1/0); other values count as absent."
+      },
+      "dimensions": {
+        "type": "integer",
+        "description": "Dimensions.",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 2
+      },
+      "left_anchor": {
+        "type": "string",
+        "default": "",
+        "description": "A member known to be on the left: the scale is turned so this member is negative."
+      },
+      "min_votes": {
+        "type": "integer",
+        "description": "Members with fewer votes are left out.",
+        "default": 10,
+        "minimum": 1
+      },
+      "max_iter": {
+        "type": "integer",
+        "description": "Most iterations of the optimiser.",
+        "default": 2000,
+        "minimum": 50,
+        "maximum": 20000
+      }
+    },
+    "required": [
+      "member",
+      "motion",
+      "vote"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_ideal_points",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

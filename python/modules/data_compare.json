@@ -1,0 +1,77 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.compare",
+  "version": "1.0.0",
+  "title": "Compare two tables",
+  "description": "Compares two versions of a table by a key: which rows were added, which removed, and which values changed (beyond a tolerance for numbers). Use it to audit a change, or to set a scenario against the base.",
+  "aliases": [
+    "compare tables",
+    "diff",
+    "differences between tables",
+    "what changed",
+    "audit"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "left",
+      "type": "dataset",
+      "description": "The old version."
+    },
+    {
+      "name": "right",
+      "type": "dataset",
+      "description": "The new version."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "changes",
+      "type": "dataset",
+      "description": "One row per change: the key, status (added, removed, changed), column, the old and the new value, and the difference."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Rows in each table, rows added, removed, changed and unchanged."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "key": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The column(s) that identify a row in both tables."
+      },
+      "columns": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The columns to compare. Empty: every column both tables have, except the key."
+      },
+      "tolerance": {
+        "type": "number",
+        "description": "Numbers that differ by no more than this count as equal.",
+        "default": 0,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "key"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_compare"
+  }
+}

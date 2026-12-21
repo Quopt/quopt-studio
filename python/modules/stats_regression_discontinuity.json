@@ -1,0 +1,132 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.regression_discontinuity",
+  "version": "1.0.0",
+  "title": "Regression discontinuity",
+  "description": "The effect of crossing a threshold (an age limit, an income limit, a test score cut-off), sharp or fuzzy: local polynomial regression on both sides, automatic bandwidth, estimates at other bandwidths, binned means for the picture and the McCrary density test.",
+  "aliases": [
+    "regression discontinuity",
+    "RDD",
+    "threshold effect",
+    "cut-off",
+    "natural experiment",
+    "McCrary test"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "effect",
+      "type": "dataset",
+      "description": "The jump at the cut-off with standard error, p, interval, bandwidth and rows per side (fuzzy: also the first stage and reduced form)."
+    },
+    {
+      "name": "bandwidths",
+      "type": "dataset",
+      "description": "The estimate at half to double the bandwidth."
+    },
+    {
+      "name": "bins",
+      "type": "dataset",
+      "description": "Binned means of the outcome per side, for the picture."
+    },
+    {
+      "name": "density_test",
+      "type": "dataset",
+      "description": "McCrary's test: the jump in the log density of the running variable at the cut-off."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Cut-off, bandwidth, order and rows."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "outcome": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column whose jump is measured."
+      },
+      "running": {
+        "type": "string",
+        "format": "column",
+        "description": "The running variable that decides who is above the threshold (age, income, score)."
+      },
+      "cutoff": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "The threshold."
+      },
+      "design": {
+        "type": "string",
+        "enum": [
+          "sharp",
+          "fuzzy"
+        ],
+        "default": "sharp",
+        "description": "sharp (everyone above is treated) or fuzzy (the share treated jumps)."
+      },
+      "treated": {
+        "type": "string",
+        "format": "column",
+        "description": "Fuzzy: 1 if treated, 0 if not."
+      },
+      "bandwidth": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Half-width of the window; empty: chosen by Imbens–Kalyanaraman."
+      },
+      "order": {
+        "type": "integer",
+        "description": "Polynomial order on each side.",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 3
+      },
+      "kernel": {
+        "type": "string",
+        "enum": [
+          "triangular",
+          "uniform"
+        ],
+        "default": "triangular",
+        "description": "Weights within the window."
+      },
+      "bins": {
+        "type": "integer",
+        "description": "Bins per side for the picture.",
+        "default": 20,
+        "minimum": 2,
+        "maximum": 200
+      }
+    },
+    "required": [
+      "outcome",
+      "running",
+      "cutoff"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_regression_discontinuity",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

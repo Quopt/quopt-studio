@@ -1,0 +1,81 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "ts.autocorrelation",
+  "version": "1.0.0",
+  "title": "Test autocorrelation",
+  "description": "Autocorrelation and partial autocorrelation per lag with their bounds, the Ljung–Box test for remaining autocorrelation, and the stationarity tests ADF and KPSS, per group.",
+  "aliases": [
+    "ACF",
+    "PACF",
+    "correlogram",
+    "Ljung-Box",
+    "stationarity",
+    "ADF",
+    "KPSS",
+    "unit root"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The series: one row per period (per group)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "acf",
+      "type": "dataset",
+      "description": "Per lag: ACF, PACF and the approximate 95 % bounds."
+    },
+    {
+      "name": "tests",
+      "type": "dataset",
+      "description": "Per group: Ljung–Box Q and p, ADF and KPSS statistics with their p-values."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "value": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column with the values of the series."
+      },
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "The time column that orders the rows; empty: the rows are in order."
+      },
+      "group_by": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Test each group separately."
+      },
+      "lags": {
+        "type": "integer",
+        "description": "How many lags. 0: 10 × log10(n), at most n/2 − 1.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 500
+      }
+    },
+    "required": [
+      "value"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "ts_autocorrelation",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "ts.var",
+  "version": "1.0.0",
+  "title": "Model series together (VAR)",
+  "description": "Vector autoregression for series that affect each other: lag choice by information criterion, impulse responses, forecast error variance decomposition and forecasts; cointegration tests (Engle–Granger, Johansen) and an error-correction model.",
+  "aliases": [
+    "VAR",
+    "vector autoregression",
+    "impulse response",
+    "cointegration",
+    "Johansen",
+    "VECM",
+    "error correction"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "coefficients",
+      "type": "dataset",
+      "description": "Per equation and term B, standard error, t and p."
+    },
+    {
+      "name": "lag_selection",
+      "type": "dataset",
+      "description": "AIC, BIC, HQIC and FPE per number of lags."
+    },
+    {
+      "name": "impulse_responses",
+      "type": "dataset",
+      "description": "Per step, impulse and response the orthogonalised response with a 95 % band."
+    },
+    {
+      "name": "variance_decomposition",
+      "type": "dataset",
+      "description": "Per step and response the share of the forecast error variance due to each impulse."
+    },
+    {
+      "name": "forecast",
+      "type": "dataset",
+      "description": "Per step and series the forecast with a 95 % interval."
+    },
+    {
+      "name": "cointegration",
+      "type": "dataset",
+      "description": "Engle–Granger per pair and Johansen's trace test per rank, with critical values."
+    },
+    {
+      "name": "error_correction",
+      "type": "dataset",
+      "description": "With error correction: the adjustment speeds and the long-run relation."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Observations, lags, stability, AIC, BIC and the Johansen rank."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "series": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Two or more number columns, one value per time point."
+      },
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: the time column to sort by."
+      },
+      "criterion": {
+        "type": "string",
+        "enum": [
+          "aic",
+          "bic",
+          "hqic",
+          "fpe",
+          "fixed"
+        ],
+        "default": "aic",
+        "description": "How to choose the lags: an information criterion, or fixed."
+      },
+      "lags": {
+        "type": "integer",
+        "description": "Lags, with criterion = fixed.",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 50
+      },
+      "max_lags": {
+        "type": "integer",
+        "description": "Most lags to try.",
+        "default": 8,
+        "minimum": 1,
+        "maximum": 50
+      },
+      "steps": {
+        "type": "integer",
+        "description": "Steps for impulse responses and forecasts.",
+        "default": 10,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "difference": {
+        "type": "boolean",
+        "default": false,
+        "description": "Difference the series first (for series with a trend that are not cointegrated)."
+      },
+      "cointegration": {
+        "type": "boolean",
+        "default": true,
+        "description": "Test for cointegration."
+      },
+      "error_correction": {
+        "type": "boolean",
+        "default": false,
+        "description": "Fit an error-correction model at the Johansen rank."
+      }
+    },
+    "required": [
+      "series"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "ts_var",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

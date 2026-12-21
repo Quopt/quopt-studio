@@ -1,0 +1,60 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.frequencies",
+  "version": "1.0.0",
+  "title": "Count frequencies",
+  "description": "Frequency table of one column, as SPSS shows it: count, percent, valid percent (without the missing values) and cumulative percent per value, missing values last, and a total. Optionally weighted.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "table",
+      "type": "dataset",
+      "description": "One row per value, then (missing) and Total."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "column": {
+        "type": "string",
+        "description": "The column to count."
+      },
+      "include_missing": {
+        "type": "boolean",
+        "default": true,
+        "description": "Show a row for the missing values."
+      },
+      "sort": {
+        "type": "string",
+        "description": "By value, or by count (largest first).",
+        "enum": [
+          "value",
+          "count"
+        ],
+        "default": "value"
+      },
+      "weight": {
+        "type": "string",
+        "description": "A column of weights: each row counts its weight. Empty: every row counts 1.",
+        "default": ""
+      }
+    },
+    "required": [
+      "column"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_frequencies"
+  }
+}

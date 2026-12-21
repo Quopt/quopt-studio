@@ -1,0 +1,109 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "psy.cfa",
+  "version": "1.0.0",
+  "title": "Run confirmatory factor analysis",
+  "description": "Tests whether items measure the factors you say they measure: maximum likelihood confirmatory factor analysis with loadings, standard errors, standardised loadings, fit indices (χ², CFI, TLI, RMSEA, SRMR), reliability per factor and modification indices.",
+  "aliases": [
+    "confirmatory factor analysis",
+    "CFA",
+    "structural equation model",
+    "factor loadings",
+    "CFI",
+    "RMSEA",
+    "SRMR",
+    "modification indices",
+    "omega reliability"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "parameters",
+      "type": "dataset",
+      "description": "Loadings, residual variances, factor correlations and error covariances with standard errors, z, p and standardised value."
+    },
+    {
+      "name": "fit",
+      "type": "dataset",
+      "description": "χ², df, p, CFI, TLI, RMSEA with 90 % interval, SRMR and the baseline model."
+    },
+    {
+      "name": "reliability",
+      "type": "dataset",
+      "description": "Per factor omega and the average variance extracted."
+    },
+    {
+      "name": "modification_indices",
+      "type": "dataset",
+      "description": "Fixed parameters whose freeing would lower χ² most, with the expected change."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "factors": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "description": "Which items measure which factor: {\"factor\": [\"item1\", \"item2\", ...]}. Each factor needs at least two items."
+      },
+      "correlated_errors": {
+        "type": "array",
+        "default": [],
+        "description": "Pairs of items whose errors may correlate.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "item_1": {
+              "type": "string"
+            },
+            "item_2": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "item_1",
+            "item_2"
+          ]
+        }
+      },
+      "modification_indices": {
+        "type": "boolean",
+        "default": true,
+        "description": "Compute modification indices."
+      },
+      "max_modifications": {
+        "type": "integer",
+        "description": "Most modification indices to list.",
+        "default": 15,
+        "minimum": 1,
+        "maximum": 200
+      }
+    },
+    "required": [
+      "factors"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "psy_cfa",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

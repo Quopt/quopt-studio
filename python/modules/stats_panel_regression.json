@@ -1,0 +1,102 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.panel_regression",
+  "version": "1.0.0",
+  "title": "Regression with time effects",
+  "description": "Regression on panel data (regions or people over years): pooled, fixed effects per entity, per period or both, or random effects, with standard errors clustered by entity. Random effects come with the Hausman test against fixed effects.",
+  "aliases": [
+    "panel data",
+    "fixed effects",
+    "random effects",
+    "within estimator",
+    "Hausman test",
+    "clustered standard errors",
+    "longitudinal regression"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "coefficients",
+      "type": "dataset",
+      "description": "Per term the coefficient, standard error, t, p and 95 % interval."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Observations, entities, periods, R² (within for fixed effects), and for random effects σ_u, σ_e, θ and the Hausman test."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "dependent": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column to explain."
+      },
+      "predictors": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The explaining columns; text columns become 0/1 columns."
+      },
+      "entity": {
+        "type": "string",
+        "format": "column",
+        "description": "The column that names the units: region, person, school, company."
+      },
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "The column with the period: year, quarter, wave."
+      },
+      "effects": {
+        "type": "string",
+        "enum": [
+          "pooled",
+          "entity",
+          "time",
+          "twoway",
+          "random"
+        ],
+        "default": "entity",
+        "description": "pooled (plain OLS), entity (fixed effects per unit), time (per period), twoway (both), random (random effects per unit)."
+      },
+      "errors": {
+        "type": "string",
+        "enum": [
+          "clustered",
+          "classical"
+        ],
+        "default": "clustered",
+        "description": "clustered by entity (robust to correlation within a unit over time) or classical."
+      }
+    },
+    "required": [
+      "dependent",
+      "predictors",
+      "entity",
+      "time"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_panel_regression",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "opt.linear",
+  "version": "1.0.0",
+  "title": "Solve planning problem",
+  "description": "Linear and integer programming with HiGHS: allocation, capacity, rosters, transport and blending. Gives the optimal values, the binding constraints and their shadow prices, and explains an infeasible or unbounded problem.",
+  "aliases": [
+    "linear programming",
+    "integer programming",
+    "LP",
+    "MILP",
+    "optimisation",
+    "shadow price",
+    "allocation",
+    "transport problem",
+    "knapsack",
+    "HiGHS"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "variables",
+      "type": "dataset",
+      "description": "One row per decision variable: name, objective coefficient, and optionally lower, upper and type (continuous, integer or binary)."
+    },
+    {
+      "name": "constraints",
+      "type": "dataset",
+      "description": "One row per constraint: a column per variable with its coefficient plus op and rhs, or a column expression such as 2 x + 3 y <= 12."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "solution",
+      "type": "dataset",
+      "description": "Per variable its optimal value, objective coefficient, contribution and reduced cost."
+    },
+    {
+      "name": "constraints",
+      "type": "dataset",
+      "description": "Per constraint its activity, slack, shadow price and whether it binds."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Objective value, number of variables, constraints and integer variables, and the MIP gap."
+    },
+    {
+      "name": "status",
+      "type": "dataset",
+      "description": "optimal, infeasible, unbounded or a limit, with advice."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "direction": {
+        "type": "string",
+        "enum": [
+          "minimise",
+          "maximise"
+        ],
+        "default": "minimise",
+        "description": "minimise (costs) or maximise (profit)."
+      },
+      "objective": {
+        "type": "string",
+        "default": "",
+        "description": "Optional: the objective as an expression, such as 3 x + 5 y; empty: the variables' objective column."
+      },
+      "objective_column": {
+        "type": "string",
+        "default": "objective",
+        "description": "The variables' column with the objective coefficients."
+      },
+      "name": {
+        "type": "string",
+        "default": "name",
+        "description": "The variables' column with their names."
+      },
+      "time_limit": {
+        "type": "number",
+        "description": "Most seconds for the solver.",
+        "default": 60,
+        "minimum": 1,
+        "maximum": 3600
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "opt_linear",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

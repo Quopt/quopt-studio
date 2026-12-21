@@ -1,0 +1,99 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.text",
+  "version": "1.0.0",
+  "title": "Clean text",
+  "description": "Cleans or changes a text column: trim spaces, upper, lower or title case, remove accents, replace text (or a pattern), extract with a pattern, split into several columns, or normalise Dutch postcodes (1234 AB).",
+  "aliases": [
+    "clean text",
+    "trim",
+    "uppercase",
+    "lowercase",
+    "regex",
+    "regular expression",
+    "split column",
+    "extract",
+    "postcode",
+    "remove accents"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The table with the changed or new column(s)."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "column": {
+        "type": "string",
+        "format": "column",
+        "description": "The text column."
+      },
+      "operation": {
+        "type": "string",
+        "enum": [
+          "trim",
+          "lower",
+          "upper",
+          "title",
+          "remove_accents",
+          "replace",
+          "extract",
+          "split",
+          "postcode",
+          "length"
+        ],
+        "default": "trim",
+        "description": "trim: remove spaces at both ends and double spaces. replace: find becomes replace_with (a pattern with regex on). extract: the first match of pattern (its first group, if it has one). split: into parts at the separator find. postcode: as 1234 AB, empty when it is not a Dutch postcode. length: the number of characters."
+      },
+      "find": {
+        "type": "string",
+        "default": "",
+        "description": "replace: the text or pattern to find. split: the separator. extract: the pattern."
+      },
+      "replace_with": {
+        "type": "string",
+        "default": "",
+        "description": "replace: what comes in its place."
+      },
+      "regex": {
+        "type": "boolean",
+        "default": false,
+        "description": "find is a regular expression (a pattern) rather than plain text."
+      },
+      "parts": {
+        "type": "integer",
+        "description": "split: the number of columns to make.",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 50
+      },
+      "into": {
+        "type": "string",
+        "default": "",
+        "description": "Name of the new column (or the first part for split). Empty: the column itself is changed."
+      }
+    },
+    "required": [
+      "column",
+      "operation"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_text"
+  }
+}

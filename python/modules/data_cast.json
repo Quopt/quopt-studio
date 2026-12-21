@@ -1,0 +1,26 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.cast",
+  "version": "1.0.0",
+  "title": "Change column types",
+  "description": "Converts text to numbers (\"1.234,5\" with a decimal comma) or to dates (ISO 8601, 2024-01-31), and numbers or dates back to text. A value that cannot be converted becomes missing, or stops the run with the row it is on.",
+  "kind": "transform",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [{ "name": "data", "type": "dataset" }],
+  "outputs": [{ "name": "data", "type": "dataset" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "columns": { "type": "array", "items": { "type": "string" }, "description": "The columns to convert." },
+      "to": { "type": "string", "enum": ["number", "text", "date"], "default": "number", "description": "The new type. A date is written as ISO 8601 text (2024-01-31), so it sorts correctly." },
+      "decimal": { "type": "string", "enum": [".", ","], "default": ".", "description": "The decimal sign in the text: \".\" for 1,234.5, \",\" for 1.234,5." },
+      "date_format": { "type": "string", "default": "", "description": "How the dates are written, for example %d-%m-%Y for 31-01-2024. Empty: ISO 8601 or yyyymmdd." },
+      "on_failure": { "type": "string", "enum": ["missing", "error"], "default": "missing", "description": "A value that cannot be converted: make it missing, or stop with the row and the value." }
+    },
+    "required": ["columns", "to"],
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "data_cast" }
+}

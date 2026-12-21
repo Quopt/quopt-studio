@@ -1,0 +1,88 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.coalitions",
+  "version": "1.0.0",
+  "title": "Analyse coalitions and power",
+  "description": "Lists winning and minimal winning coalitions with their seats, surplus and left–right range (minimal connected too), and computes each party's voting power with the Shapley–Shubik and Banzhaf indices.",
+  "aliases": [
+    "coalition",
+    "minimal winning coalition",
+    "Shapley-Shubik",
+    "Banzhaf",
+    "voting power",
+    "cabinet formation",
+    "pivotal party"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "seats",
+      "type": "dataset",
+      "description": "One row per party: party, seats and optionally a left–right position."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "coalitions",
+      "type": "dataset",
+      "description": "Winning coalitions up to the largest number of parties: seats, surplus, whether minimal winning and connected, and left–right range."
+    },
+    {
+      "name": "power",
+      "type": "dataset",
+      "description": "Per party its seats, seat share, Shapley–Shubik index, normalised Banzhaf index and swings."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Parties, seats, quota and how many coalitions are minimal winning and connected."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "party": {
+        "type": "string",
+        "format": "column",
+        "description": "The party column."
+      },
+      "seats": {
+        "type": "string",
+        "format": "column",
+        "description": "The seats column."
+      },
+      "position": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: a left–right position per party, for connected coalitions and range."
+      },
+      "quota": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 1,
+        "description": "Seats needed to win; empty: a majority (half plus one)."
+      },
+      "max_parties": {
+        "type": "integer",
+        "description": "Most parties in a listed coalition.",
+        "default": 5,
+        "minimum": 1,
+        "maximum": 12
+      }
+    },
+    "required": [
+      "party",
+      "seats"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_coalitions"
+  }
+}

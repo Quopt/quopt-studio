@@ -1,0 +1,63 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.unpivot",
+  "version": "1.0.0",
+  "title": "Unpivot to rows",
+  "description": "Wide to long: many columns become key–value rows, such as one column per year becoming a year column and a value column. Streams through tables of any size.",
+  "kind": "transform",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "keep": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The columns that stay as they are (the identifiers)."
+      },
+      "columns": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The columns that become rows. Empty: every column that is not kept."
+      },
+      "key_name": {
+        "type": "string",
+        "description": "Name of the column that gets the old column names.",
+        "default": "key"
+      },
+      "value_name": {
+        "type": "string",
+        "description": "Name of the column that gets the values.",
+        "default": "value"
+      },
+      "drop_missing": {
+        "type": "boolean",
+        "default": false,
+        "description": "Leave out rows whose value is missing."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_unpivot"
+  }
+}

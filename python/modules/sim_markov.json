@@ -1,0 +1,84 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.markov",
+  "version": "1.0.0",
+  "title": "Simulate states over time",
+  "description": "A Markov chain: shares or numbers of people (or things) in states, moved by a transition matrix every period. Gives the states per period, the steady state, the mean time in a state and, for absorbing states, the expected time until absorption.",
+  "aliases": ["markov", "markov chain", "transition matrix", "multi-state model", "labour market flows"],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "transitions",
+      "type": "dataset",
+      "description": "from, to, probability: the chance per period to move from one state to another."
+    },
+    {
+      "name": "start",
+      "type": "dataset",
+      "description": "state, value: where the chain starts (numbers or shares). Empty: everyone in the first state.",
+      "optional": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "states",
+      "type": "dataset",
+      "description": "Per period and state: value and share."
+    },
+    {
+      "name": "series",
+      "type": "dataset",
+      "description": "Per period one column per state, for a chart."
+    },
+    {
+      "name": "steady_state",
+      "type": "dataset",
+      "description": "Per state: its long-run share, the probability of staying, the mean number of periods in it and whether it is absorbing."
+    },
+    {
+      "name": "absorption",
+      "type": "dataset",
+      "description": "For a chain with absorbing states: from every other state, the expected periods until absorption and the probability of ending in each absorbing state."
+    },
+    {
+      "name": "matrix",
+      "type": "dataset",
+      "description": "The transition matrix as used (row: from; column: to)."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "periods": {
+        "type": "integer",
+        "description": "How many periods to run.",
+        "default": 20,
+        "minimum": 1,
+        "maximum": 100000
+      },
+      "start_period": {
+        "type": "number",
+        "description": "Number of the first period, such as a year.",
+        "default": 0
+      },
+      "stay": {
+        "type": "string",
+        "enum": [
+          "rest",
+          "strict"
+        ],
+        "default": "rest",
+        "description": "rest: what does not move out of a state stays in it; strict: the probabilities out of every state must add up to 1."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "sim_markov"
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.pca",
+  "version": "1.0.0",
+  "title": "Reduce dimensions",
+  "description": "Principal component analysis: replaces many correlated number columns by a few components, with their explained variance, loadings (optionally varimax-rotated) and a score per row.",
+  "aliases": [
+    "PCA",
+    "principal components",
+    "dimension reduction",
+    "factor analysis",
+    "varimax",
+    "scree plot"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows, one per case."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "variance",
+      "type": "dataset",
+      "description": "Per component its eigenvalue, share and cumulative share of the variance, and whether it is kept."
+    },
+    {
+      "name": "loadings",
+      "type": "dataset",
+      "description": "Per column its loading on each kept component and its communality."
+    },
+    {
+      "name": "scores",
+      "type": "dataset",
+      "description": "The rows with a score column per kept component."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "columns": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The number columns to reduce."
+      },
+      "components": {
+        "type": "integer",
+        "description": "Number of components. 0: by explained variance, or eigenvalue above 1.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 100
+      },
+      "variance": {
+        "type": "number",
+        "description": "Keep the fewest components that explain this share (when components is 0).",
+        "minimum": 0.1,
+        "maximum": 1
+      },
+      "rotation": {
+        "type": "string",
+        "enum": [
+          "none",
+          "varimax"
+        ],
+        "default": "none",
+        "description": "varimax rotates the kept components so each column loads mainly on one."
+      },
+      "standardise": {
+        "type": "boolean",
+        "default": true,
+        "description": "Use the correlation matrix (standardised columns); off: the covariance matrix."
+      }
+    },
+    "required": [
+      "columns"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_pca"
+  }
+}

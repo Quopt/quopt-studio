@@ -1,0 +1,38 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.discrete_event",
+  "version": "1.0.0",
+  "title": "Simulate discrete events",
+  "description": "Processes and events on a simulated clock, in the style of Simula (ROADMAP 7j, ADR-0034). Entities arrive from sources and follow the script of their process: seize a resource (first come, first served), hold for a duration, release, branch with a probability, go to a step, leave. Durations: a number, exp(mean), uniform(a, b), normal(mean, sd), lognormal(mean, sd), tri(low, mode, high). One seeded random generator makes every run reproducible; a set of seeds is a set of replications.",
+  "kind": "simulation",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    { "name": "sources", "type": "dataset", "description": "Arrival streams: process, interarrival (a duration), first (time of the first arrival), limit (at most this many), doc." },
+    { "name": "resources", "type": "dataset", "description": "Resources: name, capacity (whole units), doc." },
+    { "name": "processes", "type": "dataset", "description": "The scripts, one row per step: process, step (label), action (seize, hold, release, branch, goto, leave), resource, amount, duration, next, probability, doc." }
+  ],
+  "outputs": [
+    { "name": "timeline", "type": "dataset", "description": "Every save_every time units: entities in the system, and per resource the queue (<resource>_queue) and the units in use (<resource>_busy)." },
+    { "name": "entities", "type": "dataset", "description": "One row per entity that arrived after the warm-up: process, arrival, departure (empty if still inside), time waited in queues, time in the system." },
+    { "name": "summary", "type": "dataset", "description": "Per resource: capacity, served, utilisation, mean and largest queue, mean and 90th percentile wait. Per process: entities, mean and 90th percentile of the wait and of the time in the system. After the warm-up." },
+    { "name": "structure", "type": "dataset", "description": "The model as rows (sources, resources, script steps), for the page and the assistant." },
+    { "name": "labels", "type": "dataset", "description": "name and title of every timeline column, for the charts." }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "stop": { "type": "number", "exclusiveMinimum": 0, "default": 480, "description": "End of the run (time units)." },
+      "warmup": { "type": "number", "minimum": 0, "default": 0, "description": "Statistics start at this time (the system fills up first)." },
+      "seed": { "type": "integer", "default": 1, "description": "Seed of the random generator; the same seed gives the same run." },
+      "save_every": { "type": "number", "exclusiveMinimum": 0, "default": 1, "description": "Time between the rows of the timeline." },
+      "entity": { "type": "string", "default": "entities", "description": "What the entities are called in titles, for example patients." },
+      "time_unit": { "type": "string", "default": "minute", "description": "The time unit, for texts." },
+      "max_entities": { "type": "integer", "minimum": 1, "default": 200000, "description": "Stop with an error beyond this many entities." }
+    },
+    "required": ["stop"],
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "sim_discrete_event" }
+}

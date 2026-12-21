@@ -1,0 +1,117 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "ts.backtest",
+  "version": "1.0.0",
+  "title": "Compare forecasts",
+  "description": "Compares forecast methods on the series' own past by rolling-origin evaluation: each method forecasts from several cut-off points and is scored against what happened (MAE, RMSE, MAPE, MASE and interval coverage).",
+  "aliases": [
+    "backtest",
+    "forecast accuracy",
+    "cross-validation time series",
+    "rolling origin",
+    "MASE",
+    "which forecast is best"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The series: one row per period (per group)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "accuracy",
+      "type": "dataset",
+      "description": "Per method: MAE, RMSE, MAPE, MASE, interval coverage, number of forecasts and rank by MASE."
+    },
+    {
+      "name": "errors",
+      "type": "dataset",
+      "description": "Each forecast: origin, step ahead, actual value, forecast and interval."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "The time column: a number (year) or text such as 2024, 2024Q1, 2024-03 or 2024-03-15."
+      },
+      "value": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column with the values of the series."
+      },
+      "methods": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "simple",
+            "holt",
+            "holt_winters",
+            "arima",
+            "naive",
+            "seasonal_naive",
+            "drift",
+            "mean"
+          ]
+        },
+        "default": [
+          "naive",
+          "seasonal_naive",
+          "drift",
+          "auto"
+        ],
+        "description": "The methods to compare."
+      },
+      "horizon": {
+        "type": "integer",
+        "description": "How many periods ahead each forecast reaches.",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "folds": {
+        "type": "integer",
+        "description": "How many cut-off points (origins), the last ones of the series.",
+        "default": 8,
+        "minimum": 1,
+        "maximum": 200
+      },
+      "season": {
+        "type": "integer",
+        "description": "Season length in periods: 12 for months, 4 for quarters, 7 for days in a week. 0: 12 for months, 4 for quarters, none otherwise.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 366
+      },
+      "confidence": {
+        "type": "number",
+        "description": "Confidence level of the intervals whose coverage is measured.",
+        "default": 0.95,
+        "minimum": 0.5,
+        "maximum": 0.999
+      }
+    },
+    "required": [
+      "time",
+      "value"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "ts_backtest",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

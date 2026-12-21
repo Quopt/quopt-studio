@@ -1,0 +1,70 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.pivot",
+  "version": "1.0.0",
+  "title": "Pivot to columns",
+  "description": "Long to wide: one column per value of a key column, holding the values per group of row columns, combined by sum, mean, count, min, max or first when a group has a key more than once. Reads the table whole, up to 1,000,000 rows.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "rows": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The columns that stay as rows: one result row per combination."
+      },
+      "key": {
+        "type": "string",
+        "description": "The column whose values become the new columns, such as year."
+      },
+      "values": {
+        "type": "string",
+        "description": "The column whose values fill the new columns. Not needed for count."
+      },
+      "fn": {
+        "type": "string",
+        "description": "How the values of one group and key are combined when there are more.",
+        "enum": [
+          "sum",
+          "mean",
+          "count",
+          "min",
+          "max",
+          "first"
+        ],
+        "default": "sum"
+      },
+      "max_columns": {
+        "type": "integer",
+        "minimum": 1,
+        "default": 200,
+        "description": "At most this many new columns, against a column explosion."
+      }
+    },
+    "required": [
+      "key"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_pivot"
+  }
+}

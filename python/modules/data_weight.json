@@ -1,0 +1,69 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.weight",
+  "version": "1.0.0",
+  "title": "Weight cases",
+  "description": "Marks a column as the case weight: it becomes the column case_weight, and every later statistics step (frequencies, crosstabs, means, regressions, weighted estimates) uses it unless that step names another weight. The weights can be rescaled so they add up to the number of rows or to a population total. A second output gives the effective sample size (Kish) and the design effect of the weighting.",
+  "aliases": [
+    "weight cases",
+    "case weight",
+    "survey weight",
+    "weighting",
+    "kish"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The table with the column case_weight."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Rows, sum of weights, effective sample size (Kish), design effect, smallest and largest weight."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "weight": {
+        "type": "string",
+        "format": "column",
+        "description": "The column with the weight per row."
+      },
+      "normalise": {
+        "type": "string",
+        "enum": [
+          "none",
+          "to_n",
+          "to_population"
+        ],
+        "default": "none",
+        "description": "none: keep the weights. to_n: rescale so they add up to the number of rows (keeps tests honest about n). to_population: rescale so they add up to population."
+      },
+      "population": {
+        "type": "number",
+        "description": "normalise to_population: the population total the weights should add up to.",
+        "minimum": 0
+      }
+    },
+    "required": [
+      "weight"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_weight"
+  }
+}

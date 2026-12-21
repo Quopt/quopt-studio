@@ -1,0 +1,119 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.composite_index",
+  "version": "1.0.0",
+  "title": "Build composite indicator",
+  "description": "Normalise, weight and aggregate indicators into one index (a well-being monitor, a liveability score), following the OECD/JRC handbook, with ranks, each indicator's contribution and how the ranking moves under other weights.",
+  "aliases": [
+    "composite indicator",
+    "index",
+    "well-being monitor",
+    "ranking",
+    "OECD JRC handbook",
+    "weighting indicators"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "index",
+      "type": "dataset",
+      "description": "Per unit the index, its rank and each indicator's contribution."
+    },
+    {
+      "name": "weights",
+      "type": "dataset",
+      "description": "Per indicator its weight, direction and correlation with the index."
+    },
+    {
+      "name": "sensitivity",
+      "type": "dataset",
+      "description": "Per alternative (other weights, one indicator left out): mean and largest rank shift and who comes first."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "indicators": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The indicators, number columns."
+      },
+      "lower_is_better": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Indicators where lower is better (crime, unemployment); they are turned round."
+      },
+      "label": {
+        "type": "string",
+        "format": "column",
+        "description": "The column that names the units (region, municipality)."
+      },
+      "normalisation": {
+        "type": "string",
+        "enum": [
+          "min_max",
+          "z_score",
+          "rank",
+          "distance_to_best"
+        ],
+        "default": "min_max",
+        "description": "min_max (0 to 100), z_score, rank or distance_to_best (percentage of the best)."
+      },
+      "weights": {
+        "type": "string",
+        "enum": [
+          "equal",
+          "pca",
+          "given"
+        ],
+        "default": "equal",
+        "description": "equal, pca (from the indicators' common variation) or given (weight values)."
+      },
+      "weight_values": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0
+        },
+        "default": [],
+        "description": "With weights = given: one weight per indicator, in the same order."
+      },
+      "aggregation": {
+        "type": "string",
+        "enum": [
+          "arithmetic",
+          "geometric"
+        ],
+        "default": "arithmetic",
+        "description": "arithmetic mean, or geometric mean (a high score compensates less for a low one)."
+      }
+    },
+    "required": [
+      "indicators"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_composite_index",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

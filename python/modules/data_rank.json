@@ -1,0 +1,102 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.rank",
+  "version": "1.0.0",
+  "title": "Rank values",
+  "description": "Ranks the rows by a column, per group if you like: rank (ties share the mean, lowest or highest rank, or the order they come in), dense rank, percentile rank or n-tiles (quartiles, quintiles, deciles).",
+  "aliases": [
+    "rank",
+    "ranking",
+    "percentile rank",
+    "quartiles",
+    "deciles",
+    "ntile",
+    "top position"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The table with the new rank column."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "column": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column to rank by."
+      },
+      "group_by": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Optional: do it per group, for each combination of these columns."
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "rank",
+          "dense",
+          "percent_rank",
+          "percentile",
+          "ntile"
+        ],
+        "default": "rank",
+        "description": "rank: 1, 2, 3 (ties as in ties). dense: ties share a rank and no numbers are skipped. percent_rank: (rank - 1) / (n - 1), from 0 to 1. percentile: the mid-point percentile rank, 0-100. ntile: the group number 1 to n."
+      },
+      "n": {
+        "type": "integer",
+        "description": "ntile: the number of groups (4 = quartiles, 10 = deciles).",
+        "default": 4,
+        "minimum": 2,
+        "maximum": 1000
+      },
+      "descending": {
+        "type": "boolean",
+        "default": false,
+        "description": "Rank 1 is the highest value."
+      },
+      "ties": {
+        "type": "string",
+        "enum": [
+          "average",
+          "min",
+          "max",
+          "first"
+        ],
+        "default": "average",
+        "description": "rank: how ties are ranked. average: the mean of their ranks (as SPSS). min or max: all the lowest or highest. first: in the order of the rows."
+      },
+      "into": {
+        "type": "string",
+        "default": "",
+        "description": "Name of the new column. Empty: method_column."
+      }
+    },
+    "required": [
+      "column"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_rank",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.small_area",
+  "version": "1.0.0",
+  "title": "Small-area estimate",
+  "description": "Model-based estimates for regions with few observations (Fay–Herriot): each region's survey estimate is combined with a prediction from register figures, weighted by how precise the survey estimate is.",
+  "aliases": [
+    "small area estimation",
+    "Fay-Herriot",
+    "EBLUP",
+    "borrowing strength",
+    "regional estimates",
+    "shrinkage"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "estimates",
+      "type": "dataset",
+      "description": "Per region: direct estimate and its standard error, the model estimate and its RMSE, the weight γ of the direct estimate, the synthetic prediction and both coefficients of variation."
+    },
+    {
+      "name": "coefficients",
+      "type": "dataset",
+      "description": "The regression on the auxiliary figures."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Regions, the between-region variance σ²_u, the mean γ and the mean coefficients of variation before and after."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "direct": {
+        "type": "string",
+        "format": "column",
+        "description": "The direct survey estimate per region."
+      },
+      "variance": {
+        "type": "string",
+        "format": "column",
+        "description": "The sampling variance of each direct estimate (the square of its standard error)."
+      },
+      "region": {
+        "type": "string",
+        "format": "column",
+        "description": "The region column."
+      },
+      "auxiliary": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Auxiliary figures per region from a register or census."
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "reml",
+          "prasad_rao"
+        ],
+        "default": "reml",
+        "description": "How to estimate the between-region variance: reml or prasad_rao (moments)."
+      }
+    },
+    "required": [
+      "direct",
+      "variance",
+      "region"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_small_area",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.world3_sector",
+  "version": "1.0.0",
+  "title": "World3 sector",
+  "description": "One sector of World3 (population, capital, agriculture, pollution or resource): takes that sector's constants and lookup tables from the model data, applies this step's changes to its constants and passes them to the World3 solver. The sectors are coupled in every time step, so they are integrated together by sim.world3_solve; this step owns the sector's inputs (ADR-0020).",
+  "kind": "simulation",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    { "name": "constants", "type": "dataset", "description": "Table with columns name, value and sector." },
+    { "name": "tables", "type": "dataset", "description": "Long table with columns table, sector, x and y." }
+  ],
+  "outputs": [
+    { "name": "sector", "type": "dataset", "description": "Long table part, name, x, value: the sector's constants (part constant) and lookup table points (part table, value is y)." }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "sector": { "type": "string", "enum": ["population", "capital", "agriculture", "pollution", "resource"], "description": "Which sector." },
+      "constants": { "type": "object", "default": {}, "description": "Constants of this sector to change, by name, e.g. {\"nruf2\": 0.5} in the resource sector." }
+    },
+    "required": ["sector"],
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "world3_sector" }
+}

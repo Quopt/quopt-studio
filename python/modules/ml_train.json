@@ -1,0 +1,140 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "ml.train",
+  "version": "1.0.0",
+  "title": "Train prediction model",
+  "description": "Trains a model that predicts a target column from feature columns: linear or logistic regression, a decision tree, a random forest or gradient boosting. Part of the rows is kept apart to test it, so the test metrics show how it does on rows it has not seen.",
+  "aliases": [
+    "machine learning",
+    "predict",
+    "classification",
+    "regression model",
+    "random forest",
+    "gradient boosting",
+    "decision tree"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows, one per case."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "model",
+      "type": "dataset",
+      "description": "The trained model as a table: settings, feature encoding, coefficients or tree nodes. Connect it to Score new data, Evaluate model or Explain model."
+    },
+    {
+      "name": "predictions",
+      "type": "dataset",
+      "description": "Every row with its split (train or test) and the prediction, plus the probability per class for classification."
+    },
+    {
+      "name": "metrics",
+      "type": "dataset",
+      "description": "Metrics on the train rows and on the test rows; a much better train score means overfitting."
+    },
+    {
+      "name": "importance",
+      "type": "dataset",
+      "description": "Per feature its share of the model's importance (impurity for trees, standardised coefficient for linear models)."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "target": {
+        "type": "string",
+        "format": "column",
+        "description": "The column to predict."
+      },
+      "features": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The columns the model may use to predict the target; text columns become 0/1 columns per value."
+      },
+      "task": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "regression",
+          "classification"
+        ],
+        "default": "auto",
+        "description": "auto: classification for text or two-valued targets, otherwise regression."
+      },
+      "algorithm": {
+        "type": "string",
+        "enum": [
+          "linear",
+          "tree",
+          "forest",
+          "boosting"
+        ],
+        "default": "forest",
+        "description": "linear: linear or logistic regression; tree: one decision tree; forest: a random forest; boosting: gradient boosting."
+      },
+      "test_share": {
+        "type": "number",
+        "description": "Share of the rows kept apart as the test set (0: none).",
+        "default": 0.25,
+        "minimum": 0,
+        "maximum": 0.9
+      },
+      "split_column": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: a column with train and test per row (from Split data). Empty: split at random."
+      },
+      "max_depth": {
+        "type": "integer",
+        "description": "Largest depth of the trees. 0: 5 for a tree, 3 for boosting, unlimited for a forest.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 50
+      },
+      "trees": {
+        "type": "integer",
+        "description": "Number of trees in a forest or boosting.",
+        "default": 100,
+        "minimum": 1,
+        "maximum": 2000
+      },
+      "learning_rate": {
+        "type": "number",
+        "description": "Boosting: how much each new tree corrects (smaller is slower and often better).",
+        "default": 0.1,
+        "minimum": 0.001,
+        "maximum": 1
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Random seed: the same seed gives the same result.",
+        "default": 1,
+        "minimum": 0,
+        "maximum": 2147483647
+      }
+    },
+    "required": [
+      "target",
+      "features"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "ml_train",
+    "packages": [
+      "scikit-learn"
+    ]
+  }
+}

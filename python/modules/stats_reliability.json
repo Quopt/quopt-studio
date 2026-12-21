@@ -1,0 +1,73 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.reliability",
+  "version": "1.0.0",
+  "title": "Check scale reliability",
+  "description": "Cronbach's alpha of a scale of items (Likert questions), with the standardised alpha, and per item the mean, the corrected item-total correlation and alpha if the item were deleted, as SPSS Reliability. Rows with a missing item are left out (listwise).",
+  "aliases": [
+    "cronbach",
+    "cronbach's alpha",
+    "reliability",
+    "item-total",
+    "scale reliability"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Alpha, standardised alpha, number of items and number of rows used."
+    },
+    {
+      "name": "items",
+      "type": "dataset",
+      "description": "Per item: mean, standard deviation, corrected item-total correlation, alpha if item deleted."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The item columns of one scale (at least two)."
+      },
+      "reverse": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Items worded the other way round; they are reversed (min + max - value) before scoring."
+      },
+      "scale_min": {
+        "type": "number",
+        "description": "Lowest answer, for reversing. Empty: the lowest value seen."
+      },
+      "scale_max": {
+        "type": "number",
+        "description": "Highest answer, for reversing. Empty: the highest value seen."
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_reliability"
+  }
+}

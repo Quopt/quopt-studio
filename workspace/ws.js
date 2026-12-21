@@ -1,0 +1,6823 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// This file is part of Quopt Studio. It is dual licensed. You may use it
+// under the terms of:
+//   - the GNU Affero General Public License, version 3, as published by the
+//     Free Software Foundation (see the LICENSE file), or
+//   - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+//
+// Quopt Studio model workspace (ADR-0018, ADR-0019, ADR-0021; ROADMAP 7a/7b).
+// One page, fixed layout, work modes with their own address. Runs workflows on
+// the worker pool of step 5 (app/compute/worker-pool.js via editor/pool.js).
+// No inline styles (CSP style-src 'self'): classes only, widths through the DOM.
+
+import "./storage-keys.js"; // first: moves old "statsnow.*" settings to "qs.*" (A29)
+import { config, llmConfig, APP_VERSION, SITE } from "../config.js";
+import { pruneWeights, weightsCached } from "../llm/weights-cache.js";
+import { TOPICS, topicOf, helpTopicFor, helpText, helpPlain, licenceName } from "./help.js";
+import { NOTICES } from "./notices.js";
+import { INTENTS, byId, pattern, matchCommand, recognise, SLASH_INTENTS, toolList, LANGUAGES, findModule, needsConfirmation } from "./intents.js";
+import { rx, PACKS, words } from "../locales/index.js";
+import { META, loopAllows } from "./tool-meta.js";
+import { toolText } from "../llm/context-budget.js";
+import { estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
+import { WEB_HOSTS, gdeltUrl, gdeltResults, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf } from "./web-search.js";
+import { TERM_PAGES, termMatcher, linkTerms, termExplanation } from "./terms.js";
+import { normCell } from "../llm/legacy-0.1.js";
+import { createPool } from "../editor/pool.js";
+import { latestDefs, findDef, addStep, removeStep, moveStep, defaultParams, uniqueId, renameStep } from "../editor/model.js";
+import { stepProblems, paramFields, readParams } from "./step-check.js";
+import { mdToHTML, mdSections } from "./markdown.js";
+import { datasetOfStep, pipelineRows, groupedRows, rowIds, groupState, dataReads, workerCount, compact, stepLabel, readsFrom, MB_PER_WORKER, MAX_PER_ROW } from "./layout.js";
+import { planStops, stopWorkflow, maxGap } from "./run-plan.js";
+import { FORMAT, parseModel, checkModel, serializeModel, runnable, codeApprovals, CODE_MODULES, sourcesFor, newModel, SIZES, modelDatasets, isRemote, isUpload, refFingerprint, applyVariant, findRow, setCell, suggestKey, scenarioModel } from "./model-file.js";
+import { versionOf, compareRef, dataStatus, STATUS_TEXT, SMALL_BYTES, fmtBytes, hostOf, isTrusted } from "./data-ref.js";
+import { openCache } from "./data-cache.js";
+import { loadResults, saveResults, clearResults } from "./results-store.js";
+import { createDrafts, opfsStore, localStore } from "./drafts.js";
+import { ModelClaim } from "./tab-claim.js";
+import { explainError, diagnosticsText } from "./diagnose.js";
+import { createHosts, hostOfURL } from "./hosts.js";
+import { isJsonStat, refOf as jsRefOf, metadataUrl as jsMetadataUrl, searchUrl as jsSearchUrl, toCsv as jsToCsv, variablesOf as jsVariablesOf, jsonstatEntry, JSONSTAT_OFFICES, canChoose as jsCanChoose, searchResults as jsSearchResults, tableOf as jsTableOf } from "./jsonstat.js";
+import { RELATIONS, RELATION_TEXT, CONCEPTS, conceptFor, relationOf, comparablePairs, storeProposal, confirmRelation, relationLine, removeRelation } from "./compare.js";
+import { readText, editText, editableTexts, learnAlias, tourFromCells, reviewList } from "./model-edit.js";
+import { parseTableText, MAX_TABLE_ROWS } from "./table-text.js";
+import { addTourStep, editTourStep, deleteTourStep, moveTourStep, TOUR_PAGES, aboutOf } from "./tour-edit.js";
+import { discover, PROVIDERS as DISCOVER_PROVIDERS } from "./discover.js";
+import { isPaged, isOData, fetchPages, ODATA_HINT } from "./json-pages.js";
+import { isCbs, refOf as cbsRefOf, versionUrl as cbsVersionUrl, fetchCsv as cbsFetchCsv, searchUrl as cbsSearchUrl, dimensionsUrl as cbsDimensionsUrl, codesUrl as cbsCodesUrl, cbsEntry } from "./cbs.js";
+import { request, explainFetch, matchesSource, isSdmx } from "./source-fetch.js";
+import { toMarkdown, toHTML, scenarioTable, stepToolName, toReport, toReportMarkdown, toDashboard, filterParts, filterValues, toPublication } from "./notebook-export.js";
+import { httpDatasetResolver, sha256Hex } from "../compute/fingerprint.js";
+import { planCopy, copyBranch, countryOf } from "./branch.js";
+import { Assistant, promptDatasets, route as routeQuestion, TIER, modelForSize, WHY_RE, whyTarget, whyYear, whyPipeline, whySolver } from "./assistant.js";
+import { canonicalLoop } from "./loops.js";
+import { describeModel } from "./sd.js";
+import { CATEGORIES, categoryOf, searchSteps, grouped } from "./catalog.js";
+import { describeProcesses, summaryFacts } from "./des.js";
+import { seriesFacts } from "./chart-facts.js";
+import * as Charts from "./charts.js";
+import { detectEnv, detectEnvAsync, supportReport, supportLine } from "./support.js";
+import { PROFILES, sdmxEntry, catalogueUrl, structureUrl, dimensionsOf, definitionDiffs } from "./sdmx.js";
+
+const WORKSPACE = new URL("../../", import.meta.url);
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const fmt = new Intl.NumberFormat("en");
+const fmtNum = (v) => (typeof v === "number" ? (Number.isInteger(v) ? fmt.format(v) : fmt.format(Math.round(v * 1000) / 1000)) : v === null ? "·" : esc(v));
+const MODES = ["overview", "home", "model", "prompt", "data", "scenarios", "pipeline", "analysis", "output", "log", "run"];
+// Example workflows (workflows/examples/) are test material, not part of the app.
+const EXAMPLES = [];
+
+// ------------------------------------------------------------ state
+const S = {
+  defs: [], latest: [], trusted: [], cache: null,  // trusted data hosts; local copies (ADR-0022)
+  model: null, baseDir: "", source: "",           // the open .qs and where it came from
+  tab: "model", sel: { model: null, analysis: null },
+  results: { model: null, analysis: null },        // last reply per pipeline
+  stepState: { model: {}, analysis: {} },          // step id -> waiting|run|done|cache|err
+  cells: [], log: [], running: null, pool: null, size: "XS", hwMax: "S",
+  asking: false, llm: { state: "idle", text: "" }, preload: null,  // the assistant; its answers are notebook cells (ADR-0028)
+  cmdCtx: null, ctxDismissed: "", suggest: null, thinkP: null, nbOpen: localStorage.getItem("qs.nbside") !== "off",
+  dataView: { ds: null, rows: null, page: 0, def: false, filter: "", sort: null, variant: null },
+};
+// The datasets of the open model (its named data sources). The workspace has
+// no global catalogue: a model brings its own data (owner, 2026-12-17).
+const dsMemo = new WeakMap();
+Object.defineProperty(S, "datasets", { get() {
+  const data = S.model?.data;
+  if (!data) return [];
+  if (!dsMemo.has(data) || dsMemo.get(data).base !== S.baseDir) dsMemo.set(data, { base: S.baseDir, list: modelDatasets(S.model, S.baseDir) });
+  return dsMemo.get(data).list;
+} });
+const dataChanged = () => { S.model.data = { ...S.model.data }; }; // new identity: lists are rebuilt
+const wfOf = (kind) => (kind === "analysis" ? S.model.analyses[0]?.pipeline : S.model.pipeline);
+
+// ------------------------------------------------------------ log
+function log(level, source, msg, step = "") {
+  const t = new Date().toTimeString().slice(0, 8);
+  S.log.unshift({ t, level, source, step, msg });
+  if (S.log.length > 500) S.log.pop();
+  renderLogBar();
+  if (current() === "log") renderLog();
+}
+
+// ------------------------------------------------------------ errors and diagnostics (A31)
+// Every error that escapes ends here: a readable message with what to do, in
+// the log (✦), in a banner with *Copy diagnostics*, and spoken. The app goes on.
+S.errors = [];
+function reportError(err, where = "app") {
+  const x = explainError(err, { online: navigator.onLine });
+  const last = S.errors[0];
+  if (last && last.detail === x.detail && Date.now() - last.ms < 3000) return last; // the same error twice in a row
+  const e = { ...x, where, at: new Date().toTimeString().slice(0, 8), ms: Date.now() };
+  S.errors.unshift(e);
+  if (S.errors.length > 50) S.errors.pop();
+  try {
+    log("ERROR", where, `✦ ${x.title}. ${x.text} ${x.fix}`);
+    showErrorBanner(e);
+    announce(`${x.title}. ${x.fix}`);
+  } catch { /* the error display itself must never fail the app */ }
+  return e;
+}
+function showErrorBanner(e) {
+  let b = $("err-banner");
+  if (!b) {
+    b = document.createElement("div");
+    b.id = "err-banner"; b.className = "err-banner"; b.setAttribute("role", "alert");
+    document.body.appendChild(b);
+  }
+  b.innerHTML = `<span class="errsign" aria-hidden="true">✦</span><div><b>${esc(e.title)}</b><p>${esc(e.text)}</p><p><b>What to do:</b> ${esc(e.fix)}</p></div>
+    <div class="err-actions"><button id="err-copy">Copy diagnostics</button><button id="err-close" aria-label="Close this message">Close</button></div>`;
+  b.hidden = false;
+  $("err-copy").onclick = async () => { const ok = await copyDiagnostics(); $("err-copy").textContent = ok ? "Copied" : "Could not copy: see the Log page"; };
+  $("err-close").onclick = () => { b.hidden = true; };
+}
+async function diagnostics() {
+  const est = await navigator.storage?.estimate?.().catch(() => null);
+  return diagnosticsText({
+    app: document.querySelector('meta[name="version"]')?.content ?? "", fileFormat: FORMAT,
+    model: S.model ? { title: S.model.title, source: S.source, steps: S.model.pipeline?.steps?.length ?? 0, dirty: !!S.dirty } : null,
+    browser: { userAgent: navigator.userAgent, language: navigator.language, cores: navigator.hardwareConcurrency, memoryGB: navigator.deviceMemory },
+    online: navigator.onLine, gpu: "gpu" in navigator ? "WebGPU available" : "no WebGPU",
+    storage: { usage: est?.usage, quota: est?.quota, persisted: S.persisted },
+    workers: S.pool?.stats?.() ?? null, errors: S.errors, log: S.log,
+  });
+}
+async function copyDiagnostics() {
+  const text = await diagnostics();
+  S.lastDiagnostics = text;
+  try { await navigator.clipboard.writeText(text); log("INFO", "app", "Diagnostics copied. Nothing was sent anywhere; paste them into a bug report yourself."); return true; }
+  catch { log("WARN", "app", "The browser did not allow copying. The diagnostics are on the Log page under Copy diagnostics."); return false; }
+}
+window.addEventListener("error", (ev) => { if (ev.error || ev.message) reportError(ev.error ?? new Error(ev.message), "app"); });
+window.addEventListener("unhandledrejection", (ev) => { ev.preventDefault(); reportError(ev.reason ?? new Error("unknown"), "app"); });
+window.addEventListener("offline", () => { log("WARN", "network", "✦ The network connection is gone. Data with a local copy and everything loaded keep working."); announce("The network connection is gone."); });
+window.addEventListener("online", () => { log("INFO", "network", "The network connection is back."); announce("The network connection is back."); });
+
+// ------------------------------------------------------------ loading
+async function fetchJSON(path) {
+  const r = await fetch(new URL(path, WORKSPACE), { cache: "no-cache" });
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  return r.json();
+}
+async function fetchText(path) {
+  const r = await fetch(new URL(path, WORKSPACE), { cache: "no-cache" });
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  return r.text();
+}
+
+// Help and the legal pages (A28, A35). The site facts may be overridden by site.json next to the page (A26).
+S.site = { ...SITE, version: APP_VERSION };
+// A hosted site that names its operator (owner) keeps its empty facts empty ("not filled in yet"): none of SITE's.
+fetch(new URL("site.json", location.href), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && typeof j === "object") Object.assign(S.site, Object.fromEntries(Object.entries(j).filter(([k, v]) => k in SITE && typeof v === typeof SITE[k] && (v !== "" || typeof j.owner === "string")))); }).catch(() => {});
+const modelSources = () => Object.entries(S.model?.data ?? {}).map(([n, d]) => ({ name: n, title: d.title || n, licence: d.licence ?? "", attribution: d.attribution ?? "" }));
+const helpMd = (id) => helpText(id, S.site, { notices: NOTICES, sources: modelSources(), changelog: S.changelog, updatedFrom: S.updatedFrom });
+// Versions and updates (A34). App files are revalidated on every load (the
+// server sends no-cache), so a new release needs no clearing by hand. When the
+// version differs from the one this browser saw last, the page says so and
+// removes language model files the new release no longer uses.
+S.changelog = "";
+fetch(new URL("CHANGELOG.md", location.href), { cache: "no-cache" }).then((r) => (r.ok ? r.text() : "")).then((x) => { S.changelog = x; }).catch(() => {});
+async function checkVersion() {
+  const prev = localStorage.getItem("qs.version");
+  localStorage.setItem("qs.version", APP_VERSION);
+  if (!prev || prev === APP_VERSION) return;
+  S.updatedFrom = prev;
+  log("INFO", "app", `Quopt Studio was updated from ${prev} to ${APP_VERSION}. Help › What's new lists the changes.`);
+  announce(`Quopt Studio was updated to version ${APP_VERSION}. Help, What's new, lists the changes.`);
+  try {
+    const r = await pruneWeights(globalThis.caches, llmConfig.models);
+    S.pruned = r;
+    if (r.removed.length) log("INFO", "assistant", `${r.removed.length} file(s) of language models this version no longer uses were removed from the browser's cache.`);
+  } catch (e) { log("WARN", "assistant", `Old language model files could not be removed: ${e.message}`); }
+}
+function openHelp(id = "start") {
+  const t = topicOf(id) ?? TOPICS[0];
+  let dlg = $("help-dlg");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "help-dlg"; dlg.className = "explain helpdlg";
+    dlg.setAttribute("aria-labelledby", "help-title");
+    document.body.append(dlg);
+    dlg.addEventListener("click", (e) => { if (e.target === dlg || e.target.closest("[data-close]")) dlg.close(); });
+  }
+  dlg.innerHTML = `<div class="explain-head"><span id="help-title">Help</span><span class="grow"></span><button data-close aria-label="Close help">✕</button></div>
+    <div class="helpwrap"><nav class="helpnav" aria-label="Help topics">${TOPICS.map((x) => `<button data-help="${x.id}"${x.id === t.id ? ' aria-current="page"' : ""}>${esc(x.title)}</button>`).join("")}</nav>
+    <div class="explain-body" tabindex="0">${mdToHTML(helpMd(t.id))}</div></div>`;
+  if (!dlg.open) dlg.showModal();
+  dlg.querySelector(".explain-body").scrollTop = 0;
+  dlg.querySelector('.helpnav [aria-current="page"]').focus();
+  log("INFO", "help", `Help opened at “${t.title}”`);
+  return t;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-help]");
+  if (b) { e.preventDefault(); e.stopPropagation(); if (!$("settings").hidden) setSettings(false); openHelp(b.dataset.help); }
+}, true);
+
+async function boot() {
+  applyTheme(localStorage.getItem("qs.theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+  await showSupport(); // A32: say at once what this browser cannot do
+  if (S.support.level === "unsupported") return;
+  try {
+    // The Python core is in the app folder: python/manifest.json lists it relative to app/.
+    const man = await fetchJSON("app/python/manifest.json");
+    const files = man.mounts.map((m) => m.src).filter((s) => /^python\/modules\/[^/]+\.json$/.test(s)).map((s) => `app/${s}`);
+    // Each module's explanation page (ⓘ, ROADMAP 7r) is the .md next to its .json.
+    S.pageFile = {};
+    S.defs = (await Promise.all(files.map((f) => fetchJSON(f).then((d) => { if (d?.id) S.pageFile[d.id] = f.replace(/\.json$/, ".md"); return d; }).catch(() => null)))).filter(Boolean);
+    loadPages();
+    S.latest = latestDefs(S.defs);
+  } catch (e) {
+    log("ERROR", "app", `Cannot load the module definitions (${e.message}). Start with python python/tools/serve.py.`);
+  }
+  try { S.trusted = ((await fetchJSON("app/data/trusted_hosts.json")).hosts ?? []).map((h) => String(h).toLowerCase()); } catch { S.trusted = []; }
+  // A9b: the browser fetches sources itself, from trusted hosts and hosts the person added.
+  // No server in between (owner, 2026-12-20): the old serve.py relay is gone.
+  try { S.sources = await fetchJSON("app/data/sources.json"); } catch { S.sources = { sources: [], themes: [], provider_types: [], excluded: [] }; } // A9c
+  S.hosts = createHosts({ trusted: S.trusted });
+  S.hosts.sync();
+  // Local copies of referenced data (ADR-0022); off with localStorage qstudio.dataCache = "off".
+  S.cache = localStorage.getItem("qs.dataCache") === "off" ? null : await openCache();
+  S.hwMax = hardwareMaxSize();
+  S.drafts = createDrafts((await opfsStore()) ?? localStore()); // A30: unsaved work kept per model
+  S.booting = true; // opening at start-up keeps the stored results; opening a file later resets them
+  const q = new URLSearchParams(location.search);
+  try {
+    const last = JSON.parse(localStorage.getItem("qs.workspace.last") || "null");
+    if (q.get("model") && last?.source === `url ${modelPath(q.get("model"))}` && last.edited) {
+      // Same start link, and you changed the model since: keep your copy.
+      openModelText(last.text, last.source, "", true, true);
+      log("INFO", "model", "Your edited copy of this model was restored. Open the link from the Model page to start from the original again.");
+    } else if (q.get("model")) await openFromURL(q.get("model"));
+    else if (last?.edited) openModelText(last.text, last.source, "", true, true); // your own work
+    else openEmpty(true); // a new workspace has no tables (owner, 2026-12-17)
+  } catch (e) {
+    log("ERROR", "model", `Could not open the model: ${e.message}`);
+    openEmpty(true);
+  }
+  S.booting = false;
+  await refreshDrafts();
+  await restoreResults();
+  S.started = true; // ready for tools: the model is open and the last results are back
+  if (!location.hash) history.replaceState(null, "", `${location.pathname}${location.search}#home`); // start on Home (A4)
+  if (q.get("help")) openHelp(q.get("help")); // ?help=privacy: the landing page's links to Help (A26)
+  checkVersion();
+  route();
+  if (q.get("model")) orient(); // opened from a link to a model: say where you are
+  refineHardware();
+}
+// ------------------------------------------------------------ browser support (A32)
+async function showSupport() {
+  S.support = supportReport(await detectEnvAsync(window));
+  const r = S.support, line = supportLine(r);
+  log(r.level === "full" ? "INFO" : r.level === "limited" ? "WARN" : "ERROR", "browser", line || `${r.browser.label}: everything Quopt Studio needs is there`);
+  const sig = `${r.browser.label}|${r.missing.map((m) => m.feature).join(",")}`;
+  if (!line || (r.level === "limited" && localStorage.getItem("qs.support.seen") === sig)) return;
+  const box = document.createElement("div");
+  box.className = `supportnote ${r.level}`;
+  box.setAttribute("role", r.level === "unsupported" ? "alert" : "status");
+  box.innerHTML = `<p>${esc(line)}</p><details><summary>What this means</summary><ul>${r.missing.map((m) => `<li><b>${esc(m.feature)}</b>: ${esc(m.effect)}</li>`).join("")}</ul>${r.works.length ? `<p>What works: ${esc(r.works.join("; "))}.</p>` : ""}</details>${r.level === "limited" ? `<button type="button" class="ghost">Got it</button>` : ""}`;
+  box.querySelector("button")?.addEventListener("click", () => { localStorage.setItem("qs.support.seen", sig); box.remove(); });
+  document.getElementById("main")?.prepend(box);
+}
+// Results of the last session for this model (results-store.js).
+async function restoreResults() {
+  const v = await loadResults(S.source);
+  if (!v) return;
+  for (const k of ["model", "analysis"]) {
+    const wf = wfOf(k);
+    const ids = new Set(wf?.steps.map((s) => s.id) ?? []);
+    const st = v.stepState?.[k] ?? {};
+    if (!v.results?.[k] || !Object.keys(st).every((id) => ids.has(id))) continue; // the pipeline changed since
+    S.results[k] = v.results[k];
+    S.stepState[k] = st;
+  }
+  if (S.results.model || S.results.analysis) log("INFO", "run", `Results of ${new Date(v.savedAt).toLocaleString()} restored from this computer; open the model file again to start afresh.`);
+}
+function keepResults() { saveResults(S.source, S.results, S.stepState); }
+
+// Largest assistant size this computer can run (ADR-0017 budget, rough): the
+// real check happens when a model loads. No language model is loaded here.
+function hardwareMaxSize() {
+  const mem = navigator.deviceMemory || 8;
+  return !("gpu" in navigator) ? "XS" : mem >= 16 ? "L" : mem >= 8 ? "S" : "XS";
+}
+
+// ------------------------------------------------------------ model: open / save (7b)
+function openModelText(text, source, baseDir = "", quiet = false, edited = false) {
+  S.edited = edited;
+  S.dirty = !!edited; // an edited copy (a restored draft) is unsaved work; a file just opened is not
+  if (!S.booting) clearResults(); // opening a model file is the reset moment (owner, 2026-12-17)
+  const { model, note } = parseModel(text);
+  model.analyses ??= [];
+  if (!model.analyses.length) model.analyses.push({ id: "analysis", origin: "hand", pipeline: JSON.parse(JSON.stringify(model.pipeline)) });
+  for (const w of [model.pipeline, ...model.analyses.map((a) => a.pipeline)]) w.__defs = S.defs;
+  S.model = model; S.source = source; S.baseDir = baseDir; S.openNote = note;
+  // One tab edits a model (owner, 2026-12-21): claim it; another tab that edits it makes this one read-only.
+  if (S.keepClaim) S.keepClaim = false;
+  else { S.readOnly = false; S.claimReady = tabClaim.claim(source).then((r) => setReadOnly(!r.mine, "open")); }
+  S.results = { model: null, analysis: null }; S.stepState = { model: {}, analysis: {} };
+  S.sel = { model: model.pipeline.steps.at(-1)?.id ?? null, analysis: model.analyses[0].pipeline.steps.at(-1)?.id ?? null };
+  if (!S.booting) { // reset moment: the notebook starts again from the model's base notebook (owner, 2026-12-17)
+    try { localStorage.removeItem(nbKey()); } catch { /* */ }
+    S.suggest = null; S.cmdCtx = null;
+  }
+  S.cells = loadNotebook();
+  refreshCodeApprovals().catch(() => {}); // code steps approved on this computer before (A19)
+  // Another model keeps the loaded language model (owner, 2026-12-19): the size is the
+  // platform's, so it does not change with the model, and a loaded size stays.
+  // The size of a loaded language model wins (owner, 2026-12-20: after another model the
+  // app loaded M again while L was loaded, and Settings showed M).
+  S.size = loadedSize() ?? deviceSize() ?? defaultSize();
+  const errs = checkModel(model);
+  errs.forEach((e) => log("ERROR", "model", e));
+  if (note) log("INFO", "model", note);
+  if (!quiet) log("INFO", "model", `Opened “${model.title}” from ${source}`);
+  remember(edited);
+  render();
+  startTour(); // a model with a guided tour opens with it (A12)
+  if (!S.booting && current() !== "home") location.hash = "#home"; // a model that is opened starts on its Home page (owner, 2026-12-18)
+  if (!S.booting && !quiet) setTimeout(() => orient(), 0); // after the route to Home
+  checkSources();
+  warmUp(model);
+}
+
+// Warm up the first Python Worker while the user reads the model (owner, 2026-12-19: the
+// first run of a small model spent most of its time starting Python and importing the
+// statistics libraries). Only the step modules and code matter, not the data.
+function warmUp(model) {
+  if (S.noWarm || document.visibilityState === "hidden") return;
+  const steps = [model.pipeline, ...(model.analyses ?? []).map((a) => a.pipeline)].flatMap((w) => w.steps ?? []).map((x) => ({ module: x.module, code: x.params?.code }));
+  const text = JSON.stringify({ steps });
+  const go = () => ensurePool().then((pool) => pool.warm?.(text)).catch((e) => log("INFO", "workers", `warm-up skipped: ${e.message}`));
+  (window.requestIdleCallback ?? setTimeout)(go, { timeout: 2000 });
+}
+// An empty model: no data, no steps. Data is added on the Data page or taken
+// from another model file (.qs).
+function openEmpty(quiet = false) {
+  const m = newModel({ schema_version: "1.0", id: "new-model", title: "New model", steps: [] }, { id: "new-model", title: "New model" });
+  openModelText(serializeModel(m), "new (not saved yet)", "", quiet, false);
+}
+function remember(edited = true) {
+  if (S.readOnly) { if (!S.refusing) refuseEdit(); return; } // another tab edits this model: nothing changes here
+  S.edited = edited;
+  S.draftKept = keepDraft(); // open_draft and list_drafts wait for it
+}
+// ------------------------------------------------------------ one tab edits a model, one tab holds the assistant (owner, 2026-12-21)
+// Another tab on the same model shows it read-only, with "Edit here"; the assistant
+// runs in one tab, and another tab offers "Use it here" (tab-claim.js, gpu-budget.js).
+const tabClaim = new ModelClaim({
+  onLost: () => { setReadOnly(true, "lost"); log("WARN", "model", "Another tab now edits this model. This tab shows it read-only; choose “Edit here” to take it back."); announce("Another tab now edits this model. This tab is read-only."); },
+  onFree: () => { reloadLatest().then(() => { setReadOnly(false, "free"); log("INFO", "model", "The tab that edited this model closed: you edit it here again, with its latest changes."); announce("You can edit this model here again."); }); },
+});
+// Changing tools that the tool undo does not take back: undo itself, and moving editing or the assistant between tabs.
+const NO_UNDO = new Set(["undo", "redo", "take_over_editing", "use_assistant_here"]);
+// Tools that do not change this model, or move to another one: allowed in a read-only tab.
+const READ_ONLY_OK = new Set(["take_over_editing", "use_assistant_here", "open_model", "open_draft", "discard_draft", "undo", "redo"]);
+const READ_ONLY_MSG = "This model is being edited in another Quopt Studio tab, so this tab shows it read-only. Edit it there, or choose “Edit here” (take_over_editing) to move editing to this tab.";
+function setReadOnly(on, why = "") {
+  const was = !!S.readOnly;
+  S.readOnly = !!on;
+  if (on && !was) S.roText = serializeModel(S.model);
+  if (on && why === "open") log("INFO", "model", "This model is open for editing in another tab: read-only here. Choose “Edit here” to take it over.");
+  document.body.classList.toggle("readonly", S.readOnly);
+  renderTabNote();
+}
+// An edit in a read-only tab: put the model back as it was, and say why.
+function refuseEdit() {
+  S.refusing = true;
+  try {
+    const m = parseModel(S.roText).model;
+    for (const k of MODEL_KEYS) { if (k in m) S.model[k] = m[k]; else delete S.model[k]; }
+    S.model.pipeline.__defs = S.defs;
+    for (const a of S.model.analyses ?? []) if (a.pipeline) a.pipeline.__defs = S.defs;
+    renderPipelineMode("model"); renderPipelineMode("analysis"); renderOverviewFlow(); renderDataBlock(); // the results stay: nothing changed
+    renderMode(current());
+  } catch { /* nothing to put back */ } finally { S.refusing = false; }
+  toast(READ_ONLY_MSG);
+  log("WARN", "model", `Not changed: ${READ_ONLY_MSG}`);
+}
+// The other tab's latest changes (its draft), when this tab starts to edit.
+async function reloadLatest() {
+  const d = await S.drafts?.load(S.source).catch(() => null);
+  if (d?.text && d.text !== serializeModel(S.model)) { S.keepClaim = true; S.readOnly = false; openModelText(d.text, d.source, S.baseDir, true, true); }
+}
+async function takeOverEditing() {
+  if (!S.readOnly) return { editing: "here", text: "This tab already edits the model." };
+  const r = await tabClaim.takeOver();
+  if (!r.mine) throw new Error("the other tab did not let go of the model; close it, or try again");
+  await reloadLatest();
+  setReadOnly(false, "take");
+  log("INFO", "model", "Editing moved to this tab, with the latest changes of the other tab; that tab is read-only now.");
+  return { editing: "here", text: "Editing moved to this tab, with the latest changes; the other tab is read-only now." };
+}
+async function useAssistantHere() {
+  if (assistant.where() !== "other tab") { S.aiElsewhere = false; renderTabNote(); return { assistant: assistant.where(), text: assistant.where() === "here" ? "The assistant is already in this tab." : "No tab holds the assistant: the next question loads it here." }; }
+  const ok = await assistant.takeOver();
+  S.aiElsewhere = !ok; renderTabNote();
+  if (!ok) throw new Error("the other tab did not let go of the assistant; close it, or try again");
+  log("INFO", "assistant", "The assistant moved to this tab: the other tab unloaded its language model. Ask your question again.");
+  return { assistant: "here", text: "The other tab let go of the assistant: the next question loads it in this tab." };
+}
+function tabStatus() {
+  return { model: S.model?.title ?? null, editing: S.readOnly ? "another tab (read-only here)" : "this tab", read_only: !!S.readOnly,
+    assistant: assistant.where(), web_locks: !!navigator.locks,
+    text: `${S.readOnly ? "Another tab edits this model; read-only here (take_over_editing moves editing here)." : "This tab edits the model."} The assistant: ${assistant.where() === "other tab" ? "in another tab (use_assistant_here moves it here)" : assistant.where() === "here" ? "loaded in this tab" : "not loaded in any tab"}.` };
+}
+function renderTabNote() {
+  let box = document.getElementById("tabnote");
+  const ai = S.aiElsewhere && assistant.where() === "other tab";
+  if (!S.readOnly && !ai) { box?.remove(); return; }
+  if (!box) { box = document.createElement("div"); box.id = "tabnote"; box.className = "supportnote"; box.setAttribute("role", "status"); document.getElementById("main")?.prepend(box); }
+  box.innerHTML = [S.readOnly ? `<p><b>Read-only in this tab.</b> This model is being edited in another Quopt Studio tab, so changes here are not kept. <button type="button" data-tn="edit">Edit here</button></p>` : "",
+    ai ? `<p><b>The assistant is in another tab.</b> One tab holds it at a time, so two language models never share the GPU. <button type="button" data-tn="ai">Use it here</button></p>` : ""].join("");
+  box.querySelector('[data-tn="edit"]')?.addEventListener("click", () => takeOverEditing().catch((e) => log("ERROR", "model", e.message)));
+  box.querySelector('[data-tn="ai"]')?.addEventListener("click", () => useAssistantHere().catch((e) => log("ERROR", "assistant", e.message)));
+}
+// ------------------------------------------------------------ no work lost (A30)
+// Unsaved changes are kept as a draft per model in the browser (drafts.js);
+// saving the model as a file drops its draft. After a crash, a closed tab or
+// opening another model, Home offers the unsaved work back.
+async function keepDraft() {
+  await S.claimReady?.catch(() => null);
+  if (S.readOnly || !S.model) return; // the tab that edits this model keeps its draft, not this one
+  try { localStorage.setItem("qs.workspace.last", JSON.stringify({ text: serializeModel(S.model), source: S.source, edited: !!S.edited })); } catch { /* full: the draft below still keeps it */ }
+  if (!S.drafts || S.booting) return;
+  if (!S.dirty) { await S.drafts.drop(S.source); return refreshDrafts(); }
+  const r = await S.drafts.save(S.source, { text: serializeModel(S.model), title: S.model.title ?? "", dirty: true });
+  if (!r.ok && !S.storageWarned) {
+    S.storageWarned = true;
+    const msg = r.full
+      ? "The browser's storage is full, so your latest changes are not kept here. Save the model as a file now (Model page, Save), then free space: Data page, local copies."
+      : `Your changes cannot be kept in this browser (${r.error}). Save the model as a file (Model page, Save) before you close the tab.`;
+    log("WARN", "storage", msg);
+    announce(msg);
+  } else if (r.ok) S.storageWarned = false;
+  requestPersist();
+}
+// Ask once that the browser keeps this site's storage (cache, kept results, drafts).
+let persistAsked = false;
+async function requestPersist() {
+  if (persistAsked || !navigator.storage?.persist) return;
+  persistAsked = true;
+  try {
+    S.persisted = (await navigator.storage.persisted()) || (await navigator.storage.persist());
+    log("INFO", "storage", S.persisted ? "The browser keeps this site's storage: drafts, data copies and kept results stay when space runs low."
+      : "The browser may clear this site's storage when space runs low. Save models as files to be sure.");
+  } catch { S.persisted = false; }
+}
+async function refreshDrafts() {
+  S.draftList = S.drafts ? (await S.drafts.list()).filter((d) => d.dirty) : [];
+  if (current() === "home" && !S.booting) renderHome();
+  return S.draftList;
+}
+async function openDraft(source) {
+  await S.draftKept?.catch(() => null); // a change made just now is still being kept
+  const d = await S.drafts?.load(source);
+  if (!d) throw new Error(`no unsaved work kept for ${source}`);
+  openModelText(d.text, d.source, "", false, true);
+  S.dirty = true;
+  remember();
+  log("INFO", "model", `Unsaved work of “${d.title || d.source}” from ${d.savedAt?.slice(0, 16).replace("T", " ")} opened. Save it as a file to keep it for good.`);
+  announce(`Unsaved work of ${d.title || "the model"} opened.`);
+  location.hash = "#home";
+  return { source: d.source, title: d.title, savedAt: d.savedAt };
+}
+async function discardDraft(source) {
+  await S.drafts?.drop(source);
+  log("INFO", "model", `Unsaved work of ${source} discarded.`);
+  return refreshDrafts();
+}
+// Warn before the tab closes only when changes are not kept yet (a write
+// under way, or storage that failed): kept drafts come back on Home.
+window.addEventListener("beforeunload", (e) => {
+  if (S.dirty && (!S.drafts || S.drafts.kind === "none" || S.drafts.pending > 0 || S.drafts.lastError)) { e.preventDefault(); e.returnValue = ""; }
+});
+async function openExample(file) {
+  const text = await fetchText(`workflows/examples/${file}`);
+  openModelText(text, `example workflows/examples/${file}`, "");
+}
+function modelPath(u) {
+  // The CSP allows only this server (ADR-0016): a model URL must be on it.
+  // "../x" and "./x" are relative to this page (start links); other paths to the workspace root.
+  const url = new URL(u, /^\.{1,2}\//.test(u) || /^[a-z]+:/i.test(u) || u.startsWith("/") ? location.href : WORKSPACE);
+  if (url.origin !== location.origin) throw new Error("only models on this server can be opened (Content-Security-Policy, ADR-0016)");
+  return decodeURIComponent(url.pathname).replace(decodeURIComponent(WORKSPACE.pathname), "");
+}
+async function openFromURL(u) {
+  const rel = modelPath(u);
+  const text = await fetchText(rel);
+  // Data paths are relative to the workspace root (SPEC-004 §2), not to the model file.
+  openModelText(text, `url ${rel}`, "");
+}
+function saveModel() {
+  const text = serializeModel(S.model);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  a.download = `${S.model.id || "model"}.qs`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  log("INFO", "model", `Saved ${a.download} (${fmt.format(text.length)} bytes)`);
+}
+const sourceState = {}; // data name or "path:<file>" -> ok|missing|url|embedded
+async function checkSources() {
+  for (const k of Object.keys(sourceState)) delete sourceState[k];
+  const data = S.model.data ?? {};
+  for (const [name, d] of Object.entries(data)) {
+    if (d.embedded) { sourceState[name] = "embedded"; continue; }
+    if (/^https:/.test(d.source)) { sourceState[name] = "url"; continue; }
+    try {
+      const r = await fetch(new URL(runnable({ steps: [{ id: "x", params: { data: name } }] }, S.model, S.baseDir).steps[0].params.path, WORKSPACE), { method: "HEAD", cache: "no-cache" });
+      sourceState[name] = r.ok ? "ok" : "missing";
+    } catch { sourceState[name] = "missing"; }
+  }
+  // Plain workflows name files by path; check those too, once per path.
+  const paths = new Set();
+  for (const w of [S.model.pipeline, ...(S.model.analyses ?? []).map((a) => a.pipeline)])
+    for (const st of w?.steps ?? []) if (typeof st.params?.path === "string" && !st.params.data) paths.add(st.params.path);
+  for (const p of paths) {
+    if (/^https:/.test(p)) { sourceState[`path:${p}`] = "url"; continue; }
+    try {
+      const r = await fetch(new URL(p, WORKSPACE), { method: "HEAD", cache: "no-cache" });
+      sourceState[`path:${p}`] = r.ok ? "ok" : "missing";
+    } catch { sourceState[`path:${p}`] = "missing"; }
+  }
+  const missing = Object.entries(sourceState).filter(([, v]) => v === "missing").map(([k]) => k.replace(/^path:/, ""));
+  const el = $("model-missing");
+  el.classList.toggle("hidden", !missing.length);
+  el.title = missing.length ? `Not found on this server: ${missing.join(", ")}` : "";
+  if (missing.length && missing.join() !== S.lastMissing) log("WARN", "data", `Data not found: ${missing.join(", ")}. The run will fail on the steps that read it.`);
+  S.lastMissing = missing.join();
+  renderDataBlock();
+  if (current() === "model") renderModel();
+  if (current() === "data") renderData();
+}
+
+// ------------------------------------------------------------ notebook (belongs to the user, ADR-0019)
+const nbKey = () => `qs.notebook.${S.model?.id}`;
+function loadNotebook() {
+  // Cells saved before A6c carry the old answer fields; normCell reads them (ADR-0035).
+  try { const t = localStorage.getItem(nbKey()); if (t) return JSON.parse(t).map(normCell); } catch { /* */ }
+  return JSON.parse(JSON.stringify(S.model?.notebook?.cells ?? [])).map(normCell);
+}
+function saveNotebook() { try { localStorage.setItem(nbKey(), JSON.stringify(S.cells.slice(0, 40))); } catch { /* */ } }
+
+// ------------------------------------------------------------ routing
+const current = () => { const m = (location.hash || "#").slice(1) || "overview"; return MODES.includes(m) ? m : "overview"; };
+function route() {
+  const m = current();
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === `v-${m}`));
+  document.body.classList.toggle("focus", m !== "overview");
+  document.body.classList.toggle("nbopen", S.nbOpen && m !== "overview" && m !== "output");
+  document.querySelectorAll("#rail a").forEach((a) => a.classList.toggle("on", a.dataset.m === (m === "analysis" ? "pipeline" : m))); // an answer's pipeline is part of Pipeline (owner, 2026-12-20)
+  S.cmdCtx = null; S.ctxDismissed = "";
+  $("spark").hidden = true;
+  renderMode(m);
+  if (sidebarOn()) { renderCells($("nbs-cells"), true); renderSuggest(); $("nb-dot").classList.add("hidden"); }
+  if (m === "overview") $("nb-dot").classList.add("hidden");
+  paintCmd();
+}
+// The Notebook button: in the overview it brings the notebook block into view;
+// in a work mode it opens or closes the notebook sidebar.
+$("btn-nb").onclick = () => {
+  const m = current();
+  $("nb-dot").classList.add("hidden");
+  if (m === "overview") { $("b-output").scrollIntoView({ block: "start", behavior: "smooth" }); return; }
+  if (m === "output") { location.hash = "#"; return; }
+  S.nbOpen = !S.nbOpen;
+  localStorage.setItem("qs.nbside", S.nbOpen ? "on" : "off");
+  route();
+};
+$("nbs-close").onclick = () => { S.nbOpen = false; localStorage.setItem("qs.nbside", "off"); route(); };
+window.addEventListener("hashchange", route);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && current() !== "overview" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) location.hash = "#";
+});
+
+function render() {
+  $("model-title").textContent = S.model.title;
+  document.title = `Quopt Studio — ${S.model.title}`;
+  renderOverview();
+  renderMode(current());
+}
+function renderMode(m) {
+  if (!S.model) return;
+  queueMicrotask(paintCmd); // the selected step or dataset is the command bar's object
+  if (m === "run") queueMicrotask(() => $("v-run").querySelector(".ph h1")?.setAttribute("data-ask", "run")); // ✦ on the run as a whole
+  ({ home: renderHome, model: renderModel, prompt: renderPrompt, data: renderData, scenarios: renderScenarios, pipeline: () => renderPipelineMode("model"), analysis: () => renderPipelineMode("analysis"), output: renderOutput, log: renderLog, run: renderRunPage, overview: () => requestAnimationFrame(drawLinks) })[m]?.();
+}
+
+// ------------------------------------------------------------ home (start screen, ROADMAP A4)
+// Three things to do (run, ask, explore), what is in the model as tiles, and the
+// latest result. One colour per kind of object: data teal, pipeline blue,
+// scenarios orange, notebook and assistant purple.
+// The example questions on Home (A5b): made per model, each with the object it
+// is about, so it is answered by a fixed route and never asks back.
+// - every model: what it does (modelFacts);
+// - a simulation: why its main variable changes (the why-analysis where the
+//   model has one, else the run's chart facts);
+// - a table model: the highest and lowest row of its main result (resultFacts);
+// - a model with scenarios: how they differ from the base.
+function mainVariable() {
+  const m = S.model, want = m.assistant?.main_variable;
+  const chart = m.pipeline?.steps?.find((x) => x.module === "viz.chart");
+  const name = want ?? chart?.params?.primary?.[0];
+  if (!name) return null;
+  const lab = canExplain() ? whyLabels().find((l) => l.name === name)?.title : null;
+  const ranLab = S.results.model?.tables?.[`${chart?.id}.labels`]?.rows?.find((r) => r[0] === name)?.[1];
+  return { name, title: lab ?? ranLab ?? name, chart: chart?.id ?? null };
+}
+const isSimulation = () => (S.model?.pipeline?.steps ?? []).some((x) => /^sim\./.test(x.module));
+function homeChips() {
+  const m = S.model, steps = m?.pipeline?.steps ?? [];
+  if (!steps.length) return [];
+  const out = [{ q: ASK_DEFAULT.model(), obj: { type: "model", id: "model", label: m.title || "This model" } }];
+  const mv = isSimulation() || !m.assistant?.main_result ? mainVariable() : null; // a table model with a named result gets the result chip
+  if (mv) {
+    const obj = { type: "chart", id: `chart:${mv.name}`, variable: mv.name, label: mv.title };
+    out.push({ q: ASK_DEFAULT.chart(obj), obj, needsRun: !canExplain() });
+  } else {
+    const r = resultTable(), obj = { type: "result", id: "result", label: "Main result" };
+    out.push({ q: r ? `Which ${r.group} has the highest ${r.value}?` : ASK_DEFAULT.result(obj), obj, needsRun: true });
+  }
+  if (Object.keys(m.scenarios ?? {}).length) out.push({ q: ASK_DEFAULT.scenarios(), obj: { type: "scenarios", id: "scenarios", label: "Scenarios compared" }, needsRun: true });
+  return out;
+}
+// The main result of a table model: assistant.main_result ("step.output") or the
+// last step's table with a text and a number column. Names come from the step
+// definitions, so the chip can be written before the model has run.
+function resultTable() {
+  const m = S.model, steps = m.pipeline?.steps ?? [];
+  const tables = S.results.model?.tables ?? {};
+  const usable = (t) => t?.schema?.some((f) => f.type === "string") && t.schema.some((f) => f.type === "number") && t.num_rows > 1;
+  // Without a named result: the last step (not a chart) whose result has a text and a number column.
+  const pick = m.assistant?.main_result ?? (() => {
+    for (const st of [...steps].reverse().filter((x) => x.module !== "viz.chart")) {
+      const outs = findDef(S.defs, st.module, st.version)?.outputs?.map((o) => o.name) ?? ["data"];
+      const k = outs.map((o) => `${st.id}.${o}`).find((x) => usable(tables[x]));
+      if (k) return k;
+    }
+    const st = [...steps].reverse().find((x) => x.module !== "viz.chart");
+    return st ? `${st.id}.data` : null;
+  })();
+  if (!pick) return null;
+  const t = tables[pick];
+  if (t) {
+    // The value: the one the model names, the one its chart shows, the one it sorts by, else the first number.
+    const nums = t.schema.filter((f) => f.type === "number" && !rx("^(?:{time_col}|code|id)$").test(f.name)).map((f) => f.name);
+    const sid = pick.split(".")[0], st = steps.find((x) => x.id === sid);
+    const hints = [m.assistant?.main_variable, ...steps.filter((x) => x.module === "viz.chart" && Object.values(x.inputs ?? {}).includes(pick)).flatMap((x) => x.params?.primary ?? []),
+      ...(st?.module === "data.sort" ? (st.params?.by ?? []).map((b) => b.column) : [])];
+    const g = t.schema.find((f) => f.type === "string"), v = { name: hints.find((h) => nums.includes(h)) ?? nums[0] };
+    if (!v.name) return null;
+    return g && v ? { key: pick, group: g.name, value: v.name, table: t } : null;
+  }
+  // Not run yet: the renames of a Select step say what the columns will be called.
+  const st = steps.find((x) => x.id === pick.split(".")[0]);
+  const cols = st?.module === "data.select" ? (st.params?.columns ?? []).filter((c) => c.keep !== false).map((c) => c.rename || c.column) : [];
+  return cols.length >= 2 ? { key: pick, group: cols[0], value: cols[1], table: null } : null;
+}
+// For a model without a simulation: where its figures come from and what the
+// pipeline does with them, so a why-question gets an honest answer (the figures
+// are published data; causes are not in them) instead of a generic one.
+function dataOriginNotes() {
+  const m = S.model, notes = [];
+  for (const [k, d] of Object.entries(m.data ?? {})) notes.push(`Data “${d.title || k}”: ${[d.description, d.attribution].filter(Boolean).join(" ")}`.trim());
+  const steps = (m.pipeline?.steps ?? []).filter((x) => x.module !== "viz.chart").map((x) => `${stepLabel(x)} (${findDef(S.defs, x.module, x.version)?.title || x.module})`);
+  if (steps.length) notes.push(`The pipeline only reads, selects and summarises these figures: ${steps.join(", ")}. It contains no model of causes, so a cause can only be named from outside the data.`);
+  return notes;
+}
+function modelFacts() {
+  const m = S.model, steps = m.pipeline?.steps ?? [];
+  const notes = String(m.description || m.provenance?.notes || "").split(/(?<=\.)\s+/).filter(Boolean);
+  const ds = Object.entries(m.data ?? {}).map(([k, d]) => d.title || k);
+  const scen = Object.values(m.scenarios ?? {}).map((x) => x.title).filter(Boolean);
+  const kinds = [...new Set(steps.map((x) => findDef(S.defs, x.module, x.version)?.title || x.module))];
+  const text = `“${m.title || "This model"}”${notes.length ? `: ${notes.slice(0, 2).join(" ")}` : "."}`;
+  const more = [
+    ds.length ? `Data: ${ds.join("; ")}.` : "It has no data of its own.",
+    `Pipeline: ${steps.length} step(s), with ${kinds.join(", ")}.`,
+    scen.length ? `Scenarios: ${scen.join("; ")}.` : "No scenarios besides the base.",
+    ...notes.slice(2, 5),
+  ];
+  return { text, notes: more, tables: { pipeline: pipelineTable("model") } };
+}
+function resultFacts() {
+  if (isSimulation()) { // a simulation's result is its main variable over time, not a table of groups
+    const mv = mainVariable();
+    if (mv) return chartRunFacts({ type: "chart", id: `chart:${mv.name}`, variable: mv.name, label: mv.title });
+  }
+  const r = resultTable();
+  if (!r?.table) return { text: "The model has not run yet in this session. Run it first.", notes: [], tables: {} };
+  const t = r.table, gi = t.schema.findIndex((f) => f.name === r.group), vi = t.schema.findIndex((f) => f.name === r.value);
+  const rows = t.rows.filter((x) => Number.isFinite(Number(x[vi])) && x[vi] !== null);
+  if (!rows.length) return { text: `${r.value} has no values in the result.`, notes: [], tables: {} };
+  const hi = rows.reduce((a, b) => (Number(b[vi]) > Number(a[vi]) ? b : a)), lo = rows.reduce((a, b) => (Number(b[vi]) < Number(a[vi]) ? b : a));
+  const step = S.model.pipeline.steps.find((x) => x.id === r.key.split(".")[0]);
+  const n = (x) => fmt.format(Number(x));
+  return {
+    text: `${hi[gi]} has the highest ${r.value} (${n(hi[vi])}) and ${lo[gi]} the lowest (${n(lo[vi])}), of ${rows.length} ${r.group === r.group.toLowerCase() ? r.group : r.group.toLowerCase()} values in “${step ? stepLabel(step) : r.key}”.`,
+    notes: [`The difference is ${n(Number(hi[vi]) - Number(lo[vi]))}${Number(lo[vi]) > 0 ? `; the highest is ${n(Number(hi[vi]) / Number(lo[vi]))} times the lowest` : ""}.`],
+    tables: { [r.key]: { columns: t.schema.map((f) => f.name), rows: t.rows.slice(0, 40), num_rows: t.num_rows } },
+  };
+}
+// Unsaved work of other models, kept in this browser (A30).
+function draftCard() {
+  const other = (S.draftList ?? []).filter((d) => d.source !== S.source);
+  if (!other.length) return "";
+  const when = (s) => (s ? new Date(s).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
+  return `<section class="home-drafts" aria-labelledby="drafts-h"><h2 class="small-h" id="drafts-h">Unsaved work kept in this browser</h2><ul class="drafts">${other.map((d) =>
+    `<li><b>${esc(d.title || d.source)}</b> <span class="small muted">changed ${esc(when(d.savedAt))}</span>
+      <button class="hbtn" data-draft-open="${esc(d.source)}" aria-label="Open the unsaved work of ${esc(d.title || d.source)}">Open</button>
+      <button class="linkbtn" data-draft-drop="${esc(d.source)}" aria-label="Discard the unsaved work of ${esc(d.title || d.source)}">Discard</button></li>`).join("")}</ul></section>`;
+}
+function renderHome() {
+  const v = $("v-home");
+  if (!v || !S.model) return;
+  const m = S.model, steps = m.pipeline?.steps ?? [];
+  const probs = problemsOf("model"), nProb = Object.keys(probs).length;
+  const rows = pipelineRows(steps), widest = Math.max(0, ...rows.map((r) => r.length));
+  const ds = datasetsOfModel();
+  const kinds = { sdmx: 0, embedded: 0, remote: 0, file: 0 };
+  for (const d of ds) kinds[m.data?.[d.name]?.sdmx ? "sdmx" : d.embedded ? "embedded" : d.url ? "remote" : "file"]++;
+  const dsSub = [kinds.sdmx && `${kinds.sdmx} SDMX`, kinds.remote && `${kinds.remote} on the web`, kinds.file && `${kinds.file} file${kinds.file > 1 ? "s" : ""}`, kinds.embedded && `${kinds.embedded} in the model`].filter(Boolean).join(", ") || "no data yet";
+  const scen = Object.keys(m.scenarios ?? {}).length;
+  const runs = S.cells.filter((c) => c.kind === "run").length, answers = S.cells.filter((c) => c.kind === "ask").length;
+  const res = S.results.model, cached = res?.report?.steps?.filter((x) => x.cached).length ?? 0;
+  const runText = !steps.length ? "There are no steps yet. Add data and a step first." : nProb ? `${nProb === 1 ? "1 step has a problem" : `${nProb} steps have problems`}. Fix ${nProb === 1 ? "it" : "them"} in the pipeline first.`
+    : `Runs ${steps.length} step${steps.length > 1 ? "s" : ""}${scen ? ` and ${scen} scenario${scen > 1 ? "s" : ""}` : ""}.${cached ? ` ${cached} come from the cache.` : ""} The result lands in the notebook.`;
+  const desc = m.description || m.provenance?.notes || "";
+  const chips = homeChips();
+  const last = S.cells.find((c) => c.kind === "run" && !c.errors);
+  v.innerHTML = `<div class="home">
+    <section class="home-head"><div class="eyebrow">Model · version ${esc(String(m.version ?? 1))}${S.dirty ? " · unsaved changes" : ""}</div>
+      <h1>${esc(m.title || "Untitled model")}</h1>${desc ? `<p>${esc(desc.length > 320 ? `${desc.slice(0, 317)}…` : desc)}</p>` : ""}</section>
+    <section><h2>What do you want to do?</h2><div class="home-cards">
+      <div class="hcard run${nProb || !steps.length ? " off" : ""}"><span class="hic" aria-hidden="true">▶</span><h3>Run the model</h3><p>${esc(runText)}</p>
+        ${nProb ? `<a class="hbtn" href="#pipeline">Show the problem${nProb > 1 ? "s" : ""}</a>` : `<button class="hbtn" id="home-run"${steps.length ? "" : " disabled"}>Run model</button>`}${tourOf() && !S.tour ? ` <button id="home-tour">Take the tour: ${esc(tourOf().title ?? "")}</button>` : ""}</div>
+      <div class="hcard ask"><span class="hic" aria-hidden="true">✦</span><h3>Ask a question</h3><p>Ask in plain language. The answer names the steps and data it came from.</p>
+        <div class="hchips">${chips.map((ch, i) => `<button class="hchip" data-chip="${i}">${esc(ch.q)}</button>`).join("")}</div></div>
+      <a class="hcard explore" href="#pipeline"><span class="hic" aria-hidden="true">⇣</span><h3>Explore the pipeline</h3><p>See every step: what goes in, what it does and what comes out. Edit a step with form fields; ⓘ explains the theory.</p><span class="hlink">Open pipeline →</span></a>
+    </div></section>
+    ${draftCard()}
+    <section><h2 class="small-h">In this model</h2><div class="home-tiles">
+      <a class="tile data" href="#data"><span class="tl">Data</span><span class="tn">${ds.length}</span><span class="ts">${esc(dsSub)}</span></a>
+      <a class="tile pipe${nProb ? " bad" : ""}" href="#pipeline"><span class="tl">Steps</span><span class="tn">${steps.length}</span><span class="ts">${nProb ? `<span class="errsign">!</span>${nProb} with a problem` : steps.length ? `all valid${widest > 1 ? ` · up to ${widest} side by side` : ""}` : "none yet"}</span></a>
+      <a class="tile scen" href="#scenarios"><span class="tl">Scenarios</span><span class="tn">${scen + 1}</span><span class="ts">${scen ? `base and ${scen} more` : "base only · add a variant on the Data page"}</span></a>
+      <a class="tile nb" href="#output"><span class="tl">Notebook</span><span class="tn">${S.cells.length}</span><span class="ts">${runs} run${runs === 1 ? "" : "s"}, ${answers} answer${answers === 1 ? "" : "s"}</span></a>
+    </div></section>
+    ${last ? `<section class="home-last"><div><span class="small muted">Latest result · ${esc(last.at ?? "")}</span><b>${esc(last.title ?? "Model run")}</b>${last.text ? `<span class="small">${esc(String(last.text).slice(0, 200))}</span>` : ""}</div><a href="#output">Open in notebook →</a></section>` : ""}
+    ${last ? `<section class="home-rail" aria-label="Worth asking"><div class="suggest" id="home-suggest"></div></section>` : ""}
+  </div>`;
+  renderSuggest(); // the Worth-asking rail next to the latest result (A4, A11)
+  $("home-tour")?.addEventListener("click", () => { startTour(true); saveTour(); renderHome(); $("tour")?.querySelector(".tour-title")?.focus(); });
+  $("home-run")?.addEventListener("click", () => runPipeline("model").then(() => { if (current() === "home") renderHome(); }));
+  v.querySelectorAll("[data-draft-open]").forEach((b) => (b.onclick = () => openDraft(b.dataset.draftOpen).catch((e) => log("ERROR", "model", e.message))));
+  v.querySelectorAll("[data-draft-drop]").forEach((b) => (b.onclick = () => discardDraft(b.dataset.draftDrop)));
+  v.querySelectorAll("[data-chip]").forEach((b) => (b.onclick = async () => {
+    const ch = chips[Number(b.dataset.chip)];
+    location.hash = "#output";
+    // A chip about results first runs the model when there is no run yet, so it never answers "run it first".
+    if (ch.needsRun && !S.cells.some((x) => x.kind === "run" && !x.errors && x.pipeline !== "analysis")) await runPipeline("model");
+    ask(ch.q, ch.obj);
+  }));
+}
+
+// ------------------------------------------------------------ settings menu (A4)
+// Size, theme and text mode in one menu; Escape or a click elsewhere closes it.
+// Data hosts (A9b, ADR-0038 T6): the trusted ones and the ones you added.
+function renderHostSettings() {
+  const el = $("set-hosts");
+  if (!el || !S.hosts) return;
+  el.innerHTML = `<span class="setlbl">Data hosts</span>
+    <span class="small muted">Sources the browser may read from directly. Trusted: ${esc(S.hosts.trusted.join(", ") || "none")}.</span>
+    ${S.hosts.added().length ? `<ul class="hostlist">${S.hosts.added().map((h) => `<li><span class="mono">${esc(h)}</span> <button data-hostrm="${esc(h)}" aria-label="Remove host ${esc(h)}">Remove</button></li>`).join("")}</ul>` : ""}
+    <div class="hostadd"><input id="host-new" placeholder="data.example.org" aria-label="Add a data host" size="18"><button id="host-add">Add</button></div>
+    <span class="small" id="host-msg" role="status"></span>`;
+  $("host-add").onclick = () => {
+    const h = $("host-new").value.trim();
+    if (!window.confirm(`Add ${h} as a data host?\n\nThe browser may then fetch data from it. The address of every request (with its filters) is sent to that host. Only add hosts you trust.`)) return;
+    const r = addDataHost(h);
+    $("host-msg").textContent = r.ok ? `${r.host} added. Reload the page to use it.` : r.problem;
+    if (r.ok) renderHostSettings();
+  };
+  el.querySelectorAll("[data-hostrm]").forEach((b) => (b.onclick = () => { removeDataHost(b.dataset.hostrm); renderHostSettings(); }));
+}
+function addDataHost(host) {
+  const r = S.hosts.add(host);
+  if (r.ok && !r.already) log("INFO", "data", `Data host ${r.host} added in this browser. It is used after a reload of the page.`);
+  return r;
+}
+function removeDataHost(host) {
+  const list = S.hosts.remove(host);
+  log("INFO", "data", `Data host ${host} removed from this browser.`);
+  return list;
+}
+function setSettings(open, focusBack = false) {
+  if (open) renderHostSettings();
+  $("settings").hidden = !open;
+  $("btn-settings").setAttribute("aria-expanded", String(open));
+  if (open) $("settings").querySelector("button:not([disabled])")?.focus();
+  else if (focusBack) $("btn-settings").focus();
+}
+$("btn-settings").onclick = () => setSettings($("settings").hidden);
+$("settings").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); setSettings(false, true); } });
+document.addEventListener("click", (e) => { if (!$("settings").hidden && !e.target.closest(".settings-wrap")) setSettings(false); });
+
+// ------------------------------------------------------------ theme
+function applyTheme(t) {
+  document.body.classList.toggle("dark", t === "dark");
+  $("btn-theme").textContent = t === "dark" ? "Light" : "Dark";
+}
+$("btn-theme").onclick = () => { const t = document.body.classList.contains("dark") ? "light" : "dark"; localStorage.setItem("qs.theme", t); applyTheme(t); };
+
+// ------------------------------------------------------------ overview
+function renderOverview() {
+  // prompt
+  document.querySelectorAll("#sizes button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.s === S.size);
+    const off = sizeOff(b.dataset.s);
+    b.disabled = !!off;
+    b.title = off || (S.gate?.sizes?.[b.dataset.s]?.above ? "One size above what this computer handles well: you can try it, it may be slow" : "");
+  });
+  $("sizes").title = "Assistant size: decides what the assistant may do; it belongs to this computer, not to the model";
+  renderDataBlock();
+  renderOverviewFlow();
+  renderNotebooks();
+  paintCmd();
+  paintLlm();
+  renderLogBar();
+  requestAnimationFrame(drawLinks);
+}
+
+// ------------------------------------------------------------ assistant (ROADMAP 7g)
+// The language model loads on the first question that needs it, with a
+// progress bar while it loads and is prepared; the bar hides afterwards
+// (owner, 2026-12-17). The tests use the real language model (test/browser/llm_e2e.mjs).
+const assistant = new Assistant({ log: (level, msg) => log(level, "assistant", msg), progress: showBar });
+// Another tab took the assistant ("Use it here" there): this tab offers it back.
+assistant.onMoved = () => { S.llm = { state: "idle", text: "" }; paintLlm(); S.aiElsewhere = true; renderTabNote(); };
+assistant.onSpeed = (id, tps) => onSpeed(id, tps); // size gate: the measured writing speed (size-gate.js)
+// ?ctx=8192: another context window for the language model on this page (measuring, llm/context-budget.js).
+{ const n = Number(new URLSearchParams(location.search).get("ctx")); if (Number.isInteger(n) && n >= 1024 && n <= 32768) assistant.contextOverride = n; }
+function showBar(p) {
+  for (const id of ["llm-bar", "pr-bar"]) {
+    const el = $(id);
+    if (!el) continue;
+    el.hidden = !p;
+    if (!p) continue;
+    el.querySelector(".lbtext").textContent = `${p.phase === "load" ? "Step 1 of 2 · " : "Step 2 of 2 · "}${p.label}`;
+    const pct = Math.round(((p.phase === "load" ? 0 : 0.7) + (p.phase === "load" ? 0.7 : 0.3) * Math.min(1, p.frac ?? 0)) * 100);
+    el.querySelector(".lbtrack i").style.width = `${pct}%`;
+  }
+}
+// Speeds measured on this computer, per size (tokens per second while writing).
+function readSpeeds() {
+  if (S.speedOverride) return S.speedOverride;
+  try { return JSON.parse(localStorage.getItem("qs.speed") ?? "{}") ?? {}; } catch { return {}; }
+}
+// A size that did not fit in the GPU memory is remembered on this computer for 14 days
+// (closing other programs may make room later); within this visit S.noRoom holds it too.
+const GPU_FAIL_DAYS = 14;
+function gpuFail() {
+  try { const x = JSON.parse(localStorage.getItem("qs.gpuFail") ?? "null"); return x && SIZES.includes(x.size) && Date.now() - x.at < GPU_FAIL_DAYS * 864e5 ? x.size : null; } catch { return null; }
+}
+function rememberGpuFail(size) {
+  const old = gpuFail();
+  if (old && SIZES.indexOf(old) <= SIZES.indexOf(size)) return;
+  try { localStorage.setItem("qs.gpuFail", JSON.stringify({ size, at: Date.now() })); } catch { /* private mode */ }
+}
+function applyGate() {
+  const fail = [S.noRoom, gpuFail()].filter(Boolean).sort((a, b) => SIZES.indexOf(a) - SIZES.indexOf(b))[0] ?? null;
+  S.gate = sizeGate({ est: S.sizeEst ?? { size: "XS", why: "the GPU is not checked yet", xsOnly: true }, speeds: readSpeeds(), noRoom: fail });
+  S.hwMax = S.gate.max;
+  return S.gate;
+}
+// Each answer measures the speed of the size that wrote it; the gate follows.
+function onSpeed(modelId, tps) {
+  const m = llmConfig.models.find((x) => x.id === modelId);
+  const size = m?.tier ? SIZES[m.tier - 1] : null;
+  if (!size || S.speedOverride) return;
+  try { localStorage.setItem("qs.speed", JSON.stringify(keepSpeed(readSpeeds(), size, tps))); } catch { /* private mode */ }
+  const before = S.hwMax;
+  applyGate();
+  if (S.hwMax !== before) { log("INFO", "assistant", `${size} writes ${tps.toFixed(1)} tokens/s here; sizes up to ${S.hwMax} (handles ${S.gate.estimate} well)`); renderOverview(); }
+}
+// The reason a size cannot be picked here, or "".
+function sizeOff(z) {
+  return S.gate?.sizes?.[z]?.reason ?? (SIZES.indexOf(z) > SIZES.indexOf(S.hwMax ?? "L") ? "This computer cannot run this size" : "");
+}
+// Is the size that answers now slow here (under 5 tokens/s)? Then its speed.
+function slowSpeed() {
+  const z = loadedSize() ?? S.size, x = S.gate?.sizes?.[z];
+  return x?.slow ? x.tps : null;
+}
+async function refineHardware() {
+  const g = await assistant.gpu();
+  // navigator.deviceMemory stops at 8 in Chrome and Edge, so 8 means "8 GB or
+  // more": then every size is offered, and the GPU budget shared by all tabs
+  // and the load itself are the real checks (ADR-0017).
+  const mem = navigator.deviceMemory || 8;
+  // Size gate (owner, 2026-12-20, size-gate.js): an estimate of the size this computer
+  // handles well, one size above it may be picked, larger ones are disabled with the reason.
+  // ?sizeEst=S and ?speeds=M:3,L:0.5 set them for a test.
+  const q = new URLSearchParams(location.search);
+  const platform = platformOf({ uaPlatform: navigator.userAgentData?.platform ?? "", userAgent: navigator.userAgent, touchPoints: navigator.maxTouchPoints ?? 0 });
+  const gpuGB = Object.fromEntries(SIZES.map((z) => [z, modelForSize(z, { f16: true }).model?.gpuGB ?? GPU_GB[z]]));
+  S.sizeEst = SIZES.includes(q.get("sizeEst")) ? { size: q.get("sizeEst"), why: "set in the address (?sizeEst)", memFit: "L", spill: true, budgetGB: null }
+    : { ...estimateSize(g, { deviceMemory: navigator.deviceMemory, platform, gpuGB }), platform };
+  if (SIZES.includes(q.get("failLoad"))) assistant.failLoad = q.get("failLoad");
+  S.speedOverride = q.get("speeds") ? Object.fromEntries(q.get("speeds").split(",").map((x) => x.split(":")).filter(([z, v]) => SIZES.includes(z) && Number.isFinite(Number(v))).map(([z, v]) => [z, Number(v)])) : null;
+  applyGate();
+  // The largest size up to the estimate whose weights also fit in the storage the browser
+  // gives this site (other sizes' weights are cleared first when a size loads; a margin of 10 %).
+  // The automatic choice stays at a comfortable speed: never the size above the estimate.
+  const est = await navigator.storage?.estimate?.().catch(() => null);
+  S.sizeFit = [...SIZES].slice(0, Math.min(SIZES.indexOf(S.hwMax), SIZES.indexOf(S.gate.estimate)) + 1).reverse()
+    .find((z) => !est?.quota || modelForSize(z, g).model.downloadGB * 1e9 <= est.quota * 0.9) ?? "XS";
+  S.storageQuotaGB = est?.quota ? est.quota / 1e9 : null;
+  if (S.model && !S.sizeChosen) {
+    S.size = loadedSize() ?? deviceSize() ?? defaultSize();
+  }
+  if (SIZES.indexOf(S.size) > SIZES.indexOf(S.hwMax) || sizeOff(S.size)) S.size = sizeOff(S.sizeFit) ? S.hwMax : S.sizeFit;
+  S.llm = g.ok ? { state: "idle", text: "not loaded" } : { state: "error", text: "no language model here" };
+  paintLlm();
+  $("llm-state").title = g.ok ? "Loads when you choose a size or ask the first question" : g.reason;
+  log(g.ok ? "INFO" : "WARN", "assistant", g.ok ? `WebGPU: ${g.gpu}, 16-bit floats ${g.f16 ? "yes" : "no"}; handles ${S.gate.estimate} well (${S.gate.why}), sizes up to ${S.hwMax}` : `No language model in this browser: ${g.reason} Summaries and “first rows” still work.`);
+  if (S.model) render();
+  if (g.ok) autoLoad(g).catch((e) => log("WARN", "assistant", `not loaded at start: ${e?.message ?? e}`));
+}
+// Load assistant at start (⚙ Settings, on unless switched off; owner, 2026-12-20): the
+// chosen size loads in the background when all its weights are already in this
+// browser and no other tab holds a language model. Never a download at start.
+// Automated browsers (the tests) only with ?autoload=1; ?autoload=0 turns it off.
+const autoLoadOn = () => { try { return localStorage.getItem("qs.autoload") !== "0"; } catch { return true; } };
+async function autoLoad(g) {
+  const p = new URLSearchParams(location.search).get("autoload");
+  if (p === "0" || (navigator.webdriver && p !== "1") || !autoLoadOn() || assistant.modelId || S.llm.state === "loading") return { loaded: false, why: "off" };
+  const m = modelForSize(S.size, g).model;
+  if (!m || !(await weightsCached(globalThis.caches, m.id))) { log("INFO", "assistant", `${S.size} not loaded at start: its weights are not in this browser yet (the first question loads them)`); return { loaded: false, why: "not cached" }; }
+  if (assistant.budget.othersHold()) { log("INFO", "assistant", `${S.size} not loaded at start: another Quopt Studio tab holds a language model`); return { loaded: false, why: "other tab" }; }
+  log("INFO", "assistant", `loading ${S.size} at start (its weights are in this browser)`);
+  await preload(S.size);
+  return { loaded: !!assistant.modelId, why: "" };
+}
+$("set-websearch").checked = webOn();
+$("set-websearch").onchange = (e) => { setWebSearch(e.target.checked); renderHostSettings(); $("websearch-msg").textContent = e.target.checked ? "On. Reload the page once to use it." : "Off."; };
+$("set-autoload").checked = autoLoadOn();
+$("set-autoload").onchange = (e) => { try { localStorage.setItem("qs.autoload", e.target.checked ? "1" : "0"); } catch { /* private mode */ } log("INFO", "assistant", `load assistant at start: ${e.target.checked ? "on" : "off"}`); };
+
+// ------------------------------------------------------------ the notebook is the conversation (ADR-0028)
+// Every question, typed in the command bar or asked with ✦ on an object, becomes
+// one notebook cell: the question (with the object it is about), the short
+// answer on top and the details folded away. Nothing is answered anywhere else.
+const KIND_TEXT = { with_numbers: "with numbers", in_words: "in words", not_answerable: "cannot be answered with this data" };
+const ANSWER_HEAD = (a) => (a.kind === "why"
+  ? "Written by the language model from the causes the model computed"
+  : a.kind === "agent" ? `Written by the language model from ${a.steps?.length ? `${a.steps.length} tool result(s) the app computed` : "what the app shows"}`
+  : `Answer ${KIND_TEXT[a.kind] ?? ""}, written by the language model from the computed result`);
+const OBJ_ICON = { step: "⇣", dataset: "▤", chart: "📈", log: "≡", error: "⚠", pipeline: "⇊", run: "▶", scenarios: "⇄", sources: "🌐", dominance: "⟳", runbook: "☰", notebook: "▣", model: "◇", result: "★" };
+const objChip = (c) => (c.object ? `<a class="objchip" data-goto="${c.n}" title="Go to ${esc(c.object.label)}">${OBJ_ICON[c.object.type] ?? "✦"} ${esc(c.object.label)}</a>` : "");
+const TERMS = termMatcher(PACKS); // clickable terms in answers (A11)
+// A tool call's arguments as one short line (the tool loop's steps).
+const argLine = (args) => Object.entries(args ?? {}).map(([k, v]) => `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`).join(" ").slice(0, 160);
+function askCellHTML(c, compactView) {
+  const used = new Set(), terms = (s) => linkTerms(esc(s), TERMS, used);
+  const list = (cls, xs) => (xs?.length ? `<ul class="${cls}">${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
+  const a = c.answer;
+  const short = a?.before ? `${a.before}${a.after ? `\n\n${a.after}` : ""}` : c.text ?? "";
+  const check = a?.bad?.length ? `<div class="small warn">⚠ Not in the result or the pipeline: ${esc(a.bad.join(", "))}. Treat these numbers as unreliable.</div>`
+    : a?.hasNumbers ? `<div class="small muted">Every number in this text is in the result or the pipeline.</div>` : "";
+  const more = [];
+  if (a && c.text) more.push(`<p class="small">${esc(c.text)}</p>`);
+  if (c.chain) more.push(`<details class="chain"><summary class="small">Causes computed from the model's equations (${c.chain.length} lines)</summary><pre>${esc(c.chain.join("\n"))}</pre></details>`);
+  if (a?.steps?.length) more.push(`<details class="chain"><summary class="small">${a.steps.length} step(s) the language model took; the model computed each result</summary><pre>${esc(a.steps.map((s) => `▸ ${stepToolName(s)} ${s.args ? argLine(s.args) : s.variable ?? ""}${s.from ? ` ${s.from}` : ""}${s.to ? `–${s.to}` : ""}${s.loop ? ` (${s.loop})` : ""}\n${(s.lines ?? []).join("\n")}`).join("\n\n"))}</pre></details>`);
+  if (c.loopsNamed?.length) more.push(`<div class="small muted">Named ${c.loopsNamed.length} feedback loop(s): ${c.loopsNamed.map((x) => `“${esc(x)}”`).join(", ")}. Rename them on the <a href="#model">Model</a> page.</div>`);
+  if (c.notes?.length || c.warnings?.length) more.push(`${list("small", c.notes)}${list("warnl small", c.warnings)}`);
+  const tables = c.chain ? [] : Object.entries(c.tables ?? {});
+  const result = `${cellCharts(c, compactView)}${tables.slice(0, compactView ? 1 : 9).map(([k, t]) => `${compactView ? "" : `<h4 class="small">${esc(k)} <span class="muted">· ${fmt.format(t.num_rows)} rows</span></h4>`}${tableHTML(t, compactView ? 6 : 200)}`).join("")}`;
+  const showChart = c.target ? `<a class="small showchart" data-showchart="${c.n}">📈 Show ${esc(c.target.title)} in a chart</a>` : "";
+  return `<div class="askq">${objChip(c)}<i>${esc(c.question)}</i></div>
+    ${c.status ? `<div class="cstatus small muted"><span class="spin"></span><span class="st">${esc(c.status)}</span></div>` : ""}
+    ${a ? `<div class="ans"><div class="small muted">${esc(ANSWER_HEAD(a))}</div>${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}${check}</div>` : short ? `<div class="ans plain"><p>${terms(short)}</p></div>` : ""}
+    ${!a && c.chain ? `<pre class="chainshort">${esc(c.chain.slice(0, 6).join("\n"))}</pre>` : ""}
+    ${list("errs", c.errors)}${result}${showChart}
+    ${more.length ? `<details class="more"><summary class="small">Details</summary>${more.join("")}</details>` : ""}`;
+}
+// All places that show the notebook: the overview block, the sidebar in a work
+// mode and the notebook page.
+function renderNotebooks() {
+  renderCells($("ov-cells"), true);
+  if (sidebarOn()) renderCells($("nbs-cells"), true);
+  if (current() === "output" && $("nb-full")) renderCells($("nb-full"), false);
+  renderSuggest();
+}
+const sidebarOn = () => document.body.classList.contains("focus") && S.nbOpen && current() !== "output";
+// Where the new cell is seen: light it up and scroll it into view; when no
+// notebook is on screen, a dot on the Notebook button says there is news.
+function showCell(n) {
+  const els = [...document.querySelectorAll(`.cell[data-n="${n}"]`)].filter((el) => el.offsetParent);
+  for (const el of els) { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+  if (!els.length) $("nb-dot").classList.remove("hidden");
+}
+// Patch only the status line while the language model streams, so the charts
+// in the notebook are not redrawn at every token.
+const SLOW_TICKS = new WeakMap(); // cell -> interval of its progress line
+const STARTED = new WeakMap(); // cell -> when its first status came (not saved with the notebook)
+const BASE = new WeakMap(); // cell -> its status without the progress line
+function cellStatus(c, text) {
+  if (text && !STARTED.has(c)) STARTED.set(c, performance.now());
+  BASE.set(c, text);
+  paintStatus(c);
+  // A slow size (under 5 tokens/s here, size-gate.js) shows its progress every second.
+  if (text && slowSpeed() && !SLOW_TICKS.has(c)) {
+    SLOW_TICKS.set(c, setInterval(() => {
+      if (!c.status || S.cells.indexOf(c) < 0) { clearInterval(SLOW_TICKS.get(c)); SLOW_TICKS.delete(c); return; }
+      paintStatus(c, true);
+    }, 1000));
+  }
+}
+function paintStatus(c, tick = false) {
+  const base = BASE.get(c), tps = base ? slowSpeed() : null;
+  if (tps) {
+    const chars = /(\d+) characters/.exec(base)?.[1];
+    c.status = `${base} · ${slowNote(tps, (performance.now() - (STARTED.get(c) ?? performance.now())) / 1000, chars ? Math.round(Number(chars) / 3.2) : null)}`;
+  } else c.status = base;
+  const els = document.querySelectorAll(`.cell[data-n="${c.n}"] .cstatus .st`);
+  if (els.length && c.status) els.forEach((el) => (el.textContent = c.status));
+  else if (!tick) renderNotebooks(); // the ticker never redraws the notebook
+}
+function newAskCell(question, object) {
+  const n = Math.max(0, ...S.cells.map((c) => c.n ?? 0)) + 1;
+  const c = { n, kind: "ask", at: new Date().toTimeString().slice(0, 5), question, object: object ?? null, status: "Thinking…", notes: [], warnings: [] };
+  S.cells.unshift(c);
+  renderNotebooks();
+  showCell(n);
+  return c;
+}
+
+// A why-question about a simulation the model can explain (ROADMAP 7k):
+// the variable it names and the why-analysis, or null. forced: the variable of
+// the chart the question was asked on.
+function whyLabels() {
+  const ref = S.model.pipeline.steps.map((s) => s.inputs?.labels).find(Boolean);
+  const src = ref && S.model.pipeline.steps.find((s) => s.id === ref.split(".")[0]);
+  const emb = src && S.model.data?.[src.params?.data]?.embedded;
+  return emb ? emb.rows.map((r) => ({ name: r[emb.columns.indexOf("name")], title: r[emb.columns.indexOf("title")] })) : [];
+}
+const canExplain = () => !!(S.model?.pipeline && whySolver(S.model.pipeline, S.defs));
+function whyPlan(q, forced = null) {
+  if ((!forced && !WHY_RE.test(q)) || !canExplain()) return null;
+  const labels = whyLabels();
+  const hit = forced && labels.find((l) => l.name === forced);
+  const target = hit ? { name: hit.name, title: hit.title, matched: hit.title } : whyTarget(q, labels, S.model.assistant?.aliases ?? {});
+  if (!target) return { none: `Which variable do you mean? Name it as in the charts, for example “${labels[0]?.title ?? "Population"}”, or click ✦ on its chart.` };
+  const year = whyYear(q);
+  return { target, year, labels, pipeline: whyPipeline(S.model.pipeline, S.defs, target, year, q, { loop_names: S.model.assistant?.loop_names ?? {} }) };
+}
+// One tool of the explain step, run in a Worker without touching the analysis.
+async function runWhyTool(plan, params) {
+  const wf = whyPipeline(S.model.pipeline, S.defs, plan.target, null, "", { ...params, loop_names: S.model.assistant?.loop_names ?? {} });
+  const run = runnable(wf, S.model, S.baseDir);
+  delete run.__defs;
+  const reply = await (await ensurePool()).runWorkflow(JSON.stringify(run), { label: `assistant ${params.tool}` });
+  if (reply.errors) throw new Error(reply.errors[0]);
+  return (reply.tables?.["why.text"]?.rows ?? []).map((r) => String(r[0]));
+}
+// Loops the language model named are stored in the model file at once
+// (assistant.loop_names); a name already there wins. They can be renamed or
+// removed in the loop list on the Model page (owner, 2026-12-17: no "Keep name").
+function nameLoops(loopNames) {
+  const have = S.model.assistant?.loop_names ?? {};
+  const add = {};
+  for (const x of loopNames ?? []) { const k = canonicalLoop(x.loop); if (k && !have[k] && !add[k]) add[k] = x.name; }
+  if (!Object.keys(add).length) return [];
+  S.model.assistant = { ...(S.model.assistant ?? {}), loop_names: { ...have, ...add } };
+  S.dirty = true;
+  remember();
+  log("INFO", "assistant", `loop(s) named: ${Object.values(add).map((n) => `“${n}”`).join(", ")}`);
+  return Object.values(add);
+}
+async function askWhy(q, c, plan) {
+  if (plan.none) { c.text = plan.none; S.aliasAsk = { q, at: Date.now() }; return; }
+  learnFrom(q, plan);
+  noteUse(plan.target.name, plan.target.title);
+  snapshot("analysis");
+  const a = S.model.analyses[0];
+  a.pipeline = plan.pipeline; a.pipeline.__defs = S.defs; a.origin = "question"; a.question = q;
+  S.sel.analysis = "why";
+  changedAll();
+  c.target = { name: plan.target.name, title: plan.target.title };
+  log("INFO", "assistant", `why-analysis for ${plan.target.name}${plan.year ? ` around ${plan.year}` : ""} (matched “${plan.target.matched}”)`);
+  cellStatus(c, "Computing the causes from the model's equations…");
+  await runPipeline("analysis", { into: c });
+  const tab = S.results.analysis?.tables?.["why.text"];
+  if (!tab) { c.text = "The why-analysis failed; see the log and the pipeline of this answer."; return; }
+  c.chain = tab.rows.map((r) => String(r[0]));
+  c.text = `The model computed which inputs changed ${plan.target.title} most (analysis “${plan.pipeline.title}”; every number is in the pipeline of this answer).`;
+  const size = modelForSize(S.size, assistant.gpuInfo ?? {}).size;
+  if (!(assistant.gpuInfo?.ok) || TIER[size] < 2) { c.notes = ["From size S the language model also tells these causes as a short story; from M it can also look at feedback loops itself."]; return; }
+  const onText = (x) => cellStatus(c, x ? `${x.slice(-160)}` : "The language model is writing…");
+  const glossary = { aliases: S.model.assistant?.aliases ?? {}, labels: plan.labels };
+  c.answer = await smallerOnNoRoom(c, async (sz) => {
+    if (TIER[modelForSize(sz, assistant.gpuInfo ?? {}).size] >= 3) {
+      cellStatus(c, "The language model is looking into the causes…");
+      try {
+        const a = await assistant.investigate(q, c.chain, { size: sz, labels: plan.labels, aliases: glossary.aliases, loopNames: S.model.assistant?.loop_names ?? {},
+          runTool: (params) => runWhyTool(plan, params), onStatus: (x) => cellStatus(c, x), onText });
+        c.loopsNamed = nameLoops(a.loopNames);
+        return a;
+      } catch (e) {
+        if (e?.cause !== "grammar") throw e;
+        log("WARN", "assistant", "the language model could not look into the causes itself (its JSON format broke): it tells the computed causes instead");
+      }
+    }
+    cellStatus(c, "The language model is telling the story…");
+    return assistant.why(q, c.chain, { size: sz, aliases: glossary.aliases, labels: plan.labels, loopNames: S.model.assistant?.loop_names ?? {}, onText });
+  });
+}
+
+// The latest result and the source it read, for "explain this".
+function lastResult() {
+  const kind = S.results.analysis ? "analysis" : S.results.model ? "model" : null;
+  if (!kind) return null;
+  const wf = wfOf(kind);
+  const name = wf.steps.map((st) => st.params?.data).find((n) => n !== undefined);
+  const ds = promptDatasets(S.model, S.datasets).find((d) => d.name === name) ?? { title: S.model.title, notes: [] };
+  return { kind, wf, ds, reply: S.results[kind] };
+}
+
+// ------------------------------------------------------------ pipeline and run tools (ADR-0031)
+// The pipeline as the assistant sees it: one row per step in run order, with the
+// stage it runs in (steps in one stage run at the same time), what it reads,
+// its state and, after a run, rows, seconds and cache. Deterministic: the app
+// computes, a language model may only tell it.
+const PIPE_COLS = ["order", "stage", "step", "module", "reads", "state", "rows_in", "rows_out", "seconds", "cache"];
+function pipelineTable(kind) {
+  const wf = wfOf(kind), res = S.results[kind], st = S.stepState[kind] ?? {};
+  const stage = {};
+  pipelineRows(wf?.steps ?? []).forEach((row, k) => row.forEach((id) => (stage[id] = k + 1)));
+  const rows = (wf?.steps ?? []).map((s, i) => {
+    const rep = res?.report?.steps?.find((x) => x.id === s.id);
+    return [i + 1, stage[s.id] ?? null, stepLabel(s), `${s.module} ${s.version}`, Object.values(s.inputs ?? {}).join(", ") || (s.params?.data ? `data ${s.params.data}` : "—"),
+      st[s.id] ?? "not run", rep?.rows_in ?? null, rep?.rows_out ?? null, rep ? Math.round(rep.seconds * 1000) / 1000 : null, rep?.info?.checkpoint === "hit" || st[s.id] === "cache" ? "yes" : "no"];
+  });
+  return { columns: PIPE_COLS, rows, num_rows: rows.length };
+}
+function pipelineFacts(kind) {
+  const wf = wfOf(kind), t = pipelineTable(kind), res = S.results[kind];
+  const stages = new Set(t.rows.map((r) => r[1])).size, par = t.rows.length - stages;
+  const name = kind === "analysis" ? "The analysis pipeline" : "The model pipeline";
+  if (!t.rows.length) return { text: `${name} has no steps yet.` };
+  const timed = t.rows.filter((r) => r[8] !== null), total = timed.reduce((a, r) => a + r[8], 0);
+  const slow = [...timed].sort((a, b) => b[8] - a[8])[0];
+  const cached = t.rows.filter((r) => r[9] === "yes").length, failed = t.rows.filter((r) => r[5] === "err");
+  const text = `${name} “${wf.title || wf.id}” has ${t.rows.length} steps in ${stages} stage(s)${par ? `; ${par} step(s) run at the same time as another` : ""}. `
+    + (res ? `The last run took ${(S.runSecs?.[kind] ?? total).toFixed(1)} s in all (with loading the data and starting the Workers); the steps themselves took ${total.toFixed(2)} s${slow && total > 0 ? `; the slowest was ${slow[2]} (${slow[8].toFixed(2)} s, ${Math.round((100 * slow[8]) / total)}%)` : timed.length ? "; every step took under 1 ms, so none stands out as the slowest" : ""}${cached ? `; ${cached} came from the cache` : ""}.` : "It has not run yet in this session.")
+    + (failed.length ? ` ${failed.length} step(s) failed: ${failed.map((r) => r[2]).join(", ")}.` : "");
+  const notes = [];
+  if (kind === "analysis") { const ch = changedSteps(); if (ch.size) notes.push(`${ch.size} step(s) differ from the model: ${[...ch].join(", ")}.`); }
+  for (const r of timed) if (total > 0 && r[8] / total > 0.4 && r !== slow) notes.push(`${r[2]} also takes a large share (${Math.round((100 * r[8]) / total)}%).`);
+  if (res?.fingerprint || res?.report?.fingerprint) notes.push(`Result fingerprint ${String(res.fingerprint ?? res.report.fingerprint).slice(0, 24)}…`);
+  return { text, notes, tables: { pipeline: t } };
+}
+// The runbook (ADR-0021): which steps show their input or output in every run cell.
+function runbookFacts() {
+  const steps = S.model.pipeline.steps, shown = steps.filter((x) => x.show && x.show.what !== "off");
+  const text = shown.length
+    ? `The runbook shows ${shown.length} step output(s) in every run: ${shown.map((x) => `${stepLabel(x)} (${x.show.what === "input" ? "what goes in" : "what comes out"}, ${x.show.rows ?? 5} rows${typeof x.show.sample === "object" ? `, a random sample with seed ${x.show.sample.random}` : ""})`).join("; ")}.`
+    : "The runbook of this model is empty: no step shows its rows in the run cells yet.";
+  return { text, notes: ["The runbook is the list of steps whose rows every run writes into the notebook, so you can check a run without opening the pipeline.", "Turn it on per step on the Pipeline page, under “Show in runbook”: the input or the output, how many rows, the first rows or a random sample."], tables: {} };
+}
+function notebookFacts() {
+  const runs = S.cells.filter((x) => x.kind === "run"), asks = S.cells.filter((x) => x.kind === "ask" && !x.status);
+  const last = runs[0];
+  return { text: `The notebook holds ${runs.length} run(s) and ${asks.length} answer(s).${last ? ` The last run was [${last.n}] at ${last.at}${last.errors ? ", and it failed" : `, in ${Number(last.seconds ?? 0).toFixed(1)} s`}.` : ""}`,
+    notes: ["Delete a cell with 🗑 or by asking “delete answer 5”; “restore” brings the last deletion back.", "“Save notebook into the model as base” keeps it in the model file; Markdown, HTML and JSON export it."], tables: {} };
+}
+function runFacts() {
+  const f = pipelineFacts("model");
+  const workers = S.pool ? workerCount({ cores: navigator.hardwareConcurrency, deviceMemoryGB: navigator.deviceMemory }) : 0;
+  const stops = R.stops?.length ? `${R.stops.length} stop(s) on the Run page, ${Object.keys(R.done ?? {}).length} done${R.state ? `, state ${R.state}` : ""}` : "";
+  f.notes = [workers ? `${workers} Worker(s) (cores − 1, within the memory budget).` : "No Workers started yet.", ...(stops ? [`${stops}.`] : []), ...(f.notes ?? [])];
+  return f;
+}
+// A free question about a pipeline, a run or a step: the language model gets the
+// computed tables (and the step's sample), never computes itself (ADR-0027).
+// A size whose weights do not fit in the browser's storage for this site: the question
+// is answered by the next smaller size, and the size chip shows it (Bart, 2026-12-19:
+// questions got no answer when L could not be stored). The chosen size is kept.
+async function smallerOnNoRoom(c, fn) {
+  const keep = S.size;
+  for (let i = SIZES.indexOf(S.size); ; i--) {
+    try {
+      const r = await fn(SIZES[i]);
+      if (S.size !== keep && (!S.noRoom || SIZES.indexOf(keep) < SIZES.indexOf(S.noRoom))) { S.size = keep; renderOverview(); } // only too long: the chosen size stays
+      return r;
+    }
+    catch (e) {
+      if (e?.cause === "other_tab") { S.aiElsewhere = true; renderTabNote(); throw e; } // one tab holds the assistant: "Use it here"
+      if (gpuMemoryError(e) && e?.cause !== "gpu_memory") e = Object.assign(new Error(String(e?.message ?? e)), { cause: "gpu_memory" });
+      if (!["storage", "too_long", "gpu_memory"].includes(e?.cause) || i <= 0) throw e;
+      const next = SIZES[i - 1];
+      if (e.cause === "gpu_memory") { S.noRoom = SIZES[i]; rememberGpuFail(SIZES[i]); applyGate(); }
+      if (e.cause === "storage") {
+        S.noRoom = SIZES[i]; // remembered for this visit: the next model does not try it again
+        applyGate();
+        if (S.sizeFit && SIZES.indexOf(S.sizeFit) >= i) S.sizeFit = next;
+      }
+      const why = e.cause === "storage" ? "does not fit in this browser's storage" : e.cause === "gpu_memory" ? "does not fit in this computer's GPU memory" : "cannot read a question this long";
+      log("WARN", "assistant", `size ${SIZES[i]} ${why} (${e.message}); answering with ${next}`);
+      cellStatus(c, `${SIZES[i]} ${why}; loading ${next}…`);
+      S.size = next; renderOverview();
+    }
+  }
+}
+// The tool loop (ADR-0035 layer 3): on for M and L with a GPU; ?agent=0 turns it off.
+const AGENT_PARAM = new URLSearchParams(location.search).get("agent");
+function agentOn() {
+  if (AGENT_PARAM === "0" || !(assistant.gpuInfo?.ok)) return false;
+  return AGENT_PARAM === "1" || (TIER[S.size] ?? 1) >= 3;
+}
+// Ask with the tool loop; false when it gave no answer (the routes below then answer).
+async function askAgent(c, q) {
+  cellStatus(c, "The language model is choosing tools…");
+  S.webUsed = false; S.webSources = [];
+  let a;
+  try {
+    a = await assistant.agent(q, { size: S.size, tools: loopTools(S.size), card: workspaceCard(), recent: recentAnswers(),
+      runTool: (id, args) => { if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${String(args?.query ?? "").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c }); },
+      onStatus: (x) => cellStatus(c, x),
+      onStep: (st) => { log("INFO", "assistant", `tool ${st.tool} ${argLine(st.args)}${st.error ? `: ${st.error}` : ""}`); },
+      // the loop's raw JSON is no text for a person: only that the model is at work
+      onText: () => cellStatus(c, "The language model is writing…") });
+  } catch (e) {
+    const msg = String(e?.message ?? e).split("\n")[0];
+    log("WARN", "assistant", `tool loop gave no answer (${msg}); the app's own route answers`);
+    if (assistant.llm.broken) await assistant.unload().catch(() => {});
+    return false;
+  }
+  if (!a?.before?.trim()) return false;
+  c.answer = a;
+  if (a.asked) c.notes = ["The assistant asks you something back: answer it in the command bar."];
+  // what came from outside is marked, with its sources
+  if (S.webUsed) c.notes = [...(c.notes ?? []), `🌐 This answer used the web${S.webSources.length ? `: ${S.webSources.length} result(s)` : ""}. Check what comes from outside.`, ...S.webSources.slice(0, 8)];
+  return true;
+}
+async function askTables(c, q, title, facts, { simulation = false } = {}) {
+  Object.assign(c, { notes: facts.notes ?? [], tables: facts.tables ?? {} });
+  if (!(assistant.gpuInfo?.ok)) { c.text = facts.text; c.notes = ["No language model in this browser, so this is the app's own answer.", ...c.notes]; return; }
+  const tables = Object.fromEntries(Object.entries(facts.tables ?? {}).map(([k, t]) => [k, { schema: t.columns.map((name) => ({ name })), rows: t.rows.slice(0, 40), num_rows: t.num_rows }]));
+  // The app's own answer shows at once; the language model then words it (owner, 2026-12-20:
+  // "a default answer may come first, but I expect an AI answer after it").
+  if (facts.text) { c.text = facts.text; c.early = true; }
+  cellStatus(c, facts.text ? "The app's answer is below; the language model is now wording it…" : "The language model is reading the computed tables…");
+  renderNotebooks();
+  let a;
+  try {
+    a = await smallerOnNoRoom(c, (size) => assistant.explain(q, { title, notes: [facts.text, ...(facts.notes ?? [])] }, title, tables, { steps: [] },
+      { size, simulation, onText: (x) => cellStatus(c, x ? `${x.slice(-160)}` : "The language model is writing…") }));
+  } catch (e) {
+    // The computed facts are the answer; a language model that cannot load or answer only loses the wording.
+    const msg = String(e?.message ?? e).split("\n")[0];
+    log("WARN", "assistant", `language model not used: ${msg}`);
+    c.text = facts.text; c.notes = [`The language model could not be used (${msg}), so this is the app's own answer.`, ...c.notes];
+    if (assistant.llm.broken) await assistant.unload().catch(() => {});
+    return;
+  }
+  if (a.kind === "none") { c.text = facts.text; return; }
+  c.answer = a; c.text = facts.text;
+}
+// How a step result came about (owner, 2026-12-20): which module made it from which
+// inputs, back to the data it starts from, with the settings and what the run did.
+function stepResultFacts(kind, id, out = null) {
+  const wf = wfOf(kind), steps = wf?.steps ?? [], s = steps.find((x) => x.id === id);
+  if (!s) return { text: `Step ${id} is no longer in the ${kind} pipeline.` };
+  const def = findDef(S.defs, s.module, s.version), o = out || outputsOf(s)[0] || "data";
+  const odef = def?.outputs?.find((x) => x.name === o);
+  const byId = (ref) => steps.find((x) => x.id === String(ref).split(".")[0]);
+  const from = (ref) => { const st = byId(ref), d = st && datasetFor(st); return d ? `the dataset “${d.title}”${d.rows != null ? ` (${fmt.format(d.rows)} rows)` : ""}, through step ${stepLabel(st)}` : st ? `the ${String(ref).split(".")[1] ?? "result"} of step ${stepLabel(st)}` : String(ref); };
+  const ins = Object.entries(s.inputs ?? {});
+  const src = datasetFor(s);
+  const what = `${cap(o)} of ${stepLabel(s)} is computed by ${def?.title ?? s.module} (${s.module} ${s.version})${odef?.description ? `; it holds ${odef.description.replace(/\.$/, "")}` : ""}.`;
+  const how = src ? `It is the dataset “${src.title}” itself, read ${src.embedded ? "from the model file" : src.url ? `from ${hostOf(src.url)}` : `from ${src.path}`}.`
+    : ins.length ? `It is made from ${ins.map(([k, v]) => `${from(v)} as its “${k}” input`).join("; ")}.` : "It starts from no other step.";
+  const notes = [];
+  for (const [k, v] of ins) { const d = def?.inputs?.find((x) => x.name === k)?.description; if (d) notes.push(`Input “${k}” (${from(v)}): ${d}`); }
+  const params = Object.entries(s.params ?? {}).filter(([k]) => k !== "primary" && k !== "data").map(([k, v]) => `${k} = ${typeof v === "string" ? v : JSON.stringify(v)}`.slice(0, 120));
+  if (params.length) notes.push(`Settings of the step: ${params.join("; ")}.`);
+  // back to the data it starts from
+  const seen = new Set(), sources = [], walk = (st) => { if (!st || seen.has(st.id)) return; seen.add(st.id); const d = datasetFor(st); if (d) sources.push(d.title); for (const v of Object.values(st.inputs ?? {})) walk(byId(v)); };
+  walk(s);
+  if (sources.length && !src) notes.push(`It goes back to the data: ${[...new Set(sources)].map((t) => `“${t}”`).join(", ")} (${seen.size - 1} step(s) before it).`);
+  const rep = S.results[kind]?.report?.steps?.find((x) => x.id === id), st = S.stepState[kind]?.[id];
+  const t = S.results[kind]?.tables?.[`${id}.${o}`], sm = S.results[kind]?.samples?.[id];
+  if (rep) notes.push(`In the last run: ${rep.rows_in ?? "?"} → ${rep.rows_out ?? "?"} rows in ${(rep.seconds ?? 0).toFixed(2)} s${st === "cache" ? ", taken from the cache because nothing it depends on changed" : ""}.`);
+  else notes.push("Not run yet: run the model to compute it.");
+  const cols = t?.schema?.map((x) => x.name) ?? sm?.columns ?? [];
+  if (t || sm) notes.push(`It has ${fmt.format((t ?? sm).num_rows)} rows${cols.length ? ` and ${cols.length} columns: ${cols.slice(0, 10).join(", ")}${cols.length > 10 ? ", …" : ""}` : ""}.`);
+  const sec = pageSection(s.module, /^what this step does$/i);
+  if (sec) notes.push(`${sec.text.split(/(?<=[.!?])\s+/).slice(0, 2).join(" ")} More on the ⓘ page of the step (“${pageTitle(s.module)}”).`);
+  const chain = [...seen].map((sid) => steps.find((x) => x.id === sid)).filter(Boolean).reverse();
+  const tables = { how_it_was_made: { columns: ["step", "module", "reads", "produces"], rows: chain.map((x) => [stepLabel(x), x.module, datasetFor(x)?.title ?? Object.entries(x.inputs ?? {}).map(([k, v]) => `${k} ← ${v}`).join(", "), outputsOf(x).join(", ")]), num_rows: chain.length } };
+  const rows = t?.rows ?? sm?.rows;
+  if (rows) tables.result_sample = { columns: cols, rows: rows.slice(0, 20), num_rows: (t ?? sm).num_rows };
+  return { text: `${what} ${how}`, notes, tables };
+}
+// How the pipeline uses a dataset (owner, 2026-12-20): the step that reads it and what the
+// steps after it do with it, with the meaning of the input it goes into.
+function datasetUseFacts(d) {
+  const out = [];
+  for (const kind of ["model"]) {
+    const steps = wfOf(kind)?.steps ?? [];
+    for (const src of steps.filter((x) => datasetFor(x)?.id === d.id)) {
+      const users = steps.filter((x) => Object.values(x.inputs ?? {}).some((v) => String(v).split(".")[0] === src.id));
+      if (!users.length) { out.push(`Step ${stepLabel(src)} reads it; no other step uses it yet.`); continue; }
+      for (const u of users) {
+        const def = findDef(S.defs, u.module, u.version);
+        for (const [k] of Object.entries(u.inputs ?? {}).filter(([, v]) => String(v).split(".")[0] === src.id)) {
+          const desc = def?.inputs?.find((x) => x.name === k)?.description;
+          out.push(`Step ${stepLabel(u)} (${def?.title ?? u.module}) takes it as its “${k}” input${desc ? `: ${desc.replace(/\.$/, "")}` : ""}${outputsOf(u).length ? `; from it the step computes ${outputsOf(u).join(", ")}` : ""}.`);
+        }
+      }
+    }
+  }
+  return out;
+}
+function stepWithResult(kind, id) {
+  const f = stepFacts(kind, id);
+  if (!S.results[kind]?.report?.steps?.some((x) => x.id === id)) return f;
+  const r = stepResultFacts(kind, id);
+  return { ...f, text: `${f.text} How its result came about: ${r.text}`, notes: [...(f.notes ?? []), ...r.notes.filter((n) => !/^Settings of the step|More on the ⓘ page/.test(n))] };
+}
+function stepTables(kind, id) {
+  const f = stepWithResult(kind, id), sm = S.results[kind]?.samples?.[id];
+  const t = pipelineTable(kind), row = t.rows.filter((r) => r[2] === stepLabel(wfOf(kind).steps.find((s) => s.id === id)));
+  const sdt = wfOf(kind).steps.find((x) => x.id === id)?.module === "sim.system_dynamics" ? S.results[kind]?.tables?.[`${id}.structure`] : null;
+  const sdTables = sdt ? (() => {
+    const loops = describeModel(sdt.rows).loops;
+    return { equations: { columns: ["name", "kind", "reads", "equation", "units"], rows: sdt.rows.map((r) => [r[0], r[1], r[4], r[5], r[3]]), num_rows: sdt.num_rows },
+      feedback_loops: { columns: ["loop", "variables", "stocks"], rows: loops.map((l, i) => [i + 1, l.variables.join(" → "), l.stocks.join(", ")]), num_rows: loops.length } };
+  })() : {};
+  const dst = wfOf(kind).steps.find((x) => x.id === id);
+  const desTables = dst?.module === "sim.discrete_event" ? Object.fromEntries(["summary", "structure"].map((k) => [k, S.results[kind]?.tables?.[`${id}.${k}`]]).filter(([, t]) => t)
+    .map(([k, t]) => [k, { columns: t.schema.map((x) => x.name), rows: t.rows.slice(0, 60), num_rows: t.num_rows }])) : {};
+  const theory = pageSection(dst?.module, /theory/i);
+  if (theory) f.notes = [...(f.notes ?? []), `Theory (from the ⓘ page): ${theory.text.slice(0, 1500)}`];
+  return { ...f, tables: { step: { columns: PIPE_COLS, rows: row, num_rows: row.length }, ...sdTables, ...desTables, ...(sm ? { sample: { columns: sm.columns, rows: sm.rows.slice(0, 20), num_rows: sm.num_rows } } : {}) } };
+}
+
+// Assistant tool: a charted variable from the run output (chart-facts.js), with
+// its scenarios and the results of the simulation step that computed it.
+function chartRunFacts(obj) {
+  const v = obj.variable, cn = Number(String(obj.id ?? "").match(/^cell(\d+):/)?.[1]);
+  const runs = S.cells.filter((c) => c.kind === "run" && !c.errors && c.charts?.some((ch) => ch.cols.includes(v)));
+  const cell = runs.find((c) => c.n === cn) ?? runs.at(-1);
+  let f;
+  if (cell) {
+    const ci = cell.charts.findIndex((ch) => ch.cols.includes(v)), ch = cell.charts[ci], k = ch.cols.indexOf(v) + 1;
+    const cd = chartData({ columns: [ch.x, ...ch.cols], rows: ch.rows }, { rows: ch.labels });
+    const scen = (cell.scenarios ?? []).filter((s) => !s.errors).map((s) => ({ title: s.title, ys: (s.charts.find((x) => x.step === ch.step)?.rows ?? []).map((r) => r[k]) }));
+    f = seriesFacts({ title: obj.label || cd.title(v), xName: ch.x, xs: ch.rows.map((r) => r[0]), ys: ch.rows.map((r) => r[k]) }, scen);
+  } else {
+    const t = Object.entries(S.results.model?.tables ?? {}).find(([key, x]) => key.endsWith(".series") && x.schema.some((c) => c.name === v))?.[1];
+    if (!t) return { text: `There is no run with ${obj.label} yet. Run the model first.`, notes: [], tables: {} };
+    const i = t.schema.findIndex((c) => c.name === v);
+    f = seriesFacts({ title: obj.label, xName: t.schema[0].name, xs: t.rows.map((r) => r[0]), ys: t.rows.map((r) => r[i]) });
+  }
+  const m = modelRunFacts();
+  return { text: f.text, notes: [...f.notes, ...(m.notes ?? [])], tables: { ...f.tables, ...m.tables } };
+}
+// Assistant tool: what the last model run computed, from its simulation steps
+// (processes, resources, waits) and the scenarios; for questions without a chart.
+function modelRunFacts() {
+  const notes = [], tables = {};
+  for (const s of S.model.pipeline.steps) {
+    if (s.module === "sim.discrete_event") {
+      notes.push(...desFacts("model", s));
+      const sm = S.results.model?.tables?.[`${s.id}.summary`];
+      if (sm) tables[`${s.id}.summary`] = { columns: sm.schema.map((x) => x.name), rows: sm.rows.slice(0, 40), num_rows: sm.num_rows };
+    } else if (s.module === "sim.system_dynamics") {
+      const sdt = S.results.model?.tables?.[`${s.id}.structure`];
+      if (sdt) notes.push(describeModel(sdt.rows).text);
+    }
+  }
+  const sc = [...S.cells].reverse().find((x) => x.scenarios?.length);
+  if (sc) { const f = scenarioFacts(sc); notes.push(f.text); Object.assign(tables, f.tables); }
+  const text = S.results.model ? `From the last run of “${S.model.title ?? "the model"}”.` : "The model has not run yet in this session. Run it first.";
+  return { text, notes, tables };
+}
+
+// A free question about a dataset in the model file (or one the analysis route
+// cannot read): rows and columns are shown by the app itself; anything else is
+// answered by the language model (every size, XS too) from the column
+// statistics and the first rows, with every number checked (ADR-0012).
+async function askDataset(c, q, d, obj) {
+  if (!d) { Object.assign(c, datasetFacts(obj)); return; }
+  const e = d.src, cols = e ? e.columns.map((x) => (typeof x === "string" ? x : x.name)) : [];
+  const n = Math.min(200, Number(q.match(/\b(\d{1,3})\b/)?.[1]) || 20);
+  const statCols = ["column", "type", "missing", "min", "max", "values"];
+  const stats = (d.columns ?? []).map((x) => [x.name, x.type, x.missing ?? null, x.min ?? null, x.max ?? null, Array.isArray(x.values) ? x.values.slice(0, 8).join(", ") : ""]);
+  if (pattern("show_rows").test(q) && e) {
+    c.text = `The first ${Math.min(n, e.rows.length)} of ${fmt.format(e.rows.length)} rows of ${d.title}.`;
+    c.tables = { [d.name]: { columns: cols, rows: e.rows.slice(0, n), num_rows: e.rows.length } };
+    return;
+  }
+  if (pattern("columns").test(q)) {
+    c.text = `${d.title} has ${cols.length || (d.columns ?? []).length} columns.`;
+    c.tables = { columns: { columns: statCols, rows: stats, num_rows: stats.length } };
+    return;
+  }
+  if (!(assistant.gpuInfo?.ok)) { Object.assign(c, datasetFacts(obj)); c.notes = ["No language model in this browser, so this is the app's own summary. Ask for “rows” or “columns” to see them.", ...(c.notes ?? [])]; return; }
+  const tables = {
+    [`${d.name}.columns`]: { schema: statCols.map((name) => ({ name })), rows: stats, num_rows: stats.length },
+    ...(e ? { [`${d.name}.first_rows`]: { schema: cols.map((name) => ({ name })), rows: e.rows.slice(0, 30), num_rows: e.rows.length } } : {}),
+  };
+  cellStatus(c, "The language model is reading the statistics and the first rows…");
+  c.answer = await assistant.explain(q, { title: d.title, notes: d.description ? [d.description] : [] }, `${d.title}: column statistics and the first rows`, tables, { steps: [] },
+    { size: S.size, onText: (x) => cellStatus(c, x ? `${x.slice(-160)}` : "The language model is writing…") });
+  if (c.answer?.kind === "none") { c.text = c.answer.text; c.answer = null; return; }
+  c.text = `Answered from the column statistics and the first ${e ? Math.min(30, e.rows.length) : 0} rows of ${d.title} (${fmt.format(d.rows ?? 0)} rows in all).`;
+}
+
+// ------------------------------------------------------------ explanation pages (ⓘ)
+// One Markdown page per module (python/modules/<name>.md): what the step does,
+// the theory from the ground up, a worked example, pitfalls and references.
+// The assistant reads them too (stepFacts, explainTerm).
+S.pages = {};
+async function loadPages() {
+  await Promise.all(Object.entries(S.pageFile ?? {}).map(async ([id, f]) => {
+    try { S.pages[id] = await fetchText(f); } catch { /* a module without a page: no ⓘ text */ }
+  }));
+}
+const pageTitle = (id) => (S.pages[id]?.match(/^#\s+(.*)$/m)?.[1] ?? S.latest?.find((d) => d.id === id)?.title ?? id);
+function pageSection(id, re) {
+  const md = S.pages[id];
+  return md ? mdSections(md).find((x) => re.test(x.title)) ?? null : null;
+}
+async function openExplain(id) {
+  if (!S.pages[id] && S.pageFile?.[id]) { try { S.pages[id] = await fetchText(S.pageFile[id]); } catch { /* shown below */ } }
+  let dlg = $("explain-dlg");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "explain-dlg"; dlg.className = "explain";
+    dlg.setAttribute("aria-labelledby", "explain-title");
+    document.body.append(dlg);
+    dlg.addEventListener("click", (e) => { if (e.target === dlg || e.target.closest("[data-close]")) dlg.close(); });
+  }
+  const md = S.pages[id];
+  dlg.innerHTML = `<div class="explain-head"><span id="explain-title">${esc(pageTitle(id))}</span><span class="mono muted small">${esc(id)}</span><span class="grow"></span><button data-close aria-label="Close the explanation">✕</button></div>
+    <div class="explain-body" tabindex="0">${md ? mdToHTML(md.replace(/^#\s+.*\n/, "")) : `<p>There is no explanation page for this step yet.</p>`}</div>`;
+  if (!dlg.open) dlg.showModal();
+  dlg.querySelector(".explain-body").scrollTop = 0;
+  dlg.querySelector("[data-close]").focus();
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-explain]");
+  if (b) { e.preventDefault(); e.stopPropagation(); openExplain(b.dataset.explain); }
+}, true);
+// Clickable terms (A11, 7s): a term opens its section of a page in a popup, not a new cell.
+async function termFacts(term) {
+  const id = TERM_PAGES[term] ? term : TERMS.idOf(String(term ?? "").trim());
+  if (!id) return null;
+  const mod = TERM_PAGES[id][0];
+  if (!S.pages[mod] && S.pageFile?.[mod]) { try { S.pages[mod] = await fetchText(S.pageFile[mod]); } catch { /* no page */ } }
+  const e = termExplanation(id, S.pages, mdSections);
+  return e && { ...e, page: pageTitle(mod) };
+}
+async function openTerm(id, word) {
+  const e = await termFacts(id);
+  if (!e) return;
+  let dlg = $("term-dlg");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "term-dlg"; dlg.className = "explain termdlg";
+    dlg.setAttribute("aria-labelledby", "term-title");
+    document.body.append(dlg);
+    dlg.addEventListener("click", (ev) => {
+      if (ev.target === dlg || ev.target.closest("[data-close]")) dlg.close();
+      else if (ev.target.closest("[data-explain]")) dlg.close();
+    });
+  }
+  const paras = e.text.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  let shown = "", n = 0;
+  for (const p of paras) { if (n && shown.length + p.length > 900) break; shown += `<p>${esc(p)}</p>`; n++; }
+  dlg.innerHTML = `<div class="explain-head"><span id="term-title">${esc(word || e.section || id)}</span><span class="grow"></span><button data-close aria-label="Close">✕</button></div>
+    <div class="explain-body" tabindex="0">${e.section ? `<p class="small muted">From “${esc(e.page)}”, section “${esc(e.section)}”</p>${shown}` : "<p>There is no explanation for this term yet.</p>"}
+    <p><button data-explain="${esc(e.module)}">Read the whole page</button></p></div>`;
+  if (!dlg.open) dlg.showModal();
+  dlg.querySelector("[data-close]").focus();
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest?.("[data-term]");
+  if (b) { ev.preventDefault(); ev.stopPropagation(); openTerm(b.dataset.term, b.textContent); }
+}, true);
+// A question such as "what is a standard deviation?": answered from the pages.
+const TERM_Q = pattern("explain_term"); // "what is a standard deviation?": m[1] is the term
+function explainTerm(q) {
+  const m = TERM_Q.exec(String(q).trim());
+  if (!m) return null;
+  const term = m[1].replace(rx("\\s+{term_tail}$"), "").trim().toLowerCase();
+  if (term.length < 3) return null;
+  let best = null;
+  // A known term, in either language (A11): straight to its section.
+  const tid = TERMS.idOf(term), known = tid ? termExplanation(tid, S.pages, mdSections) : null;
+  if (known?.section) best = { id: known.module, sec: { title: known.section, text: known.text }, score: 9 };
+  for (const [id, md] of Object.entries(S.pages)) {
+    for (const sec of mdSections(md)) {
+      const t = sec.title.toLowerCase(), body = sec.text.toLowerCase();
+      const score = (t.includes(term) ? 3 : 0) + (body.includes(term) ? 1 : 0) + (/theory|^the /.test(t) ? 0.5 : 0);
+      if (score >= 1 && (!best || score > best.score)) best = { id, sec, score };
+    }
+  }
+  if (!best) return null;
+  const first = best.sec.text.split(/(?<=[.!?])\s+/).slice(0, 3).join(" ");
+  return { id: best.id, text: `${first}`,
+    notes: [`From the explanation page “${pageTitle(best.id)}”, section “${best.sec.title}”. Open it with ⓘ on a step of that kind.`, best.sec.text.slice(0, 1800)] };
+}
+
+// Answers the app gives itself, without a language model: what a step does,
+// what a log line or an error means.
+function stepFacts(kind, id) {
+  const wf = wfOf(kind), s = wf?.steps.find((x) => x.id === id);
+  if (!s) return { text: `Step ${id} is no longer in the ${kind} pipeline.` };
+  const def = findDef(S.defs, s.module, s.version);
+  const st = S.stepState[kind]?.[id];
+  const rep = S.results[kind]?.report?.steps?.find((x) => x.id === id);
+  const errs = S.log.filter((l) => l.step === id && l.level === "ERROR").map((l) => l.msg);
+  const ins = Object.entries(s.inputs ?? {}).map(([k, v]) => `${k} ← ${v}`);
+  const params = Object.entries(s.params ?? {}).filter(([k]) => k !== "primary").map(([k, v]) => `${k} = ${typeof v === "string" ? v : JSON.stringify(v)}`.slice(0, 120));
+  const first = String(def?.description ?? "").split(/(?<=\.)\s/)[0];
+  const text = `${stepLabel(s)} uses module ${s.module} ${s.version}${def?.title ? ` (${def.title})` : ""}${first ? `: ${first}` : "."}`;
+  const facts = [
+    ...(def?.description && def.description !== first ? [def.description.slice(first.length).trim()].filter(Boolean) : []),
+    ins.length ? `Reads: ${ins.join(", ")}.` : "Reads no other step: it is a source.",
+    outputsOf(s).length ? `Produces: ${outputsOf(s).join(", ")}.` : "",
+    params.length ? `Settings: ${params.join("; ")}.` : "",
+    st ? `State: ${({ done: "done", cache: "from the cache", err: "failed", run: "running", waiting: "waiting" })[st] ?? st}${rep ? `, ${rep.rows_in ?? "?"} → ${rep.rows_out ?? "?"} rows in ${(rep.seconds ?? 0).toFixed(2)} s` : ""}.` : "Not run yet.",
+  ].filter(Boolean);
+  const sdt = s.module === "sim.system_dynamics" ? S.results[kind]?.tables?.[`${id}.structure`] : null;
+  if (sdt) facts.unshift(describeModel(sdt.rows).text); // the model's own structure (ADR-0024)
+  if (s.module === "sim.discrete_event") facts.unshift(...desFacts(kind, s)); // processes and their results (ADR-0034)
+  const what = pageSection(s.module, /^what this step does$/i);
+  if (what) facts.push(`${what.text.split(/(?<=[.!?])\s+/).slice(0, 2).join(" ")} The theory behind it is on the ⓘ page of the step (“${pageTitle(s.module)}”).`);
+  return { text, notes: facts, errors: errs.length ? errs : null };
+}
+// A discrete event step: its processes from the structure, its results from the summary (7j).
+function desFacts(kind, s) {
+  const t = S.results[kind]?.tables ?? {}, st = t[`${s.id}.structure`], sm = t[`${s.id}.summary`];
+  const opt = { timeUnit: s.params?.time_unit || "time unit", entity: s.params?.entity || "entities" };
+  if (!st) return [];
+  const d = describeProcesses(st.rows, opt);
+  return [d.text, ...d.processes.map((p) => `Route of ${p.process}: ${p.script}.`),
+    ...(sm ? summaryFacts(sm.schema.map((x) => x.name), sm.rows, opt) : []),
+    `Run: ${s.params?.stop ?? "?"} ${opt.timeUnit}s, seed ${s.params?.seed ?? 1}${s.params?.warmup ? `, statistics after a warm-up of ${s.params.warmup}` : ""}; another seed gives another day.`];
+}
+// A dataset summed up from its statistics at rest (no rows read, no language model).
+function datasetFacts(obj) {
+  const d = datasetsOfModel().find((x) => x.id === obj.id);
+  if (!d) return { text: `Dataset ${obj.label} is no longer in this model.` };
+  const cols = d.columns ?? [];
+  const where = d.embedded ? "stored in the model file" : d.url ? `read from ${hostOf(d.url)}` : `the workspace file ${d.path}`;
+  const used = [["model", S.model.pipeline], ["analysis", S.model.analyses[0].pipeline]].filter(([, w]) => w.steps.some((s) => datasetFor(s)?.id === d.id)).map(([k]) => k);
+  const text = `${d.title}: ${d.rows != null ? `${fmt.format(d.rows)} rows` : "rows unknown"}${cols.length ? ` × ${cols.length} columns` : ""}, ${where}${used.length ? `; used by the ${used.join(" and the ")} pipeline` : "; not used by a pipeline yet"}.`
+    + (cols.length ? ` Columns: ${cols.slice(0, 8).map((c) => c.name).join(", ")}${cols.length > 8 ? ", …" : ""}.` : "");
+  const e = d.name !== undefined ? S.model.data?.[d.name] : null;
+  const sx = e?.sdmx ? [`From ${PROFILES[e.sdmx.provider]?.name ?? e.sdmx.provider} (SDMX dataflow ${e.sdmx.flow}), licence ${e.licence ?? "not stated"}.`, ...(e.definition ? [`Definition: ${Object.entries(e.definition).map(([k, v]) => `${k} ${v}`).join("; ")}.`] : [])] : [];
+  const notes = [...sx, ...cols.map((c) => `${c.name} (${c.type})${c.min !== undefined ? `: ${fmtNum(c.min)} to ${fmtNum(c.max)}` : Array.isArray(c.values) ? `: ${c.values.length} value(s), e.g. ${c.values.slice(0, 4).join(", ")}` : ""}${c.missing ? `, ${c.missing} missing` : ""}`)];
+  const use = datasetUseFacts(d);
+  return { text: use.length ? `${text} How the pipeline uses it: ${use.join(" ")}` : text, notes };
+}
+const LOG_HELP = [
+  [/not found|HTTP 404|Data not found/i, "A data file the model refers to is not on this server. Check its path on the Model page, or add the data again on the Data page."],
+  [/HTTP 4\d\d|HTTP 5\d\d|fetch|network/i, "Reading a file or an address failed. For an https:// address, the server may be down or may not allow this; a local copy (Data page) avoids it."],
+  [/device (was )?lost|DEVICE_HUNG|GPU/i, "The GPU dropped the language model, usually for lack of GPU memory. Choose a smaller size or close other GPU-heavy tabs."],
+  [/Content-Security|CSP/i, "The page may only talk to this server (ADR-0016). Open data from elsewhere through the Data page, which reads it via the server."],
+  [/not a trusted host/i, "The data comes from a host that is not on the trusted list (app/data/trusted_hosts.json). Check the source before you rely on the results."],
+  [/module definitions|serve\.py/i, "The page could not load its modules. Start the workspace with python python/tools/serve.py."],
+  [/scaled down|cannot run this size|prefers/i, "The model asks for a larger assistant than this computer can run; the app uses the largest size that fits."],
+  [/restored/i, "Results from an earlier session on this computer were put back. Open the model file again to start afresh."],
+  [/finished|started|Opened|loaded|named|Saved/i, "A normal progress message; nothing needs to be done."],
+];
+function logFacts(text, step) {
+  const help = LOG_HELP.find(([re]) => re.test(text))?.[1] ?? "The app wrote this while it worked. If the run gives a result, nothing needs to be done; if not, open the step it names.";
+  return { text: help, notes: step ? [`It is about step ${step}; open it in the Pipeline.`] : [] };
+}
+
+// Ask: one notebook cell per question. obj is what the question is about
+// ({type: step|dataset|chart|log|error, id, label, kind, variable}).
+const ASK_DEFAULT = { model: () => "What does this model do?", result: () => "Which group is highest and lowest?", step: () => "What does this step do?", stepresult: (o) => `How did ${o.label} come about?`, dataset: () => "Summarize this dataset and how the pipeline uses it", chart: (o) => `Why does ${o.label} change like this?`, log: () => "What does this message mean?", error: () => "What does this error mean?", pipeline: () => "Explain this pipeline", run: () => "Explain how this run went", scenarios: () => "Compare the scenarios with the base", sources: () => "How do these sources differ?", dominance: () => "Which feedback loops dominate when?" };
+async function ask(q, obj = null) {
+  q = String(q ?? "").trim() || (obj ? ASK_DEFAULT[obj.type]?.(obj) ?? "" : "");
+  if (S.asking || !q) return;
+  stopThinking();
+  await S.thinkP?.catch(() => {});
+  const c = newAskCell(q, obj);
+  S.asking = true;
+  paintCmd();
+  if (S.llm.state === "loading") cellStatus(c, "Waiting for the language model to finish loading…");
+  await S.preload?.catch(() => {}); // a size that is still loading finishes first
+  log("INFO", "assistant", `question${obj ? ` about ${obj.type} ${obj.label}` : ""}: ${q}`);
+  if (obj?.type === "chart" && obj.variable && !WHY_RE.test(q)) noteUse(obj.variable, obj.label);
+  // A question about the pipeline or the run without an object is about the pipeline on screen.
+  // Typed as a person would click ✦: "what does this model do?" is about the model;
+  // rows, columns or a summary of data the question names are about that dataset.
+  if (!obj && pattern("explain_model").test(q)) obj = { type: "model", id: "model", label: S.model.title ?? "" };
+  if (!obj && ["show_rows", "columns", "summarise"].some((id) => pattern(id).test(q))) {
+    const d = datasetsOfModel().find((x) => x.name && new RegExp(`\\b${String(x.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/_/g, "[_ ]")}\\b`, "i").test(q));
+    if (d) obj = { type: "dataset", id: d.id, name: d.name, label: shortTitle(d) };
+  }
+  if (!obj && pattern("discover").test(q)) obj = { type: "discover", id: "discover", label: "Sources for a question" };
+  if (!obj && pattern("catalogue").test(q)) obj = { type: "catalogue", id: "catalogue", module: null, label: "Step catalogue" };
+  if (!obj && (sdmxSources().length > 1 || relationsFacts().pairs.length) && pattern("sources").test(q)) obj = { type: "sources", id: "sources", label: "External sources" };
+  if (!obj && pattern("dominance").test(q) && S.cells.some((x) => x.dominance?.periods?.length)) { const dc = S.cells.find((x) => x.dominance?.periods?.length); obj = { type: "dominance", id: `cell${dc.n}`, cell: dc.n, label: "Loop dominance" }; }
+  if (!obj && pattern("scenarios").test(q) && S.cells.some((x) => x.scenarios?.length)) { const sc = S.cells.find((x) => x.scenarios?.length); obj = { type: "scenarios", id: `cell${sc.n}`, cell: sc.n, label: "Scenarios compared" }; }
+  if (!obj && pattern("pipeline").test(q) && !WHY_RE.test(q)) obj = { type: "pipeline", id: S.tab, kind: S.tab, label: S.tab === "analysis" ? "Answer pipeline" : "Model pipeline" };
+  if (!obj && pattern("runbook").test(q)) obj = { type: "runbook", id: "runbook", label: "Runbook" };
+  else if (!obj && pattern("notebook").test(q) && !WHY_RE.test(q)) obj = { type: "notebook", id: "notebook", label: "Notebook" };
+  if (obj && !c.object) { c.object = obj; renderNotebooks(); }
+  const isDefault = obj && q === ASK_DEFAULT[obj.type]?.(obj);
+  const term = !obj ? explainTerm(q) : null;
+  const helpT = !obj && !term ? helpTopicFor(q) : null; // "what are the system requirements?": answered from Help (A35)
+  try {
+    if (helpT) {
+      c.help = helpT.id;
+      const notes = [`From Help › ${helpT.title}; the Help button opens it.`], text = `${helpPlain(helpMd(helpT.id))}\n\n${notes[0]}`;
+      if (!assistant.modelId) { Object.assign(c, { text, notes }); return; }
+      await askTables(c, q, `Help page: ${helpT.title}`, { text, notes });
+      return;
+    }
+    if (term) {
+      c.explain = term.id;
+      if (!assistant.modelId) { Object.assign(c, { text: term.text, notes: term.notes }); return; }
+      await askTables(c, q, `Explanation page: ${pageTitle(term.id)}`, term);
+      return;
+    }
+    if (obj?.type === "model" || obj?.type === "result") {
+      const facts = obj.type === "model" ? modelFacts() : resultFacts();
+      if (!assistant.modelId || (isDefault && obj.type === "model")) { Object.assign(c, facts); return; }
+      await askTables(c, q, obj.type === "model" ? `The model “${S.model.title ?? ""}”` : "The main result of the model", facts);
+      return;
+    }
+    if (obj?.type === "stepresult") {
+      const facts = stepResultFacts(obj.kind ?? "model", obj.id, obj.output);
+      if (!assistant.modelId) { Object.assign(c, facts); return; }
+      await askTables(c, q, `How the result ${obj.label} was made`, facts);
+      return;
+    }
+    // ✦ on a step: with a loaded language model it words the answer from the facts (owner,
+    // 2026-12-20: "these ✦ clicks are not answered by the LLM"); without one the app answers.
+    // A step that has run also says how its result came about.
+    if (obj?.type === "step" && isDefault && !assistant.modelId) { Object.assign(c, stepWithResult(obj.kind ?? "model", obj.id)); return; }
+    if (obj?.type === "step") { await askTables(c, q, `Step ${obj.label}`, stepTables(obj.kind ?? "model", obj.id)); return; }
+    if (obj?.type === "catalogue") {
+      const facts = catalogueFacts(q, obj.module);
+      if (!assistant.modelId) { Object.assign(c, facts); return; }
+      await askTables(c, q, obj.module ? `The step ${obj.module} in the catalogue` : "Steps in the catalogue that fit the question (choose and explain)", facts);
+      return;
+    }
+    if (obj?.type === "discover") {
+      const facts = await discoverFacts(q);
+      if (!assistant.modelId) { Object.assign(c, facts); return; }
+      await askTables(c, q, "Candidate tables for this research question (rank them and explain the choice)", facts);
+      return;
+    }
+    if (obj?.type === "sources") {
+      const facts = sourcesFacts();
+      if (isDefault && !assistant.modelId) { Object.assign(c, facts); return; }
+      await askTables(c, q, "External sources and their definitions", facts);
+      return;
+    }
+    if (obj?.type === "dominance") {
+      const dc = S.cells.find((x) => x.n === obj.cell && x.dominance?.periods?.length) ?? S.cells.find((x) => x.dominance?.periods?.length);
+      const facts = dc ? dominanceFacts(dc) : { text: "There is no loop dominance yet. Run a system dynamics model with the parameter dominance, or ask why a World3 variable changes.", tables: {} };
+      if (isDefault && !assistant.modelId) { Object.assign(c, facts); return; }
+      await askTables(c, q, "Loop dominance: which feedback loops drive the model when", facts);
+      return;
+    }
+    if (obj?.type === "scenarios") {
+      const sc = S.cells.find((x) => x.n === obj.cell && x.scenarios?.length) ?? S.cells.find((x) => x.scenarios?.length);
+      const facts = sc ? scenarioFacts(sc) : { text: "There are no scenario results yet. Define a scenario on the Model page and run the model.", tables: {} };
+      if (isDefault && !assistant.modelId) { Object.assign(c, facts); return; }
+      await askTables(c, q, "Scenarios compared with the base", facts);
+      return;
+    }
+    if (obj?.type === "runbook" || obj?.type === "notebook") {
+      const facts = obj.type === "runbook" ? runbookFacts() : notebookFacts();
+      if (!assistant.modelId) { Object.assign(c, facts); return; }
+      await askTables(c, q, obj.label, facts);
+      return;
+    }
+    if (obj?.type === "pipeline" || obj?.type === "run") {
+      const facts = obj.type === "run" ? runFacts() : pipelineFacts(obj.kind ?? "model");
+      if (isDefault && !assistant.modelId) { Object.assign(c, facts); return; } // never load a model for the default question
+      await askTables(c, q, obj.label, facts);
+      return;
+    }
+    if ((obj?.type === "log" || obj?.type === "error") && isDefault) { Object.assign(c, logFacts(obj.label, obj.step)); return; }
+    if (obj?.type === "dataset" && isDefault) { const f = datasetFacts(obj); if (!assistant.modelId) { Object.assign(c, f); return; } await askTables(c, q, `The dataset ${obj.label} and how the pipeline uses it`, f); return; }
+    const dsObj = obj?.type === "dataset" ? datasetsOfModel().find((x) => x.id === obj.id) : null;
+    if (dsObj?.embedded || (obj?.type === "dataset" && !promptDatasets(S.model, S.datasets).some((d) => d.id === obj.id || d.name === obj.name))) { await askDataset(c, q, dsObj, obj); return; }
+    for (const d of S.datasets.filter((x) => !x.columns?.length)) {
+      cellStatus(c, `Looking at the columns of '${d.name}'…`);
+      await profileSource(d).catch((e) => log("WARN", "data", `Could not read the columns of '${d.name}': ${e.message}`));
+    }
+    const plan = obj?.type === "chart" && obj.variable && canExplain() && (isDefault || WHY_RE.test(q)) ? whyPlan(q, obj.variable) : obj ? null : whyPlan(q);
+    if (plan) { await askWhy(q, c, plan); return; }
+    // M and L: a free question goes to the tool loop over the whole registry
+    // (ADR-0035 layer 3); the routes below stay for XS and S, and as the fallback.
+    if (!obj && agentOn() && await askAgent(c, q)) return;
+    // A chart of a model without a why-analysis (a discrete event model, say):
+    // answer from the run, the scenarios and the step results, not from a data source.
+    if (obj?.type === "chart") {
+      const facts = chartRunFacts(obj);
+      if (!isSimulation()) facts.notes = [...dataOriginNotes(), ...(facts.notes ?? [])]; // a table model: say where the figures come from
+      await askTables(c, q, `Chart ${obj.label}`, facts, { simulation: isSimulation() });
+      return;
+    }
+    if (!obj && WHY_RE.test(q) && !canExplain() && S.results.model) {
+      // A table model (a classifier, say) has no run facts of a simulation: its main result is what the question is about.
+      if (!isSimulation()) {
+        // A charted variable named in the question ("why does proline rise again after 2?"): its chart, as ✦ on that chart does.
+        const run = [...S.cells].reverse().find((x) => x.kind === "run" && !x.errors && x.charts?.length);
+        const v = run?.charts.flatMap((ch) => ch.cols).find((col) => new RegExp(`\\b${col.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/_/g, "[_ ]")}\\b`, "i").test(q));
+        if (v) {
+          const facts = chartRunFacts({ type: "chart", variable: v, label: v, id: `cell${run.n}:${v}` });
+          facts.notes = [...dataOriginNotes(), ...(facts.notes ?? [])];
+          await askTables(c, q, `Chart ${v}`, facts, { simulation: false }); return;
+        }
+        await askTables(c, q, "The main result of the model", resultFacts(), { simulation: false }); return;
+      }
+      await askTables(c, q, "The last model run", modelRunFacts(), { simulation: true }); return;
+    }
+    let datasets = promptDatasets(S.model, S.datasets);
+    if (obj?.type === "dataset") datasets = datasets.filter((d) => d.id === obj.id || d.name === obj.name);
+    // No source the assistant can read (embedded tables), but the model ran: a
+    // free question is about its result, so answer from that (A6b benchmark).
+    if (!obj && !datasets.length && S.results.model && !S.results.model.errors) { await askTables(c, q, "The main result of the model", resultFacts(), { simulation: isSimulation() }); return; }
+    const about = obj && obj.type !== "dataset" ? `${q} (about the ${obj.type === "step" ? "step" : obj.type === "chart" ? "chart" : "message"} “${obj.label}”)` : q;
+    const last = lastResult();
+    if (obj?.type !== "dataset" && routeQuestion(about, datasets, !!last).kind === "explain") {
+      cellStatus(c, "Explaining the latest result…");
+      c.answer = await assistant.explain(about, last.ds, last.wf.title ?? "", last.reply.tables, last.wf, { size: S.size, onText: (x) => cellStatus(c, x ? `${x.slice(-160)}` : "The language model is writing…") });
+      return;
+    }
+    const validate = async (wf) => (await ensurePool()).validate(wf);
+    const out = await assistant.ask(about, { size: S.size, datasets, modules: S.defs, validate,
+      onStatus: (x) => cellStatus(c, x), onText: (x) => cellStatus(c, `The language model is writing… ${x.length} characters`) });
+    // A question that fits no source after a run is about the result (A6b benchmark).
+    if (out.kind === "none" && out.reason === "unrelated" && !obj && S.results.model && !S.results.model.errors) { await askTables(c, q, "The main result of the model", resultFacts(), { simulation: isSimulation() }); return; }
+    if (out.kind === "none") { c.text = out.text; return; }
+    c.notes = [`Source: ${out.ds.title} (${out.how}).`, ...out.notes];
+    c.warnings = out.warnings;
+    if (out.errors.length) { c.text = `The pipeline it wrote is not valid (${out.errors.length} problem(s)), so it was not run. Rephrase the question, or edit it in the pipeline of this answer.`; c.notes.push(...out.errors); return; }
+    snapshot("analysis");
+    const a = S.model.analyses[0];
+    a.pipeline = out.workflow; a.pipeline.__defs = S.defs; a.origin = "question"; a.question = q;
+    S.sel.analysis = out.workflow.steps.at(-1)?.id ?? null;
+    changedAll();
+    log("INFO", "assistant", `analysis “${out.workflow.title}” made from the question (${out.workflow.steps.length} steps)`);
+    cellStatus(c, "Running the analysis…");
+    await runPipeline("analysis", { into: c });
+    const reply = S.results.analysis;
+    if (!reply) { c.text = "The analysis was made but its run failed; see the log and the pipeline of this answer."; return; }
+    const main = Object.values(reply.tables ?? {}).at(-1);
+    c.text = `Analysis “${out.workflow.title}” made and run${main ? `: ${fmt.format(main.num_rows)} row(s)` : ""}. Its steps are in the pipeline of this answer.`;
+    const size = modelForSize(S.size, assistant.gpuInfo ?? {}).size;
+    if (!out.fixed && TIER[size] >= 2) {
+      cellStatus(c, "Explaining the result…");
+      c.answer = await assistant.explain(q, out.ds, out.workflow.title ?? "", reply.tables, out.workflow, { size: S.size, onText: (x) => cellStatus(c, x ? `${x.slice(-160)}` : "The language model is writing…") });
+    }
+  } catch (e) {
+    const msg = String(e?.message ?? e);
+    c.text = /device (was )?lost|DEVICE_HUNG/i.test(msg)
+      ? "The GPU dropped the language model (usually not enough GPU memory). Ask again, or choose a smaller size and close other GPU-heavy tabs."
+      : `The assistant failed: ${msg}`;
+    log("ERROR", "assistant", msg);
+    if (assistant.llm.broken) await assistant.unload().catch(() => {});
+  } finally {
+    c.status = "";
+    S.asking = false;
+    const dw = definitionWarning();
+    if (dw && !(c.notes ?? []).includes(dw) && c.object?.type !== "sources") c.notes = [dw, ...(c.notes ?? [])];
+    announce(`Answer ready: ${c.answer?.before ?? c.text ?? ""}`);
+    saveNotebook();
+    renderNotebooks();
+    showCell(c.n);
+    paintCmd();
+    llmReady();
+  }
+}
+
+// ------------------------------------------------------------ command bar (Ctrl+K)
+// One bar in the top bar, on every page. In a work mode it knows the object you
+// are looking at (the selected step or dataset); ✦ on an object sets it too.
+// What each intent of the registry does (ADR-0035, intents.js). The registry
+// recognises a command in any language of the phrase packs; this table acts.
+// QuoptStudio.intents() lists them all, QuoptStudio.do(id, params) runs one.
+const HANDLERS = {
+  run_model: () => runPipeline("model"),
+  run_analysis: () => runPipeline("analysis"),
+  go_notebook: () => (location.hash = "#output"),
+  go_log: () => (location.hash = "#log"),
+  go_data: () => (location.hash = "#data"),
+  go_scenarios: () => (location.hash = "#scenarios"),
+  go_pipeline: () => (location.hash = "#pipeline"),
+  go_analysis: () => (location.hash = "#analysis"),
+  go_model: () => (location.hash = "#model"),
+  go_overview: () => (location.hash = "#"),
+  delete_cell: ({ n }) => { location.hash = "#output"; deleteCells([Number(n)]); },
+  restore_run_pipeline: ({ n }) => restoreRunPipeline(Number(n)),
+  delete_answers: () => { location.hash = "#output"; deleteCells(S.cells.filter((c) => c.kind === "ask").map((c) => c.n)); },
+  restore_cells: () => { location.hash = "#output"; restoreCells(); },
+  // A6: export the result as a file, and change how the chart draws (AI-first, ADR-0027).
+  export_result: ({ format } = {}) => exportResult(format === "csv" ? "csv" : "xlsx"),
+  chart_type: ({ type, step = null, ...extra }) => setChartType(type, step, extra),
+  // "Add Germany graphs the same way as the Netherlands" (A6b): copy a branch with another filter value.
+  copy_branch: ({ request }) => copyBranchCommand(request),
+  help: () => slashHelp(),
+  where_am_i: () => orient(true),
+  theme_dark: () => applyTheme("dark"),
+  theme_light: () => applyTheme("light"),
+  text_mode: () => {
+    applyTextMode(!document.body.classList.contains("textmode")); location.hash = "#output";
+    const on = document.body.classList.contains("textmode");
+    setTimeout(() => announce(on ? "Text mode on: charts are tables in the notebook." : "Text mode off."), 400); // after the page change, which a screen reader reads first
+  },
+  explain_model: () => ask(byId.explain_model.question),
+  describe_chart: () => { const o = QS_API.objects().chart; return o ? ask(`Describe the chart ${o.label}`, o) : ask("Describe the main result"); },
+  scenarios: () => ask(byId.scenarios.question),
+  // Steps (STEP_CATALOGUE §7.5: describe, read the result, set parameters).
+  // A21: the assistant writes a Python step for a need no form covers. It is added
+  // unapproved: it runs only after the person has read the code in the step pane
+  // and pressed Approve code (ADR-0013); no tool can approve it.
+  write_code_step: ({ description, code, pipeline, after } = {}) => {
+    if (!String(description ?? "").trim()) throw new Error("description: say in a sentence what the step does");
+    if (!String(code ?? "").trim()) throw new Error("code: the Python code of the step (data is a dict of columns; set result)");
+    const r = HANDLERS.add_step({ module: "code.generated", params: { description: String(description), code: String(code) }, pipeline, after });
+    return { ...r, approved: false, next: "The person must read the code in the step pane and press Approve code; then run the pipeline. read_step shows the result after the run." };
+  },
+  import_xmile_model: async ({ content, path, pipeline = "model" } = {}) => {
+    let text = String(content ?? "");
+    if (!text.trim()) {
+      if (!path) throw new Error("give the XMILE model: content (the text of a .xmile, .stmx or .itmx file) or path (a file next to the model)");
+      path = modelPath(path); // relative to the workspace root, on this server only
+      text = await fetchText(path);
+    }
+    const doc = new DOMParser().parseFromString(text, "application/xml");
+    if (doc.querySelector("parsererror") || doc.documentElement.localName !== "xmile") throw new Error("this is no XMILE model: its root element must be <xmile>");
+    const spec = [...doc.documentElement.children].find((e) => e.localName === "sim_specs");
+    const val = (n) => { const e = spec && [...spec.children].find((x) => x.localName === n); return e && e.textContent.trim() !== "" ? { v: Number(e.textContent), recip: e.getAttribute("reciprocal") === "true" } : null; };
+    const st = val("start"), sp = val("stop"), dt = val("dt");
+    const settings = { start: st?.v ?? 0, stop: sp?.v ?? 100, dt: dt ? (dt.recip ? 1 / dt.v : dt.v) : 1 };
+    const x = HANDLERS.add_step({ module: "io.xmile_source", params: content ? { content: text } : { path }, pipeline });
+    const sd = HANDLERS.add_step({ module: "sim.system_dynamics", params: { ...settings, save_every: Math.max(1, Math.round(1 / settings.dt)) }, pipeline });
+    const s = wfOf(pipeline).steps.find((y) => y.id === sd.step);
+    s.inputs = { equations: `${x.step}.equations`, constants: `${x.step}.constants`, tables: `${x.step}.tables` };
+    afterEdit(pipeline);
+    return { import_step: x.step, model_step: sd.step, settings, next: "Run the pipeline; read_step on the import step shows its report: what was renamed, approximated or not translated." };
+  },
+  // XMILE export (item 38): an Export SD model step next to a System dynamics step, with its inputs and settings.
+  export_xmile_model: ({ step, pipeline = "model", title, filename, time_units } = {}) => {
+    const wf = wfOf(pipeline), sds = wf.steps.filter((s) => s.module === "sim.system_dynamics");
+    const sd = step ? sds.find((s) => s.id === step) : sds[0];
+    if (!sd) throw new Error(step ? `there is no System dynamics step '${step}' in the ${pipeline} pipeline` : `the ${pipeline} pipeline has no System dynamics step to export`);
+    const p = sd.params ?? {};
+    const x = HANDLERS.add_step({ module: "out.xmile", params: { start: p.start ?? 0, stop: p.stop ?? 100, dt: p.dt ?? 1, title: title ?? wf.title ?? S.model?.title ?? "Model", ...(filename ? { filename } : {}), ...(time_units ? { time_units } : {}) }, pipeline });
+    const s = wf.steps.find((y) => y.id === x.step);
+    s.inputs = Object.fromEntries(Object.entries(sd.inputs ?? {}).filter(([k]) => ["equations", "constants", "tables"].includes(k)));
+    afterEdit(pipeline);
+    return { export_step: x.step, from: sd.id, settings: { start: s.params.start, stop: s.params.stop, dt: s.params.dt }, next: "Run the pipeline; the step then offers the .xmile file to download, and read_step shows its report." };
+  },
+  add_step: ({ module, params = {}, pipeline, after } = {}, q) => {
+    const def = findModule(S.latest, module);
+    if (!def) {
+      if (q) return ask(q); // "add the incomes up" is a question, not a step
+      throw new Error(`no step module “${module}”; QuoptStudio.do("list_modules") lists them`);
+    }
+    const kind = pipeline ?? (S.tab === "analysis" ? "analysis" : "model");
+    snapshot(kind);
+    const wf = wfOf(kind), step = addStep(wf, def);
+    // Read from `after`, or from the last step that passes data on: an export
+    // or a chart at the end gives a file or a picture, not the data.
+    const src = after ? wf.steps.find((x) => x.id === after)
+      : wf.steps.slice(0, -1).reverse().find((x) => !/^(out|viz)\./.test(x.module) && (findDef(S.defs, x.module, x.version)?.outputs ?? []).some((o) => o.type === "dataset"));
+    if (after && !src) throw new Error(`no step “${after}” to read from`);
+    const inName = def.inputs?.find((i) => i.type === "dataset")?.name;
+    const outName = src && findDef(S.defs, src.module, src.version)?.outputs?.find((o) => o.type === "dataset")?.name;
+    if (inName && outName) step.inputs = { ...(step.inputs ?? {}), [inName]: `${src.id}.${outName}` };
+    Object.assign(step.params, params);
+    S.sel[kind] = step.id; S.tab = kind;
+    if (kind === "model") S.dirty = true;
+    afterEdit(kind);
+    location.hash = kind === "analysis" ? "#analysis" : "#pipeline";
+    const problems = stepProblems(wfOf(kind), S.defs, S.model)[step.id] ?? [];
+    log("INFO", "editor", `Step “${step.id}” (${def.title}) added at the end of the ${kind} pipeline.${problems.length ? " To fix: " + problems.join(" ") : ""}`, step.id);
+    announce(`Step ${def.title} added${problems.length ? `; to fix: ${problems.join(" ")}` : ""}.`);
+    return { step: step.id, module: def.id, problems };
+  },
+  find_sources_for_question: (p) => findSourcesForQuestion(p),
+  find_public_sources: (f = {}) => findSources(f).slice(0, 25).map(({ id, name, maintainer, provider_type, themes, protocol, licence, licence_class, access, coverage, frequency, adapter, flag, used }) => ({ id, name, maintainer, provider_type, themes, protocol, licence, licence_class, access, coverage, frequency, guided: !!adapter, ...(flag ? { flag } : {}), ...(used ? { used_in_this_model: true } : {}) })),
+  read_public_source: ({ id }) => {
+    const s = (S.sources?.sources ?? []).find((x) => x.id === id);
+    if (!s) return { error: `no source '${id}' in the catalogue; find_public_sources lists them` };
+    return { ...s, how_to_add: s.adapter?.startsWith("sdmx:") ? `add_sdmx_data with provider ${s.adapter.slice(5)}` : s.adapter?.startsWith("jsonstat:") ? `office_search, office_table, then add_office_data with office ${s.adapter.slice(9)}` : s.adapter === "cbs" ? "cbs_search, cbs_table, cbs_preview, then add_cbs_data" : "no guided form: the person adds a file or address of it (add_data), after allowing its host", host_allowed: S.hosts.allows(s.api) };
+  },
+  cbs_search: ({ words }) => cbsSearch(words),
+  read_tour: () => { const tr = tourOf(); return tr ? { title: tr.title, open: !!S.tour, step: S.tour ? S.tour.i + 1 : null, steps: tr.steps.map((s, i) => ({ n: i + 1, title: s.title, action: s.action ?? null, ask: s.ask ?? null })) } : { text: "This model has no guided tour." }; },
+  add_tour_step: (p = {}) => tourChanged(addTourStep(S.model, checkAbout(p))),
+  edit_tour_step: ({ n, to, ...p } = {}) => { const r = editTourStep(S.model, n, checkAbout(p)); return tourChanged(to != null ? { ...r, ...moveTourStep(S.model, n, to) } : r); },
+  delete_tour_step: ({ n } = {}) => tourChanged(deleteTourStep(S.model, n)),
+  start_tour: () => { if (!startTour(true)) throw new Error("this model has no guided tour"); saveTour(); return { step: 1 }; },
+  tour_step: async ({ n, act = false }) => {
+    const tr = tourOf(); if (!tr) throw new Error("this model has no guided tour");
+    const i = Math.max(0, Math.min(tr.steps.length - 1, Number(n) - 1));
+    S.tour ??= { i }; S.tour.i = i; saveTour(); renderTour();
+    return { step: i + 1, title: tr.steps[i].title, ...(act ? await tourAct(i) : {}) };
+  },
+  read_report: async ({ step, pipeline = "model" } = {}) => {
+    const s = reportStep(step, pipeline);
+    const r = await buildReport(pipeline, s);
+    return { step: s.id, file: r.name, items: r.parts.map((p) => ({ caption: p.caption, kind: p.table ? "table" : p.svg ? "chart" : "error", text: p.text ?? p.error ?? null, rows: p.table?.num_rows ?? null })), markdown: r.markdown.slice(0, 20000) };
+  },
+  read_publication: async ({ step, pipeline = "model" } = {}) => {
+    const s = publishStep(step, pipeline), r = await buildPublication(pipeline, s);
+    return { step: s.id, file: r.name, audience: s.params?.audience ?? "public", include_data: !!s.params?.include_data, tour_steps: r.meta.tour.length,
+      sources: r.meta.sources.map((d) => ({ name: d.name, licence: d.licence ?? null })),
+      items: r.parts.map((p) => ({ caption: p.caption, kind: p.table ? "table" : p.svg ? "chart" : "error", text: p.text ?? p.error ?? null, rows: p.table?.num_rows ?? null })),
+      text: r.html.replace(/<style>[\s\S]*?<\/style>/, "").replace(/<svg[\s\S]*?<\/svg>/g, "[chart]").replace(/<a [^>]*href="data:[^"]*"[^>]*>/g, "<a>").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 12000) };
+  },
+  download_publication: async ({ step, pipeline = "model" } = {}) => {
+    const s = publishStep(step, pipeline), r = await buildPublication(pipeline, s);
+    const unlicensed = s.params?.include_data ? r.meta.sources.filter((d) => !d.licence).map((d) => d.name) : [];
+    download(r.name, r.html, "text/html");
+    log("INFO", "publish", `${r.name}: ${r.parts.length} items for ${s.params?.audience ?? "public"}${unlicensed.length ? `; data without a named licence: ${unlicensed.join(", ")}` : ""}`);
+    return { downloaded: r.name, items: r.parts.length, data_without_licence: unlicensed };
+  },
+  read_dashboard: async ({ step, pipeline = "model" } = {}) => {
+    const s = dashboardStep(step, pipeline), { all, parts, filters } = await dashboardParts(pipeline, s);
+    return { step: s.id, title: s.params?.title ?? "Dashboard", columns: s.params?.columns ?? 2,
+      filters: Object.entries(filters).map(([column, value]) => ({ column, value: value || null, values: filterValues(all, column).slice(0, 100) })),
+      items: parts.map((p, i) => ({ caption: p.caption, width: s.params?.items?.[i]?.width ?? 1, kind: p.table ? "table" : p.svg ? "chart" : "error", text: p.text ?? p.error ?? null, note: p.note ?? null,
+        rows: p.table?.num_rows ?? null, columns: p.table?.columns ?? null, first_rows: p.table?.rows.slice(0, 10) ?? null })) };
+  },
+  set_dashboard_filter: ({ step, column, value = "", pipeline = "model" } = {}) => {
+    const s = dashboardStep(step, pipeline);
+    if (!(s.params?.filters ?? []).includes(column)) throw new Error(`'${column}' is not a filter of this dashboard; its filters: ${(s.params?.filters ?? []).join(", ") || "none"}`);
+    setDashFilter(pipeline, s.id, column, value);
+    if (current() === "pipeline" || current() === "analysis") drawInspector(pipeline);
+    return { step: s.id, column, value: value || null };
+  },
+  download_dashboard: async ({ step, pipeline = "model" } = {}) => {
+    const s = dashboardStep(step, pipeline), { parts, filters } = await dashboardParts(pipeline, s);
+    const name = `${String(s.params?.title || "dashboard").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "dashboard"}.html`;
+    download(name, toDashboard(s.params ?? {}, parts, { model: S.model.title, at: new Date().toLocaleString(), filters }), "text/html");
+    return { downloaded: name, items: parts.length };
+  },
+  download_report: async ({ step, pipeline = "model" } = {}) => {
+    const s = reportStep(step, pipeline), r = await buildReport(pipeline, s);
+    download(r.name, r.text, r.md ? "text/markdown" : "text/html");
+    return { downloaded: r.name, items: r.parts.length };
+  },
+  end_tour: () => { saveTour(true); S.tour = null; renderTour(); return { closed: true }; },
+  list_terms: () => Object.entries(TERM_PAGES).map(([id, [module]]) => ({ id, page: module, words: PACKS.flatMap((p) => p.terms?.[id] ?? []) })),
+  read_term: async ({ term }) => { const e = await termFacts(term); if (!e) throw new Error(`no explanation for '${term}'; list_terms gives the terms`); return e; },
+  open_term: async ({ term }) => { const e = await termFacts(term); if (!e) throw new Error(`no explanation for '${term}'`); await openTerm(e.id, term); return { opened: e.id }; },
+  list_concepts: () => Object.entries(CONCEPTS).map(([id, c]) => ({ id, title: c.title, bases: Object.keys(c.bases) })).concat([{ relations: RELATIONS.map((r) => ({ relation: r, means: RELATION_TEXT[r] })) }]),
+  list_examples: async ({ words: w = "" } = {}) => {
+    const idx = S.modelIndex ?? await loadModelIndex(), q = String(w).toLowerCase().split(/\s+/).filter(Boolean);
+    const list = idx.models.filter((x) => q.every((t) => `${x.title} ${x.file} ${x.field}`.toLowerCase().includes(t)));
+    return { fields: idx.fields.map((f) => ({ ...f, models: list.filter((x) => x.field === f.id).length })).filter((f) => f.models), models: list, open_with: "open_model with the file" };
+  },
+  read_model_texts: () => ({ texts: editableTexts(S.model), notebook: S.cells.filter((c) => (c.kind === "run" && !c.errors) || c.kind === "ask").slice(0, 40).map((c) => ({ path: `cell.${c.n}.${c.kind === "ask" ? "question" : "title"}`, value: (c.kind === "ask" ? c.question : c.title) ?? "" })),
+    note: "Change a text with edit_model_text; locked texts are refused. Changes are a draft in this browser until the model is saved as a file." }),
+  edit_model_text: ({ path, value }) => editModelText(path, value ?? ""),
+  remember_alias: ({ word, variable }) => editModelText(`alias.${word}`, variable ?? "", { label: `the other name “${word}”` }),
+  show_chart_full_size: ({ variable = "" } = {}) => {
+    if (!variable) { $("chartzoom")?.close(); return { closed: true }; }
+    const v = String(variable).toLowerCase();
+    const keys = [...document.querySelectorAll("svg.chartsvg[data-chart]")].map((x) => x.dataset.chart).filter((k) => !k.startsWith("zoom:"));
+    const key = keys.filter((k) => k.split(":").at(-1).toLowerCase() === v || String(CHARTS.get(k)?.title ?? "").replace(/^★ /, "").toLowerCase() === v).at(-1);
+    if (!key) return { error: `no chart of ${variable} on screen; charts: ${[...new Set(keys.map((k) => k.split(":").at(-1)))].slice(0, 20).join(", ")}` };
+    return openChartZoom(key);
+  },
+  read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: S.gate?.why ?? null,
+    // Per size one line: may it be chosen here, and if not why; measured speed; slow (under 5 tokens/s).
+    sizes: Object.fromEntries(SIZES.map((z) => { const x = S.gate?.sizes?.[z] ?? {}, off = sizeOff(z);
+      return [z, [off ? `disabled: ${off}` : x.above ? "allowed, one size up (may be slow)" : "allowed", x.tps != null ? `${x.tps} tokens/s measured` : "", x.slow && !off ? "slow here" : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), context_tokens: assistant.contextTokens ?? null }),
+  set_load_at_start: ({ on = true } = {}) => {
+    try { localStorage.setItem("qs.autoload", on ? "1" : "0"); } catch { /* private mode */ }
+    $("set-autoload").checked = !!on;
+    log("INFO", "assistant", `load assistant at start: ${on ? "on" : "off"}`);
+    return { load_at_start: !!on, text: on ? "The assistant loads at start when its weights are in this browser and no other tab uses the GPU." : "The assistant loads at the first question that needs it." };
+  },
+  set_assistant_size: ({ size }) => {
+    if (!SIZES.includes(size)) return { error: `unknown size ${size}: choose XS, S, M, L or XL` };
+    if (sizeOff(size)) return { error: `${size} cannot be chosen here: ${sizeOff(size)}; this computer can use up to ${S.hwMax}` };
+    chooseSize(size);
+    return { size: S.size, loading: true };
+  },
+  set_main_variable: ({ variable }) => editModelText("main_variable", variable ?? "", { label: "the main chart" }),
+  read_review: () => ({ items: reviewList(S.model, relationsFacts().pairs), variables: variableChoices() }),
+  delete_relation: ({ a, b }) => { const r = removeRelation(S.model, a, b); S.dirty = true; remember(); render(); return r; },
+  make_tour: () => makeTour(),
+  review_concepts: () => { openReview(); return { items: reviewList(S.model, relationsFacts().pairs).length }; },
+  read_relations: () => { const f = relationsFacts(); return { text: f.text || "No two sources of one concept in this model.", relations: f.pairs, series: Object.fromEntries(Object.keys(S.model.data ?? {}).map((n) => [n, conceptFor(S.model, n)]).filter(([, c]) => c)) }; },
+  map_series: ({ data, concept }) => {
+    if (!S.model.data?.[data]) throw new Error(`no data '${data}' in this model`);
+    if (concept != null && !CONCEPTS[concept]) throw new Error(`unknown concept '${concept}'; known: ${Object.keys(CONCEPTS).join(", ")}`);
+    const ms = (S.model.mappings ??= {}); ms.series ??= {};
+    if (concept == null) delete ms.series[data]; else ms.series[data] = { ...(ms.series[data] ?? {}), concept };
+    S.dirty = true; remember(); renderMode(current());
+    return { data, concept: concept ?? null };
+  },
+  propose_relation: ({ a, b }) => { const r = storeProposal(S.model, a, b); S.dirty = true; remember(); renderMode(current()); return r; },
+  confirm_relation: ({ a, b, relation, note, by }) => { const r = confirmRelation(S.model, a, b, relation, { by: by || "user", note }); S.dirty = true; remember(); renderMode(current()); return r; },
+  office_search: ({ office, words }) => jsonstatSearch(String(office).toUpperCase(), words),
+  office_table: async ({ office, table }) => { const t = await jsonstatTable(String(office).toUpperCase(), table); return { ...t, vars: t.vars.map((v) => ({ ...v, codes: v.codes.slice(0, 150), ...(v.codes.length > 150 ? { more_codes: v.codes.length - 150 } : {}) })) }; },
+  add_office_data: (p) => addJsonstatData(p).then(() => ({ ok: true, name: p.name })),
+  cbs_table: async ({ table }) => { const t = await cbsTable(table); return { ...t, dims: t.dims.map((d) => ({ ...d, codes: d.codes.slice(0, 150), ...(d.codes.length > 150 ? { more_codes: d.codes.length - 150 } : {}) })) }; },
+  cbs_preview: ({ table, filter = {}, measures }) => cbsPreview({ table, filter, ...(measures?.length ? { measures } : {}) }),
+  add_cbs_data: (p) => addCbsData(p).then(() => ({ ok: true, name: p.name })),
+  add_sdmx_data: ({ name, provider, flow, key = "all", start, title }) => addData(name, null, sdmxEntry({ provider: String(provider).toUpperCase(), flow, key, ...(start ? { start: String(start) } : {}) }, title ? { title } : {}), { lenient: true }).then(() => ({ ok: true, name })),
+  add_data: ({ name, source }) => addData(name, source).then(() => ({ ok: true, name })),
+  list_model_file_data: async ({ path }) => { const { model } = parseModel(await fetchText(path)); return Object.entries(model.data ?? {}).map(([n, e]) => ({ name: n, title: e.title ?? n, kind: e.embedded ? "embedded" : isRemote(e.source) ? "remote" : isUpload(e.source) ? "file from a computer" : "workspace file", licence: e.licence })); },
+  copy_model_file_data: async ({ path, name }) => { const { model } = parseModel(await fetchText(path)); const e = model.data?.[name]; if (!e) return { error: `${path} has no data '${name}'` }; await addData(name, null, JSON.parse(JSON.stringify(e)), { lenient: true }); return { ok: true, name }; },
+  add_table_data: (p) => addTableData(p),
+  embed_data: (p) => embedData(p),
+  read_data_rows: async ({ name, n = 20 }) => {
+    // the catalogue's data, or a table stored in the model file
+    const d = S.datasets.find((x) => x.name === name) ?? (S.model.data?.[name]?.embedded ? { name, embedded: true } : null);
+    if (!d) throw new Error(`no data named '${name}'; the model has ${Object.keys(S.model.data ?? {}).join(", ") || "none"}`);
+    const t = d.embedded ? { schema: S.model.data[name].embedded.columns.map((c) => ({ name: typeof c === "string" ? c : c.name })), rows: S.model.data[name].embedded.rows.slice(0, n) } : await readHead(d, Math.min(200, Math.max(1, n)));
+    return { columns: t.schema.map((f) => f.name), rows: t.rows.slice(0, n) };
+  },
+  open_add_data: ({ from } = {}) => { S.dataView = { ...(S.dataView ?? {}), add: true }; if (ADD_FROM.some(([k]) => k === from)) S.addFrom = from; location.hash = "#data"; if (current() === "data") renderData(); return { ok: true }; },
+  list_data_hosts: () => S.hosts ? ({ trusted: S.hosts.trusted, added: S.hosts.added() }) : ({ trusted: [], added: [], note: "The app is still starting; ask again in a moment." }),
+  add_data_host: ({ host }) => addDataHost(host),
+  remove_data_host: ({ host }) => ({ added: removeDataHost(host) }),
+  open_model: async ({ path }) => {
+    try { await openFromURL(path); location.hash = "#home"; return { opened: S.source, title: S.model.title }; }
+    catch (e) { const x = reportError(e, "open model"); return { error: `${x.title}. ${x.fix}`, kind: x.kind }; }
+  },
+  read_diagnostics: async () => ({ errors: S.errors.map(({ ms, ...e }) => e), online: navigator.onLine, text: await diagnostics() }),
+  list_drafts: async () => { await S.draftKept?.catch(() => null); return refreshDrafts().then((l) => l.map((d) => ({ ...d, open: d.source === S.source }))); },
+  open_draft: ({ source }) => openDraft(source),
+  read_tabs: () => tabStatus(),
+  take_over_editing: () => takeOverEditing(),
+  use_assistant_here: () => useAssistantHere(),
+  discard_draft: ({ source }) => discardDraft(source),
+  read_version: () => ({ version: APP_VERSION, experimental: true, updated_from: S.updatedFrom ?? null, removed_old_model_files: S.pruned?.removed?.length ?? 0, changelog: S.changelog ? helpMd("changes") : "The change log could not be loaded." }),
+  list_help: () => ({ topics: TOPICS.map((x) => ({ id: x.id, title: x.title })), experimental: true, version: S.site.version }),
+  read_help: ({ topic } = {}) => { const x = topicOf(topic ?? ""); if (!x) throw new Error(`No Help topic '${topic}'. Topics: ${TOPICS.map((y) => y.id).join(", ")}`); return { id: x.id, title: x.title, text: helpMd(x.id) }; },
+  open_help: ({ topic } = {}) => { const x = openHelp(topic ?? "start"); return { opened: x.id, title: x.title }; },
+  read_support: () => ({ ...(S.support ?? supportReport(detectEnv(window))), requirements: "Help › System requirements (read_help with topic requirements)" }),
+  storage_status: async () => {
+    const est = await navigator.storage?.estimate?.().catch(() => null);
+    return { drafts: S.drafts?.kind ?? "none", persisted: S.persisted ?? (await navigator.storage?.persisted?.().catch(() => null)) ?? null,
+      usage: est?.usage ?? null, quota: est?.quota ?? null, lastError: S.drafts?.lastError ?? null, unsavedChanges: !!S.dirty };
+  },
+  find_steps: ({ query, category } = {}) => {
+    if (category != null && !CATEGORIES.some((c) => c.id === category || c.title === category)) throw new Error(`unknown category '${category}'; known: ${CATEGORIES.map((c) => c.id).join(", ")}`);
+    const cat = CATEGORIES.find((c) => c.id === category || c.title === category);
+    const pool = cat ? S.latest.filter((d) => categoryOf(d.id) === cat) : S.latest;
+    const list = String(query ?? "").trim() ? searchSteps(pool, query).map((h) => h.def) : pool;
+    // the steps first: the language model reads the start of a long answer
+    return { steps: list.map((d) => ({ id: d.id, title: d.title, category: categoryOf(d.id).title, description: d.description, page: !!S.pageFile?.[d.id] })),
+      categories: CATEGORIES.filter((c) => c.id !== "other").map((c) => ({ id: c.id, title: c.title, contains: c.text })) };
+  },
+  list_modules: () => S.latest.map((d) => ({ id: d.id, version: d.version, title: d.title, aliases: d.aliases ?? [], description: d.description, kind: d.kind, params: d.params, page: S.pageFile[d.id] ?? null })),
+  explain_step_result: ({ step, output = null, pipeline = "model" } = {}) => stepResultFacts(pipeline === "analysis" ? "analysis" : "model", step, output),
+  read_step: ({ step, pipeline = "model" } = {}) => {
+    const wf = wfOf(pipeline), s = wf?.steps.find((x) => x.id === step);
+    if (!s) throw new Error(`no step “${step}” in the ${pipeline} pipeline; steps: ${(wf?.steps ?? []).map((x) => x.id).join(", ")}`);
+    const tables = Object.entries(S.results[pipeline]?.tables ?? {}).filter(([k]) => k.startsWith(`${s.id}.`))
+      .map(([k, v]) => ({ name: k, columns: (v.schema ?? []).map((f) => f.name), rows: (v.rows ?? []).slice(0, 20), num_rows: v.num_rows }));
+    const sm = S.results[pipeline]?.samples?.[s.id];
+    return { id: s.id, module: s.module, version: s.version, title: findDef(S.defs, s.module, s.version)?.title ?? s.module, inputs: s.inputs ?? {}, params: s.params ?? {},
+      problems: stepProblems(wf, S.defs, S.model)[s.id] ?? [], results: tables, ran: !!S.results[pipeline],
+      // A source or transform that streams keeps no whole table: give the rows the run sampled (first rows, row count).
+      ...(sm && !tables.length ? { sample: { columns: sm.columns, rows: (sm.rows ?? []).slice(0, 20), num_rows: sm.num_rows } } : {}) };
+  },
+  set_params: ({ step, params = {}, pipeline = "model" } = {}) => {
+    const wf = wfOf(pipeline), s = wf?.steps.find((x) => x.id === step);
+    if (!s) throw new Error(`no step “${step}” in the ${pipeline} pipeline`);
+    snapshot(pipeline);
+    s.params ??= {};
+    for (const [k, v] of Object.entries(params)) { if (v === null) delete s.params[k]; else s.params[k] = v; }
+    if (pipeline === "model") S.dirty = true;
+    afterEdit(pipeline);
+    const problems = stepProblems(wfOf(pipeline), S.defs, S.model)[s.id] ?? [];
+    log("INFO", "editor", `Parameters of “${s.id}” set: ${JSON.stringify(params)}.${problems.length ? " To fix: " + problems.join(" ") : ""}`, s.id);
+    return { step: s.id, params: s.params, problems };
+  },
+};
+// ------------------------------------------------------------ the tool loop's tools (owner, 2026-12-20)
+// The tools of tool-meta.js AGENT_INTENTS: small, exact, bounded answers for the
+// language model (and for scripts, QuoptStudio.do). The app computes; a tool
+// never asks the language model. Changes keep the workspace undo (tool_undo).
+const toolUndo = { done: [], undone: [] }; // model snapshots around changes made by tools
+const MODEL_KEYS = ["title", "description", "data", "catalogues", "variants", "scenarios", "mappings", "pipeline", "analyses", "assistant", "tour", "notebook", "provenance"];
+function modelSnap() {
+  const m = JSON.parse(serializeModel(S.model));
+  return JSON.stringify(Object.fromEntries(MODEL_KEYS.filter((k) => k in m).map((k) => [k, m[k]])));
+}
+function restoreSnap(text) {
+  const snap = JSON.parse(text);
+  for (const k of MODEL_KEYS) { if (k in snap) S.model[k] = snap[k]; else delete S.model[k]; }
+  S.model.pipeline.__defs = S.defs;
+  for (const a of S.model.analyses ?? []) if (a.pipeline) a.pipeline.__defs = S.defs;
+  S.dirty = true;
+  afterEdit("model"); afterEdit("analysis");
+  remember();
+  renderMode(current());
+}
+// Run a changing tool so that `undo` can take it back as one step.
+async function withUndo(id, fn) {
+  const before = modelSnap();
+  const out = await fn();
+  const after = modelSnap();
+  if (after !== before) { toolUndo.done.push({ id, before, after }); toolUndo.undone = []; if (toolUndo.done.length > 30) toolUndo.done.shift(); }
+  return out;
+}
+const toolKind = (k) => (k === "analysis" ? "analysis" : "model");
+const lc = (s) => String(s ?? "").trim().toLowerCase();
+
+// The variables of the open model: a System dynamics step's structure (after a
+// run) or its equations and constants (before), else the labels of a model with
+// a why-analysis (World3). [{name, title, kind, units, equation, reads, doc}]
+function modelVariables() {
+  const out = new Map();
+  const add = (v) => { if (v.name && !out.has(lc(v.name))) out.set(lc(v.name), v); };
+  for (const s of S.model.pipeline?.steps ?? []) {
+    if (s.module !== "sim.system_dynamics") continue;
+    const st = S.results.model?.tables?.[`${s.id}.structure`];
+    if (st) {
+      const c = Object.fromEntries(st.schema.map((f, i) => [f.name, i]));
+      for (const r of st.rows) add({ name: r[c.name], title: r[c.title] ?? r[c.name], kind: r[c.kind], units: r[c.units] ?? "", equation: r[c.equation] ?? "", reads: String(r[c.reads] ?? "").split(",").map((x) => x.trim()).filter(Boolean), doc: r[c.doc] ?? "", step: s.id });
+      continue;
+    }
+    const emb = (ref) => { const src = ref && S.model.pipeline.steps.find((x) => x.id === String(ref).split(".")[0]); return src && S.model.data?.[src.params?.data]?.embedded; };
+    const eq = emb(s.inputs?.equations), k = emb(s.inputs?.constants);
+    const rowsOf = (e) => (e ? e.rows.map((r) => Object.fromEntries(e.columns.map((col, i) => [typeof col === "string" ? col : col.name, r[i]]))) : []);
+    const eqs = rowsOf(eq), consts = rowsOf(k);
+    const names = [...eqs.map((r) => r.name), ...consts.map((r) => r.name)].filter(Boolean);
+    const readsOf = (r) => r.kind === "stock" ? [...String(r.inflows ?? "").split(","), ...String(r.outflows ?? "").split(",")].map((x) => x.trim()).filter(Boolean)
+      : names.filter((n) => n !== r.name && new RegExp(`(^|[^A-Za-z0-9_])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^A-Za-z0-9_])`).test(String(r.equation ?? "")));
+    for (const r of eqs) add({ name: r.name, title: r.doc || r.name, kind: r.kind, units: r.units ?? "", equation: String(r.equation ?? ""), reads: readsOf(r), doc: r.doc ?? "", step: s.id });
+    for (const r of consts) add({ name: r.name, title: r.doc || r.name, kind: "constant", units: r.units ?? "", equation: String(r.value ?? ""), reads: [], doc: r.doc ?? "", step: s.id });
+  }
+  if (!out.size) for (const l of whyLabels()) add({ name: l.name, title: l.title, kind: "", units: (String(l.title).match(/\[([^\]]+)\]\s*$/) ?? [])[1] ?? "", equation: "", reads: [], doc: "" });
+  return [...out.values()];
+}
+function findVariable(name) {
+  const vs = modelVariables(), q = lc(name).replace(/^\[|\]$/g, "");
+  const strip = (s) => lc(s).replace(/\s*\[[^\]]*\]\s*$/, "");
+  return vs.find((v) => lc(v.name) === q) ?? vs.find((v) => strip(v.title) === strip(q)) ?? vs.find((v) => lc(v.title).includes(q) && q.length >= 3)
+    ?? (S.model.assistant?.aliases?.[q] ? vs.find((v) => v.name === S.model.assistant.aliases[q]) : null) ?? null;
+}
+// The values of a variable in the last model run: {x, xs, ys} or null.
+function seriesOf(name) {
+  for (const [key, t] of Object.entries(S.results.model?.tables ?? {})) {
+    if (!t?.schema || t.schema.length < 2) continue;
+    const k = t.schema.findIndex((f, i) => i > 0 && lc(f.name) === lc(name));
+    if (k > 0 && t.rows?.length) return { key, x: t.schema[0].name, xs: t.rows.map((r) => r[0]), ys: t.rows.map((r) => r[k]) };
+  }
+  return null;
+}
+const round = (v) => (typeof v === "number" ? Math.round(v * 1e4) / 1e4 : v);
+function valueAt(sr, x) {
+  if (!sr) return null;
+  let best = 0;
+  sr.xs.forEach((v, i) => { if (Math.abs(v - x) < Math.abs(sr.xs[best] - x)) best = i; });
+  return { at: sr.xs[best], value: round(sr.ys[best]) };
+}
+function whyTargetOf(variable) {
+  if (!canExplain()) throw new Error("this model has no why-analysis (its solver has no explain module); read_series and read_variable give its values");
+  const labels = whyLabels(), v = findVariable(variable);
+  const hit = labels.find((l) => l.name === v?.name) ?? labels.find((l) => lc(l.name) === lc(variable) || lc(l.title) === lc(variable));
+  if (!hit) throw new Error(`no variable “${variable}” in this model; list_variables lists them`);
+  return { name: hit.name, title: hit.title };
+}
+async function runWhyChain(target, year) {
+  const wf = whyPipeline(S.model.pipeline, S.defs, target, year ?? null, "", { loop_names: S.model.assistant?.loop_names ?? {} });
+  const run = runnable(wf, S.model, S.baseDir);
+  delete run.__defs;
+  const reply = await (await ensurePool()).runWorkflow(JSON.stringify(run), { label: `assistant why ${target.name}` });
+  if (reply.errors) throw new Error(reply.errors[0]);
+  return (reply.tables?.["why.text"]?.rows ?? []).map((r) => String(r[0]));
+}
+function workspaceCard() {
+  const m = S.model, steps = m.pipeline?.steps ?? [], runs = S.cells.filter((c) => c.kind === "run"), last = runs[0];
+  const asks = S.cells.filter((c) => c.kind === "ask" && !c.status);
+  const sel = S.cmdCtx ? `${S.cmdCtx.type} ${S.cmdCtx.label ?? S.cmdCtx.id}` : S.sel[S.tab] ? `step ${S.sel[S.tab]} (${S.tab} pipeline)` : "nothing";
+  const data = Object.entries(m.data ?? {}).map(([k, d]) => d.title ? `${k} (${d.title})` : k);
+  return [
+    `Model: “${m.title || m.id}” (${isSimulation() ? "simulation" : "statistics"}), version ${m.version ?? 1}${S.dirty ? ", unsaved changes" : ""}.`,
+    `Page: ${current()}; selected: ${sel}.`,
+    `Pipeline: ${steps.length} step(s): ${steps.slice(0, 12).map((s) => s.id).join(", ")}${steps.length > 12 ? ", …" : ""}.`,
+    `Data: ${data.slice(0, 8).join(", ") || "none"}${data.length > 8 ? ", …" : ""}.`,
+    `Variants: ${Object.keys(m.variants ?? {}).join(", ") || "none"}; scenarios: ${Object.keys(m.scenarios ?? {}).join(", ") || "none"}.`,
+    last ? `Last run: cell [${last.n}] at ${last.at}${last.errors ? ", failed" : `, ${Number(last.seconds ?? 0).toFixed(1)} s`}${last.scenarios?.length ? `, with ${last.scenarios.length} scenario(s)` : ""}.` : "The model has not run in this session.",
+    `Notebook: ${runs.length} run(s), ${asks.length} answer(s). Language model: ${assistant.modelId ? `${S.size} loaded` : "not loaded"}.`,
+  ].join("\n");
+}
+// Short text of the latest answers, for follow-up questions ("and for 2020?").
+function recentAnswers(n = 2) {
+  return S.cells.filter((c) => c.kind === "ask" && !c.status).slice(0, n)
+    .map((c) => `[${c.n}] ${c.question}${c.object ? ` (about ${c.object.type} ${c.object.label ?? ""})` : ""} → ${String(cellPlain(c)).split("\n")[0].slice(0, 160)}`).join("\n");
+}
+const scenarioCell = () => S.cells.find((x) => x.kind === "run" && x.scenarios?.length);
+function variantCheck(name) { if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(name ?? ""))) throw new Error("a name is letters, digits and _, not starting with a digit"); }
+
+const AGENT_HANDLERS = {
+  read_workspace: () => ({ text: workspaceCard() }),
+  read_model: () => modelFacts(),
+  search_model: ({ words, limit = 10 } = {}) => {
+    const q = lc(words).split(/[^\p{L}\d_]+/u).filter((w) => w.length > 1);
+    if (!q.length) throw new Error("words: what to look for");
+    const hits = [];
+    const score = (...texts) => { const t = lc(texts.join(" ")); return q.filter((w) => t.includes(w)).length; };
+    for (const v of modelVariables()) hits.push({ type: "variable", id: v.name, line: `${v.title}${v.units ? ` [${v.units}]` : ""}${v.kind ? `, ${v.kind}` : ""}`, s: score(v.name, v.title, v.doc, v.equation) });
+    for (const [kind, wf] of [["model", S.model.pipeline], ["analysis", S.model.analyses?.[0]?.pipeline]]) for (const st of wf?.steps ?? []) hits.push({ type: `${kind} step`, id: st.id, line: `${stepLabel(st)} (${st.module})`, s: score(st.id, st.title, st.module, findDef(S.defs, st.module, st.version)?.title, JSON.stringify(st.params ?? {})) });
+    for (const [k, d] of Object.entries(S.model.data ?? {})) hits.push({ type: "data", id: k, line: d.title ?? k, s: score(k, d.title, d.description, (d.embedded?.columns ?? []).map((c) => (typeof c === "string" ? c : c.name)).join(" ")) });
+    for (const [k, v] of Object.entries(S.model.variants ?? {})) hits.push({ type: "variant", id: k, line: `${v.title ?? k} of ${v.of}, ${v.changes?.length ?? 0} change(s)`, s: score(k, v.title, v.of, JSON.stringify(v.changes ?? [])) });
+    for (const [k, v] of Object.entries(S.model.scenarios ?? {})) hits.push({ type: "scenario", id: k, line: `${v.title ?? k}: ${(v.variants ?? []).join(", ")}`, s: score(k, v.title, (v.variants ?? []).join(" ")) });
+    for (const t of editableTexts(S.model)) hits.push({ type: "text", id: t.path, line: String(t.value ?? "").slice(0, 80), s: score(t.path, t.value) });
+    const found = hits.filter((h) => h.s > 0).sort((a, b) => b.s - a.s).slice(0, Math.max(1, Math.min(25, limit)));
+    return found.length ? found.map(({ type, id, line }) => ({ type, id, line })) : { text: `Nothing in the model matches “${words}”.` };
+  },
+  list_variables: ({ words = "", offset = 0, limit = 25 } = {}) => {
+    const q = lc(words);
+    const vs = modelVariables().filter((v) => !q || lc(`${v.name} ${v.title} ${v.doc}`).includes(q));
+    if (!vs.length) return { text: modelVariables().length ? `No variable matches “${words}”.` : "This model has no variables of its own (it is not a simulation model); search_model or read_pipeline show its parts." };
+    const page = vs.slice(offset, offset + Math.min(50, limit));
+    return { text: `${vs.length} variable(s)${q ? ` matching “${words}”` : ""}; ${offset + 1}–${offset + page.length} shown.`, tables: { variables: { columns: ["name", "title", "kind", "units"], rows: page.map((v) => [v.name, v.title, v.kind, v.units]), num_rows: page.length } } };
+  },
+  read_variable: ({ variable, year = null } = {}) => {
+    const v = findVariable(variable);
+    if (!v) throw new Error(`no variable “${variable}” in this model; list_variables or search_model find it`);
+    const readers = modelVariables().filter((x) => x.reads.map(lc).includes(lc(v.name))).map((x) => x.name);
+    const sr = seriesOf(v.name);
+    const vals = sr ? { start: { [sr.x]: sr.xs[0], value: round(sr.ys[0]) }, end: { [sr.x]: sr.xs.at(-1), value: round(sr.ys.at(-1)) },
+      min: round(Math.min(...sr.ys.filter(Number.isFinite))), max: round(Math.max(...sr.ys.filter(Number.isFinite))), ...(year !== null ? { at: valueAt(sr, Number(year)) } : {}) } : null;
+    return { variable: v.name, title: v.title, kind: v.kind || null, units: v.units || null, equation: v.equation || null, reads: v.reads.join(", ") || null, read_by: readers.join(", ") || null, doc: v.doc || null,
+      values: vals ?? (S.results.model ? "not in the run output" : "the model has not run yet: run_model first") };
+  },
+  read_loops: ({ variable = "", limit = 8 } = {}) => {
+    const vs = modelVariables().filter((v) => v.kind);
+    if (!vs.length) return { text: canExplain() ? "This model's feedback loops come from its why-analysis: why_loops and why_dominance compute them for a variable." : "This model has no stock-and-flow structure, so it has no feedback loops to list." };
+    const rows = vs.map((v) => [v.name, v.kind, "", "", v.reads.join(",")]);
+    let loops = describeModel(rows).loops;
+    if (variable) { const t = findVariable(variable); if (!t) throw new Error(`no variable “${variable}”`); loops = loops.filter((l) => l.variables.map(lc).includes(lc(t.name))); }
+    const names = S.model.assistant?.loop_names ?? {};
+    const nameOf = (l) => Object.entries(names).find(([k]) => { const parts = canonicalLoop(k)?.split(" -> ") ?? []; return parts.length && parts.every((p) => l.variables.map(lc).includes(lc(p))) && parts.length - 1 === l.variables.length; })?.[1] ?? null;
+    return loops.length ? loops.slice(0, Math.min(20, limit)).map((l) => ({ loop: [...l.variables, l.variables[0]].join(" -> "), stocks: l.stocks.join(", ") || null, name: nameOf(l) }))
+      : { text: `No feedback loop${variable ? ` through ${variable}` : ""} in the structure.` };
+  },
+  read_series: ({ variable, from = null, to = null, every = null } = {}) => {
+    const v = findVariable(variable), sr = seriesOf(v?.name ?? variable);
+    if (!sr) throw new Error(S.results.model ? `“${variable}” is not in the output of the last run; list_variables lists the variables` : "the model has not run yet: run_model first");
+    const idx = sr.xs.map((x, i) => i).filter((i) => (from === null || sr.xs[i] >= from) && (to === null || sr.xs[i] <= to));
+    const step = Math.max(1, every ?? Math.ceil(idx.length / 12));
+    const pick = idx.filter((_, k) => k % step === 0 || k === idx.length - 1);
+    return { text: `${v?.title ?? variable}${v?.units && !String(v?.title ?? "").includes(`[${v.units}]`) ? ` [${v.units}]` : ""} from ${sr.xs[idx[0]]} to ${sr.xs[idx.at(-1)]}, every ${step}th of ${idx.length} values.`, tables: { series: { columns: [sr.x, v?.name ?? variable], rows: pick.map((i) => [sr.xs[i], round(sr.ys[i])]), num_rows: pick.length } } };
+  },
+  read_pipeline: ({ pipeline = "model" } = {}) => {
+    // with the step ids, which the other step tools take
+    const kind = toolKind(pipeline), f = pipelineFacts(kind), t = f.tables?.pipeline, ids = (wfOf(kind)?.steps ?? []).map((x) => x.id);
+    if (t) f.tables = { ...f.tables, pipeline: { ...t, columns: ["order", "id", ...t.columns.slice(2)], rows: t.rows.map((r, i) => [r[0], ids[i], ...r.slice(2)]) } };
+    return f;
+  },
+  read_module: ({ module } = {}) => {
+    const d = findModule(S.latest, module);
+    if (!d) throw new Error(`no step module “${module}”; find_steps searches them`);
+    const params = Object.entries(d.params?.properties ?? {}).map(([k, p]) => ({ name: k, type: p.enum ? p.enum.join("|") : p.type ?? "any", default: p.default ?? null, required: (d.params?.required ?? []).includes(k), about: String(p.description ?? p.title ?? "").slice(0, 100) }));
+    return { id: d.id, version: d.version, title: d.title, description: String(d.description ?? "").slice(0, 300), inputs: (d.inputs ?? []).map((i) => `${i.name} (${i.type})`).join(", ") || "none", outputs: (d.outputs ?? []).map((o) => `${o.name} (${o.type})`).join(", ") || "none", params };
+  },
+  read_result: ({ step = null, output = null, offset = 0, limit = 10, pipeline = "model" } = {}) => {
+    const kind = toolKind(pipeline), res = S.results[kind];
+    if (!step) return resultFacts();
+    if (!res) throw new Error(`the ${kind} pipeline has not run yet: run_model first`);
+    const keys = Object.keys(res.tables ?? {}).filter((k) => k.startsWith(`${step}.`));
+    const key = output ? `${step}.${output}` : keys[0];
+    const t = res.tables?.[key];
+    if (!t) throw new Error(keys.length ? `step ${step} has no output ${output}; it has ${keys.map((k) => k.slice(step.length + 1)).join(", ")}` : `no result of step “${step}” in the last ${kind} run`);
+    const rows = t.rows.slice(offset, offset + Math.min(40, limit));
+    return { text: `${key}: ${fmt.format(t.num_rows ?? t.rows.length)} row(s) × ${t.schema.length} column(s); rows ${offset + 1}–${offset + rows.length}${(t.num_rows ?? t.rows.length) > offset + rows.length ? ` (more with offset ${offset + rows.length})` : ""}.`,
+      tables: { [key]: { columns: t.schema.map((f) => f.name), rows: rows.map((r) => r.map(round)), num_rows: rows.length } } };
+  },
+  read_dataset: ({ name } = {}) => {
+    const d = datasetsOfModel().find((x) => lc(x.name) === lc(name) || lc(x.id) === lc(name) || lc(x.title) === lc(name));
+    if (!d) throw new Error(`no data “${name}” in this model; read_model lists its data`);
+    return datasetFacts({ type: "dataset", id: d.id, name: d.name, label: d.title });
+  },
+  read_run: ({ pipeline = "model" } = {}) => (toolKind(pipeline) === "model" ? runFacts() : pipelineFacts("analysis")),
+  list_runs: () => {
+    const runs = S.cells.filter((c) => c.kind === "run");
+    return runs.length ? runs.slice(0, 20).map((c) => ({ cell: c.n, at: c.at, seconds: round(Number(c.seconds ?? 0)), failed: !!c.errors, scenarios: c.scenarios?.length ?? 0, title: c.title ?? null })) : { text: "No run in the notebook yet." };
+  },
+  read_log: ({ level = null, step = null, last = 15 } = {}) => {
+    const lines = S.log.filter((l) => (!level || lc(l.level) === lc(level)) && (!step || l.step === step)).slice(0, Math.min(50, last));
+    return lines.length ? { text: lines.map((l) => `${l.t} ${l.level} ${l.source}${l.step ? ` [${l.step}]` : ""}: ${l.msg}`).join("\n") } : { text: "No such log lines." };
+  },
+  list_cells: ({ offset = 0, limit = 10 } = {}) => {
+    const cells = S.cells.slice(offset, offset + Math.min(30, limit));
+    return cells.length ? cells.map((c) => ({ n: c.n, kind: c.kind, at: c.at, question: c.question ?? c.title ?? null, outcome: String(c.kind === "run" ? (c.errors ? "failed" : `${Number(c.seconds ?? 0).toFixed(1)} s`) : cellPlain(c)).split("\n")[0].slice(0, 120) })) : { text: "The notebook is empty." };
+  },
+  read_cell: ({ n } = {}) => {
+    const c = S.cells.find((x) => x.n === Number(n));
+    if (!c) throw new Error(`no cell ${n}; list_cells lists them`);
+    return { n: c.n, kind: c.kind, at: c.at, question: c.question ?? null, title: c.title ?? null, text: cellPlain(c) || null, chain: c.chain?.slice(0, 8).join("\n") ?? null,
+      tables: Object.fromEntries(Object.entries(c.tables ?? {}).slice(0, 2)), errors: c.errors ?? null };
+  },
+  read_variants: () => {
+    const vs = Object.entries(S.model.variants ?? {});
+    return vs.length ? vs.map(([k, v]) => ({ name: k, of: v.of, title: v.title ?? null, changes: (v.changes ?? []).map((c) => `${c.match ? Object.values(c.match).join("/") : `row ${c.row}`} ${c.column}: ${c.was} -> ${c.value}`).join("; ") || "none yet" }))
+      : { text: "No variants. create_variant makes one of a table stored in the model." };
+  },
+  read_scenarios: () => {
+    const sc = Object.entries(S.model.scenarios ?? {});
+    if (!sc.length) return { text: "No scenarios. create_scenario makes one from variants." };
+    const cell = scenarioCell();
+    const f = cell ? scenarioFacts(cell) : null;
+    return { text: `${sc.length} scenario(s): ${sc.map(([k, v]) => `${k} (${v.title ?? k}; variants ${(v.variants ?? []).join(", ") || "none"})`).join("; ")}.${f ? ` ${f.text}` : " They run after the next model run."}`, notes: f?.notes ?? [], tables: f?.tables ?? {} };
+  },
+  compute: ({ op, a, b, label_a = "a", label_b = "b" } = {}) => {
+    const x = Number(a), y = Number(b);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("a and b must be numbers");
+    const r = (v) => Math.round(v * 1e4) / 1e4;
+    if ((op === "ratio" || op === "share" || op === "percent_change") && y === 0) throw new Error("b is 0: no ratio, share or percent change");
+    const out = op === "difference" ? { result: r(x - y), text: `${label_a} − ${label_b} = ${r(x - y)}` }
+      : op === "ratio" ? { result: r(x / y), text: `${label_a} / ${label_b} = ${r(x / y)} (times)` }
+      : op === "percent_change" ? { result: r((100 * (x - y)) / Math.abs(y)), text: `from ${label_b} (${y}) to ${label_a} (${x}): ${r((100 * (x - y)) / Math.abs(y))}%` }
+      : op === "share" ? { result: r((100 * x) / y), text: `${label_a} is ${r((100 * x) / y)}% of ${label_b}` } : null;
+    if (!out) throw new Error("op is difference, ratio, percent_change or share");
+    return out;
+  },
+  compare_scenarios: ({ variable = null } = {}) => {
+    if (!Object.keys(S.model.scenarios ?? {}).length) return { text: "This model has no scenarios; create_scenario makes one." };
+    const cell = scenarioCell();
+    if (!cell) return { text: "The scenarios have not run yet: run_model runs them next to the base." };
+    if (!variable) return scenarioFacts(cell);
+    const v = findVariable(variable);
+    return chartRunFacts({ type: "chart", variable: v?.name ?? variable, label: v?.title ?? variable, id: `cell${cell.n}:${v?.name ?? variable}` });
+  },
+  why_chain: async ({ variable, year = null } = {}) => ({ text: (await runWhyChain(whyTargetOf(variable), year)).join("\n") }),
+  ...Object.fromEntries([["why_causes", "causes"], ["why_loops", "loops"], ["why_loop_score", "loop_score"], ["why_compare", "compare"], ["why_dominance", "dominance"]].map(([id, t]) => [id,
+    async ({ variable, from = null, to = null, loop = null } = {}) => {
+      const target = whyTargetOf(variable);
+      return { text: (await runWhyTool({ target }, { tool: t, target: target.name, from, to, loop })).join("\n") };
+    }])),
+  ask_analysis: async ({ question, dataset = null } = {}) => {
+    let datasets = promptDatasets(S.model, S.datasets);
+    if (dataset) datasets = datasets.filter((d) => lc(d.name) === lc(dataset) || lc(d.title) === lc(dataset));
+    if (!(assistant.gpuInfo?.ok)) throw new Error("no language model in this browser: ask_analysis needs one to write the analysis");
+    if (!datasets.length) throw new Error(dataset ? `no readable data “${dataset}”` : "this model has no data file the question form can read (its tables are stored in the model file: read_dataset and read_result answer from them)");
+    const validate = async (wf) => (await ensurePool()).validate(wf);
+    const out = await assistant.ask(String(question ?? ""), { size: S.size, datasets, modules: S.defs, validate });
+    if (out.kind !== "workflow") return { text: out.text ?? "No analysis could be made for this question." };
+    if (out.errors?.length) return { text: `The analysis is not valid: ${out.errors.slice(0, 3).join("; ")}` };
+    const run = runnable(out.workflow, S.model, S.baseDir);
+    delete run.__defs;
+    const reply = await (await ensurePool()).runWorkflow(JSON.stringify(run), { label: "assistant analysis" });
+    if (reply.errors) throw new Error(reply.errors[0]);
+    const [key, t] = Object.entries(reply.tables ?? {}).at(-1) ?? [];
+    return { text: `Analysis “${out.workflow.title}” on ${out.ds.title}: ${out.workflow.steps.map((s) => s.module).join(" → ")}.`, tables: key ? { [key]: t } : {} };
+  },
+  run_scenario: async ({ name } = {}) => {
+    if (!S.model.scenarios?.[name]) throw new Error(`no scenario “${name}”; read_scenarios lists them`);
+    await runPipeline("model");
+    const cell = scenarioCell();
+    const s = cell?.scenarios?.find((x) => x.name === name);
+    if (!s) throw new Error("the run made no scenario results; read_log says why");
+    if (s.errors) throw new Error(`scenario ${name} failed: ${s.errors[0]}`);
+    const f = scenarioFacts(cell);
+    return { text: `Scenario ${name} (${s.title}) ran with ${s.variants.join(", ") || "no variants"} in ${round(s.seconds)} s. ${f.text}`, notes: f.notes ?? [], tables: f.tables ?? {} };
+  },
+  remove_step: ({ step, pipeline = "model" } = {}) => {
+    const kind = toolKind(pipeline), wf = wfOf(kind);
+    if (!wf.steps.some((s) => s.id === step)) throw new Error(`no step “${step}” in the ${kind} pipeline`);
+    snapshot(kind); removeStep(wf, step); if (kind === "model") S.dirty = true; afterEdit(kind);
+    const problems = Object.entries(stepProblems(wfOf(kind), S.defs, S.model)).filter(([, p]) => p.length).map(([id, p]) => `${id}: ${p.join(" ")}`);
+    log("INFO", "editor", `Step “${step}” removed from the ${kind} pipeline.`);
+    return { removed: step, problems };
+  },
+  move_step: ({ step, by, pipeline = "model" } = {}) => {
+    const kind = toolKind(pipeline), wf = wfOf(kind);
+    if (!wf.steps.some((s) => s.id === step)) throw new Error(`no step “${step}” in the ${kind} pipeline`);
+    snapshot(kind);
+    const dir = Math.sign(by) || 0;
+    for (let k = 0; k < Math.abs(by); k++) if (!moveStep(wf, step, dir)) { undo(kind); throw new Error(`step ${step} cannot move ${by > 0 ? "down" : "up"} that far: a step may not come before what it reads`); }
+    if (kind === "model") S.dirty = true; afterEdit(kind);
+    return { step, position: wfOf(kind).steps.findIndex((s) => s.id === step) + 1 };
+  },
+  connect_step: ({ step, input, output, pipeline = "model" } = {}) => {
+    const kind = toolKind(pipeline), wf = wfOf(kind), s = wf.steps.find((x) => x.id === step);
+    if (!s) throw new Error(`no step “${step}” in the ${kind} pipeline`);
+    const def = findDef(S.defs, s.module, s.version);
+    if (def?.inputs && !def.inputs.some((i) => i.name === input)) throw new Error(`step ${step} has no input ${input}; it has ${def.inputs.map((i) => i.name).join(", ") || "none"}`);
+    const [from, out] = String(output).split(".");
+    const src = wf.steps.find((x) => x.id === from);
+    if (!src || !out) throw new Error(`output is step.output, such as ${wf.steps[0]?.id ?? "source"}.data`);
+    const sdef = findDef(S.defs, src.module, src.version);
+    if (sdef?.outputs && !sdef.outputs.some((o) => o.name === out)) throw new Error(`step ${from} has no output ${out}; it has ${sdef.outputs.map((o) => o.name).join(", ")}`);
+    if (wf.steps.indexOf(src) > wf.steps.indexOf(s)) throw new Error(`step ${from} comes after ${step}; move_step first`);
+    snapshot(kind); s.inputs = { ...(s.inputs ?? {}), [input]: `${from}.${out}` }; if (kind === "model") S.dirty = true; afterEdit(kind);
+    return { step, inputs: s.inputs, problems: stepProblems(wfOf(kind), S.defs, S.model)[step] ?? [] };
+  },
+  rename_step: ({ step, id = null, title = null, pipeline = "model" } = {}) => {
+    const kind = toolKind(pipeline), wf = wfOf(kind);
+    if (!wf.steps.some((s) => s.id === step)) throw new Error(`no step “${step}” in the ${kind} pipeline`);
+    if (!id && !title) throw new Error("give id, title or both");
+    snapshot(kind);
+    if (id && !renameStep(wf, step, id)) { undoDrop(kind); throw new Error(`“${id}” cannot be a step id here (taken, or holds a dot or a space)`); }
+    if (title) wf.steps.find((s) => s.id === (id ?? step)).title = String(title);
+    if (kind === "model") S.dirty = true; afterEdit(kind);
+    return { step: id ?? step, title: title ?? null };
+  },
+  build_pipeline: async ({ ops = [], pipeline = "model" } = {}) => {
+    const kind = toolKind(pipeline);
+    if (!Array.isArray(ops) || !ops.length) throw new Error("ops: a list of step changes");
+    const copy = JSON.stringify(stripPriv(wfOf(kind))), depth = undoStack[kind].length, done = [];
+    const OPS = { add: "add_step", remove: "remove_step", move: "move_step", connect: "connect_step", rename: "rename_step", set_params: "set_params" };
+    try {
+      for (const [i, o] of ops.entries()) {
+        const h = OPS[o?.op];
+        if (!h) throw new Error(`op ${i + 1}: op is ${Object.keys(OPS).join(", ")}`);
+        const { op, ...args } = o; void op;
+        done.push({ op: o.op, ...(await (h === "add_step" ? HANDLERS.add_step({ ...args, pipeline: kind }) : AGENT_HANDLERS[h]?.({ ...args, pipeline: kind }) ?? HANDLERS[h]({ ...args, pipeline: kind }))) });
+      }
+    } catch (e) {
+      setWf(kind, JSON.parse(copy)); undoStack[kind].length = depth; afterEdit(kind);
+      throw new Error(`nothing changed: ${String(e?.message ?? e)}`);
+    }
+    undoStack[kind].length = Math.min(undoStack[kind].length, depth + 1); // one undo for the whole build
+    return { done, problems: Object.entries(stepProblems(wfOf(kind), S.defs, S.model)).filter(([, p]) => p.length).map(([id, p]) => `${id}: ${p.join(" ")}`) };
+  },
+  create_variant: ({ name, of, title = null } = {}) => {
+    variantCheck(name);
+    if (S.model.variants?.[name]) throw new Error(`there is already a variant '${name}'`);
+    const e = S.model.data?.[of]?.embedded;
+    if (!e) throw new Error(`“${of}” is not a table stored in the model; variants change stored tables (${Object.entries(S.model.data ?? {}).filter(([, d]) => d.embedded).map(([k]) => k).join(", ") || "none here"})`);
+    S.model.variants = { ...(S.model.variants ?? {}), [name]: { of, ...(title ? { title } : {}), key: suggestKey(e), changes: [] } };
+    S.dirty = true; remember(); log("INFO", "data", `variant '${name}' of '${of}' added`); renderMode(current());
+    return { variant: name, of, key: S.model.variants[name].key, next: "set_variant_value changes its cells" };
+  },
+  set_variant_value: ({ variant, row, column, value } = {}) => {
+    const v = S.model.variants?.[variant];
+    if (!v) throw new Error(`no variant '${variant}'; read_variants lists them`);
+    const e = S.model.data?.[v.of]?.embedded;
+    const cols = e.columns.map((c) => (typeof c === "string" ? c : c.name));
+    if (!cols.includes(column)) throw new Error(`table ${v.of} has no column ${column}; it has ${cols.join(", ")}`);
+    const r = typeof row === "object" && row ? findRow(e, { match: row }) : findRow(e, { row: Number(row) });
+    if (r < 0) throw new Error(`no row ${JSON.stringify(row)} in ${v.of}`);
+    const was = e.rows[r][cols.indexOf(column)];
+    if (typeof was === "number" && value !== null && !Number.isFinite(Number(value))) throw new Error(`${column} holds numbers`);
+    S.model.variants[variant] = setCell(v, e, r, column, typeof was === "number" && value !== null ? Number(value) : value);
+    S.dirty = true; remember(); log("INFO", "data", `variant '${variant}': ${column} of row ${r + 1} set to ${value} (was ${was})`); renderMode(current());
+    return { variant, row: r, column, was, value, changes: S.model.variants[variant].changes.length };
+  },
+  delete_variant: ({ name } = {}) => {
+    if (!S.model.variants?.[name]) throw new Error(`no variant '${name}'`);
+    delete S.model.variants[name];
+    const touched = [];
+    for (const [sn, sc] of Object.entries(S.model.scenarios ?? {})) if (sc.variants?.includes(name)) { sc.variants = sc.variants.filter((x) => x !== name); touched.push(sn); }
+    S.dirty = true; remember(); log("INFO", "data", `variant '${name}' removed`); renderMode(current());
+    return { removed: name, scenarios_changed: touched };
+  },
+  create_scenario: ({ name, variants = [], title = null } = {}) => {
+    variantCheck(name);
+    if (S.model.scenarios?.[name]) throw new Error(`there is already a scenario '${name}'`);
+    const bad = variants.filter((x) => !S.model.variants?.[x]);
+    if (!variants.length || bad.length) throw new Error(bad.length ? `no variant ${bad.join(", ")}; read_variants lists them` : "choose at least one variant");
+    const ofs = variants.map((x) => S.model.variants[x].of);
+    if (new Set(ofs).size < ofs.length) throw new Error("at most one variant per table");
+    S.model.scenarios = { ...(S.model.scenarios ?? {}), [name]: { title: title ?? name.replace(/_/g, " "), variants } };
+    S.dirty = true; remember(); log("INFO", "model", `scenario '${name}' added (${variants.join(", ")})`); renderMode(current());
+    return { scenario: name, variants, next: "run_model runs it next to the base" };
+  },
+  edit_scenario: ({ name, variants = null, title = null } = {}) => {
+    const sc = S.model.scenarios?.[name];
+    if (!sc) throw new Error(`no scenario '${name}'`);
+    if (variants) {
+      const bad = variants.filter((x) => !S.model.variants?.[x]);
+      if (!variants.length || bad.length) throw new Error(bad.length ? `no variant ${bad.join(", ")}` : "a scenario needs at least one variant");
+      const ofs = variants.map((x) => S.model.variants[x].of);
+      if (new Set(ofs).size < ofs.length) throw new Error("at most one variant per table");
+      sc.variants = variants;
+    }
+    if (title) sc.title = String(title);
+    S.dirty = true; remember(); renderMode(current());
+    return { scenario: name, title: sc.title, variants: sc.variants };
+  },
+  delete_scenario: ({ name } = {}) => {
+    if (!S.model.scenarios?.[name]) throw new Error(`no scenario '${name}'`);
+    delete S.model.scenarios[name];
+    S.dirty = true; remember(); log("INFO", "model", `scenario '${name}' removed`); renderMode(current());
+    return { removed: name };
+  },
+  search_news: async ({ query, country = "", from = "", to = "", max = 8 } = {}) => {
+    webCheck(query);
+    const r = gdeltResults(await webFetch(gdeltUrl({ query, country, from, to, max }), "GDELT"), query);
+    return webNote(r, "GDELT");
+  },
+  search_reference: async ({ query, lang = "en", max = 3 } = {}) => {
+    webCheck(query);
+    const r = wikiResults(await webFetch(wikiUrl({ query, lang, max }), "Wikipedia"), query, lang);
+    return webNote(r, "Wikipedia");
+  },
+  web_search: async ({ query } = {}) => {
+    webCheck(query);
+    const url = customUrl(S.site.webSearch, query);
+    if (!url) throw new Error("this installation has no search engine of its own (site.json webSearch); search_news and search_reference work without one");
+    return webNote(customResults(await webFetch(url, webHostOf(url)), query), webHostOf(url));
+  },
+  set_web_search: ({ on = true } = {}) => setWebSearch(!!on),
+  save_model: () => { saveModel(); return { file: `${S.model.id || "model"}.qs`, text: "The model file was offered as a download." }; },
+  export_notebook: ({ format = "md" } = {}) => {
+    const meta = { title: `${S.model.title} · notebook`, model: S.model.title, version: S.model.version, at: new Date().toLocaleString() };
+    const name = `${S.model.id}-notebook.${format}`;
+    if (format === "html") download(name, toHTML(S.cells, meta), "text/html");
+    else if (format === "json") download(name, JSON.stringify({ cells: S.cells }, null, 2) + "\n");
+    else download(name, toMarkdown(S.cells, meta), "text/markdown");
+    return { file: name, cells: S.cells.length };
+  },
+  undo: () => {
+    const x = toolUndo.done.pop();
+    if (!x) return { text: "Nothing to undo: no change by a tool or the assistant in this session." };
+    restoreSnap(x.before); toolUndo.undone.push(x);
+    log("INFO", "assistant", `undone: ${x.id}`);
+    return { undone: x.id };
+  },
+  redo: () => {
+    const x = toolUndo.undone.pop();
+    if (!x) return { text: "Nothing to redo." };
+    restoreSnap(x.after); toolUndo.done.push(x);
+    log("INFO", "assistant", `redone: ${x.id}`);
+    return { redone: x.id };
+  },
+};
+Object.assign(HANDLERS, AGENT_HANDLERS);
+// Web search (owner, 2026-12-20; web-search.js): off until the person turns it on in
+// Settings. Turning it on adds the services' hosts to the data hosts, so the
+// Content-Security-Policy lets the browser reach them after a reload; off removes them.
+// function declarations: the Settings row reads webOn() at load, before this point
+function webOn() { try { return localStorage.getItem("qs.websearch") === "1"; } catch { return false; } }
+function webHosts() { return [...WEB_HOSTS, ...(customUrl(S.site.webSearch, "x") ? [webHostOf(S.site.webSearch)] : [])]; }
+function setWebSearch(on) {
+  try { localStorage.setItem("qs.websearch", on ? "1" : "0"); } catch { /* private mode */ }
+  for (const h of webHosts()) { if (on) S.hosts.add(h); else if (S.hosts.added().includes(h)) S.hosts.remove(h); }
+  if ($("set-websearch")) $("set-websearch").checked = on;
+  log("INFO", "assistant", `web search ${on ? "on: the assistant may send search words to GDELT and Wikipedia (after a reload of the page)" : "off"}`);
+  return { web_search: on, hosts: webHosts(), text: on ? "Web search is on. Reload the page once so the browser may reach GDELT and Wikipedia." : "Web search is off: no question leaves this computer." };
+}
+function webCheck(query) {
+  if (!webOn()) throw new Error("web search is off; the person can turn it on in Settings (Web search)");
+  if (!String(query ?? "").trim()) throw new Error("give the search words in query");
+}
+async function webFetch(url, name) {
+  log("INFO", "assistant", `🌐 searching the web (${name}): ${url.split("?")[0]}`);
+  S.webUsed = true;
+  let r;
+  try { r = await fetch(url, { headers: { accept: "application/json" }, credentials: "omit", referrerPolicy: "no-referrer" }); }
+  catch (e) { throw new Error(`${name} could not be reached (${e.message}); after turning web search on, reload the page once`); }
+  if (!r.ok) throw new Error(`${name} answered HTTP ${r.status}`);
+  try { return await r.json(); } catch { throw new Error(`${name} did not answer with JSON (too many requests? try again in a moment)`); }
+}
+// Every web result an answer used, for the answer's sources (askAgent).
+function webNote(r, name) {
+  for (const x of r.results) (S.webSources ??= []).push(`${x.title}${x.date ? ` (${x.date})` : ""}, ${name}: ${x.url}`);
+  return r;
+}
+// Run a tool of the registry as the language model would: changes keep the
+// tool undo; origin "assistant" asks the person first (ADR-0038 T4).
+async function runIntent(id, params = {}, { origin = "user", cell = null } = {}) {
+  if (!HANDLERS[id]) throw new Error(`no tool "${id}"; QuoptStudio.intents() lists them`);
+  if (S.readOnly && META[id]?.kind === "W" && !READ_ONLY_OK.has(id)) throw new Error(READ_ONLY_MSG);
+  if (needsConfirmation(id, origin) && !(await askPermission(id, params, cell))) throw Object.assign(new Error(`the person did not allow ${id}`), { cause: "refused" });
+  const isChange = META[id]?.kind === "W" && !NO_UNDO.has(id);
+  return isChange ? withUndo(id, () => HANDLERS[id](params)) : HANDLERS[id](params);
+}
+// A change the language model proposes: the person allows it or not, in the
+// answer's cell (and the toast). QuoptStudio.setAutoAllow(true) answers yes for scripts.
+function askPermission(id, params, cell) {
+  if (S.autoAllow) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const t = $("toast");
+    const what = `${id.replace(/_/g, " ")}${Object.keys(params ?? {}).length ? ` ${JSON.stringify(params).slice(0, 140)}` : ""}`;
+    t.innerHTML = `<span>The assistant wants to ${esc(what)}.</span><button data-y>Allow</button><button data-n>Don't allow</button>`;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    if (cell) cellStatus(cell, `Waiting for you: allow “${id.replace(/_/g, " ")}”? (see the bar at the bottom)`);
+    announce(`The assistant asks to ${id.replace(/_/g, " ")}. Allow or don't allow.`);
+    const done = (v) => { t.hidden = true; resolve(v); };
+    t.querySelector("[data-y]").onclick = () => done(true);
+    t.querySelector("[data-n]").onclick = () => done(false);
+    t.querySelector("[data-y]").focus();
+  });
+}
+// The tools the loop offers to a size: the registry entries tool-meta.js allows.
+function loopTools(size) {
+  const web = webOn(), custom = !!customUrl(S.site.webSearch, "x");
+  return toolList().filter((t) => loopAllows(t.name, size) && (META[t.name]?.category !== "Web search" || (web && (t.name !== "web_search" || custom)))).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
+}
+// A typed command: run it and say true, or false when the text is no command.
+function runCommand(q) {
+  const hit = matchCommand(q);
+  if (!hit || !HANDLERS[hit.id]) return false;
+  log("INFO", "command", `${hit.id}${Object.keys(hit.params).length ? " " + JSON.stringify(hit.params) : ""}`);
+  return Promise.resolve(HANDLERS[hit.id](hit.params, q)).then(() => true);
+}
+// Slash commands (owner, 2026-12-18): "/" in the command bar lists them, as a
+// list a screen reader reads; Enter or Tab takes the chosen one. They are the
+// registry intents with a slash name; QuoptStudio.commands() lists them and
+// QuoptStudio.command("/run") runs one, and "help" or "commands" asked in
+// words gives the same list. The plain word commands keep working.
+const SLASH = SLASH_INTENTS.map((x) => ({ name: x.slash, id: x.id, args: x.slashArgs, help: x.slash === "help" ? "List these commands" : x.description,
+  run: (arg) => HANDLERS[x.id](x.slashParams ? x.slashParams(arg) : {}) }));
+const slashLine = (c) => `/${c.name}${c.args ? ` (${c.args})` : ""}: ${c.help}`;
+function slashHelp() {
+  const c = newAskCell("/help", null);
+  c.status = "";
+  c.text = `Commands start with a slash; type a question without one.\n${SLASH.map(slashLine).join("\n")}\nCtrl+K always brings you back to this command bar. The Help button holds the guide, the shortcuts and the requirements.`;
+  saveNotebook(); renderNotebooks(); showCell(c.n);
+  announce(`Commands: ${SLASH.map((x) => "/" + x.name).join(", ")}. The list with an explanation is in the notebook.`);
+}
+// "/ru" -> the commands that start with it; "/export csv" -> export with "csv".
+function slashMatches(v) {
+  const m = /^\/(\S*)/.exec(v);
+  return m ? SLASH.filter((c) => c.name.startsWith(m[1].toLowerCase())) : [];
+}
+async function runSlash(v) {
+  const m = /^\/(\S*)\s*(.*)$/.exec(v.trim());
+  const c = m && (SLASH.find((x) => x.name === m[1].toLowerCase()) ?? (slashMatches(v).length === 1 ? slashMatches(v)[0] : null));
+  if (!c) { announce(`Unknown command ${v.trim()}. Type /help for the list.`); log("INFO", "command", `Unknown command ${v.trim()}; /help lists the commands.`); return false; }
+  log("INFO", "command", `/${c.name}${m[2] ? " " + m[2] : ""}`);
+  await c.run(m[2] ?? "");
+  return true;
+}
+// The list under the command bar while it starts with "/": a combobox with a
+// listbox, so NVDA and JAWS read the option the arrow keys reach.
+const slashUI = { open: false, i: 0, items: [] };
+function paintSlash() {
+  const inp = $("cmd"), list = $("cmd-list");
+  const items = slashMatches(inp.value);
+  slashUI.items = items;
+  slashUI.open = items.length > 0 && !/\s/.test(inp.value.trim().slice(1)) && document.activeElement === inp;
+  if (slashUI.i >= items.length) slashUI.i = 0;
+  list.hidden = !slashUI.open;
+  inp.setAttribute("aria-expanded", String(slashUI.open));
+  list.innerHTML = slashUI.open ? items.map((c, k) => `<li role="option" id="cmd-opt-${k}" aria-selected="${k === slashUI.i}" data-k="${k}"><b>/${esc(c.name)}</b> <span class="muted">${esc(c.help)}</span></li>`).join("") : "";
+  if (slashUI.open) inp.setAttribute("aria-activedescendant", `cmd-opt-${slashUI.i}`); else inp.removeAttribute("aria-activedescendant");
+}
+function takeSlash(k = slashUI.i) {
+  const c = slashUI.items[k];
+  if (!c) return;
+  $("cmd").value = `/${c.name}${c.args ? " " : ""}`;
+  slashUI.i = 0; paintSlash();
+}
+// One short spoken summary when a model opens, with the focus in the command
+// bar (owner, 2026-12-18): a blind user who opens a link to a model hears where
+// they are and can type at once. About 10 s of speech the first time, a short
+// line when the same model opens again; /where repeats the long one.
+function orientText(full) {
+  const m = S.model, steps = m.pipeline?.steps?.length ?? 0, data = Object.keys(m.data ?? {}).length, scen = Object.keys(m.scenarios ?? {}).length;
+  const title = String(m.title || "An untitled model").trim();
+  const dot = /[.!?]$/.test(title) ? "" : ".";
+  if (!steps && !data) return `${title}${dot} The workspace is empty: add data on the Data page, or type a question. Type slash for commands.`;
+  if (!full) return `${title}${dot} Type a question, or slash for commands.`;
+  const ran = `${S.results.model && !S.results.model.errors ? "It has run; the result is in the notebook." : "It has not run yet: type /run."}${S.tour ? ` A guided tour of ${tourOf().steps.length} steps is open beside the page.` : ""}`;
+  return `${title}${dot} A model with ${steps} step${steps === 1 ? "" : "s"}, ${data} data source${data === 1 ? "" : "s"}${scen ? ` and ${scen} scenario${scen === 1 ? "" : "s"}` : ""}. ${ran} Type a question, or slash for commands; /help lists them.`;
+}
+// ------------------------------------------------------------ guided tours (A12, 7t)
+// A tour is part of the model's saved notebook: notebook.tour = {title, steps:
+// [{title, text, action?: "ask"|"run"|"goto", ask?, object?, goto?}]}. It opens
+// with the model in a panel at the side; each step can ask a question (the
+// answer is computed and lands in the notebook), run the model or show a page.
+const tourOf = () => S.model?.notebook?.tour?.steps?.length ? S.model.notebook.tour : null;
+const tourKey = () => `qs.tour.${S.model?.id}`;
+function startTour(force = false) {
+  const tour = tourOf();
+  if (!tour) { S.tour = null; renderTour(); return null; }
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(tourKey()) ?? "null"); } catch { /* */ }
+  if (saved?.closed && !force) { S.tour = null; renderTour(); return null; }
+  S.tour = { i: force ? 0 : Math.min(saved?.i ?? 0, tour.steps.length - 1) };
+  renderTour();
+  return S.tour;
+}
+function saveTour(closed = false) { try { localStorage.setItem(tourKey(), JSON.stringify({ i: S.tour?.i ?? 0, closed })); } catch { /* */ } }
+function tourObject(o) {
+  if (!o) return null;
+  if (o.type === "model") return { type: "model", id: "model", label: S.model.title };
+  if (o.type === "chart") { const v = o.variable ?? mainVariable()?.name; return { type: "chart", id: `chart:${v}`, variable: v, label: mainVariable()?.name === v ? mainVariable().title : v }; }
+  if (o.type === "step") { const s = S.model.pipeline.steps.find((x) => x.id === o.id); return s ? { type: "step", id: s.id, kind: "model", label: stepLabel(s) } : null; }
+  if (o.type === "scenarios") return { type: "scenarios", id: "scenarios", label: "Scenarios compared" };
+  if (o.type === "dominance") return { type: "dominance", id: "dominance", label: "Loop dominance" };
+  return null;
+}
+async function tourAct(i = S.tour?.i ?? 0) {
+  const st = tourOf()?.steps?.[i];
+  if (!st) return { done: false };
+  if (st.action === "run" || (st.action === "ask" && st.needs_run && !S.cells.some((c) => c.kind === "run" && !c.errors))) await runPipeline("model");
+  if (st.action === "goto" && st.goto) { location.hash = st.goto; return { done: true, went: st.goto }; }
+  if (st.action === "ask" && st.ask) { await ask(st.ask, tourObject(st.object)); return { done: true, asked: st.ask }; }
+  return { done: st.action === "run" };
+}
+// After a change to the tour (tour-edit.js): a draft, the panel follows on the changed step.
+function tourChanged(r) {
+  S.dirty = true; remember();
+  if (tourOf()) { S.tour ??= { i: 0 }; S.tour.i = Math.max(0, Math.min((r.n ?? S.tour.i + 1) - 1, tourOf().steps.length - 1)); saveTour(); }
+  else S.tour = null;
+  renderTour();
+  log("INFO", "model", `tour changed: ${tourOf()?.steps.length ?? 0} step(s)`);
+  return r;
+}
+// The things a tour question can be about (tour-edit.js aboutOf): the model, a step, a chart, the scenarios, loop dominance.
+function aboutChoices() {
+  return [["model", "the model"], ...S.model.pipeline.steps.map((x) => [`step:${x.id}`, `step: ${stepLabel(x)}`]), ...variableChoices().map((v) => [`chart:${v.name}`, `chart: ${v.title}`]),
+    ["scenarios", "the scenarios compared"], ["dominance", "loop dominance"]];
+}
+function checkAbout(p) {
+  const a = p?.about;
+  if (a === undefined) return p;
+  if (String(a).startsWith("step:") && !S.model.pipeline.steps.some((x) => x.id === String(a).slice(5))) throw new Error(`no step '${String(a).slice(5)}' in the model pipeline; steps: ${S.model.pipeline.steps.map((x) => x.id).join(", ")}`);
+  return p;
+}
+const TOUR_ACTION_LABEL = { text: "Only explains", ask: "Asks a question", run: "Runs the model", goto: "Shows a page" };
+// The editing row of the tour panel: what the step does, add a step after it, move it, remove it.
+function tourEditHTML(st, i, n) {
+  const a = st.action ?? "text";
+  return `<details class="tour-edit"><summary class="small">Edit this tour</summary>
+    <div class="row small"><label>This step <select data-tourf="action" aria-label="What this tour step does">${Object.entries(TOUR_ACTION_LABEL).map(([k, v]) => `<option value="${k}"${k === a ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+    ${a === "goto" ? `<select data-tourf="goto" aria-label="The page this tour step shows">${TOUR_PAGES.map((p) => `<option${p === st.goto ? " selected" : ""}>${p}</option>`).join("")}</select>` : ""}
+    ${a === "ask" ? `<input data-tourf="ask" value="${esc(st.ask ?? "")}" aria-label="The question this tour step asks" placeholder="the question"><label>about <select data-tourf="about" aria-label="What the question of this tour step is about">${(() => { const cur = aboutOf(st.object), list = aboutChoices(); return [...list, ...(list.some(([k]) => k === cur) ? [] : [[cur, cur]])].map(([k, v]) => `<option value="${esc(k)}"${k === cur ? " selected" : ""}>${esc(v)}</option>`).join(""); })()}</select></label>` : ""}</div>
+    <div class="row small"><button data-tour="add">＋ Step after this one</button><button data-tour="up"${i ? "" : " disabled"} aria-label="Move this step up">↑</button><button data-tour="down"${i < n - 1 ? "" : " disabled"} aria-label="Move this step down">↓</button><button data-tour="del" aria-label="Remove this tour step">🗑 Remove step</button></div></details>`;
+}
+function tourEditAct(w, el) {
+  const n = S.tour.i + 1, open = (x) => { x?.(); el.querySelector(".tour-edit")?.setAttribute("open", ""); };
+  const run = (id, p) => QS_API.do(id, p, { origin: "user" }).then(() => open()).catch((err) => toast(err.message));
+  if (w === "add") return run("add_tour_step", { after: n, title: "New step", text: "" });
+  if (w === "up") return run("edit_tour_step", { n, to: n - 1 });
+  if (w === "down") return run("edit_tour_step", { n, to: n + 1 });
+  if (w === "del") return run("delete_tour_step", { n });
+}
+function renderTour() {
+  let el = $("tour");
+  const tour = tourOf();
+  if (!S.tour || !tour) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement("aside");
+    el.id = "tour"; el.className = "tour"; el.setAttribute("aria-label", "Guided tour");
+    document.body.append(el);
+    el.addEventListener("change", (e) => {
+      const f = e.target.closest?.("[data-tourf]");
+      if (!f) return;
+      const k = f.dataset.tourf, st = tourOf()?.steps[S.tour.i];
+      const p = k === "action" ? { action: f.value, ...(f.value === "goto" ? { goto: st?.goto ?? "#pipeline" } : f.value === "ask" ? { ask: st?.ask || st?.title || "What does this model do?" } : {}) } : { [k]: f.value };
+      QS_API.do("edit_tour_step", { n: S.tour.i + 1, ...p }, { origin: "user" }).then(() => el.querySelector(".tour-edit")?.setAttribute("open", "")).catch((err) => toast(err.message));
+    });
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-tour]");
+      if (!b) return;
+      const w = b.dataset.tour, n = tourOf()?.steps.length ?? 0;
+      if (w === "next" && S.tour.i < n - 1) S.tour.i++;
+      else if (w === "back" && S.tour.i > 0) S.tour.i--;
+      else if (w === "close") { saveTour(true); S.tour = null; renderTour(); toast("Tour closed. Start it again from Home."); return; }
+      else if (["add", "up", "down", "del"].includes(w)) { tourEditAct(w, el); return; }
+      else if (w === "act") { b.disabled = true; tourAct().catch((err) => log("ERROR", "tour", err.message)).finally(() => { b.disabled = false; }); return; }
+      saveTour(); renderTour();
+      el.querySelector(".tour-title")?.focus();
+    });
+  }
+  const st = tour.steps[S.tour.i], n = tour.steps.length;
+  const label = { ask: "Ask this", run: "Run the model", goto: "Show me" }[st.action];
+  const used = new Set();
+  el.innerHTML = `<div class="tour-head"><span class="small muted">${esc(tour.title ?? "Tour")} · ${S.tour.i + 1} of ${n}</span><button data-tour="close" aria-label="Close the tour">✕</button></div>
+    <h3 class="tour-title" tabindex="-1">${ed(`tour.${S.tour.i + 1}.title`, st.title, { label: "the title of this tour step" })}</h3>
+    ${ed(`tour.${S.tour.i + 1}.text`, st.text, { multi: true, tag: "div", label: "the text of this tour step", placeholder: "add a text", ...(String(st.text ?? "").trim() ? { display: String(st.text).split(/\n\n/).map((p) => `<p>${linkTerms(esc(p), TERMS, used)}</p>`).join("") } : {}) })}
+    ${st.ask ? `<p class="small"><i>✦ ${esc(st.ask)}</i></p>` : ""}
+    <div class="tour-nav"><button data-tour="back"${S.tour.i ? "" : " disabled"}>← Back</button>${label ? `<button data-tour="act" class="primary">${label}</button>` : ""}<button data-tour="next"${S.tour.i < n - 1 ? "" : " disabled"}>Next →</button></div>
+    ${tourEditHTML(st, S.tour.i, n)}`;
+}
+function orient(full = null) {
+  if (!S.model) return;
+  const key = `qs.oriented.${S.model.id || S.model.title || "model"}`;
+  let seen = false;
+  try { seen = !!localStorage.getItem(key); localStorage.setItem(key, "1"); } catch { /* private mode */ }
+  const text = orientText(full ?? !seen);
+  // Not on a touch screen, where the focus would pop up the keyboard.
+  if (!matchMedia("(pointer: coarse)").matches && current() === "home") $("cmd").focus();
+  // Screen readers skip live updates while a page still loads (NVDA said only
+  // the page and the field): the summary comes a moment after the load.
+  // Asked for (/where, full given): at once, also right after a load.
+  if (full !== null || (document.readyState === "complete" && performance.now() > 4000)) announce(text);
+  else setTimeout(() => announce(text), 1500);
+  return text;
+}
+// "export to excel": run the model and download its main result as a file. An
+// export step is added after the main result when the model has none (undo
+// takes it away again); the next run of the model makes the file anew.
+async function exportResult(format = "xlsx") {
+  const steps = S.model?.pipeline?.steps;
+  if (!steps?.length) { log("INFO", "export", "Nothing to export yet: add data and steps first."); return; }
+  let st = steps.find((x) => x.module === "out.export");
+  const version = defVersion("out.export");
+  if (!version) { log("ERROR", "export", "The export step is not available."); return; }
+  const fname = String(S.model.title || S.model.id || "export").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "export";
+  snapshot("model");
+  if (!st) {
+    const pick = S.model.assistant?.main_result ?? (() => {
+      const last = [...steps].reverse().find((x) => x.module !== "viz.chart" && x.module !== "out.export");
+      const out = findDef(S.defs, last?.module, last?.version)?.outputs?.[0]?.name ?? "data";
+      return last ? `${last.id}.${out}` : null;
+    })();
+    if (!pick) { log("INFO", "export", "No table to export."); return; }
+    st = { id: uniqueId(steps, "export"), module: "out.export", version, title: "Export file", inputs: { data: pick }, params: { format, filename: fname } };
+    steps.push(st);
+    log("INFO", "pipeline", `export step '${st.id}' added after '${pick}' (${format})`, st.id);
+  } else if ((st.params?.format ?? "xlsx") !== format) {
+    st.params = { ...(st.params ?? {}), format };
+    log("INFO", "pipeline", `export step '${st.id}' now writes ${format}`, st.id);
+  }
+  S.dirty = true; remember();
+  await runPipeline("model");
+  const f = exportFile(S.results.model, st);
+  if (f) { FILES.set(`model:${st.id}`, f); saveFile(f); announce(`File ${f.name} is ready.`); }
+}
+// Copy the branch of the pipeline that selects one country for another one,
+// as a request in words; the answer is a notebook cell that says what changed
+// (or why nothing changed). Undo (Ctrl+Z on the pipeline) takes it back.
+function copyBranchCommand(q) {
+  const steps = S.model?.pipeline?.steps ?? [];
+  const codes = [...new Set(Object.values(S.model?.data ?? {}).flatMap((d) => String(d?.sdmx?.key ?? "").split(/[.+]/)).map((t) => (/^[A-Z]{2,3}$/.test(t) ? countryOf(t)?.code : null)).filter(Boolean))];
+  const plan = planCopy(S.model.pipeline, q, codes.length ? codes : null);
+  const c = newAskCell(q, null);
+  if (!plan.ok) { c.text = plan.text; log("INFO", "assistant", `copy branch: ${plan.text}`); }
+  else {
+    snapshot("model");
+    const { steps: copies, ids } = copyBranch(S.model.pipeline, plan.branch.step, plan.from, plan.to);
+    const last = Math.max(...Object.keys(ids).map((id) => steps.findIndex((x) => x.id === id)));
+    steps.splice(last + 1, 0, ...copies);
+    S.dirty = true; remember(); renderOverviewFlow();
+    if (current() === "pipeline") { drawGraph("model"); drawInspector("model"); }
+    const list = copies.map((x) => `${x.id} (${x.module})`).join(", ");
+    c.text = `Done: the steps that show ${plan.from.name} are copied for ${plan.to.name}: ${list}. The copy filters ${plan.branch.column} = ${plan.to.code} where the original has ${plan.from.code}; titles name ${plan.to.name}. Press ▶ Run model to see the new charts; undo on the Pipeline page takes it back.`;
+    log("INFO", "pipeline", `branch '${plan.branch.step}' copied for ${plan.to.code}: ${list}`);
+  }
+  c.status = ""; saveNotebook(); renderNotebooks(); showCell(c.n);
+}
+// "show as stacked bars": the chart step of the model draws another chart type (charts.js);
+// step: which chart step (default the first); extra: the options that type reads.
+function setChartType(type, step = null, extra = {}) {
+  const st = S.model?.pipeline?.steps?.find((x) => x.module === "viz.chart" && (!step || x.id === step));
+  if (!st) { log("INFO", "chart", step ? `There is no chart step ${step}.` : "This model has no chart step; add one with + in the pipeline."); return { ok: false, error: "no chart step" }; }
+  if (!Charts.TYPES.includes(type)) return { ok: false, error: `type must be one of ${Charts.TYPES.join(", ")}` };
+  const xType = S.results.model?.tables?.[`${st.id}.series`]?.schema?.[0]?.type;
+  if (!Charts.TEXT_X.has(type) && xType === "string") {
+    const fit = [...Charts.TEXT_X].join(", ");
+    log("WARN", "chart", `'${st.params?.x}' on the x axis is text (names, categories), so a ${type} chart does not fit: it needs numbers on the x axis. With text on the x axis: ${fit}. Change x in the chart step first.`, st.id);
+    location.hash = "#log";
+    return { ok: false, error: `x is text; fits: ${fit}` };
+  }
+  snapshot("model");
+  const keep = Object.fromEntries(Object.entries(extra ?? {}).filter(([k]) => ["y2", "bars", "low", "high", "size", "total", "primary"].includes(k)));
+  st.params = { ...(st.params ?? {}), ...keep, type };
+  S.dirty = true; remember();
+  log("INFO", "chart", `chart '${st.id}' now draws ${Charts.TYPE_NAMES[type]}`, st.id);
+  if (current() === "pipeline") { drawGraph("model"); drawInspector("model"); }
+  if (current() === "output") renderOutput();
+  return { ok: true, step: st.id, type, params: st.params };
+}
+function autoContext() {
+  const m = current();
+  if ((m === "pipeline" || m === "analysis") && S.sel[m === "analysis" ? "analysis" : "model"]) {
+    const kind = m === "analysis" ? "analysis" : "model", s = wfOf(kind)?.steps.find((x) => x.id === S.sel[kind]);
+    if (s) return { type: "step", id: s.id, kind, label: stepLabel(s) };
+  }
+  if (m === "data" && S.dataView.ds) {
+    const d = datasetsOfModel().find((x) => x.id === S.dataView.ds);
+    if (d) return { type: "dataset", id: d.id, name: d.name, label: shortTitle(d) };
+  }
+  return null;
+}
+const ctxKey = (o) => (o ? `${o.type}:${o.id}` : "");
+function cmdContext() {
+  if (S.cmdCtx) return S.cmdCtx;
+  const a = autoContext();
+  return a && ctxKey(a) !== S.ctxDismissed ? a : null;
+}
+function paintCmd() {
+  const o = cmdContext();
+  $("cmd-ctx").classList.toggle("hidden", !o);
+  $("cmd-ctx-label").textContent = o ? `${OBJ_ICON[o.type] ?? "✦"} ${o.label}` : "";
+  $("cmd").placeholder = o ? `${ASK_DEFAULT[o.type]?.(o) ?? "Ask about this"} (Enter) or type your own question` : "Ask a question, or / for commands (Ctrl+K)";
+  $("cmdbar").classList.toggle("busy", S.asking);
+}
+$("cmd-ctx-x").onclick = () => { const o = cmdContext(); S.cmdCtx = null; S.ctxDismissed = ctxKey(o); paintCmd(); $("cmd").focus(); };
+$("cmd").addEventListener("input", () => { slashUI.i = 0; paintSlash(); });
+$("cmd").addEventListener("blur", () => setTimeout(paintSlash, 150));
+$("cmd-list").addEventListener("mousedown", (ev) => { const li = ev.target.closest("[data-k]"); if (li) { ev.preventDefault(); takeSlash(Number(li.dataset.k)); $("cmd").focus(); } });
+$("cmd").addEventListener("keydown", (ev) => {
+  if (slashUI.open && (ev.key === "ArrowDown" || ev.key === "ArrowUp")) {
+    ev.preventDefault();
+    slashUI.i = (slashUI.i + (ev.key === "ArrowDown" ? 1 : slashUI.items.length - 1)) % slashUI.items.length;
+    paintSlash();
+    return;
+  }
+  if (slashUI.open && ev.key === "Tab" && !ev.shiftKey) { ev.preventDefault(); takeSlash(); return; }
+  if (ev.key === "Enter" && $("cmd").value.trim().startsWith("/")) {
+    ev.preventDefault();
+    const v = $("cmd").value.trim();
+    // A half-typed name takes the chosen option ("/ru" Enter runs /run).
+    const pick = slashUI.open && !SLASH.some((c) => `/${c.name}` === v) ? slashUI.items[slashUI.i] : null;
+    $("cmd").value = ""; paintSlash();
+    runSlash(pick ? `/${pick.name}` : v);
+    return;
+  }
+  if (ev.key === "Enter") {
+    ev.preventDefault();
+    const q = $("cmd").value.trim(), o = cmdContext();
+    if (matchCommand(q)) { $("cmd").value = ""; runCommand(q); return; }
+    if (!q && !o) return;
+    $("cmd").value = "";
+    ask(q, o);
+  } else if (ev.key === "Escape") {
+    ev.preventDefault();
+    if ($("cmd").value) { $("cmd").value = ""; paintSlash(); }
+    else if (cmdContext()) $("cmd-ctx-x").click();
+    else $("cmd").blur();
+  }
+});
+document.addEventListener("keydown", (ev) => {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") { ev.preventDefault(); $("cmd").focus(); if ($("cmd").value) $("cmd").select(); }
+});
+
+// ------------------------------------------------------------ ✦ on every object
+// Point at a step, a dataset, a chart, a log line or an error: a small ✦ appears;
+// clicking it asks about that object and the answer lands in the notebook.
+const SPARK_SEL = "svg.chartsvg[data-chart], .secchart, .lr, .logline, ul.errs li, [data-step], [data-gstep], [data-ds], [data-pt], [data-pipe], [data-ask], #r-steps li[data-i]";
+function objectOf(el) {
+  const pk = el.dataset.pt ?? el.dataset.pipe;
+  if (pk) return { type: "pipeline", id: pk, kind: pk, label: pk === "analysis" ? "Answer pipeline" : "Model pipeline" };
+  if (el.dataset.ask === "sources") return { type: "sources", id: "sources", label: "External sources" };
+  if (el.dataset.ask === "scenarios") return { type: "scenarios", id: `cell${el.dataset.cell}`, cell: Number(el.dataset.cell), label: "Scenarios compared" };
+  if (el.dataset.ask === "dominance") return { type: "dominance", id: `cell${el.dataset.cell}`, cell: Number(el.dataset.cell), label: "Loop dominance" };
+  if (el.dataset.ask === "run") return { type: "run", id: "run", kind: "model", label: "Last model run" };
+  if (el.matches("#r-steps li[data-i]")) { const st = R.stops[Number(el.dataset.i)], s = st && S.model.pipeline.steps[st.index]; return s ? { type: "step", id: s.id, kind: "model", label: stepLabel(s) } : null; }
+  const chart = el.matches(".secchart") ? el.querySelector("svg.chartsvg[data-chart]") : el.matches("svg.chartsvg") ? el : null;
+  if (chart) {
+    const key = chart.dataset.chart, c = CHARTS.get(key);
+    return { type: "chart", id: key, label: c?.title ?? key.split(":").at(-1), variable: key.split(":").at(-1) };
+  }
+  if (el.matches(".lr, .logline")) {
+    const i = [...el.parentNode.children].indexOf(el), list = el.matches(".lr") ? null : S.log.slice(0, 6);
+    const l = list?.[i];
+    const text = l ? `${l.level} ${l.source} · ${l.msg}` : [...el.children].map((x) => x.textContent.trim()).filter((x) => x && x !== "—").join(" ").replace(/\s+/g, " ");
+    return { type: "log", id: text.slice(0, 200), label: text.slice(0, 200), step: l?.step || el.dataset.step || "" };
+  }
+  if (el.matches("ul.errs li")) return { type: "error", id: el.textContent.slice(0, 200), label: el.textContent.trim().slice(0, 200) };
+  const step = el.dataset.step ?? el.dataset.gstep;
+  if (step) {
+    const kind = el.closest("#v-analysis") ? "analysis" : el.closest("#ov-flow") ? S.tab : "model";
+    const s = wfOf(kind)?.steps.find((x) => x.id === step);
+    return s ? { type: "step", id: step, kind, label: stepLabel(s) } : null;
+  }
+  const ds = el.dataset.ds;
+  // A step result in the data list: ✦ explains how that result came about (owner, 2026-12-20).
+  if (ds?.startsWith("step:")) { const s = wfOf(S.tab)?.steps.find((x) => x.id === ds.slice(5)); const o = el.dataset.out || outputsOf(s ?? {})[0] || null; return s ? { type: "stepresult", id: s.id, kind: S.tab, output: o, label: `${stepLabel(s)}${o && outputsOf(s).length > 1 ? ` · ${cap(o)}` : ""}` } : null; }
+  if (ds) {
+    const id = ds.replace(/^ds:/, ""), d = datasetsOfModel().find((x) => x.id === id);
+    return d ? { type: "dataset", id: d.id, name: d.name, label: shortTitle(d) } : null;
+  }
+  return null;
+}
+let sparkEl = null, sparkHide = 0;
+document.addEventListener("mouseover", (ev) => {
+  const b = $("spark");
+  if (ev.target === b) { clearTimeout(sparkHide); return; }
+  const el = ev.target.closest?.(SPARK_SEL);
+  if (!el || el.closest("#spark, .topbar, .askq")) { if (sparkEl) { clearTimeout(sparkHide); sparkHide = setTimeout(() => { b.hidden = true; sparkEl = null; }, 250); } return; }
+  clearTimeout(sparkHide);
+  if (el === sparkEl) return;
+  showSpark(el);
+});
+function showSpark(el) {
+  const b = $("spark");
+  sparkEl = el;
+  const r = el.getBoundingClientRect();
+  b.hidden = false;
+  // On a chart the ⤢ sits in the top right corner: the ✦ goes just left of it (owner, 2026-12-19).
+  const zoom = el.matches(".secchart") ? el.querySelector(".zoombtn") : el.matches("svg.chartsvg") ? el.closest(".secchart")?.querySelector(".zoombtn") : null;
+  const zr = zoom?.getBoundingClientRect();
+  b.style.left = `${Math.round(Math.min(innerWidth - 26, zr?.width ? zr.left - 24 : r.right - 22))}px`;
+  if (zr?.width) { b.style.top = `${Math.round(Math.max(48, zr.top + zr.height / 2 - 11))}px`; return void (b.title = "Ask about this (chart)"); }
+  b.style.top = `${Math.round(Math.max(48, r.top + 2))}px`;
+  b.title = `Ask about this (${el.matches(".secchart, svg.chartsvg") ? "chart" : el.matches(".lr, .logline") ? "log line" : el.matches("ul.errs li") ? "error" : el.dataset.pt || el.dataset.pipe ? "pipeline" : el.dataset.ask === "run" ? "run" : el.dataset.ask === "scenarios" ? "scenarios" : el.dataset.ask === "dominance" ? "loop dominance" : el.dataset.ds && !el.dataset.ds.startsWith("step:") ? "dataset" : el.dataset.ds ? "step result" : "step"})`;
+}
+$("spark").addEventListener("click", (ev) => {
+  ev.preventDefault(); ev.stopPropagation();
+  const o = sparkEl && objectOf(sparkEl);
+  $("spark").hidden = true; sparkEl = null;
+  if (!o) return;
+  S.cmdCtx = o; paintCmd();
+  ask("", o);
+});
+// ------------------------------------------------------------ accessibility (7m, ADR-0029)
+// A text version of a series, computed by the app (never by the language model):
+// start, peak or trough when it is not at an end, and the end.
+function seriesText(title, pts) {
+  if (!pts.length) return `${title}: no values.`;
+  const f = pts[0], l = pts.at(-1);
+  let hi = f, lo = f;
+  for (const p of pts) { if (p[1] > hi[1]) hi = p; if (p[1] < lo[1]) lo = p; }
+  const span = Math.abs(hi[1] - lo[1]) || 1, v = (p) => `${compactVal(p[1])} in ${fmtX(p[0])}`;
+  const inner = (p) => p !== f && p !== l;
+  const peak = inner(hi) && hi[1] - Math.max(f[1], l[1]) > 0.05 * span, trough = inner(lo) && Math.min(f[1], l[1]) - lo[1] > 0.05 * span;
+  const move = (a, b) => (b[1] > a[1] + 0.02 * span ? "rises" : b[1] < a[1] - 0.02 * span ? "falls" : "stays level");
+  if (peak && trough) return `${title}: starts at ${v(f)}, ${hi[0] < lo[0] ? `peaks at ${v(hi)}, drops to ${v(lo)}` : `drops to ${v(lo)}, peaks at ${v(hi)}`} and ends at ${v(l)}.`;
+  if (peak) return `${title}: rises from ${v(f)} to a peak of ${v(hi)}, then falls to ${v(l)}.`;
+  if (trough) return `${title}: falls from ${v(f)} to a low of ${v(lo)}, then rises to ${v(l)}.`;
+  return `${title}: ${move(f, l)} from ${v(f)} to ${v(l)}.`;
+}
+// The text version shown instead of the chart in text mode: the summary plus a table of about 12 points.
+function chartTextBlock(title, xs, series) {
+  const step = Math.max(1, Math.ceil(xs.length / 12)), idx = xs.map((_, i) => i).filter((i) => i % step === 0 || i === xs.length - 1);
+  const rows = idx.map((i) => [xs[i], ...series.map((s) => s.ys[i] ?? null)]);
+  return `<div class="chtxt">${series.map((s) => `<p>${esc(seriesText(series.length > 1 ? `${title} (${s.name})` : title, xs.map((x, i) => [x, s.ys[i]]).filter((p) => p[1] !== null && Number.isFinite(p[1]))))}</p>`).join("")}<table class="prev"><caption class="sr-only">${esc(title)}</caption><tr><th scope="col">${esc("x")}</th>${series.map((s) => `<th scope="col">${esc(series.length > 1 ? s.name : title)}</th>`).join("")}</tr>${rows.map((r) => `<tr><th scope="row">${esc(fmtX(r[0]))}</th>${r.slice(1).map((v) => `<td>${fmtNum(v)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+}
+// Screen readers hear a short line when an answer or a run is done.
+function announce(text) {
+  const el = $("live");
+  if (!el) return;
+  el.textContent = "";
+  setTimeout(() => (el.textContent = String(text).slice(0, 300)), 50);
+}
+function applyTextMode(on) {
+  document.body.classList.toggle("textmode", on);
+  $("btn-text").setAttribute("aria-pressed", String(on));
+  localStorage.setItem("qs.textmode", on ? "1" : "0");
+}
+$("btn-text").onclick = () => { applyTextMode(!document.body.classList.contains("textmode")); if (document.body.classList.contains("textmode")) location.hash = "#output"; };
+applyTextMode(localStorage.getItem("qs.textmode") === "1");
+// ✦ by keyboard: everything ✦ can ask about can get focus; on focus the ✦ shows,
+// and Alt+A asks the default question (Enter or Space opens what a click opens).
+const NO_TAB = ".secchart, .lr, .logline";
+function makeFocusable(root = document) {
+  root.querySelectorAll(SPARK_SEL).forEach((el) => {
+    if (el.matches(NO_TAB) || el.closest("#spark, .topbar") || el.hasAttribute("tabindex") || el.matches("a[href], button, input, select, textarea")) return;
+    el.setAttribute("tabindex", "0");
+    el.dataset.kbd = "1";
+  });
+}
+let focusQueued = false;
+new MutationObserver(() => { if (focusQueued) return; focusQueued = true; requestAnimationFrame(() => { focusQueued = false; makeFocusable(); }); }).observe(document.body, { childList: true, subtree: true });
+document.addEventListener("focusin", (ev) => {
+  const el = ev.target.closest?.(SPARK_SEL);
+  if (!el || el.closest("#spark, .topbar")) return;
+  showSpark(el);
+  $("spark").title += " · Alt+A";
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.altKey && !ev.ctrlKey && (ev.key === "a" || ev.key === "A" || ev.code === "KeyA")) {
+    const el = document.activeElement?.closest?.(SPARK_SEL) ?? sparkEl;
+    if (!el) return;
+    ev.preventDefault();
+    const o = objectOf(el);
+    $("spark").hidden = true; sparkEl = null;
+    if (o) { S.cmdCtx = o; paintCmd(); ask("", o); }
+    return;
+  }
+  if ((ev.key === "Enter" || ev.key === " ") && ev.target.dataset?.kbd && !ev.target.matches("svg")) { ev.preventDefault(); ev.target.click(); }
+});
+
+// The object label of a question cell jumps back to that object.
+function gotoObject(o) {
+  if (!o) return;
+  if (o.type === "step") { S.sel[o.kind ?? "model"] = o.id; S.tab = o.kind ?? "model"; location.hash = o.kind === "analysis" ? "#analysis" : "#pipeline"; return; }
+  if (o.type === "dataset") { S.dataView = viewOf(o.id); location.hash = "#data"; return; }
+  if (o.type === "log") { location.hash = "#log"; return; }
+  if (o.type === "pipeline") { S.tab = o.kind; location.hash = o.kind === "analysis" ? "#analysis" : "#pipeline"; return; }
+  if (o.type === "run") { location.hash = "#run"; return; }
+  if (o.type === "scenarios" || o.type === "dominance") { location.hash = "#output"; return; }
+  if (o.type === "sources") { location.hash = "#model"; return; }
+  if (o.type === "chart") { flashChart(o.id, o.variable); return; }
+}
+// Find a chart on screen (or in the overview, or as an on-demand chart of the
+// chart step) and light it up.
+function flashChart(key, variable) {
+  const find = () => (key && document.querySelector(`svg.chartsvg[data-chart="${CSS.escape(key)}"]`)) || [...document.querySelectorAll("svg.chartsvg[data-chart]")].find((s) => s.getClientRects().length && s.dataset.chart.endsWith(`:${variable}`));
+  const light = (svg) => { const box = svg.closest(".secchart") ?? svg; box.scrollIntoView({ block: "center", behavior: "smooth" }); box.classList.remove("flash"); void box.offsetWidth; box.classList.add("flash"); };
+  const seen = (el) => !!el?.getClientRects().length; // SVG elements have no offsetParent
+  const svg = find();
+  if (seen(svg)) return light(svg);
+  if (current() !== "overview") { location.hash = "#"; requestAnimationFrame(() => { const s = find(); if (seen(s)) light(s); else chartInPipeline(variable); }); return; }
+  chartInPipeline(variable);
+}
+function chartInPipeline(variable) {
+  const st = S.model.pipeline.steps.find((s) => s.module === "viz.chart");
+  if (!st || !variable) { toast("No chart of this variable in the model."); return; }
+  S.chartExtra ??= {};
+  if (!(st.params?.primary ?? []).includes(variable)) (S.chartExtra[st.id] ??= new Set()).add(variable);
+  S.sel.model = st.id; S.tab = "model";
+  location.hash = "#pipeline";
+  setTimeout(() => { const s = document.querySelector(`svg.chartsvg[data-chart="model:${CSS.escape(st.id)}:${CSS.escape(variable)}"]`); if (s) flashChart(s.dataset.chart, variable); }, 120);
+}
+document.addEventListener("click", (ev) => {
+  const g = ev.target.closest?.("[data-goto]");
+  if (g) { ev.preventDefault(); gotoObject(S.cells.find((c) => String(c.n) === g.dataset.goto)?.object); return; }
+  const sc = ev.target.closest?.("[data-showchart]");
+  if (sc) { ev.preventDefault(); const c = S.cells.find((x) => String(x.n) === sc.dataset.showchart); if (c?.target) flashChart(null, c.target.name); return; }
+  const sg = ev.target.closest?.("[data-suggest]");
+  // A question that was asked stays in the list, marked (owner, 2026-12-19: close them, never let them vanish).
+  if (sg) { ev.preventDefault(); const it = S.suggest?.items?.[Number(sg.dataset.suggest)]; if (it) { it.asked = true; renderSuggest(); ask(it.q, it.obj); } return; }
+  const sx = ev.target.closest?.("[data-suggest-toggle]");
+  if (sx && S.suggest) { ev.preventDefault(); S.suggest.closed = !S.suggest.closed; renderSuggest(); }
+});
+
+// ------------------------------------------------------------ thinking along after a run
+// The app finds the turning points itself (peaks and troughs of the charted
+// lines); a language model that is already loaded only rewords the questions,
+// within a few seconds, and stops as soon as you do something (owner, 2026-12-17).
+const THINK_MS = 4000;
+function findEvents(cell) {
+  const ev = [];
+  for (const ch of cell.charts ?? []) {
+    // a turning point needs an x that runs on (time, a year): not months as text, nor parts of a whole
+    const ct = ch.type ?? ch.params?.type;
+    if (Charts.TEXT_X.has(ct) || ct === "scatter" || ct === "bubble" || !(ch.rows ?? []).every((r) => Number.isFinite(Number(r[0])))) continue;
+    const cd = chartData({ columns: [ch.x, ...ch.cols], rows: ch.rows }, { rows: ch.labels });
+    for (const v of ch.cols) {
+      const pts = cd.xs.map((x, i) => [x, cd.col(v)[i]]).filter((p) => Number.isFinite(p[1]));
+      if (pts.length < 5) continue;
+      const ys = pts.map((p) => p[1]), lo = Math.min(...ys), hi = Math.max(...ys), range = hi - lo || 1;
+      const iMax = ys.indexOf(hi), iMin = ys.indexOf(lo), first = ys[0], last = ys.at(-1);
+      const key = `cell${cell.n}:${ch.step}:${v}`, title = cd.title(v);
+      const obj = { type: "chart", id: key, label: title, variable: v };
+      if (iMax > 0 && iMax < ys.length - 1) ev.push({ kind: "peak", score: (hi - Math.max(first, last)) / range, year: pts[iMax][0], title, obj });
+      if (iMin > 0 && iMin < ys.length - 1) ev.push({ kind: "trough", score: (Math.min(first, last) - lo) / range, year: pts[iMin][0], title, obj });
+    }
+  }
+  return ev.filter((e) => e.score > 0.05).sort((a, b) => b.score - a.score).slice(0, 3);
+}
+const yearText = (y) => (Number.isInteger(y) ? String(y) : String(Math.floor(y)));
+const eventQuestion = (e) => (e.kind === "peak" ? `Why does ${e.title} fall after ${yearText(e.year)}?` : `Why does ${e.title} rise again after ${yearText(e.year)}?`);
+function stopThinking() { if (S.suggest?.state === "thinking") { S.suggest.state = "stopped"; assistant.stop(); renderSuggest(); } }
+async function thinkAlong(cell) {
+  const evs = findEvents(cell);
+  if (!evs.length) { S.suggest = null; renderSuggest(); return; }
+  S.suggest = { cell: cell.n, items: evs.map((e) => ({ q: eventQuestion(e), obj: e.obj })), state: "ready" };
+  const tier = TIER[modelForSize(S.size, assistant.gpuInfo ?? {}).size] ?? 1;
+  if (!assistant.modelId || tier < 2 || S.asking) { renderSuggest(); return; } // never load a model just for this
+  const sg = S.suggest;
+  sg.state = "thinking";
+  renderSuggest();
+  const stop = () => stopThinking();
+  addEventListener("keydown", stop, { once: true, capture: true });
+  addEventListener("pointerdown", stop, { once: true, capture: true });
+  S.thinkP = assistant.suggest(evs.map((e) => ({ kind: e.kind === "peak" ? "peak" : "trough", quantity: e.title, year: Number(yearText(e.year)) })), { size: S.size, ms: THINK_MS })
+    .then((qs) => { if (sg.state === "thinking" && qs?.length === sg.items.length) qs.forEach((q, i) => (sg.items[i].q = q)); })
+    .catch(() => {})
+    .finally(() => {
+      removeEventListener("keydown", stop, { capture: true });
+      removeEventListener("pointerdown", stop, { capture: true });
+      if (sg.state === "thinking") sg.state = "ready";
+      if (S.suggest === sg) renderSuggest();
+    });
+}
+// The suggestions stay until a new run brings others; × folds them to one line that opens them again.
+function renderSuggest() {
+  const sg = S.suggest;
+  const head = (btn) => `<div class="sghead small muted"><span>✦ Worth asking about run [${sg.cell}]${sg.closed ? ` · ${sg.items.length} question${sg.items.length === 1 ? "" : "s"}` : sg.state === "thinking" ? " · the language model is rewording…" : sg.state === "stopped" ? " · stopped, the app's own questions" : ""}</span>${btn}</div>`;
+  const html = !sg?.items?.length ? "" : sg.closed
+    ? head(`<button class="sgtoggle" data-suggest-toggle aria-expanded="false" title="Show the suggested questions">Show</button>`)
+    : `${head(`<button class="sgtoggle sgclose" data-suggest-toggle aria-expanded="true" title="Fold the suggestions away (they stay here)" aria-label="Fold the suggestions">×</button>`)}
+    ${sg.state === "thinking" ? `<div class="sgprog"><i></i></div>` : ""}
+    <div class="chips">${sg.items.map((it, i) => `<button class="sgchip${it.asked ? " asked" : ""}" data-suggest="${i}" title="${it.asked ? "Asked; ask it again" : "Ask this; the answer lands in the notebook"}">${it.asked ? "✓ " : ""}${esc(it.q)}</button>`).join("")}</div>`;
+  for (const id of ["ov-suggest", "nbs-suggest", "home-suggest", "full-suggest"]) { const el = $(id); if (el && el.innerHTML !== html) el.innerHTML = html; }
+}
+
+// Choosing a size loads that language model at once and prepares it, with the
+// progress bar (owner, 2026-12-17); a question waits for it.
+document.querySelectorAll("#sizes button").forEach((b) => (b.onclick = () => { if (!b.disabled) chooseSize(b.dataset.s); }));
+// The assistant size belongs to this computer, not to the model (owner, 2026-12-19):
+// a laptop without a GPU keeps S, one with a strong GPU L, whatever model is open.
+// The choice is remembered on this computer; a model has no say in it (owner, 2026-12-20).
+function deviceSize() {
+  let v = null;
+  try { v = localStorage.getItem("qs.size"); } catch { /* private mode */ }
+  if (!SIZES.includes(v)) return null;
+  if (S.noRoom && SIZES.indexOf(v) >= SIZES.indexOf(S.noRoom)) v = SIZES[Math.max(0, SIZES.indexOf(S.noRoom) - 1)];
+  return S.hwMax && (SIZES.indexOf(v) > SIZES.indexOf(S.hwMax) || sizeOff(v)) ? S.hwMax : v;
+}
+// The platform decides the size, not the model (owner, 2026-12-19): until a size is
+// chosen on this computer, the largest size this computer can run whose weights fit in
+// the browser's storage. A model's preferred size is only a hint. Before the GPU is
+// known: XS; the GPU check sets the default again.
+function defaultSize() { return S.sizeFit ?? "XS"; }
+// The size of the language model that is loaded now, or null.
+function loadedSize() {
+  const m = assistant.modelId && llmConfig.models.find((x) => x.id === assistant.modelId);
+  return m?.tier ? SIZES[m.tier - 1] : null;
+}
+function chooseSize(size) {
+  if (!SIZES.includes(size) || sizeOff(size)) return;
+  S.size = size; S.sizeChosen = true;
+  try { localStorage.setItem("qs.size", size); } catch { /* private mode */ }
+  renderOverview();
+  preload(S.size);
+}
+// The size chip in the command bar opens a small menu: the four sizes (those this
+// computer can run), and loading the chosen one now.
+function openSizeMenu() {
+  let m = $("llm-menu");
+  if (!m) {
+    m = document.createElement("div");
+    m.id = "llm-menu"; m.className = "llmmenu"; m.setAttribute("role", "menu"); m.setAttribute("aria-label", "Assistant size");
+    $("cmdbar").appendChild(m);
+    m.addEventListener("keydown", (e) => {
+      const items = [...m.querySelectorAll("button:not([disabled])")], i = items.indexOf(document.activeElement);
+      if (e.key === "Escape") { e.preventDefault(); closeSizeMenu(true); }
+      else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus(); }
+    });
+    m.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b || b.disabled) return;
+      closeSizeMenu(true);
+      if (b.dataset.size) chooseSize(b.dataset.size); else preload(S.size);
+    });
+  }
+  const label = { XS: "short questions about one dataset", S: "longer questions", M: "free questions (dedicated GPU)", L: "free questions (GPU with 8 GB)", XL: "free questions, more careful with numbers (GPU with 8 GB, slower)" };
+  const canLoad = S.llm.state === "idle" || (S.llm.state === "error" && assistant.gpuInfo?.ok);
+  m.innerHTML = SIZES.map((z) => {
+    const off = sizeOff(z), gz = S.gate?.sizes?.[z];
+    const extra = off ? ` · ${off}` : z === S.sizeFit ? " · best for this computer" : gz?.above ? " · one size up: you can try it, it may be slow" : gz?.slow ? ` · slow here (${gz.tps} tokens/s)` : "";
+    return `<button role="menuitemradio" aria-checked="${z === S.size}" data-size="${z}"${off ? ` disabled title="${esc(off)}"` : ""}><b>${z}</b> <span class="small muted">${esc(label[z])}${esc(extra)}</span></button>`;
+  }).join("") + (canLoad ? `<button role="menuitem" class="llmload">Load ${esc(S.size)} now</button>` : "")
+    + `<p class="small muted">${deviceSize() ? "Your choice, kept on this computer for every model" : `Not chosen yet: the largest size that fits on this computer (${esc(S.sizeFit ?? "XS")})${S.storageQuotaGB ? `, with ${S.storageQuotaGB.toFixed(1)} GB of browser storage for this site` : ""}`}; also under ⚙ Settings.</p>`;
+  m.hidden = false;
+  $("llm-state").setAttribute("aria-expanded", "true");
+  (m.querySelector('button[aria-checked="true"]') ?? m.querySelector("button:not([disabled])"))?.focus();
+  setTimeout(() => document.addEventListener("click", closeOnOutside, true), 0);
+}
+function closeOnOutside(e) { if (!e.target.closest("#llm-menu, #llm-state")) closeSizeMenu(false); }
+function closeSizeMenu(focusChip) {
+  const m = $("llm-menu");
+  if (m) m.hidden = true;
+  $("llm-state").setAttribute("aria-expanded", "false");
+  document.removeEventListener("click", closeOnOutside, true);
+  if (focusChip) $("llm-state").focus();
+}
+// The state of the language model next to the sizes. Not loaded yet: the pill
+// says which size and that a click loads it (it also loads at the first
+// question that needs it); a failed load can be tried again the same way.
+function paintLlm() {
+  const el = $("llm-state");
+  if (!el) return;
+  // The chip follows the language model that is really loaded (a question loads one too,
+  // and another model keeps it): never "not loaded" while one is ready.
+  if (S.llm.state !== "loading") {
+    if (assistant.modelId) S.llm = { state: "ready", text: `${shortModel(assistant.modelId)} ready` };
+    else if (S.llm.state === "ready") S.llm = { state: "idle", text: "not loaded" };
+  }
+  const canLoad = S.llm.state === "idle" || (S.llm.state === "error" && assistant.gpuInfo?.ok);
+  const canPick = canLoad || S.llm.state === "ready" || (S.llm.state === "error" && assistant.gpuInfo?.ok !== false);
+  el.textContent = S.llm.state === "idle" ? `${S.size} not loaded ▾` : `${S.llm.text}${canPick ? " ▾" : ""}`;
+  el.className = `pill llmstate ${S.llm.state}${canPick ? " clickable" : ""}`;
+  el.hidden = !el.textContent;
+  // Not a live region: a screen reader read its long tooltip (why there is no
+  // language model) at every question, over "Answer ready" (NVDA, 2026-12-18).
+  // A click opens the size menu (owner, 2026-12-19).
+  if (canPick) { el.setAttribute("role", "button"); el.setAttribute("aria-haspopup", "menu"); el.setAttribute("aria-label", `Assistant size ${S.size}: ${el.textContent.replace(" ▾", "")}. Choose a size`); }
+  else { el.removeAttribute("role"); el.removeAttribute("aria-haspopup"); el.removeAttribute("aria-label"); }
+  el.tabIndex = canPick ? 0 : -1;
+  if (canLoad && S.llm.state === "idle") el.title = `Assistant size ${S.size}: choose a size or load it now (it also loads at the first question that needs it)`;
+  else if (S.llm.state === "ready") el.title = `Assistant size ${S.size}: choose another size`;
+}
+$("llm-state").addEventListener("click", () => { if (!$("llm-state").classList.contains("clickable")) return; if ($("llm-menu") && !$("llm-menu").hidden) closeSizeMenu(false); else openSizeMenu(); });
+$("llm-state").addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " " || e.key === "ArrowDown") && $("llm-state").classList.contains("clickable")) { e.preventDefault(); openSizeMenu(); } });
+function shortModel(id) { return String(id ?? "").replace(/-q4f(16|32)_1-MLC$/, "").replace(/-/g, " "); }
+function llmReady() {
+  if (assistant.modelId) S.llm = { state: "ready", text: `${shortModel(assistant.modelId)} ready` };
+  paintLlm();
+  if (current() === "prompt") renderPrompt();
+}
+function preload(size) {
+  const run = async () => {
+    if (size !== S.size || S.asking) return;
+    S.llm = { state: "loading", text: `loading ${size}…` }; paintLlm();
+    try {
+      const first = S.datasets[0];
+      if (first && !first.columns?.length) await profileSource(first).catch(() => {});
+      const ds = promptDatasets(S.model, S.datasets).find((d) => d.columns?.length);
+      await assistant.prepareFor(ds, size);
+      llmReady();
+      log("INFO", "assistant", `size ${size} loaded${ds ? ` and prepared for ${ds.name}` : ""}`);
+    } catch (e) {
+      const why = e?.message ?? String(e); // WebLLM and WebGPU can reject with a value that is no Error
+      if (e?.cause === "other_tab") { S.aiElsewhere = true; renderTabNote(); S.llm = { state: "idle", text: "in another tab" }; paintLlm(); log("INFO", "assistant", why); return; }
+      // Too large for the GPU memory: remember it, and load the next smaller size instead
+      // of hanging (owner, 2026-12-20; the same safety net on every platform).
+      if ((e?.cause === "gpu_memory" || gpuMemoryError(e)) && SIZES.indexOf(size) > 0) {
+        S.noRoom = size; rememberGpuFail(size); applyGate();
+        const next = SIZES[SIZES.indexOf(size) - 1];
+        log("WARN", "assistant", `size ${size} does not fit in this computer's GPU memory (${why}); loading ${next} instead`);
+        S.llm = { state: "idle", text: `${size} did not fit; loading ${next}` };
+        paintLlm();
+        S.size = next; renderOverview();
+        setTimeout(() => preload(next), 0); // after this load ends: preload chains one load at a time
+        return;
+      }
+      S.llm = { state: "error", text: `${size} not loaded` };
+      paintLlm();
+      $("llm-state").title = `${size} could not be loaded: ${why}. Click to try again.`;
+      log("ERROR", "assistant", `size ${size} not loaded: ${why}`);
+    }
+  };
+  S.preload = (S.preload ?? Promise.resolve()).catch(() => {}).then(run);
+  return S.preload;
+}
+
+function datasetsOfModel() {
+  // Catalogue datasets, in a fixed order: those the model uses first (pipeline order), then the rest.
+  const used = [];
+  for (const s of S.model.pipeline.steps) {
+    const ds = datasetFor(s);
+    if (ds && !used.includes(ds)) used.push(ds);
+  }
+  // Tables stored in the model file that no step reads yet (typed, pasted or stored from a file).
+  for (const [n, d] of Object.entries(S.model.data ?? {})) {
+    const ds = d?.embedded ? datasetFor({ params: { data: n } }) : null;
+    if (ds && !used.includes(ds)) used.push(ds);
+  }
+  return [...used, ...S.datasets.filter((d) => !used.includes(d))];
+}
+const embeddedDs = new Map(); // data name -> stable object (identity matters for the lists)
+function datasetFor(step) {
+  const name = step.params?.data, d = name !== undefined ? S.model.data?.[name] : null;
+  if (d?.embedded) {
+    const key = `${S.model.id}:${name}`;
+    if (!embeddedDs.has(key) || embeddedDs.get(key).src !== d.embedded) {
+      const e = d.embedded;
+      embeddedDs.set(key, { id: `emb:${name}`, name, title: d.title || name, path: `model:${name}`, rows: e.rows.length, embedded: true, src: e,
+        columns: e.columns.map((c, i) => colStats(typeof c === "string" ? c : c.name, e.rows.map((r) => r[i]))) });
+    }
+    return embeddedDs.get(key);
+  }
+  const wf = runnable({ steps: [step] }, S.model, S.baseDir);
+  const p = wf.steps[0].params?.path;
+  return p ? datasetOfStep({ params: { path: p } }, S.datasets) ?? { id: `path:${p}`, title: p.split("/").slice(-2).join("/"), path: p, rows: null } : null;
+}
+// Column statistics of a small embedded table, in the catalogue's shape (ADR-0010).
+function colStats(name, vals) {
+  const present = vals.filter((v) => v !== null && v !== "");
+  const num = present.length && present.every((v) => typeof v === "number");
+  const uniq = [...new Set(present)];
+  return { name, type: num ? "number" : "string", missing: vals.length - present.length,
+    ...(num ? { min: Math.min(...present), max: Math.max(...present) } : {}), ...(uniq.length <= 50 ? { values: uniq.slice(0, 50) } : {}) };
+}
+function readsMap(kind) {
+  const wf = wfOf(kind);
+  const ds = wf.steps.map(datasetFor).filter(Boolean);
+  return dataReads(wf.steps.map((s) => (datasetFor(s) ? { ...s, params: { path: datasetFor(s).path } } : s)), ds);
+}
+
+function renderDataBlock() {
+  const list = datasetsOfModel();
+  const res = S.results[S.tab];
+  const wf = wfOf(S.tab);
+  const out = list.map((d) => {
+    const st = dsStatus(d), warn = untrusted(d);
+    return `<div class="ds dsrow" data-ds="ds:${esc(d.id)}" title="${esc(d.embedded ? "stored in the model file" : d.url ?? d.path)}"><div class="t">${warn ? `<span class="warnsign" title="${esc(warnText(d))}">⚠</span>` : ""}${esc(shortTitle(d))}</div><div class="m">${d.rows != null ? `${compact(d.rows)} rows · ` : ""}<span class="dstat ${st}">${esc(STATUS_TEXT[st] ?? st)}</span></div></div>`;
+  });
+  const inter = wf.steps.filter((s) => !datasetFor(s));
+  if (inter.length) {
+    out.push(`<div class="dsgrp">Step results <span title="By default only statistics and a small sample are kept (ADR-0021)">· stats + sample</span></div>`);
+    for (const s of inter) {
+      const outs = outputsOf(s);
+      if (outs.length > 1) { // e.g. World3: one result per sector
+        for (const o of outs) {
+          const t = res?.tables?.[`${s.id}.${o}`];
+          out.push(`<div class="ds inter" data-ds="step:${esc(s.id)}" data-out="${esc(o)}"><div class="t">${esc(stepLabel(s))} · ${esc(cap(o))}</div><div class="m">${t ? `${compact(t.num_rows)} rows · ${t.schema.length} col` : "not run yet"}</div></div>`);
+        }
+        continue;
+      }
+      const sm = res?.samples?.[s.id];
+      out.push(`<div class="ds inter" data-ds="step:${esc(s.id)}"><div class="t">${esc(stepLabel(s))}</div><div class="m">${sm ? `${compact(sm.num_rows)} rows · ${sm.columns.length} col` : "not run yet"}</div></div>`);
+    }
+  }
+  $("ov-data").innerHTML = out.join("");
+  for (const el of $("ov-data").querySelectorAll(".ds")) {
+    el.onmouseenter = () => hoverData(el.dataset.ds, true);
+    el.onmouseleave = () => hoverData(null, false);
+    el.onclick = () => { if (el.dataset.ds.startsWith("ds:")) { S.dataView = viewOf(el.dataset.ds.slice(3)); location.hash = "#data"; } };
+    if (el.dataset.ds.startsWith("step:")) el.onclick = () => { S.sel[S.tab] = el.dataset.ds.slice(5); location.hash = S.tab === "analysis" ? "#analysis" : "#pipeline"; };
+  }
+  paintData();
+}
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const outputsOf = (s) => (findDef(S.defs, s.module, s.version)?.outputs ?? []).map((o) => o.name);
+const sectorsOf = (s) => findDef(S.defs, s.module, s.version)?.sectors ?? null;
+// ------------------------------------------------------------ data references (ADR-0022)
+const dataEntry = (d) => (d?.name !== undefined ? S.model.data?.[d.name] : null);
+function dsStatus(d) {
+  if (d.embedded) return "embedded";
+  const e = dataEntry(d);
+  if (!e) return sourceState[`path:${d.path}`] === "missing" ? "missing" : "local";
+  return dataStatus(e, { entry: d.url ? S.cache?.entry(d.url) : null, missing: sourceState[d.name] === "missing" });
+}
+// Problems per step (broken dataset or input, missing parameter): a red ! with
+// the explanation; a pipeline with problems does not run.
+const problemsOf = (kind) => { const wf = wfOf(kind); return wf ? stepProblems(wf, S.defs, S.model) : {}; };
+const errSign = (kind, id, probs = problemsOf(kind)) => (probs[id]?.length ? `<span class="errsign" role="img" aria-label="Problem" title="${esc(probs[id].join("\n"))}">!</span>` : "");
+const modTitle = (s) => findDef(S.defs, s.module, s.version)?.title || s.module;
+const warnSign = (s) => { const d = stepData(s); return untrusted(d) ? `<span class="warnsign" title="${esc(warnText(d))}">⚠</span>` : ""; };
+// Detail mode of a step that reads a data source: where it comes from, its
+// recorded version, whether a local copy exists, and the trust warning.
+function dataPanel(s) {
+  const d = stepData(s);
+  if (!d) return "";
+  const e = dataEntry(d) ?? {}, st = dsStatus(d), c = d.url ? S.cache?.entry(d.url) : null;
+  return `<h3>Data</h3><dl class="kv">
+    <dt>Name</dt><dd>${d.name !== undefined ? esc(d.name) : `<span class="muted">no name (a path in the step)</span>`}</dd>
+    <dt>Source</dt><dd class="mono wrap">${esc(d.url ?? d.source ?? d.path)}</dd>
+    <dt>Status</dt><dd><span class="dstat ${st}">${esc(STATUS_TEXT[st] ?? st)}</span>${c?.stored ? ` · local copy ${fmtBytes(c.bytes)}${c.pinned ? " · pinned" : ""}` : ""}</dd>
+    <dt>Version</dt><dd class="mono wrap">${esc(e.fingerprint ?? "not recorded yet (recorded at the first run)")}${Number.isInteger(e.bytes) ? ` · ${fmtBytes(e.bytes)}` : ""}</dd></dl>
+    ${untrusted(d) ? `<div class="warnbox"><b>⚠ Not a trusted source.</b> This data comes from <span class="mono">${esc(hostOf(d.url))}</span>, which is not in <span class="mono">app/data/trusted_hosts.json</span>. The browser fetches it read-only and sends nothing but the address, so your data cannot leak this way. But the content is whatever that host serves: it can change, be wrong or be gone. Every run checks the version; a changed file is used with a warning in the log. Add the host under Settings → Data hosts once you trust it; a model file cannot add it for you.</div>` : ""}`;
+}
+const untrusted = (d) => Boolean(d?.url) && !isUpload(d.url) && !isTrusted(d.url, S.trusted);
+const warnText = (d) => `From ${hostOf(d.url)}, which is not a trusted host (app/data/trusted_hosts.json). Check the source before you rely on results.`;
+const stepData = (s) => { const d = datasetFor(s); return d && !d.embedded ? d : null; };
+// Fetch a source address: straight from its host (A9b), SDMX as CSV.
+// A failure throws an error whose message says what to do (source-fetch.js).
+async function fetchSource(url, opts = {}) {
+  const q = request(url);
+  if (!S.hosts.allows(url)) throw Object.assign(new Error(explainFetch(null, { url, allowed: false }).message), { kind: "not_allowed" });
+  let r;
+  try { r = await fetch(q.url, { cache: "no-store", ...q.init, ...opts, headers: { ...(q.init.headers ?? {}), ...(opts.headers ?? {}) } }); }
+  catch (e) { const x = explainFetch(e, { url, online: navigator.onLine }); throw Object.assign(new Error(x.message), { kind: x.kind }); }
+  return r;
+}
+
+// JSON from a source's host, with the same rules and messages as fetchSource.
+async function getSourceJSON(url) {
+  const r = await fetchSource(url, { headers: { Accept: "application/json" } });
+  if (!r.ok) throw Object.assign(new Error(explainFetch(null, { url, status: r.status }).message), { kind: "http" });
+  return r.json();
+}
+
+// Check every data source a workflow reads before it runs, and find local
+// copies. A source whose version changed is used anyway, with a warning, and
+// the model's reference is updated (owner's rule). Returns {files} for the
+// pool: refs path -> File. Throws when a remote source cannot be reached.
+async function prepareRun(wf, { quiet = false } = {}) {
+  const files = {}, later = [];
+  const fresh = httpDatasetResolver(WORKSPACE.href); // no memory: sees a re-made file
+  const keep = new Set(S.datasets.filter((d) => d.url).map((d) => d.url));
+  let changed = false;
+  for (const step of wf.steps) {
+    const p = step.params?.path;
+    if (!p) continue;
+    const d = S.datasets.find((x) => x.path === p);
+    const e = d && S.model.data[d.name];
+    if (!e) continue;
+    if (isUpload(d.url)) { // a file added from the person's computer: only its copy in this browser
+      const f = await S.cache?.file(d.url);
+      if (!f) throw Object.assign(new Error(`data '${d.name}': ${String(d.url).slice(7)} was added from another computer or browser. Add it again: Data page, '${d.name}', Use a downloaded file.`), { kind: "upload_missing" });
+      files[p] = f;
+      continue;
+    }
+    let now;
+    if (d.url) {
+      // A statistical API (SDMX) answers on request: no HEAD, its local copy is its version.
+      // A HEAD that the host does not allow (no CORS) falls back on the local copy, or on the GET below.
+      const cached = S.cache?.entry(d.url);
+      if (isSdmx(d.url) || isPaged(d.url)) now = cached?.stored ? { fingerprint: cached.fingerprint } : {}; // answers made on request (SDMX, OData, paged JSON)
+      else if (isCbs(d.url)) {
+        // CBS gives each table a version: a new one means new figures.
+        const table = cbsRefOf(d.url).table;
+        try {
+          const r = await fetchSource(cbsVersionUrl(table));
+          const v = r.ok ? (await r.json()).value?.[0]?.Version : null;
+          now = v ? { fingerprint: `cbs:${table}:${v}` } : cached?.stored ? { fingerprint: cached.fingerprint } : {};
+        } catch (err) {
+          if (err.kind === "not_allowed" || (!cached?.stored && err.kind === "offline")) throw new Error(`data '${d.name}': ${err.message}`);
+          now = cached?.stored ? { fingerprint: cached.fingerprint } : {};
+        }
+      } else if (isJsonStat(d.url)) {
+        // JSON-stat offices state when a table was updated (PxWebApi 2); CSO keeps its local copy.
+        const ref = jsRefOf(d.url);
+        try {
+          const v = jsCanChoose(ref.office) ? (await getSourceJSON(jsMetadataUrl(ref.office, ref.table))).updated : null;
+          now = v ? { fingerprint: `jsonstat:${ref.office}:${ref.table}:${v}` } : cached?.stored ? { fingerprint: cached.fingerprint } : {};
+        } catch (err) {
+          if (err.kind === "not_allowed" || (!cached?.stored && err.kind === "offline")) throw new Error(`data '${d.name}': ${err.message}`);
+          now = cached?.stored ? { fingerprint: cached.fingerprint } : {};
+        }
+      } else {
+        try {
+          const r = await fetchSource(d.url, { method: "HEAD" });
+          if (!r.ok) throw Object.assign(new Error(`data '${d.name}': ${explainFetch(null, { url: d.url, status: r.status }).message}`), { kind: "http" });
+          now = { fingerprint: versionOf(r.headers), bytes: Number(r.headers.get("Content-Length")) };
+          if (!Number.isFinite(now.bytes)) delete now.bytes;
+        } catch (err) {
+          if (err.kind === "http" || err.kind === "not_allowed") throw new Error(`data '${d.name}': ${err.message}`);
+          if (!cached?.stored && err.kind === "offline") throw new Error(`data '${d.name}': ${err.message}`);
+          now = cached?.stored ? { fingerprint: cached.fingerprint } : {};
+          if (!quiet) log("INFO", "data", `'${d.name}': ${hostOf(d.url)} gives no version information to a web page; ${cached?.stored ? "the local copy is used" : "the whole file is fetched"}.`);
+        }
+      }
+    } else {
+      now = { fingerprint: await fresh(p) };
+      if (/^unversioned:/.test(now.fingerprint)) now.bytes = Number(now.fingerprint.split(":").pop());
+      if (!Number.isInteger(e.bytes)) delete now.bytes;
+    }
+    const cmp = compareRef(d.name, e, now);
+    if (cmp.state !== "same") {
+      if (cmp.state === "changed") log("WARN", "data", cmp.message);
+      else if (!quiet) log("INFO", "data", cmp.message);
+      if (now.fingerprint) e.fingerprint = now.fingerprint;
+      if (Number.isInteger(now.bytes)) e.bytes = now.bytes;
+      changed = true;
+    }
+    if (!d.url) continue;
+    wf.refs[p].fingerprint = refFingerprint(e);
+    if (untrusted(d) && !quiet) log("WARN", "data", `Data '${d.name}' comes from ${hostOf(d.url)}, which is not in app/data/trusted_hosts.json.`);
+    if (!S.cache) continue;
+    const entry = S.cache.entry(d.url);
+    if (entry?.stored && entry.fingerprint !== (e.fingerprint ?? "")) await S.cache.drop(d.url); // old version
+    const madeHere = isCbs(d.url) || isJsonStat(d.url) || isPaged(d.url); // answers turned into one file in this page
+    // One copy at a time, and never a file that another read is still writing: a read
+    // started while it is being made waits first (it read a half-written CSV, "no
+    // complete header line", in the wizard test of 2026-12-19).
+    if (madeHere && S.cbsBusy?.[d.url]) await S.cbsBusy[d.url].catch(() => {});
+    let f = await S.cache.file(d.url);
+    if (!f && madeHere && S.cbsBusy?.[d.url]) { await S.cbsBusy[d.url].catch(() => {}); f = await S.cache.file(d.url); }
+    if (!f && madeHere) { // CBS (cbs.js) or JSON-stat (jsonstat.js): turned into one long CSV here
+      let done; (S.cbsBusy ??= {})[d.url] = new Promise((r) => (done = r));
+      try {
+      const js = isJsonStat(d.url) ? jsRefOf(d.url) : null, paged = isPaged(d.url), who = paged ? hostOf(d.url) : js ? JSONSTAT_OFFICES[js.office].name : "CBS";
+      log("INFO", "data", `Fetching '${d.name}' from ${who}…`);
+      const got = await (paged ? fetchPages(d.url, getSourceJSON, { onPage: (n, rows) => { $("run-state").textContent = `fetching ${d.name}: page ${n}, ${rows.toLocaleString("en")} records`; } }).then((x) => ({ csv: x.json, rows: x.rows, version: null, file: `${d.name}.json`, type: "application/json" }))
+        : js ? getSourceJSON(d.url.split("#")[0]).then((x) => { const r = jsToCsv(x); return { ...r, version: r.version ? `jsonstat:${js.office}:${js.table}:${r.version}` : null }; }) : cbsFetchCsv(d.url, getSourceJSON))
+        .catch((err) => { throw Object.assign(new Error(`data '${d.name}': ${err.message}`), { blocked: err.kind === "blocked" ? d.name : undefined }); });
+      const put = await S.cache.put(d.url, new File([got.csv], got.file ?? `${(js ?? cbsRefOf(d.url)).table}.csv`, { type: got.type ?? "text/csv" }), { fingerprint: e.fingerprint || got.version || "", keep });
+      if (!put.ok) throw new Error(`data '${d.name}': ${put.reason}`);
+      if (!e.fingerprint && put.fingerprint) { e.fingerprint = put.fingerprint; changed = true; }
+      log("INFO", "data", `'${d.name}': ${got.rows.toLocaleString("en")} ${paged ? "records" : "figures"} from ${who}, kept on this computer.`);
+      f = await S.cache.file(d.url);
+      } finally { done(); delete S.cbsBusy[d.url]; }
+    }
+    // A source made in this page (CBS, JSON-stat, paged) is never copied as it is: its raw
+    // answer is no CSV (a JSON-stat answer copied whole gave "no complete header line").
+    if (!f && !madeHere && ((e.bytes ?? Infinity) <= SMALL_BYTES || isSdmx(d.url) || !Number.isInteger(e.bytes))) {
+      log("INFO", "data", `Copying '${d.name}'${Number.isInteger(e.bytes) ? ` (${fmtBytes(e.bytes)})` : ""} to this computer…`);
+      const q = request(d.url);
+      const got = await S.cache.store(d.url, { fingerprint: e.fingerprint, bytes: isSdmx(d.url) ? undefined : e.bytes, keep, fetchURL: q.url, init: q.init });
+      if (!got.ok && got.network) {
+        const x = explainFetch(null, { url: d.url, online: navigator.onLine });
+        throw Object.assign(new Error(`data '${d.name}': ${x.message}`), { blocked: d.name });
+      }
+      if (!got.ok && got.status) throw new Error(`data '${d.name}': ${explainFetch(null, { url: d.url, status: got.status }).message}`);
+      got.evicted?.forEach((u) => log("INFO", "data", `Removed the local copy of ${u.split("/").pop()} to make room (least recently used).`));
+      if (got.ok) f = await S.cache.file(d.url);
+      else log("WARN", "data", `'${d.name}' is read remotely: ${got.reason}`);
+    }
+    if (f) files[p] = f;
+    else later.push({ d, e });
+  }
+  if (changed) { dataChanged(); S.dirty = true; remember(); }
+  return { files, later, keep };
+}
+// After a run that read big sets remotely: copy them in the background.
+function cacheLater(later, keep) {
+  for (const { d, e } of later) {
+    if (!S.cache) return;
+    S.cache.store(d.url, { fingerprint: e.fingerprint, bytes: e.bytes, keep, fetchURL: request(d.url).url, init: request(d.url).init }).then((got) => {
+      got.evicted?.forEach((u) => log("INFO", "data", `Removed the local copy of ${u.split("/").pop()} to make room (least recently used).`));
+      log(got.ok ? "INFO" : "WARN", "data", got.ok ? `'${d.name}' (${fmtBytes(got.bytes)}) is now on this computer; next runs read it locally.` : `'${d.name}' stays remote: ${got.reason}`);
+      renderDataBlock();
+      if (current() === "data") renderData();
+    });
+  }
+}
+const shortTitle = (d) => (d.title || d.id).replace(/^CBS\s+/, "CBS ").replace(/,\s*(converted|household).*/i, "");
+
+function stepStatusDot(kind, id) {
+  const st = S.stepState[kind][id];
+  return `<span class="dot ${st === "run" ? "run" : st === "done" ? "done" : st === "cache" ? "cache" : st === "err" ? "err" : ""}"></span>`;
+}
+// Rows and columns of a step result; a step with several results (World3
+// sectors) shows how many results and the rows of each.
+function multiOut(kind, id) {
+  const s = wfOf(kind).steps.find((x) => x.id === id);
+  const outs = s ? outputsOf(s) : [];
+  const t = outs.length > 1 ? S.results[kind]?.tables?.[`${id}.${outs[0]}`] : null;
+  return t ? { n: outs.length, rows: t.num_rows } : null;
+}
+function stepRC(kind, id) {
+  const mo = multiOut(kind, id);
+  if (mo) return `<span class="rc" title="${mo.n} results of ${fmt.format(mo.rows)} rows each">${mo.n} × ${compact(mo.rows)}</span>`;
+  const sm = S.results[kind]?.samples?.[id];
+  return sm ? `<span class="rc" title="rows · columns of the output">${compact(sm.num_rows)} · ${sm.columns.length}</span>` : "";
+}
+function renderOverviewFlow() {
+  const kind = S.tab;
+  const wf = wfOf(kind);
+  const byId = Object.fromEntries(wf.steps.map((s) => [s.id, s]));
+  const changed = kind === "analysis" ? changedSteps() : new Set();
+  $("ov-flow").innerHTML = groupedRows(wf.steps).map((row) => {
+    const items = row.map((id) => {
+      if (typeof id !== "string") return groupBox(kind, id, (sid) => vstepHTML(kind, byId, changed, sid), "v");
+      return vstepHTML(kind, byId, changed, id);
+    }).join("");
+    return row.length > 1 ? `<div class="vpar">${items}</div>` : items;
+  }).join("") + (kind === "analysis" ? `<button class="small" id="ov-run-analysis">▶ Run analysis</button>` : "");
+  wireGroups($("ov-flow"), kind, renderOverviewFlow);
+  for (const el of $("ov-flow").querySelectorAll(".vstep")) {
+    el.onclick = () => { S.sel[kind] = el.dataset.step; location.hash = kind === "analysis" ? "#analysis" : "#pipeline"; };
+    el.onmouseenter = () => hoverStep(el.dataset.step, true);
+    el.onmouseleave = () => hoverStep(null, false);
+  }
+  $("ov-run-analysis")?.addEventListener("click", () => runPipeline("analysis"));
+  overviewTail(kind, changed);
+}
+function vstepHTML(kind, byId, changed, id) {
+  const sec = sectorsOf(byId[id]);
+  return `<div class="vstep${sec ? " group" : ""}${changed.has(id) ? " changed" : ""}${S.sel[kind] === id ? " sel" : ""}" data-step="${esc(id)}">${stepStatusDot(kind, id)}${errSign(kind, id)}${warnSign(byId[id])}${esc(stepLabel(byId[id]))}${stepRC(kind, id)}${sec ? `<div class="sectors">${sec.map((x) => `<span>${esc(cap(x))}</span>`).join("")}</div>` : ""}</div>`;
+}
+// A group of steps (SPEC-002 §12) as one collapsible block. Closed: a header
+// with the combined status and one chip per step; open: the steps themselves.
+const groupKey = (kind, g) => `${kind}:${g}`;
+function groupBox(kind, item, inner, cls) {
+  const key = groupKey(kind, item.group), open = S.openGroups?.has(key);
+  const st = groupState(item.ids.map((id) => S.stepState[kind][id]));
+  const sel = item.ids.includes(S.sel[kind]);
+  const chips = item.ids.map((id) => `<button data-gstep="${esc(id)}" class="${S.sel[kind] === id ? "on" : ""}" title="${esc(stepLabel(wfOf(kind).steps.find((s) => s.id === id)))}">${stepStatusDot(kind, id)}${esc(stepLabel(wfOf(kind).steps.find((s) => s.id === id)))}</button>`).join("");
+  return `<div class="${cls}group${open ? " open" : ""}${sel ? " sel" : ""}" data-group="${esc(item.group)}">
+    <div class="ghead" data-gtoggle="${esc(item.group)}" title="${open ? "Close" : "Open"} the ${item.ids.length} steps of ${esc(item.group)}"><span class="dot ${st}"></span><b>${esc(item.group)}</b><span class="muted small">${item.ids.length} steps</span><span class="gtog">${open ? "▾" : "▸"}</span></div>
+    ${open ? `<div class="gbody">${item.ids.map(inner).join("")}</div>` : `<div class="gchips">${chips}</div>`}</div>`;
+}
+function wireGroups(root, kind, redraw) {
+  root.querySelectorAll("[data-gtoggle]").forEach((h) => (h.onclick = (e) => {
+    e.stopPropagation();
+    S.openGroups ??= new Set();
+    const k = groupKey(kind, h.dataset.gtoggle);
+    if (S.openGroups.has(k)) S.openGroups.delete(k); else S.openGroups.add(k);
+    redraw(kind);
+    if (redraw === renderOverviewFlow) requestAnimationFrame(drawLinks);
+  }));
+  root.querySelectorAll("[data-gstep]").forEach((b) => (b.onclick = (e) => {
+    e.stopPropagation();
+    S.sel[kind] = b.dataset.gstep;
+    S.openGroups ??= new Set();
+    S.openGroups.add(groupKey(kind, b.closest("[data-group]").dataset.group)); // show the step where you go
+    if (redraw === renderOverviewFlow) location.hash = kind === "analysis" ? "#analysis" : "#pipeline";
+    else { S.pending = null; drawGraph(kind); drawInspector(kind); }
+  }));
+}
+function overviewTail(kind, changed) {
+  const n = changed.size;
+  $("tab-analysis").hidden = S.model.analyses[0].origin !== "question"; // only an answer has a pipeline of its own to show (owner, 2026-12-20)
+  $("tab-analysis").innerHTML = `${S.model.analyses[0].origin === "question" ? "Answer pipeline" : "Try-out pipeline"} <span class="orig" title="${S.model.analyses[0].origin === "question" ? "made from a question" : "built by hand"}">${S.model.analyses[0].origin === "question" ? "✦" : "✎"}</span>${n ? ` <span class="chg">${n} change${n > 1 ? "s" : ""}</span>` : ""}`;
+  document.querySelectorAll(".ptabs a[data-pt]").forEach((t) => t.classList.toggle("on", t.dataset.pt === kind));
+  $("pipe-x").href = kind === "analysis" ? "#analysis" : "#pipeline";
+}
+document.querySelectorAll(".ptabs a[data-pt]").forEach((t) => (t.onclick = () => { S.tab = t.dataset.pt; renderDataBlock(); renderOverviewFlow(); requestAnimationFrame(drawLinks); }));
+
+function changedSteps() {
+  const a = Object.fromEntries(S.model.pipeline.steps.map((s) => [s.id, JSON.stringify([s.module, s.version, s.inputs, s.params])]));
+  return new Set(S.model.analyses[0].pipeline.steps.filter((s) => a[s.id] !== JSON.stringify([s.module, s.version, s.inputs, s.params])).map((s) => s.id));
+}
+
+// ------------------------------------------------------------ data in use: blue, line, fade (ADR-0018)
+const FADE_MS = 10000;
+const use = { active: new Set(), usedAt: {}, ran: new Set(), clock: 0, on: false, last: null, hover: [] };
+function readsOf(stepId) { return readsMap(S.tab)[stepId] ?? []; }
+function setActive(stepIds) {
+  const prev = use.active;
+  use.active = new Set(stepIds.flatMap((id) => readsOf(id)));
+  for (const d of prev) if (!use.active.has(d)) use.usedAt[d] = use.clock;
+  for (const d of use.active) { use.ran.add(d); delete use.usedAt[d]; }
+  use.activeSteps = stepIds;
+  paintData();
+  drawLinks();
+  const el = document.querySelector(`#ov-data .ds[data-ds="${CSS.escape([...use.active][0] ?? "")}"]`);
+  el?.scrollIntoView({ block: "nearest" });
+}
+function paintData() {
+  for (const el of document.querySelectorAll("#ov-data .ds")) {
+    const d = el.dataset.ds;
+    el.classList.toggle("inuse", use.active.has(d));
+    el.classList.toggle("ranused", use.ran.has(d));
+    if (use.active.has(d)) { el.style.background = ""; el.style.color = ""; continue; }
+    const at = use.usedAt[d];
+    const a = at === undefined ? 0 : Math.max(0, 1 - (use.clock - at) / FADE_MS);
+    el.style.background = a > 0 ? `color-mix(in srgb, var(--use) ${Math.round(a * 70)}%, var(--panel))` : "";
+    el.style.color = a > 0.55 ? "#fff" : "";
+  }
+}
+function fadeFrame(ts) {
+  if (use.last !== null && use.on) use.clock += ts - use.last;
+  use.last = ts;
+  if (Object.keys(use.usedAt).length) paintData();
+  if (!S.running && !use.active.size && Object.values(use.usedAt).every((t) => use.clock - t > FADE_MS)) use.on = false;
+  requestAnimationFrame(fadeFrame);
+}
+requestAnimationFrame(fadeFrame);
+
+function drawLinks() {
+  const svg = $("links"), box = $("ovcols");
+  if (!svg || !box.offsetParent) return;
+  const b = box.getBoundingClientRect();
+  let out = "";
+  const pair = (d, st, cls) => {
+    const de = document.querySelector(`#ov-data .ds[data-ds="${CSS.escape(d)}"]`);
+    const se = document.querySelector(`#ov-flow .vstep[data-step="${CSS.escape(st)}"]`);
+    if (!de || !se) return;
+    const r1 = de.getBoundingClientRect(), r2 = se.getBoundingClientRect();
+    if (r1.height === 0 || r2.height === 0) return;
+    const x1 = r1.right - b.left, y1 = r1.top + r1.height / 2 - b.top, x2 = r2.left - b.left, y2 = r2.top + r2.height / 2 - b.top;
+    const dx = Math.max(30, (x2 - x1) / 2);
+    out += `<path class="${cls}" d="M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}"/><circle cx="${x2}" cy="${y2}" r="3"/>`;
+  };
+  for (const st of use.activeSteps ?? []) for (const d of readsOf(st)) pair(d, st, "");
+  for (const [d, st] of use.hover) pair(d, st, "hover");
+  svg.innerHTML = out;
+}
+window.addEventListener("resize", () => requestAnimationFrame(drawLinks));
+document.addEventListener("scroll", () => requestAnimationFrame(drawLinks), true);
+function hoverStep(id, on) {
+  document.querySelectorAll(".hl").forEach((e) => e.classList.remove("hl"));
+  use.hover = on ? readsOf(id).map((d) => [d, id]) : [];
+  if (on) { document.querySelector(`#ov-flow .vstep[data-step="${CSS.escape(id)}"]`)?.classList.add("hl"); use.hover.forEach(([d]) => document.querySelector(`#ov-data .ds[data-ds="${CSS.escape(d)}"]`)?.classList.add("hl")); }
+  drawLinks();
+}
+function hoverData(d, on) {
+  document.querySelectorAll(".hl").forEach((e) => e.classList.remove("hl"));
+  const m = readsMap(S.tab);
+  use.hover = on ? Object.keys(m).filter((st) => m[st].includes(d)).map((st) => [d, st]) : [];
+  if (on) { document.querySelector(`#ov-data .ds[data-ds="${CSS.escape(d)}"]`)?.classList.add("hl"); use.hover.forEach(([, st]) => document.querySelector(`#ov-flow .vstep[data-step="${CSS.escape(st)}"]`)?.classList.add("hl")); }
+  drawLinks();
+}
+
+// ------------------------------------------------------------ running
+async function ensurePool() {
+  if (S.pool) return S.pool;
+  const size = workerCount({ cores: navigator.hardwareConcurrency, deviceMemoryGB: navigator.deviceMemory });
+  const made = await createPool({ indexURL: config.indexURL, size, onLog: (t) => log("INFO", "workers", t) });
+  S.pool = made.pool;
+  log("INFO", "pool", `${size} Worker(s): cores − 1 = ${Math.max(1, (navigator.hardwareConcurrency || 2) - 1)}, memory budget ${navigator.deviceMemory ? `${navigator.deviceMemory} GB reported` : "unknown"}, ${MB_PER_WORKER} MB per Worker (${made.kind})`);
+  return S.pool;
+}
+
+// A20: a sensitivity analysis runs its model many times; with more than one worker
+// the runs are split: every worker runs a share (params.part) and the gathered
+// outcomes go back to the step (params.given_outcomes), which then computes the indices once.
+function sensitivityRuns(p = {}) {
+  const k = (p.constants ?? []).length, m = p.method ?? "morris", n = Number(p.samples ?? (m === "sobol" ? 256 : 10));
+  return m === "sobol" ? n * (k + 2) : m === "morris" ? n * (k + 1) : 2 * k + 1;
+}
+async function splitRuns(wf, pool, prep) {
+  const size = pool.stats?.().size ?? 1;
+  for (const [i, s] of wf.steps.entries()) {
+    if (s.module !== "sim.sensitivity" || s.params?.given_outcomes) continue;
+    const total = sensitivityRuns(s.params);
+    if (size < 2 || total < 40) continue;
+    const parts = Math.min(size, 8), t0 = performance.now();
+    const prefix = wf.steps.slice(0, i + 1);
+    const replies = await Promise.all([...Array(parts).keys()].map((index) => pool.runWorkflow(JSON.stringify({ ...wf, steps: prefix.map((x) => (x === s ? { ...s, params: { ...s.params, part: { index, of: parts } } } : x)) }),
+      { label: `${s.id} share ${index + 1}/${parts}`, files: prep.files, cache: false })));
+    const ys = new Array(total).fill(null);
+    for (const r of replies) {
+      const tb = r?.tables?.[`${s.id}.runs`];
+      if (!tb) throw new Error(`${s.id}: a share of the runs failed${r?.errors?.length ? `: ${r.errors[0]}` : ""}`);
+      for (const row of tb.rows) ys[row[0] - 1] = row[1];
+    }
+    s.params = { ...s.params, given_outcomes: ys };
+    log("INFO", "run", `${s.id}: ${total} runs split over ${parts} workers in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  }
+}
+async function runPipeline(kind, { into = null } = {}) {
+  if (S.running) return;
+  if (!wfOf(kind)?.steps.length) { log("INFO", "run", "Nothing to run yet: add data and steps first."); return; }
+  const probs = problemsOf(kind);
+  if (Object.keys(probs).length) {
+    for (const [id, ms] of Object.entries(probs)) ms.forEach((m) => log("ERROR", "check", `${id}: ${m}`));
+    $("run-state").textContent = "pipeline has problems, not run";
+    announce(`The ${kind} pipeline has problems and was not run.`);
+    return;
+  }
+  // A run shows its progress in the notebook: in a work mode without the notebook in view,
+  // the notebook sidebar opens (owner, 2026-12-20). Closing it again is remembered as before.
+  if (current() !== "overview" && current() !== "output" && !S.nbOpen) { S.nbOpen = true; route(); }
+  await refreshCodeApprovals();
+  const srcWf = JSON.stringify(stripPriv(wfOf(kind))); // kept with the run, for ↶ restore (owner, 2026-12-20)
+  const wf = runnable(wfOf(kind), S.model, S.baseDir);
+  delete wf.__defs;
+  S.tab = kind; renderOverviewFlow(); renderDataBlock();
+  const st = S.stepState[kind] = {};
+  wf.steps.forEach((s) => (st[s.id] = "waiting"));
+  S.running = { kind, t0: performance.now() };
+  use.ran = new Set(); use.usedAt = {}; use.on = true;
+  runBusy(true);
+  $("run-state").textContent = `running ${kind}…`;
+  refreshFlows();
+  log("INFO", "run", `${kind} “${wf.title || wf.id}” started`);
+  let reply, prep = null;
+  try {
+    const pool = await ensurePool();
+    const sources = wf.steps.filter((s) => !s.inputs || !Object.keys(s.inputs).length).map((s) => s.id);
+    prep = await prepareRun(wf).catch((err) => { throw Object.assign(err, { expected: true }); }); // a data source the run cannot read: its own message
+    await splitRuns(wf, pool, prep);
+    reply = await pool.runWorkflow(JSON.stringify(wf), {
+      label: kind, files: prep.files,
+      onEvent: (ev) => {
+        if (ev.state === "running" || (ev.state === "progress" && !use.activeSteps?.length)) {
+          sources.forEach((id) => (st[id] = "run"));
+          wf.steps.filter((s) => !sources.includes(s.id)).forEach((s) => (st[s.id] = st[s.id] === "waiting" ? "run" : st[s.id]));
+          setActive(sources);
+          refreshFlows();
+        }
+        if (ev.state === "progress" && ev.info?.phase === "libraries") $("run-state").textContent = `loading the statistics libraries (${ev.info.packages.join(", ")})…`;
+        if (ev.state === "progress" && ev.info?.step && ev.info.step !== use.activeSteps?.[0]) { setActive([ev.info.step]); }
+      },
+    });
+  } catch (e) {
+    if (e.expected) reply = { errors: [e.message] };
+    else { const x = reportError(e, `run ${kind}`); reply = { errors: [`${x.title}. ${x.fix}`] }; }
+  }
+  if (reply.errors && !reply.step && /MemoryError|out of memory/i.test(reply.errors.join(" "))) reportError(new Error(reply.errors.join("; ")), `run ${kind}`);
+  const secs = (performance.now() - S.running.t0) / 1000;
+  (S.runSecs ??= {})[kind] = secs;
+  if (prep?.later?.length && !reply.errors) cacheLater(prep.later, prep.keep);
+  setActive([]);
+  S.running = null;
+  runBusy(false);
+  if (reply.errors) {
+    wf.steps.forEach((s) => (st[s.id] = reply.step === s.id ? "err" : st[s.id] === "run" ? "waiting" : st[s.id]));
+    if (!reply.step) wf.steps.forEach((s) => (st[s.id] = "err"));
+    reply.errors.forEach((e) => log("ERROR", kind, e, reply.step ?? ""));
+    $("run-state").textContent = `${kind} failed`;
+    announce(`${kind} run failed: ${reply.errors[0]}`);
+  } else {
+    wf.steps.forEach((s) => (st[s.id] = reply.from_cache ? "cache" : "done"));
+    S.results[kind] = reply;
+    for (const s of reply.report?.steps ?? []) {
+      if (s.info?.checkpoint === "hit") st[s.id] = "cache";
+      log("INFO", "step", `${s.module} ${s.version} · ${fmtNum(s.rows_in ?? null)} → ${fmtNum(s.rows_out ?? null)} rows · ${(s.seconds ?? 0).toFixed(2)} s${s.info?.checkpoint === "hit" ? " · cache" : ""}`, s.id);
+    }
+    log("INFO", "run", `${kind} finished in ${secs.toFixed(1)} s${reply.from_cache ? " (from cache)" : ""}`);
+    $("run-state").textContent = `${kind} done · ${secs.toFixed(1)} s`;
+    if (!into) announce(`${kind === "analysis" ? "Analysis" : "Model"} run finished in ${secs.toFixed(1)} seconds. The result is in the notebook.`);
+  }
+  const cell = addCell(kind, wf, reply, secs, into);
+  if (cell) { cell.wf = srcWf; cell.pipeline ??= kind; }
+  keepResults();
+  if (!into && kind === "model" && !reply.errors) { await runScenarios(cell); thinkAlong(cell); }
+  refreshFlows();
+  renderDataBlock();
+  renderMode(current());
+}
+// Run model is disabled while a run (or its scenarios) goes. A disabled button
+// loses the focus to the page itself, so a keyboard or screen reader user
+// would start over at the top: it gets the focus back when the run ends
+// (NVDA, 2026-12-18).
+function runBusy(on) {
+  const b = $("btn-run");
+  if (on) { if (document.activeElement === b) S.runFocus = true; b.disabled = true; return; }
+  b.disabled = false;
+  if (S.runFocus && (document.activeElement === document.body || !document.activeElement)) b.focus();
+  S.runFocus = false;
+}
+$("btn-run").onclick = () => runPipeline(S.tab === "analysis" && current() === "analysis" ? "analysis" : "model");
+function refreshFlows() {
+  renderOverviewFlow();
+  if (current() === "pipeline") renderPipelineMode("model");
+  if (current() === "analysis") renderPipelineMode("analysis");
+  requestAnimationFrame(drawLinks);
+}
+
+// ------------------------------------------------------------ notebook cells
+function addCell(kind, wf, reply, secs, into = null) {
+  const n = Math.max(0, ...S.cells.map((c) => c.n ?? 0)) + 1;
+  const chartSteps = new Set(wf.steps.filter((s) => s.module === "viz.chart" || FILE_STEPS.has(s.module)).map((s) => s.id));
+  const files = wf.steps.filter((s) => FILE_STEPS.has(s.module)).map((s) => exportFile(reply, s)).filter(Boolean);
+  for (const f of files) FILES.set(`cell${n}:${f.step}`, f);
+  const cell = {
+    n, kind: "run", pipeline: kind, title: wf.title || wf.id, at: new Date().toTimeString().slice(0, 5), seconds: secs,
+    from_cache: !!reply.from_cache, fingerprint: reply.fingerprint ?? reply.report?.fingerprint ?? "",
+    errors: reply.errors ?? null,
+    // Wide results (World3's 147 variables) and chart data stay out of the cell; charts keep their primary lines.
+    // The last step's result comes first: that is what the pipeline is for.
+    tables: Object.fromEntries(Object.entries(reply.tables ?? {}).sort(([a], [b]) => (b.startsWith(`${wf.steps.at(-1)?.id}.`) ? 1 : 0) - (a.startsWith(`${wf.steps.at(-1)?.id}.`) ? 1 : 0)).filter(([k, t]) => t.schema.length <= 40 && !chartSteps.has(k.split(".")[0]) && !k.endsWith(".dominance")).map(([k, t]) => [k, { columns: t.schema.map((f) => f.name), rows: t.rows.slice(0, 200), num_rows: t.num_rows }])),
+    charts: [...chartSteps].map((id) => {
+      const st = wf.steps.find((x) => x.id === id), t = reply.tables?.[`${id}.series`], lab = reply.tables?.[`${id}.labels`];
+      if (!t) return null;
+      const names = t.schema.map((f) => f.name), type = st.params?.type ?? "line";
+      const cols = isCombo(type) ? Charts.columnsFor(type, names.slice(1), (st.params?.primary ?? []).filter((n) => names.includes(n))) : (st.params?.primary ?? []).filter((n) => names.includes(n));
+      const aux = isCombo(type) ? Charts.auxColumns(type, st.params ?? {}, names, cols) : [];
+      const idx = [0, ...cols.map((n) => names.indexOf(n)), ...aux.map((n) => names.indexOf(n))];
+      return { step: id, title: st.params?.title ?? "", type, x: names[0], cols, aux, params: comboParams(st.params),  sources: sourcesFor(wfOf(kind) ?? wf, S.model, id).filter((x) => x.licence || x.attribution), rows: t.rows.map((r) => idx.map((i) => r[i])), labels: (lab?.rows ?? []).filter((r) => cols.includes(r[0])) };
+    }).filter(Boolean),
+    // A distribution step (viz.distribution) is a chart too: its small tables go with the cell, so the
+    // notebook draws it as the step panel does (release suite, 2026-12-20).
+    dists: wf.steps.filter((st) => st.module === "viz.distribution" && reply.tables?.[`${st.id}.box`]).map((st) => ({ step: st.id, params: st.params ?? {},
+      tables: Object.fromEntries(["histogram", "box", "density", "qq"].map((o) => [o, reply.tables[`${st.id}.${o}`]]).filter(([, t]) => t).map(([o, t]) => [o, { schema: t.schema, rows: t.rows.slice(0, 2000), num_rows: t.num_rows }])) })),
+    dominance: domOf(reply),
+    files: files.map(({ step, name, mime, bytes, rows }) => ({ step, name, mime, bytes, rows })), // the bytes stay in memory (FILES), not in the notebook
+    runbook: wf.steps.filter((s) => s.show && s.show.what !== "off").map((s) => {
+      const src = s.show.what === "input" ? readsFrom(s)[0] : s.id;
+      const sm = reply.samples?.[src];
+      return { step: s.id, label: stepLabel(s), what: s.show.what, sample: sm ? { columns: sm.columns, rows: sm.rows.slice(0, s.show.rows ?? 5), num_rows: sm.num_rows } : null };
+    }),
+  };
+  if (into) { // a run made for a question lands in that question's cell
+    const { n: _n, kind: _k, at: _a, ...rest } = cell;
+    Object.assign(into, rest);
+    saveNotebook();
+    return into;
+  }
+  S.cells.unshift(cell);
+  saveNotebook();
+  renderNotebooks();
+  showCell(n);
+  return cell;
+}
+function tableHTML(t, maxRows) {
+  const yr = t.columns.map((c) => rx("(?:^|\\s){time_col}$").test(c));
+  return `<div class="tblwrap" tabindex="0" role="region" aria-label="Table: ${esc(t.columns.slice(0, 4).join(", "))}"><table class="prev"><tr>${t.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>${t.rows.slice(0, maxRows).map((r) => `<tr>${r.map((v, k) => `<td>${yr[k] && v !== null ? esc(v) : fmtNum(v)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+}
+// A cell made from a question keeps the question and the explanation in words.
+// The link from an answer to the pipeline that computed it (owner, 2026-12-20: no separate
+// Analysis page; the steps of the last answer open in Pipeline). Only the latest answer has
+// its pipeline: an older question's was replaced by the next one.
+// ↶ in the head of a run: puts back the pipeline that run used (owner, 2026-12-20). Only
+// shown when the pipeline has changed since; one line says what changes, Undo reverts it.
+function restoreBtn(c) {
+  if (!c.wf || c.status) return "";
+  const kind = c.pipeline === "analysis" ? "analysis" : "model";
+  if (kind === "analysis" && (S.model.analyses[0].origin !== "question" || S.model.analyses[0].question !== c.question)) return "";
+  return `<button class="cellrestore" data-restorepipe="${c.n}"${c.wf === JSON.stringify(stripPriv(wfOf(kind))) ? " hidden" : ""} title="Restore the pipeline of this run" aria-label="Restore the pipeline of run ${c.n}">↶</button>`;
+}
+// After any edit: show ↶ on the runs whose pipeline now differs (cheap, no re-render).
+function syncRestoreBtns() {
+  const now = { model: JSON.stringify(stripPriv(S.model.pipeline)), analysis: JSON.stringify(stripPriv(S.model.analyses[0].pipeline)) };
+  document.querySelectorAll("[data-restorepipe]").forEach((b) => {
+    const c = S.cells.find((x) => x.n === Number(b.dataset.restorepipe));
+    b.hidden = !c?.wf || c.wf === now[c.pipeline === "analysis" ? "analysis" : "model"];
+  });
+}
+function pipelineDiff(from, to) {
+  const key = (s) => JSON.stringify([s.module, s.version, s.inputs, s.params, s.title]);
+  const a = new Map(from.steps.map((s) => [s.id, key(s)])), b = new Map(to.steps.map((s) => [s.id, key(s)]));
+  const changed = [...b].filter(([id, k]) => a.has(id) && a.get(id) !== k).length;
+  const added = [...b.keys()].filter((id) => !a.has(id)).length, removed = [...a.keys()].filter((id) => !b.has(id)).length;
+  const parts = [changed && `${changed} step(s) changed`, added && `${added} added`, removed && `${removed} removed`].filter(Boolean);
+  return parts.join(", ") || (JSON.stringify(from) === JSON.stringify(to) ? "no change" : "settings changed");
+}
+function restoreRunPipeline(n) {
+  const c = S.cells.find((x) => x.n === n);
+  if (!c?.wf) return { ok: false, reason: `Cell ${n} has no pipeline kept with it (only runs since 2026-12-20 have).` };
+  const kind = c.pipeline === "analysis" ? "analysis" : "model";
+  const now = stripPriv(wfOf(kind)), then = JSON.parse(c.wf);
+  const what = pipelineDiff(now, then);
+  if (what === "no change") return { ok: true, changes: what };
+  snapshot(kind);
+  setWf(kind, then);
+  afterEdit(kind);
+  const msg = `Pipeline of run [${n}] restored: ${what}.`;
+  log("INFO", "pipeline", msg);
+  toast(msg, () => undo(kind));
+  syncRestoreBtns();
+  return { ok: true, changes: what };
+}
+function answerLink(c) {
+  const a = S.model.analyses[0];
+  if (c.status || !a?.pipeline?.steps?.length) return "";
+  return c.question && a.origin === "question" && a.question === c.question ? `<a class="small anslink" href="#analysis">⇣ Pipeline of this answer</a>` : "";
+}
+function cellQA(c) {
+  if (!c.question || c.kind === "ask") return "";
+  const a = c.answer;
+  return `<div class="qa">✦ <i>${esc(c.question)}</i>${a?.before ? `<div>${esc(a.before)}${a.after ? ` ${esc(a.after)}` : ""}${a.bad?.length ? ` <span class="muted">⚠ unchecked: ${esc(a.bad.join(", "))}</span>` : ""}</div>` : ""}</div>`;
+}
+// KPI tiles above a run (approved mockup, A4): per main charted variable its
+// last value and how far it is from its peak. Computed from the cell's chart data.
+function kpiTiles(c) {
+  const kf = (v) => (Math.abs(v) >= 1e4 ? compact(v) : String(Number(v.toPrecision(3))));
+  const xf = (v) => (typeof v === "number" ? String(Math.round(v * 10) / 10) : String(v));
+  const ch = c.charts?.[0];
+  if (!ch?.rows?.length) return "";
+  const tiles = ch.cols.slice(0, 4).map((col, i) => {
+    const pts = ch.rows.map((r) => [r[0], Number(r[i + 1])]).filter(([, y]) => Number.isFinite(y));
+    if (!pts.length) return "";
+    const [lx, last] = pts.at(-1), peak = pts.reduce((a, b) => (b[1] > a[1] ? b : a));
+    const title = `${col === mainVariable()?.name ? "★ " : ""}${ch.labels?.find((r) => r[0] === col)?.[1] ?? col}`;
+    const also = aliasesOf(col).length ? `<div class="kn">${ed(`aliases_of.${col}`, aliasesOf(col).join(", "), { label: `the other names of ${col}`, display: `Also called: ${esc(aliasesOf(col).join(", "))}` })}</div>` : "";
+    if (ch.type === "scatter" || Charts.TEXT_X.has(ch.type)) { // no time order: the highest and the lowest row
+      const low = pts.reduce((a, b) => (b[1] < a[1] ? b : a));
+      return `<div class="kpi"><div class="kl">${esc(title)}, highest</div><div class="kv">${esc(kf(peak[1]))}</div><div class="kn">${esc(`${xf(peak[0])}; lowest ${kf(low[1])} (${xf(low[0])}), ${pts.length} rows`)}</div>${also}</div>`;
+    }
+    const note = peak[0] === lx ? "highest so far" : `${kf(last - peak[1])} since the peak of ${kf(peak[1])} at ${xf(peak[0])}`;
+    return `<div class="kpi"><div class="kl">${esc(title)}, ${esc(xf(lx))}</div><div class="kv">${esc(kf(last))}</div><div class="kn">${esc(note)}</div>${also}</div>`;
+  }).join("");
+  return tiles ? `<div class="kpis">${tiles}</div>` : "";
+}
+// Delete notebook cells (owner, 2026-12-18): one at a time with 🗑, or by the
+// assistant ("delete answer 5", "delete all answers"). The last deletion can be
+// restored until the next one.
+function deleteCells(ns) {
+  const set = new Set(ns), gone = S.cells.filter((c) => set.has(c.n) && !c.status);
+  if (!gone.length) return 0;
+  S.cells = S.cells.filter((c) => !gone.includes(c));
+  S.cellTrash = gone;
+  log("INFO", "notebook", `deleted cell(s) ${gone.map((c) => `[${c.n}]`).join(", ")}`);
+  saveNotebook(); renderNotebooks(); if (current() === "home") renderHome();
+  announce(`${gone.length === 1 ? `Cell ${gone[0].n}` : `${gone.length} cells`} deleted. Restore is above the notebook.`);
+  return gone.length;
+}
+function restoreCells() {
+  if (!S.cellTrash?.length) return 0;
+  const k = S.cellTrash.length;
+  S.cells = [...S.cells, ...S.cellTrash].sort((a, b) => b.n - a.n);
+  S.cellTrash = null;
+  log("INFO", "notebook", `restored ${k} cell(s)`);
+  saveNotebook(); renderNotebooks(); if (current() === "home") renderHome();
+  return k;
+}
+function renderCells(root, compactView) {
+  const trash = S.cellTrash?.length ? `<div class="celltrash small" role="status">${S.cellTrash.length === 1 ? `Cell [${S.cellTrash[0].n}] deleted.` : `${S.cellTrash.length} cells deleted.`} <button data-restorecells>↶ Restore</button></div>` : "";
+  root.onclick = (e) => {
+    const rp = e.target.closest("[data-restorepipe]");
+    if (rp) { e.stopPropagation(); restoreRunPipeline(Number(rp.dataset.restorepipe)); return; }
+    const d = e.target.closest("[data-delcell]");
+    if (d) { e.stopPropagation(); deleteCells([Number(d.dataset.delcell)]); return; }
+    if (e.target.closest("[data-restorecells]")) { e.stopPropagation(); restoreCells(); }
+  };
+  if (!S.cells.length) { root.innerHTML = `${trash}<div class="msg-empty">No results yet. Press <b>▶ Run model</b>; every run becomes a cell here.</div>`; return; }
+  root.innerHTML = trash + S.cells.slice(0, compactView ? 12 : 40).map((c) => {
+    if (c.kind === "ask") return `<div class="cell ask ${compactView ? "compact" : "cellfull"}${c.status ? " pending" : ""}" data-n="${c.n}"><div class="ch"><span class="no">[${c.n}]</span><b>✦ Question</b><span>· ${esc(c.at)}${!compactView && Number.isFinite(c.seconds) ? ` · ${c.seconds.toFixed(1)} s` : ""}</span>${c.status ? "" : `<button class="celldel" data-delcell="${c.n}" title="Delete this cell from the notebook" aria-label="Delete cell ${c.n}">🗑</button>`}</div><div class="cb">${askCellHTML(c, compactView)}${answerLink(c)}</div></div>`;
+    const head = `<div class="ch"><span class="no">[${c.n}]</span><b>${c.pipeline === "analysis" ? (c.question ? "Answer" : "Try-out") : "Model"}</b><span>· ${esc(c.at)}${compactView || !Number.isFinite(c.seconds) ? "" : ` · ${c.seconds.toFixed(1)} s${c.from_cache ? " · from cache" : ""}`}</span>${restoreBtn(c)}<button class="celldel" data-delcell="${c.n}" title="Delete this cell from the notebook" aria-label="Delete cell ${c.n}">🗑</button></div>`;
+    if (c.errors) return `<div class="cell compact" data-n="${c.n}">${head}<div class="cb"><ul class="errs">${c.errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div></div>`;
+    // A text cell (a note in a notebook file) and a cell of an unknown shape show what they hold; they never stop the notebook.
+    if (c.kind === "text" || !c.tables) return `<div class="cell compact" data-n="${c.n}"><div class="ch"><span class="no">[${c.n}]</span><b>Note</b>${c.at ? `<span>· ${esc(c.at)}</span>` : ""}</div><div class="cb"><p>${esc(String(c.text ?? c.title ?? ""))}</p></div></div>`;
+    const tables = Object.entries(c.tables);
+    const body = compactView
+      ? `<div class="q">${esc(c.title)}</div>${cellQA(c)}${cellCharts(c, true)}${cellFiles(c)}${c.charts?.length ? "" : tables.slice(0, 1).map(([, t]) => tableHTML(t, 6)).join("")}${!c.charts?.length && tables[0] && tables[0][1].num_rows > 6 ? `<div class="repline">${fmt.format(tables[0][1].num_rows)} rows</div>` : ""}${c.runbook.length ? `<details class="rbcell"><summary>${c.runbook.length} step output${c.runbook.length > 1 ? "s" : ""} (runbook)</summary><div class="in small muted">${c.runbook.map((r) => `${esc(r.label)} · ${r.sample ? fmt.format(r.sample.num_rows) : "?"} rows`).join("<br>")}</div></details>` : ""}`
+      : `<div class="q">${ed(`cell.${c.n}.title`, c.title, { label: `the title of cell ${c.n}` })}</div>${kpiTiles(c)}${cellQA(c)}${cellCharts(c, false)}${cellFiles(c)}${(c.runbook ?? []).map((r) => `<details class="rbcell"><summary>${r.what === "input" ? "before" : "after"} <b>${esc(r.label)}</b> · ${r.sample ? `${fmt.format(r.sample.num_rows)} rows · ${r.sample.rows.length}-row sample` : "no sample"}</summary><div class="in">${r.sample ? tableHTML(r.sample, 1000) : ""}</div></details>`).join("")}
+         ${tables.map(([k, t]) => `<h4 class="small">${esc(k)} <span class="muted">· ${fmt.format(t.num_rows)} rows</span></h4>${tableHTML(t, 200)}`).join("")}
+         <div class="repline mono">${c.fingerprint ? `result ${esc(String(c.fingerprint).slice(0, 18))}…` : ""}</div>`;
+    return `<div class="cell ${compactView ? "compact" : "cellfull"}" data-n="${c.n}">${head}<div class="cb">${body}${c.pipeline === "analysis" ? answerLink(c) : ""}</div></div>`;
+  }).join("");
+}
+
+// ------------------------------------------------------------ log bar & log mode
+function renderLogBar() {
+  const err = S.log.find((l) => l.level === "ERROR");
+  $("log-dot").classList.toggle("hidden", !err);
+  $("rail-logbadge").classList.toggle("hidden", !err);
+  const l = err ?? S.log[0];
+  $("log-last").textContent = l ? `${l.t} ${l.source} · ${l.msg}` : "";
+  $("log-lines").innerHTML = S.log.slice(0, 6).map((x) => `<div class="logline"><span class="lv ${x.level === "ERROR" ? "e" : x.level === "WARN" ? "w" : "i"}">${x.level}</span> ${esc(x.t)} ${esc(x.source)} · ${esc(x.msg)}</div>`).join("");
+}
+$("logbar-head").onclick = (e) => { if (!e.target.closest("#log-x")) $("b-log").classList.toggle("open"); };
+let logFilter = "all";
+function renderLog() {
+  const v = $("v-log");
+  const n = (lv) => S.log.filter((l) => l.level === lv).length;
+  v.innerHTML = `<div class="page logpage"><div class="logtop"><b>Log</b>
+    <div class="seg" id="logseg"><button data-f="all">All</button><button data-f="ERROR">Err ${n("ERROR")}</button><button data-f="WARN">Warn ${n("WARN")}</button><button data-f="INFO">Info</button></div>
+    <input id="log-search" placeholder="search" value="${esc(S.logSearch ?? "")}"><span class="grow"></span>
+    <button id="log-diag">Copy diagnostics</button><button id="log-copy" title="Copy">⧉</button><button id="log-dl" title="Download .jsonl">⇩</button><a class="small" href="#">Esc</a></div>
+    <div class="loglist mono">${S.log.filter((l) => (logFilter === "all" || l.level === logFilter) && (!S.logSearch || JSON.stringify(l).toLowerCase().includes(S.logSearch.toLowerCase()))).map((l) => `<a class="lr ${l.level === "ERROR" ? "e" : l.level === "WARN" ? "w" : "i"}" ${l.step ? `href="#pipeline" data-step="${esc(l.step)}"` : ""}><span>${esc(l.t)}</span><span class="lv ${l.level === "ERROR" ? "e" : l.level === "WARN" ? "w" : "i"}">${l.level[0]}</span><span>${esc(l.source)}</span><span>${esc(l.step || "—")}</span><span>${esc(l.msg)}</span></a>`).join("") || `<div class="msg-empty">Nothing logged yet.</div>`}</div></div>`;
+  v.querySelectorAll("#logseg button").forEach((b) => { b.classList.toggle("on", b.dataset.f === logFilter); b.onclick = () => { logFilter = b.dataset.f; renderLog(); }; });
+  $("log-search").oninput = (e) => { S.logSearch = e.target.value; const p = e.target.selectionStart; renderLog(); $("log-search").focus(); $("log-search").setSelectionRange(p, p); };
+  v.querySelectorAll(".lr[data-step]").forEach((a) => (a.onclick = () => { S.sel.model = a.dataset.step; }));
+  $("log-copy").onclick = () => navigator.clipboard?.writeText(S.log.map((l) => `${l.t} ${l.level} ${l.source} ${l.step} ${l.msg}`).join("\n"));
+  $("log-diag").onclick = () => copyDiagnostics();
+  $("log-dl").onclick = () => download("quopt-studio-log.jsonl", S.log.map((l) => JSON.stringify(l)).join("\n") + "\n");
+}
+function download(name, text, type = "application/json") {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ------------------------------------------------------------ work mode header
+const header = (title, sub, extra = "") => `<div class="ph"><h1>${title}</h1>${extra}<span class="muted small">${sub}</span><a class="back small" href="#">Esc · back to overview</a></div>`;
+
+// ------------------------------------------------------------ pipeline & analysis mode (editable)
+function renderPipelineMode(kind) {
+  const v = $(kind === "analysis" ? "v-analysis" : "v-pipeline");
+  const wf = wfOf(kind);
+  const a = S.model.analyses[0];
+  const changed = kind === "analysis" ? changedSteps() : new Set();
+  const top = kind === "analysis"
+    ? header(a.origin === "question" ? "Pipeline of an answer" : "Try-out pipeline", a.origin === "question" && a.question ? `The steps that answered “${a.question}”. Changing them never changes the model.` : "A copy of the model to try changes on; it never changes the model.", `<span class="pill" title="✦ made from a question · ✎ built by hand">${a.origin === "question" ? "✦ from a question" : "✎ built by hand"}</span><span class="pill">${changed.size} change(s) from model v${S.model.version}</span>`)
+    : header("Model pipeline", "Every step in detail; edit it here. Saving the model makes a new version.", `<span class="pill">v${S.model.version}${S.dirty ? " · unsaved changes" : ""}</span>`);
+  const tools = kind === "analysis"
+    ? `<button data-act="back">← Model pipeline</button><button class="primary" data-act="run">▶ Run again</button><button data-act="undo">↶ Undo</button><span class="grow"></span><button data-act="propose" title="Copies these steps into the model pipeline after showing what changes">⇪ Save as model change…</button>`
+    : `<button class="primary" data-act="run">▶ Run model</button><button data-act="undo">↶ Undo</button><span class="grow"></span><button data-act="save">💾 Save model (.qs)</button><button data-act="json">⇩ Pipeline JSON</button>`;
+  v.innerHTML = `<div class="page">${top}<div class="toolbar">${tools}</div><div class="pb"><div class="col grow1 scrollcol"><div class="graph edit" id="g-${kind}"></div></div><aside class="pane half right inspector" id="i-${kind}"></aside></div></div>`;
+  v.querySelector(".ph h1").dataset.pipe = kind; // ✦ on the pipeline as a whole
+  drawGraph(kind);
+  drawInspector(kind);
+  v.querySelector(".toolbar").onclick = (e) => {
+    const act = e.target.closest("button")?.dataset.act;
+    if (!act) return;
+    if (act === "run") runPipeline(kind);
+    if (act === "back") { location.hash = "#pipeline"; return; }
+    if (act === "undo") undo(kind);
+    if (act === "propose") proposeAnalysis();
+    if (act === "save") { S.model.version += S.dirty ? 1 : 0; S.dirty = false; saveModel(); remember(); renderPipelineMode("model"); }
+    if (act === "json") download(`${S.model.pipeline.id}.json`, JSON.stringify(stripPriv(S.model.pipeline), null, 2) + "\n");
+  };
+}
+const stripPriv = (wf) => JSON.parse(JSON.stringify(wf, (k, v) => (k.startsWith("__") ? undefined : v)));
+function changedAll() { S.results.analysis = null; S.stepState.analysis = {}; remember(); keepResults(); renderOverviewFlow(); renderDataBlock(); }
+
+// A step as a card (approved mockup, ROADMAP A4): what goes in, what it does,
+// what comes out, and a badge with its state.
+const KIND_GLYPH = { source: "IN", transform: "Y", streaming: "Σ", combine: "⋈", simulation: "∿", in_memory: "Σ" };
+function stepCard(kind, s, { broken, blocked, rep, sm }) {
+  const def = findDef(S.defs, s.module, s.version);
+  const k = s.module === "viz.chart" ? "chart" : def?.kind ?? "unknown";
+  const glyph = { "viz.chart": "▤", "out.export": "⬇", "out.xmile": "⬇", "io.excel_source": "⊞", "stats.aggregate": "Σ", "data.sort": "⇅", "data.compute": "ƒ", "data.select": "▥" }[s.module] ?? (s.module.startsWith("sim.") ? "∿" : KIND_GLYPH[def?.kind] ?? "•");
+  const st = S.stepState[kind]?.[s.id];
+  let badge = "Not run", badgeCls = "";
+  if (broken) { badge = "Broken"; badgeCls = "bad"; }
+  else if (blocked) { badge = "Waiting"; badgeCls = "wait"; }
+  else if (st === "run") { badge = "Running"; badgeCls = "run"; }
+  else if (st === "err") { badge = "Failed"; badgeCls = "bad"; }
+  else if (st === "cache") { badge = "Cached"; badgeCls = "cache"; }
+  else if (st === "done") { badge = rep ? `Done · ${rep.seconds.toFixed(2)} s` : "Done"; badgeCls = "ok"; }
+  const chips = [];
+  if (s.params?.data !== undefined) {
+    const gone = !S.model?.data?.[s.params.data];
+    chips.push(`<span class="chip2 data${gone ? " gone" : ""}">${esc(s.params.data)}${gone ? " · missing" : ""}</span>`);
+  }
+  for (const r of Object.values(s.inputs ?? {})) if (typeof r === "string") chips.push(`<span class="chip2 step">${esc(r)}</span>`);
+  // The page's summary line ("*Module `x`. Keeps the first n rows…*"), else the module's description.
+  const summary = S.pages[s.module]?.match(/^\*Module `[^`]+`\.\s*(.+?)\*\s*$/m)?.[1];
+  const does = (summary ?? String(def?.description ?? "").split(/(?<=[.!?])\s+/)[0]) || "—";
+  const mo = multiOut(kind, s.id);
+  let out = mo ? `${mo.n} results · ${fmt.format(mo.rows)} rows each` : sm ? `${fmt.format(sm.num_rows)} rows · ${sm.columns.length} columns` : "not run yet", outCls = sm || mo ? "" : "muted";
+  if (broken) { out = "Nothing: fix the problem first"; outCls = "bad"; }
+  else if (blocked) { out = "Waits for a step with a problem"; outCls = "wait"; }
+  return { kind: k, glyph, badge, badgeCls, ins: chips.join(""), does, out, outCls };
+}
+function drawGraph(kind) {
+  const g = $(`g-${kind}`);
+  if (!g) return;
+  const wf = wfOf(kind);
+  const byId = Object.fromEntries(wf.steps.map((s) => [s.id, s]));
+  const changed = kind === "analysis" ? changedSteps() : new Set();
+  const res = S.results[kind];
+  const probs = problemsOf(kind);
+  // Steps that read a broken step wait for it (shown as "Waiting").
+  const blocked = new Set();
+  for (const st of wf.steps) if (Object.values(st.inputs ?? {}).some((r) => { const up = String(r).split(".")[0]; return probs[up] || blocked.has(up); })) blocked.add(st.id);
+  const gap = (where) => `<div class="gap ${where}"><button class="plus" data-plus="${esc(where)}" title="Insert a step here">+</button></div>`;
+  const node = (id) => {
+    const s = byId[id], sm = res?.samples?.[id], rep = res?.report?.steps?.find((x) => x.id === id);
+    const full = pipelineRows(wf.steps).find((r) => r.includes(id)).length >= MAX_PER_ROW;
+    const card = stepCard(kind, s, { broken: !!probs[id], blocked: blocked.has(id), rep, sm });
+    return `<div class="gnode card2 k-${card.kind}${S.sel[kind] === id ? " sel" : ""}${changed.has(id) ? " changed" : ""}${probs[id] ? " broken" : ""}" data-step="${esc(id)}">
+      <div class="chead"><span class="glyph" aria-hidden="true">${card.glyph}</span><div class="cname"><div class="t">${stepStatusDot(kind, id)}${errSign(kind, id, probs)}${warnSign(s)}${esc(stepLabel(s))}</div><div class="m" title="${esc(`${s.module} ${s.version} · id ${id}`)}">${esc(modTitle(s))}</div></div><span class="badge2 ${card.badgeCls}">${esc(card.badge)}</span></div>
+      <div class="cbody"><span class="ck">IN</span><span class="cin">${card.ins || `<span class="muted">nothing: a source</span>`}</span><span class="ck">DOES</span><span class="cdoes">${esc(card.does)}</span><span class="ck">OUT</span><span class="cout${card.outCls ? ` ${card.outCls}` : ""}">${esc(card.out)}</span></div>
+      ${sectorsOf(s) ? `<div class="sectors" title="The sectors are coupled in every time step and run together (ADR-0020); each has its own result">${sectorsOf(s).map((x) => `<button data-out="${esc(x)}" class="${S.selOut?.[id] === x ? "on" : ""}">${esc(cap(x))}${res?.tables?.[`${id}.${x}`] ? ` <small>${res.tables[`${id}.${x}`].schema.length - 1}</small>` : ""}</button>`).join("")}</div>` : ""}
+      ${s.show && s.show.what !== "off" ? `<div class="f"><span>runbook: ${esc(s.show.what)}</span></div>` : ""}
+      <span class="ntools">${S.pageFile?.[s.module] ? `<button class="infobtn" data-explain="${esc(s.module)}" title="Explanation: what this step does and the theory" aria-label="Explanation of ${esc(modTitle(s))}">ⓘ</button>` : ""}<button class="trash" data-del="${esc(id)}" title="Delete step">🗑</button></span>
+      ${full ? "" : `<button class="sideplus" data-side="${esc(id)}" title="Add a step that runs at the same time">+</button>`}</div>`;
+  };
+  const rows = groupedRows(wf.steps);
+  const item = (it) => (typeof it === "string" ? node(it) : groupBox(kind, it, node, "g"));
+  let html = gap(`first:0`);
+  rows.forEach((row, k) => {
+    html += row.length > 1 ? `<div class="gpar"><div class="lbl">These ${row.length} steps run at the same time</div><div class="row">${row.map(item).join("")}</div></div>` : item(row[0]);
+    const lastIdx = Math.max(...rowIds(row).map((id) => wf.steps.findIndex((s) => s.id === id)));
+    html += gap(`${k === rows.length - 1 ? "last" : "mid"}:${lastIdx + 1}`);
+  });
+  if (!rows.length) html = gap("first last:0");
+  const nProb = Object.keys(probs).length;
+  const rs = $("run-state");
+  if (!nProb && rs?.textContent === "pipeline has problems, not run") rs.textContent = "";
+  if (nProb) html = `<div class="probbar" role="alert"><span class="errsign">!</span> ${nProb === 1 ? "1 step has a problem" : `${nProb} steps have problems`}, so this pipeline cannot run. Click a step with a red ! to see what is wrong.</div>` + html;
+  g.innerHTML = pipeTree(kind, wf, { probs, blocked, res }) + html;
+  wireGroups(g, kind, drawGraph);
+  wireTree(g, kind);
+  g.onclick = (e) => {
+    const plus = e.target.closest("[data-plus]");
+    if (plus) { insertAt(kind, Number(plus.dataset.plus.split(":")[1]), null); return; }
+    const side = e.target.closest("[data-side]");
+    if (side) { insertAt(kind, wf.steps.findIndex((s) => s.id === side.dataset.side) + 1, side.dataset.side); return; }
+    const del = e.target.closest("[data-del]");
+    if (del) { deleteStep(kind, del.dataset.del); return; }
+    const n = e.target.closest(".gnode");
+    const o = e.target.closest("[data-out]");
+    if (o && n) { S.selOut = { ...(S.selOut ?? {}), [n.dataset.step]: o.dataset.out }; }
+    if (n) { S.sel[kind] = n.dataset.step; S.pending = null; drawGraph(kind); drawInspector(kind); }
+  };
+}
+
+// The pipeline as a tree for screen readers and the keyboard (A14, 7m): one
+// item per step in run order, its parts (in, does, out, state) one level down.
+// Arrow keys move, Right opens and Left closes, Enter selects the step for the
+// inspector. Hidden until it has the focus, then it shows as a list.
+function pipeTree(kind, wf, { probs, blocked, res }) {
+  if (!wf.steps.length) return "";
+  S.treeOpen ??= { model: new Set(), analysis: new Set() };
+  const cur = S.treeFocus?.[kind] ?? S.sel[kind] ?? wf.steps[0].id;
+  const items = wf.steps.map((s, i) => {
+    const sm = res?.samples?.[s.id], rep = res?.report?.steps?.find((x) => x.id === s.id);
+    const c = stepCard(kind, s, { broken: !!probs[s.id], blocked: blocked.has(s.id), rep, sm });
+    const ins = [...(s.params?.data !== undefined ? [`data ${s.params.data}`] : []), ...Object.values(s.inputs ?? {}).filter((r) => typeof r === "string").map((r) => `step ${r}`)];
+    const open = S.treeOpen[kind].has(s.id), id = `tree-${kind}-${s.id}`;
+    const parts = [`In: ${ins.join(", ") || "nothing, a source"}`, `Does: ${c.does}`, `Out: ${c.out}`, `State: ${c.badge}${probs[s.id] ? `, problem: ${probs[s.id]}` : ""}`];
+    return `<li role="treeitem" id="${esc(id)}" data-ti="${esc(s.id)}" aria-level="1" aria-posinset="${i + 1}" aria-setsize="${wf.steps.length}" aria-expanded="${open}" aria-selected="${S.sel[kind] === s.id}" tabindex="${cur === s.id ? 0 : -1}">
+      <span>${esc(stepLabel(s))}, ${esc(c.badge)}</span>
+      <ul role="group"${open ? "" : " hidden"}>${parts.map((x, j) => `<li role="treeitem" data-ti="${esc(s.id)}" data-part="${j}" aria-level="2" aria-posinset="${j + 1}" aria-setsize="4" tabindex="-1">${esc(x)}</li>`).join("")}</ul></li>`;
+  }).join("");
+  return `<ul role="tree" class="pipetree" aria-label="${kind === "analysis" ? "Analysis" : "Pipeline"} steps in run order: arrow keys move, Enter selects">${items}</ul>`;
+}
+function wireTree(g, kind) {
+  const tree = g.querySelector(".pipetree");
+  if (!tree) return;
+  const visible = () => [...tree.querySelectorAll('[role="treeitem"]')].filter((x) => !x.closest("[hidden]"));
+  const focusOn = (el) => { if (!el) return; tree.querySelectorAll('[tabindex="0"]').forEach((x) => { x.tabIndex = -1; }); el.tabIndex = 0; el.focus(); (S.treeFocus ??= {})[kind] = el.dataset.ti; };
+  const redraw = (sel) => { drawGraph(kind); $(`g-${kind}`)?.querySelector(sel)?.focus(); };
+  tree.addEventListener("keydown", (e) => {
+    const it = e.target.closest('[role="treeitem"]');
+    if (!it) return;
+    const list = visible(), i = list.indexOf(it), id = it.dataset.ti, top = !it.dataset.part;
+    const open = S.treeOpen[kind];
+    let done = true;
+    if (e.key === "ArrowDown") focusOn(list[i + 1]);
+    else if (e.key === "ArrowUp") focusOn(list[i - 1]);
+    else if (e.key === "Home") focusOn(list[0]);
+    else if (e.key === "End") focusOn(list.at(-1));
+    else if (e.key === "ArrowRight" && top) { if (!open.has(id)) { open.add(id); S.treeFocus[kind] = id; redraw(`[data-ti="${CSS.escape(id)}"]:not([data-part])`); } else focusOn(list[i + 1]); }
+    else if (e.key === "ArrowLeft") { if (!top) focusOn(tree.querySelector(`[data-ti="${CSS.escape(id)}"]:not([data-part])`)); else if (open.has(id)) { open.delete(id); redraw(`[data-ti="${CSS.escape(id)}"]:not([data-part])`); } }
+    else if (e.key === "Enter" || e.key === " ") { S.sel[kind] = id; S.pending = null; (S.treeFocus ??= {})[kind] = id; drawInspector(kind); redraw(`[data-ti="${CSS.escape(id)}"]:not([data-part])`); announce(`${stepLabel(wfOf(kind).steps.find((s) => s.id === id))} selected; its settings are in the inspector.`); }
+    else done = false;
+    if (done) { e.preventDefault(); e.stopPropagation(); }
+  });
+}
+
+// New step: choose a module in the inspector; it is connected to the step above
+// (or, for a side +, to the same input as its neighbour, so both run at once).
+function insertAt(kind, index, alongside) {
+  S.pending = { kind, index, alongside };
+  S.sel[kind] = null;
+  drawGraph(kind);
+  drawInspector(kind);
+}
+const undoStack = { model: [], analysis: [] };
+function snapshot(kind) { undoStack[kind].push(JSON.stringify(stripPriv(wfOf(kind)))); if (undoStack[kind].length > 30) undoStack[kind].shift(); }
+function undoDrop(kind) { undoStack[kind].pop(); }
+function setWf(kind, wf) { wf.__defs = S.defs; if (kind === "analysis") S.model.analyses[0].pipeline = wf; else { S.model.pipeline = wf; S.dirty = true; } }
+function undo(kind) {
+  const t = undoStack[kind].pop();
+  if (!t) return;
+  setWf(kind, JSON.parse(t));
+  afterEdit(kind);
+}
+function afterEdit(kind) {
+  queueMicrotask(syncRestoreBtns);
+  S.results[kind] = S.results[kind] && null;
+  S.stepState[kind] = {};
+  keepResults();
+  remember();
+  renderPipelineMode(kind);
+  renderOverviewFlow(); renderDataBlock();
+}
+function deleteStep(kind, id) {
+  snapshot(kind);
+  const wf = wfOf(kind);
+  removeStep(wf, id);
+  afterEdit(kind);
+  toast(`Step “${id}” deleted`, () => undo(kind));
+}
+let toastTimer = null;
+function toast(msg, onUndo) {
+  const t = $("toast");
+  t.innerHTML = `<span>${esc(msg)}</span>${onUndo ? "<button>Undo</button>" : ""}`;
+  t.hidden = false;
+  if (onUndo) t.querySelector("button").onclick = () => { onUndo(); t.hidden = true; };
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 6000);
+}
+// A new step that reads a dataset of the model (Read data from the model file, a CSV or Excel
+// source): it gets the Dataset choice with the first dataset of its kind that no step reads yet,
+// instead of an empty table or path to type (found by the release suite, 2026-12-20).
+function pickDataset(wf, step, def) {
+  const props = def?.params?.properties ?? {};
+  if (!("table" in props || "path" in props) || "data" in (step.params ?? {})) return;
+  const data = Object.entries(S.model?.data ?? {});
+  const fits = data.filter(([, d]) => ("table" in props ? !!d.embedded : !d.embedded && !!(d.source ?? d.path ?? d.url)));
+  if (!fits.length) return;
+  const read = new Set(wf.steps.map((x) => x.params?.data).filter(Boolean));
+  const [name] = fits.find(([n]) => !read.has(n)) ?? fits[0];
+  step.params = { data: name, ...Object.fromEntries(Object.entries(step.params ?? {}).filter(([k]) => k !== "table" && k !== "path")) };
+}
+function addChosen(kind, modId) {
+  const p = S.pending; if (!p) return;
+  const def = S.latest.find((d) => d.id === modId);
+  snapshot(kind);
+  const wf = wfOf(kind);
+  const step = addStep(wf, def, p.index);
+  pickDataset(wf, step, def);
+  if (p.alongside) {
+    const nb = wf.steps.find((s) => s.id === p.alongside);
+    if (nb?.inputs && step.inputs) for (const k of Object.keys(step.inputs)) step.inputs[k] = Object.values(nb.inputs)[0];
+  } else if (step.inputs && def.outputs?.length) {
+    // + between two steps: the step(s) right below now read the new step.
+    const from = Object.values(step.inputs)[0];
+    const at = wf.steps.indexOf(step);
+    for (const nx of wf.steps.slice(at + 1)) {
+      const keys = Object.keys(nx.inputs ?? {}).filter((k) => nx.inputs[k] === from);
+      if (!keys.length) break;
+      keys.forEach((k) => (nx.inputs[k] = `${step.id}.${def.outputs[0].name}`));
+    }
+  }
+  S.pending = null;
+  S.sel[kind] = step.id;
+  afterEdit(kind);
+}
+
+// Which earlier result each input reads: a choice per input (data.join has two).
+function inputPicks(wf, s, def) {
+  const ins = def?.inputs ?? Object.keys(s.inputs ?? {}).map((name) => ({ name, type: "dataset" }));
+  if (!ins.length) return "—";
+  const before = wf.steps.slice(0, wf.steps.indexOf(s));
+  return ins.map((inp) => {
+    const opts = before.flatMap((b) => (findDef(S.defs, b.module, b.version)?.outputs ?? [{ name: "data", type: "dataset" }])
+      .filter((o) => o.type === inp.type).map((o) => `${b.id}.${o.name}`));
+    const cur = s.inputs?.[inp.name] ?? "";
+    if (opts.length <= 1 && ins.length === 1) return `${esc(inp.name)} ← ${esc(cur || "—")}`;
+    return `<label class="inpick">${esc(inp.name)} ← <select data-inp="${esc(inp.name)}">${inp.optional || !cur ? `<option value="">—</option>` : ""}${opts.map((o) => `<option${o === cur ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
+  }).join("<br>");
+}
+// Column names this step can choose from: those of the steps it reads (from the
+// last run), else of its dataset as the model file describes it.
+function columnsFor(kind, s) {
+  const res = S.results[kind], names = new Set();
+  const cn = (c) => (typeof c === "string" ? c : c?.name);
+  for (const ref of Object.values(s.inputs ?? {})) {
+    if (typeof ref !== "string") continue;
+    const t = res?.tables?.[ref], sm = res?.samples?.[ref.split(".")[0]];
+    (t ? t.schema.map((f) => f.name) : sm?.columns ?? []).forEach((c) => names.add(c));
+  }
+  const d = s.params?.data && S.model?.data?.[s.params.data];
+  if (d) (d.columns ?? []).map(cn).filter(Boolean).forEach((c) => names.add(c));
+  return [...names];
+}
+// One form control per parameter (step-check.js paramFields).
+// ------------------------------------------------------------ code steps (ADR-0013, A19)
+// The person approves the code of a code.python step on this computer; the
+// page keeps the SHA-256 of each approved code in localStorage and fills
+// codeApprovals (model-file.js) with the codes of this model that match, so
+// runnable() can mark them approved. A model file cannot approve itself.
+const APPROVALS_KEY = "qs.code-approvals";
+const storedApprovals = () => { try { return new Set(JSON.parse(localStorage.getItem(APPROVALS_KEY) ?? "[]")); } catch { return new Set(); } };
+const codeSteps = () => [S.model?.pipeline, ...(S.model?.analyses ?? []).map((a) => a.pipeline)].filter(Boolean).flatMap((w) => w.steps).filter((s) => CODE_MODULES.has(s.module));
+async function refreshCodeApprovals() {
+  const ok = storedApprovals();
+  codeApprovals.clear();
+  for (const s of codeSteps()) {
+    const code = s.params?.code ?? "";
+    if (code && ok.has(await sha256Hex(code))) codeApprovals.add(code);
+  }
+}
+async function approveCode(kind, s, yes) {
+  const code = s.params?.code ?? "";
+  if (!code.trim()) return;
+  const h = await sha256Hex(code), ok = storedApprovals();
+  if (yes) ok.add(h); else ok.delete(h);
+  try { localStorage.setItem(APPROVALS_KEY, JSON.stringify([...ok])); } catch { /* storage full or blocked: the approval lasts this session */ }
+  if (yes) codeApprovals.add(code); else codeApprovals.delete(code);
+  log("INFO", "code", `${yes ? "approved" : "withdrew the approval of"} the code of step ${s.id} (sha256 ${h.slice(0, 12)}…)`);
+  announce(yes ? `The code of step ${stepLabel(s)} is approved on this computer. Run the pipeline to use it.` : `The approval of the code of step ${stepLabel(s)} is withdrawn.`);
+  drawInspector(kind);
+}
+function codeApprovalHTML(s, pre) {
+  const code = s.params?.code ?? "", yes = codeApprovals.has(code);
+  return `<div class="probbox codeok" role="status"><b>${yes ? "Approved on this computer" : "Not approved yet"}</b>
+    <p class="small">${yes ? "This exact code runs when the pipeline runs. Any change to it needs a new approval." : "Code steps run only after you have read the code and approved it here. A model file cannot approve its own code, and an assistant cannot approve it for you."}</p>
+    ${code.trim() ? `<button id="${pre}btn-approve">${yes ? "Withdraw approval" : "Approve code"}</button>` : `<span class="small muted">Write the code first, then press Apply.</span>`}</div>`;
+}
+function fieldHTML(f, i, pre = "") {
+  const id = `${pre}pf-${i}`, req = f.required ? ` <span class="req" title="Required">*</span>` : "";
+  const help = f.help ? `<div class="help small muted">${esc(f.help)}</div>` : "";
+  const lab = `<label for="${id}">${esc(f.label)}${req}</label>`;
+  let ctl;
+  if (f.kind === "data") {
+    ctl = `<select id="${id}" data-pf="${esc(f.key)}"${f.missing ? ` class="bad" aria-invalid="true"` : ""}>${f.missing ? `<option value="${esc(f.value)}" selected>${esc(f.value)} (missing)</option>` : ""}${f.value ? "" : `<option value="" selected>—</option>`}${f.options.map((o) => `<option${o === f.value ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+  } else if (f.kind === "enum") {
+    ctl = `<select id="${id}" data-pf="${esc(f.key)}">${f.options.map((o) => `<option${String(o) === String(f.value) ? " selected" : ""}>${esc(String(o))}</option>`).join("")}</select>`;
+  } else if (f.kind === "bool") {
+    return `<div class="pfield pbool"><label><input type="checkbox" id="${id}" data-pf="${esc(f.key)}"${f.value ? " checked" : ""}> ${esc(f.label)}</label>${help}<div class="perr small" data-err="${esc(f.key)}"></div></div>`;
+  } else if (f.kind === "number") {
+    ctl = `<input id="${id}" data-pf="${esc(f.key)}" inputmode="decimal" value="${f.value === null || f.value === undefined ? "" : esc(String(f.value))}" placeholder="${f.default !== undefined && f.default !== null ? `default ${esc(String(f.default))}` : ""}">`;
+  } else if (f.kind === "columns" && f.options.length) {
+    const extra = f.value.filter((v) => !f.options.includes(v));
+    ctl = `<div class="pcols" id="${id}" data-pf="${esc(f.key)}" data-kind="columns" role="group" aria-label="${esc(f.label)}">${[...f.options, ...extra].map((o) => `<label><input type="checkbox" value="${esc(o)}"${f.value.includes(o) ? " checked" : ""}> ${esc(o)}</label>`).join("")}</div>`;
+  } else if (f.kind === "columns") {
+    ctl = `<input id="${id}" data-pf="${esc(f.key)}" value="${esc(f.value.join(", "))}" placeholder="names, separated by commas">`;
+  } else if (f.kind === "rows") {
+    const cell = (sf, v, j) => {
+      const a = `data-sub="${esc(sf.key)}" aria-label="${esc(sf.label)}"`;
+      if (sf.kind === "bool") return `<input type="checkbox" ${a}${(v ?? sf.default ?? false) ? " checked" : ""}>`;
+      if (sf.kind === "enum") return `<select ${a}>${sf.required || sf.default === undefined ? `<option value=""${v === undefined ? " selected" : ""}>—</option>` : ""}${sf.options.map((o) => `<option${String(o) === String(v ?? sf.default ?? "") ? " selected" : ""}>${esc(String(o))}</option>`).join("")}</select>`;
+      const val = v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+      return `<input ${a} value="${esc(val)}"${sf.options?.length ? ` list="${id}-l${j}"` : ""}${sf.kind === "number" ? ` inputmode="decimal"` : ""}>`;
+    };
+    const row = (o = {}) => `<tr data-row>${f.subs.map((sf, j) => `<td>${cell(sf, o[sf.key], j)}</td>`).join("")}<td><button type="button" class="rowdel" data-rowdel title="Remove this row" aria-label="Remove this row">×</button></td></tr>`;
+    const lists = f.subs.map((sf, j) => (sf.options?.length && sf.kind === "text" ? `<datalist id="${id}-l${j}">${sf.options.map((o) => `<option value="${esc(o)}">`).join("")}</datalist>` : "")).join("");
+    const subHelp = f.subs.filter((sf) => sf.help).map((sf) => `<b>${esc(sf.label)}</b>: ${esc(sf.help)}`).join(" ");
+    ctl = `<div class="prows" id="${id}" data-pf="${esc(f.key)}" data-kind="rows" role="group" aria-label="${esc(f.label)}"><table><thead><tr>${f.subs.map((sf) => `<th scope="col">${esc(sf.label)}${sf.required ? " *" : ""}</th>`).join("")}<th><span class="sr-only">Remove</span></th></tr></thead>
+      <tbody>${(f.value.length ? f.value : [{}]).map(row).join("")}</tbody></table><template>${row()}</template>${lists}<button type="button" class="small" data-rowadd>+ Add row</button>${subHelp ? `<div class="help small muted">${subHelp}</div>` : ""}</div>`;
+  } else if (f.kind === "text" && f.expr) {
+    ctl = `<textarea class="mono expr" id="${id}" data-pf="${esc(f.key)}" spellcheck="false" rows="${f.code ? 14 : 2}">${esc(f.value)}</textarea>`;
+  } else if (f.kind === "text") {
+    ctl = `<input id="${id}" data-pf="${esc(f.key)}" value="${esc(f.value)}"${f.options.length ? ` list="${id}-l"` : ""} placeholder="${f.default ? `default ${esc(String(f.default))}` : ""}">${f.options.length ? `<datalist id="${id}-l">${f.options.map((o) => `<option value="${esc(o)}">`).join("")}</datalist>` : ""}`;
+  } else {
+    ctl = `<textarea class="mono" id="${id}" data-pf="${esc(f.key)}" spellcheck="false" rows="3">${f.value === undefined ? "" : esc(JSON.stringify(f.value, null, 2))}</textarea>`;
+  }
+  return `<div class="pfield">${lab}${ctl}${help}<div class="perr small" data-err="${esc(f.key)}"></div></div>`;
+}
+function readForm(box) {
+  const raw = {};
+  box.querySelectorAll("[data-pf]").forEach((el) => {
+    const k = el.dataset.pf;
+    if (el.dataset.kind === "columns") raw[k] = [...el.querySelectorAll("input:checked")].map((x) => x.value);
+    else if (el.dataset.kind === "rows") raw[k] = [...el.querySelectorAll("tbody tr[data-row]")].map((tr) => Object.fromEntries([...tr.querySelectorAll("[data-sub]")].map((x) => [x.dataset.sub, x.type === "checkbox" ? x.checked : x.value])));
+    else if (el.type === "checkbox") raw[k] = el.checked;
+    else raw[k] = el.value;
+  });
+  return raw;
+}
+// One step in the catalogue: its name and what it does, an ✦ to ask the assistant, an ⓘ for the theory.
+function paletteItem(d) {
+  const desc = String(d.description ?? "").split(/(?<=\.)\s/)[0];
+  return `<div class="palitem"><a data-mod="${esc(d.id)}" title="Add this step">${esc(d.title || d.id)}<small>${esc(desc)}</small></a>
+    <button class="palai" data-palai="${esc(d.id)}" title="Ask the assistant about this step" aria-label="Ask the assistant about ${esc(d.title || d.id)}">✦</button>${S.pageFile?.[d.id] ? `<button class="infobtn" data-explain="${esc(d.id)}" title="What this step does and the theory behind it" aria-label="Explanation of ${esc(d.title || d.id)}">ⓘ</button>` : ""}</div>`;
+}
+function paletteHtml(q) {
+  if (String(q ?? "").trim()) {
+    const hits = searchSteps(S.latest, q);
+    return hits.length ? `<p class="small muted" role="status">${hits.length} step${hits.length === 1 ? "" : "s"} fit. Enter adds the only one; a question goes to the assistant.</p><div class="selectlist">${hits.map((h) => paletteItem(h.def).replace("<small>", `<small><span class="palcat">${esc(h.category.title)}</span> · `)).join("")}</div>`
+      : `<p class="small muted" role="status">No step has these words. Press ✦ Ask to put the question to the assistant.</p>`;
+  }
+  return grouped(S.latest).map((g) => `<details class="palgroup"><summary><b>${esc(g.category.title)}</b> <span class="small muted">${g.defs.length} · ${esc(g.category.text)}</span></summary><div class="selectlist">${g.defs.map(paletteItem).join("")}</div></details>`).join("");
+}
+function askCatalogue(q, module) {
+  if (!String(q ?? "").trim()) return;
+  ask(q, { type: "catalogue", id: module ?? "catalogue", module: module ?? null, label: module ? `Step ${module}` : "Step catalogue" });
+}
+// What the catalogue has for a question, or about one module: the facts for an answer.
+function catalogueFacts(q, module) {
+  const page = (id) => S.pageFile?.[id] ? "an ⓘ page with the theory" : "no ⓘ page";
+  if (module) {
+    const d = S.latest.find((x) => x.id === module);
+    if (!d) return { text: `There is no step ${module}.`, tables: {} };
+    const params = Object.entries(d.params?.properties ?? {}).map(([k, v]) => [k, v.description ?? "", (d.params?.required ?? []).includes(k) ? "yes" : ""]);
+    return { text: `${d.title} (${d.id}, ${categoryOf(d.id).title}): ${d.description} It has ${page(d.id)}; add it with + in the pipeline (New step) or ask me to add it.`,
+      tables: { settings: { columns: ["setting", "what it does", "required"], rows: params, num_rows: params.length },
+        outputs: { columns: ["output", "what it holds"], rows: (d.outputs ?? []).map((o) => [o.name, o.description ?? ""]), num_rows: (d.outputs ?? []).length } } };
+  }
+  const hits = searchSteps(S.latest, q, { limit: 15 });
+  if (!hits.length) {
+    const cats = grouped(S.latest);
+    return { text: `No step matches those words. The steps come in these categories: ${cats.map((g) => `${g.category.title} (${g.defs.length})`).join(", ")}. New step in the pipeline shows them all, with a search.`,
+      tables: { categories: { columns: ["category", "steps", "what is in it"], rows: cats.map((g) => [g.category.title, g.defs.length, g.category.text]), num_rows: cats.length } } };
+  }
+  const rows = hits.map((h) => [h.def.title, h.def.id, h.category.title, String(h.def.description ?? "").split(/(?<=\.)\s/)[0]]);
+  return { text: `Steps that fit: ${hits.slice(0, 8).map((h) => `${h.def.title} (${h.def.id})`).join("; ")}${hits.length > 8 ? `, and ${hits.length - 8} more` : ""}. Each has an ⓘ page with the theory; add one with + in the pipeline (New step) or ask me to add it.`,
+    tables: { steps: { columns: ["step", "id", "category", "what it does"], rows, num_rows: rows.length } } };
+}
+function drawInspector(kind) {
+  const box = $(`i-${kind}`);
+  if (!box) return;
+  // The model and the analysis each have an inspector on the page at the same
+  // time: ids are unique per inspector, and lookups stay inside this one.
+  const pre = kind === "model" ? "" : "a-";
+  const $b = (id) => box.querySelector(`#${pre}${id}`);
+  const wf = wfOf(kind);
+  if (S.pending?.kind === kind) {
+    // The catalogue in categories, with a search over names and a question for the assistant (owner, 2026-12-19).
+    const q = S.pending.q ?? "";
+    box.innerHTML = `<div class="pad"><h3>New step</h3><p class="small muted">Choose what this step does. ${S.pending.alongside ? `It reads the same input as “${esc(S.pending.alongside)}”, so both run at the same time.` : "It reads from the step above."}</p>
+      <div class="palsearch"><label class="sr-only" for="${pre}pal-q">Search the steps</label><input id="${pre}pal-q" type="search" value="${esc(q)}" placeholder="Search: a name, a word, or a question such as “which regression analyses are there?”" autocomplete="off">
+      <button data-palask title="Ask the assistant which steps fit; the answer lands in the notebook">✦ Ask</button></div>
+      <div class="palette" id="${pre}pal-list">${paletteHtml(q)}</div>
+      <p><button data-cancel>Cancel</button></p></div>`;
+    box.onchange = null;
+    const input = $b("pal-q");
+    input.oninput = () => { S.pending.q = input.value; $b("pal-list").innerHTML = paletteHtml(input.value); };
+    input.onkeydown = (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      const hits = searchSteps(S.latest, input.value);
+      if (/\?\s*$/.test(input.value) || !hits.length) askCatalogue(input.value); else if (hits.length === 1) addChosen(kind, hits[0].def.id);
+    };
+    box.onclick = (e) => {
+      const ai = e.target.closest("[data-palai]");
+      if (ai) { const d = S.latest.find((x) => x.id === ai.dataset.palai); askCatalogue(`What does the step “${d?.title ?? ai.dataset.palai}” do, and when do I use it?`, ai.dataset.palai); return; }
+      if (e.target.closest("[data-palask]")) { askCatalogue(input.value.trim() || "Which steps are there, by category?"); return; }
+      const a = e.target.closest("[data-mod]"); if (a) addChosen(kind, a.dataset.mod);
+      if (e.target.closest("[data-cancel]")) { S.pending = null; drawGraph(kind); drawInspector(kind); }
+    };
+    if (q) input.focus();
+    return;
+  }
+  const s = wf.steps.find((x) => x.id === S.sel[kind]) ?? wf.steps.at(-1);
+  if (!s) { box.innerHTML = `<div class="pad msg-empty">No steps yet. Use + to add one.</div>`; return; }
+  S.sel[kind] = s.id;
+  const res = S.results[kind];
+  let sm = res?.samples?.[s.id];
+  const rep = res?.report?.steps?.find((x) => x.id === s.id);
+  const def = findDef(S.defs, s.module, s.version);
+  const show = s.show ?? { what: "off", rows: 5, sample: "first" };
+  const outs = (def?.outputs ?? []).map((o) => o.name);
+  let outPick = "";
+  if (outs.length > 1) { // several results (World3 sectors): choose which one to look at
+    const cur = outs.includes(S.selOut?.[s.id]) ? S.selOut[s.id] : outs[0];
+    const t = res?.tables?.[`${s.id}.${cur}`];
+    sm = t ? { columns: t.schema.map((f) => f.name), rows: t.rows.slice(0, show.rows ?? 5), num_rows: t.num_rows } : null;
+    outPick = `<span class="seg" id="${pre}out-pick">${outs.map((o) => `<button data-o="${esc(o)}" class="${o === cur ? "on" : ""}">${esc(cap(o))}</button>`).join("")}</span>`;
+  }
+  const probs = problemsOf(kind)[s.id] ?? [];
+  const fields = def ? paramFields(def, s.params ?? {}, { datasets: Object.keys(S.model?.data ?? {}), columns: columnsFor(kind, s), usesData: "data" in (s.params ?? {}) }) : [];
+  box.innerHTML = `<div class="tabs"><a class="on">Step</a></div><div class="pad">
+    <h4>${probs.length ? `<span class="errsign">!</span>` : ""}${esc(stepLabel(s))}</h4><div class="small">${esc(def?.title || "Unknown module")}${S.pageFile?.[s.module] ? ` <button class="infobtn" data-explain="${esc(s.module)}" title="What this step does and the theory behind it" aria-label="Explanation of ${esc(def?.title || s.module)}">ⓘ</button>` : ""}</div><div class="mono muted small">${esc(s.module)} ${esc(s.version)}${def ? ` · ${esc(def.kind)}` : ""} · id ${esc(s.id)}</div>
+    ${probs.length ? `<div class="probbox" role="alert"><b>What is wrong</b><ul>${probs.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></div>` : ""}
+    <dl class="kv">
+      <dt><label for="${pre}in-title">Name</label></dt><dd><input id="${pre}in-title" value="${esc(s.title ?? "")}" placeholder="${esc(stepLabel({ id: s.id }))}" title="Short name shown in the pipeline (2–3 words)"></dd>
+      <dt><label for="${pre}in-id">Id</label></dt><dd><input id="${pre}in-id" class="mono" value="${esc(s.id)}" title="Technical id: letters, digits, _ and -; other steps refer to it"><span id="${pre}id-msg" class="small"></span></dd>
+      <dt>Input</dt><dd>${inputPicks(wf, s, def)}</dd>
+      <dt>Output</dt><dd>${sm ? `${fmt.format(sm.num_rows)} rows · ${sm.columns.length} columns` : "not run yet"}</dd>
+      <dt>Time</dt><dd>${rep ? `${rep.seconds.toFixed(3)} s${rep.info?.checkpoint ? ` · checkpoint ${esc(rep.info.checkpoint)}` : ""}` : "—"}</dd>
+      <dt>Fingerprint</dt><dd class="mono">${rep?.fingerprint ? esc(rep.fingerprint.slice(0, 20)) + "…" : "—"}</dd>
+    </dl>
+    ${dataPanel(s)}
+    <h3>Parameters</h3>${fields.length ? `<div class="pform" id="${pre}pform">${fields.map((f, i) => fieldHTML(f, i, pre)).join("")}</div>` : `<p class="small muted">${def ? "This step has no parameters." : "Unknown module: edit the parameters as JSON."}</p>`}
+    <details class="pjson"${def ? "" : " open"}><summary class="small">Edit as JSON</summary><textarea class="mono" id="${pre}in-params" spellcheck="false" aria-label="Parameters of this step (JSON)">${esc(JSON.stringify(s.params ?? {}, null, 2))}</textarea></details>
+    <div class="row small"><button id="${pre}btn-apply">Apply</button><span id="${pre}apply-msg" class="small" role="status"></span></div>
+    ${CODE_MODULES.has(s.module) ? codeApprovalHTML(s, pre) : ""}
+    ${s.module === "viz.chart" ? `<h3>Charts</h3>${chartPanel(kind, s, res)}` : s.module === "viz.distribution" ? `<h3>Chart</h3>${distPanel(s, res?.tables)}` : s.module === "viz.map" ? `<h3>Map</h3>${mapPanel(s, res?.tables)}` : s.module === "out.report" ? `<h3>Report</h3>${reportPanel(kind, s, res)}` : s.module === "out.publish" ? `<h3>Page to publish</h3>${reportPanel(kind, s, res)}<p class="small"><button id="${pre}btn-publish">⇩ Download the page (HTML)</button> <span class="muted">Put the file on a website, or send it round.</span></p>` : s.module === "viz.dashboard" ? `<h3>Dashboard</h3><div class="dash" id="${pre}dash" aria-live="polite">${res?.tables ? "Building the dashboard…" : `<div class="msg-empty">Run the pipeline to build the dashboard.</div>`}</div>` : FILE_STEPS.has(s.module) ? `<h3>File</h3>${exportPanel(kind, s, res)}` : `<h3>Output · statistics + sample</h3>${outPick}${sm && sm.rows.length ? tableHTML(sm, 5) : `<div class="msg-empty">Run the pipeline to see a sample.</div>`}`}
+    <div class="small muted">Kept: statistics and a small sample (ADR-0021). Writing the full result as Parquet comes later.</div>
+    <h3>Show in runbook (saved in the workflow)</h3>
+    <div class="showset">
+      <span>Show</span><span class="seg" id="${pre}show-what">${["off", "input", "output"].map((w) => `<button data-w="${w}" class="${show.what === w ? "on" : ""}">${w}</button>`).join("")}</span>
+      <span>Rows</span><input id="${pre}show-rows" aria-label="Rows to show in the runbook" type="number" min="1" max="1000" value="${show.rows ?? 5}">
+      <span>Sample</span><select id="${pre}show-sample" aria-label="Which rows to show in the runbook"><option value="first">first rows</option><option value="random"${typeof show.sample === "object" ? " selected" : ""}>random, seed ${typeof show.sample === "object" ? show.sample.random : 42}</option></select>
+    </div>
+    <div class="small muted">Statistics are always shown. This setting changes what is shown, not what is computed.</div></div>`;
+  if (s.module === "viz.chart") wireChartPanel(kind, s, box);
+  if (s.module === "out.publish") $b("btn-publish")?.addEventListener("click", () => HANDLERS.download_publication({ step: s.id, pipeline: kind }).catch((e) => log("ERROR", "publish", e.message)));
+  if (s.module === "viz.dashboard" && res?.tables) fillDashboard(kind, s, $b("dash")).catch((e) => { const el = $b("dash"); if (el) el.textContent = `The dashboard could not be built: ${e.message}`; });
+  if (CODE_MODULES.has(s.module)) $b("btn-approve")?.addEventListener("click", () => approveCode(kind, s, !codeApprovals.has(s.params?.code ?? "")));
+  box.querySelectorAll(".prows").forEach((pr) => pr.addEventListener("click", (e) => {
+    if (e.target.closest("[data-rowadd]")) {
+      pr.querySelector("tbody").append(pr.querySelector("template").content.cloneNode(true));
+      pr.querySelector("tbody tr:last-child [data-sub]")?.focus();
+    } else if (e.target.closest("[data-rowdel]")) {
+      const tr = e.target.closest("tr");
+      if (pr.querySelectorAll("tbody tr").length > 1) tr.remove();
+      else tr.querySelectorAll("[data-sub]").forEach((x) => { if (x.type === "checkbox") x.checked = x.defaultChecked; else x.value = ""; });
+    }
+  }));
+  box.querySelectorAll("select[data-inp]").forEach((el) => (el.onchange = () => {
+    snapshot(kind);
+    if (el.value) (s.inputs ??= {})[el.dataset.inp] = el.value; else delete s.inputs?.[el.dataset.inp];
+    afterEdit(kind);
+  }));
+  const fail = (el, text) => { el.textContent = text; el.className = "status-bad small"; };
+  $b("in-id").onchange = (e) => {
+    const nid = e.target.value.trim();
+    if (nid === s.id) return;
+    if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(nid)) { fail($b("id-msg"), " Use letters, digits, _ and - (start with a letter)."); return; }
+    snapshot(kind);
+    const old = s.id;
+    if (!renameStep(wfOf(kind), old, nid)) { undoDrop(kind); fail($b("id-msg"), ` “${nid}” is already used by another step.`); return; }
+    S.sel[kind] = nid;
+    if (S.selOut?.[old]) { S.selOut[nid] = S.selOut[old]; delete S.selOut[old]; }
+    afterEdit(kind);
+  };
+  // Apply the form: on every change of a field (so a run, a save or a reload
+  // never loses what was typed, owner 2026-12-18), and with the Apply button,
+  // which also takes the JSON. auto: keep the inspector as it is (focus and an
+  // empty new row stay) and only refresh what shows the parameters elsewhere.
+  const apply = (auto = false) => {
+    let p;
+    const msg = $b("apply-msg");
+    box.querySelectorAll("[data-err]").forEach((el) => (el.textContent = ""));
+    box.querySelectorAll(".pfield .bad").forEach((el) => { el.classList.remove("bad"); el.removeAttribute("aria-invalid"); });
+    const jsonText = $b("in-params").value, jsonChanged = jsonText.trim() !== JSON.stringify(s.params ?? {}, null, 2).trim();
+    if (!auto && (jsonChanged || !fields.length)) {
+      try { p = JSON.parse(jsonText); } catch (e) { fail(msg, `not valid JSON: ${e.message}`); return; }
+    } else {
+      const { params, errors } = readParams(fields, readForm(box));
+      if (Object.keys(errors).length) {
+        for (const [k, m] of Object.entries(errors)) {
+          const el = box.querySelector(`[data-err="${CSS.escape(k)}"]`); if (el) el.textContent = m;
+          const inp = box.querySelector(`[data-pf="${CSS.escape(k)}"]`); if (inp) { inp.classList.add("bad"); inp.setAttribute("aria-invalid", "true"); }
+        }
+        fail(msg, "Not applied: fix the fields marked in red.");
+        return;
+      }
+      // Keys the form does not show (e.g. path filled in from the dataset) stay as they were.
+      const shown = new Set(fields.map((f) => f.key));
+      p = { ...Object.fromEntries(Object.entries(s.params ?? {}).filter(([k]) => !shown.has(k))), ...params };
+    }
+    const t = $b("in-title").value.trim();
+    if (JSON.stringify(p) === JSON.stringify(s.params ?? {}) && (t || undefined) === s.title) { if (!auto) { msg.textContent = "No changes."; msg.className = "small muted"; } return; }
+    snapshot(kind);
+    s.params = p;
+    if (t) s.title = t; else delete s.title;
+    if (kind === "model") S.dirty = true;
+    if (!auto) { afterEdit(kind); return; }
+    S.results[kind] = S.results[kind] && null;
+    S.stepState[kind] = {};
+    keepResults();
+    remember();
+    $b("in-params").value = JSON.stringify(s.params ?? {}, null, 2);
+    msg.textContent = "Saved in the model."; msg.className = "small status-good";
+    drawGraph(kind);
+    renderOverviewFlow(); renderDataBlock();
+  };
+  $b("btn-apply").onclick = () => apply(false);
+  box.onchange = (e) => { // a property, not a listener: the box stays, its contents are redrawn
+    if (e.target.closest(".pform") || e.target.id === "in-title") apply(true);
+  };
+  box.querySelectorAll(".prows").forEach((pr) => pr.addEventListener("click", (e) => { if (e.target.closest("[data-rowdel]")) apply(true); }));
+  const setShow = (patch) => {
+    snapshot(kind);
+    const cur = { what: "off", rows: 5, sample: "first", ...(s.show ?? {}), ...patch };
+    if (cur.what === "off") delete s.show; else s.show = { what: cur.what, rows: Math.max(1, Math.min(1000, Number(cur.rows) || 5)), sample: cur.sample };
+    if (kind === "model") S.dirty = true;
+    remember();
+    drawGraph(kind); drawInspector(kind);
+  };
+  box.querySelectorAll(`#${pre}show-what button`).forEach((b) => (b.onclick = () => setShow({ what: b.dataset.w })));
+  box.querySelectorAll(`#${pre}out-pick button`).forEach((b) => (b.onclick = () => { S.selOut = { ...(S.selOut ?? {}), [s.id]: b.dataset.o }; drawGraph(kind); drawInspector(kind); }));
+  $b("show-rows").onchange = (e) => setShow({ rows: Number(e.target.value) });
+  $b("show-sample").onchange = (e) => setShow({ sample: e.target.value === "random" ? { random: 42 } : "first" });
+}
+
+function proposeAnalysis() {
+  const a = stripPriv(S.model.analyses[0].pipeline), m = stripPriv(S.model.pipeline);
+  const ch = changedSteps();
+  const removed = m.steps.filter((s) => !a.steps.find((x) => x.id === s.id)).map((s) => s.id);
+  const msg = `Copy the analysis into the model pipeline? Changed or new: ${[...ch].join(", ") || "none"}. Removed: ${removed.join(", ") || "none"}. The model becomes version ${S.model.version + 1} when you save it.`;
+  if (!confirmBar(msg, () => { snapshot("model"); setWf("model", JSON.parse(JSON.stringify(a))); S.model.pipeline.id = m.id; S.model.pipeline.title = m.title; afterEdit("model"); location.hash = "#pipeline"; })) return;
+}
+function confirmBar(msg, yes) {
+  const t = $("toast");
+  t.innerHTML = `<span>${esc(msg)}</span><button data-y>Copy into model</button><button data-n>Cancel</button>`;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  t.querySelector("[data-y]").onclick = () => { t.hidden = true; yes(); };
+  t.querySelector("[data-n]").onclick = () => { t.hidden = true; };
+  return true;
+}
+
+// ------------------------------------------------------------ data mode
+function renderData() {
+  const v = $("v-data");
+  const list = datasetsOfModel();
+  const cur = list.find((d) => d.id === S.dataView.ds) ?? list[0];
+  if (cur) S.dataView.ds = cur.id;
+  const usedBy = (d) => [["model", S.model.pipeline], ["analysis", S.model.analyses[0].pipeline]].filter(([, w]) => w.steps.some((s) => datasetFor(s)?.id === d.id)).map(([k]) => k);
+  v.innerHTML = `<div class="page">${header("Data", "View the datasets of this model, their statistics and their rows. Originals are read-only (ADR-0009).")}
+   <div class="pb"><aside class="pane w250 scrollcol"><h3>Data of this model</h3>${S.removedData && !S.model.data?.[S.removedData.name] ? `<div class="pad small"><button id="btn-restore">↶ Restore “${esc(S.removedData.name)}”</button></div>` : ""}<div class="tree">${list.map((d) => `<a data-ds="${esc(d.id)}" class="${cur?.id === d.id ? "on" : ""}">${untrusted(d) ? `<span class="warnsign" title="${esc(warnText(d))}">⚠</span>` : ""}${esc(shortTitle(d))}<small>${d.rows != null ? `${fmt.format(d.rows)} rows · ` : ""}${esc(STATUS_TEXT[dsStatus(d)] ?? "")}${usedBy(d).length ? ` · used by ${usedBy(d).join(", ")}` : ""}</small></a>`).join("") || `<div class="pad small muted">None yet. A new workspace starts empty; add data below.</div>`}</div>
+     <div class="pad"><button id="btn-adddata" aria-pressed="${!!S.dataView.add}">＋ Add data</button></div></aside>
+   <div class="col grow1">${S.dataView.add || !cur ? `<div class="scrollcol">${addWizard()}</div>` : cur ? `<div class="toolbar"><b>${esc(cur.title)}</b><span class="muted small">${esc(cur.url ?? cur.path)}</span><span class="grow"></span>${dataTools(cur)}<button id="btn-def" aria-pressed="${S.dataView.def}">${S.dataView.def ? "Show rows" : "Definition"}</button>${cur.embedded || cur.url ? "" : `<a class="small" href="../${esc(cur.path)}" download>⇩ Download</a>`}</div>
+     ${S.dataView.def ? "" : rowsBar(cur)}
+     <div class="scrollcol pad16" id="data-main" tabindex="0" aria-label="Rows or definition of the dataset">${S.dataView.def ? `${cur.description ? `<p class="small">${esc(cur.description)}</p>` : ""}${defInfo(cur)}${colsTable(cur)}` : rowsView(cur)}</div>` : `<div class="msg-empty">This model has no data yet. Add a workspace file or an https:// address on the left, or take a set from another model file (.qs).</div>`}</div>
+   </div></div>`;
+  v.querySelectorAll(".tree a[data-ds]").forEach((a) => (a.onclick = () => { S.dataView = viewOf(a.dataset.ds); renderData(); }));
+  $("btn-def")?.addEventListener("click", () => { S.dataView.def = !S.dataView.def; renderData(); });
+  if (cur && !S.dataView.def && !S.dataView.add) wireRows(cur);
+  $("btn-adddata").onclick = () => { S.dataView.add = !S.dataView.add; renderData(); if (S.dataView.add) $("wiz-h")?.focus(); };
+  if (S.dataView.add || !cur) wireAddWizard();
+  v.querySelectorAll("[data-take]").forEach((a) => (a.onclick = () => {
+    const n = a.dataset.take, e = S.fromQs.list.find(([k]) => k === n)?.[1];
+    if (S.model.data?.[n] || !e) return;
+    addData(n, null, JSON.parse(JSON.stringify(e)), { lenient: true }).then(() => { S.dataView.add = true; renderData(); }).catch((err) => log("ERROR", "data", err.message)); // stay in the list: take more
+  }));
+  v.querySelector("[data-pin]")?.addEventListener("click", async (ev) => { await S.cache.pin(cur.url, ev.target.dataset.pin === "1"); renderData(); });
+  v.querySelector("[data-drop]")?.addEventListener("click", async () => { await S.cache.drop(cur.url); log("INFO", "data", `Local copy of '${cur.name}' removed.`); renderData(); renderDataBlock(); });
+  v.querySelector("[data-dropfile]")?.addEventListener("change", async (ev) => {
+    const f = ev.target.files?.[0];
+    if (f) { const r = await useDownloadedFile(cur.name, f); if (!r.ok) log("ERROR", "data", r.error); renderData(); renderDataBlock(); }
+  });
+  v.querySelector("[data-usestep]")?.addEventListener("click", () => useInPipeline(cur));
+  v.querySelector("[data-rmds]")?.addEventListener("click", () => removeData(cur.name));
+  $("btn-restore")?.addEventListener("click", () => restoreData());
+}
+// A file the person downloaded from a source's own address (A9b): checked
+// against the source, then kept as its local copy, as if it had been fetched.
+async function useDownloadedFile(name, file) {
+  const d = S.datasets.find((x) => x.name === name);
+  if (!d?.url) return { ok: false, error: `'${name}' is no source on the web` };
+  if (!S.cache) return { ok: false, error: "This browser keeps no local copies (the data cache is off)." };
+  const lines = (await file.slice(0, 65536).text()).split(/\r?\n/);
+  const m = matchesSource(d.url, file.name, lines[0], lines[1]);
+  if (!m.ok) return { ok: false, error: `${file.name} does not match '${name}': ${m.why}.` };
+  const got = await S.cache.put(d.url, file, { keep: new Set(S.datasets.filter((x) => x.url).map((x) => x.url)) });
+  if (!got.ok) return { ok: false, error: got.reason };
+  const e = S.model.data[name];
+  if (isSdmx(d.url) || !e.fingerprint) { e.fingerprint = got.fingerprint; dataChanged(); S.dirty = true; remember(); }
+  log("INFO", "data", `${file.name} (${fmtBytes(file.size)}) is now the local copy of '${name}'; runs read it from this computer.`);
+  announce(`The downloaded file is used for ${name}.`);
+  return { ok: true, name, bytes: file.size };
+}
+const debounce = (fn, ms) => { let h; return (...a) => { clearTimeout(h); h = setTimeout(() => fn(...a), ms); }; };
+// ------------------------------------------------ sources for a research question (A9d)
+async function sourceIndex() {
+  S.sourceIndex ??= fetchJSON("app/data/source_index.json").catch((e) => { S.sourceIndex = null; throw e; });
+  return S.sourceIndex;
+}
+// Candidates with what the person needs to judge them, and the tool call that adds each.
+async function findSourcesForQuestion({ question, extra_words = [], providers = null, limit = 12 }) {
+  const idx = await sourceIndex();
+  const r = discover(idx, question, { extraWords: extra_words, providers, limit, perProvider: 4 });
+  const lic = (p) => (S.sources?.sources ?? []).find((s) => s.adapter === (p === "CBS" ? "cbs" : `sdmx:${p}`))?.licence ?? "see the catalogue";
+  return {
+    concepts: r.concepts,
+    index_built: idx.built,
+    candidates: r.candidates.map((c) => ({ ...c, provider_name: DISCOVER_PROVIDERS[c.provider], licence: lic(c.provider),
+      add_with: c.provider === "CBS" ? { tool: "add_cbs_data", table: c.id } : { tool: "add_sdmx_data", provider: c.provider, flow: c.id, note: "choose a key: the dimensions come from the institute's structure" } })),
+  };
+}
+async function discoverFacts(q) {
+  const r = await findSourcesForQuestion({ question: q });
+  if (!r.candidates.length) return { text: `I found no table for “${q}” in the index of Eurostat, the OECD, the ILO and CBS. Name the subject in other words (such as unemployment, wages, prices, emissions), or search the catalogue on the Data page.`, tables: {} };
+  const by = [...new Set(r.candidates.map((c) => c.provider_name))];
+  return {
+    text: `For “${q}” (${r.concepts.join(", ") || "plain words"}) these tables fit best, from ${by.join(", ")}. First per provider: ${by.map((p) => { const c = r.candidates.find((x) => x.provider_name === p); return `${p}: ${c.title} (${c.id})`; }).join("; ")}. The first of each provider is usually its main table. Add one with Add data on the Data page, or ask me to add it.`,
+    tables: { candidates: { columns: ["provider", "table", "title", "years", "licence"], rows: r.candidates.map((c) => [c.provider_name, c.id, c.title, c.from ? `${c.from}–${c.to ?? ""}` : "", c.licence]), num_rows: r.candidates.length } },
+    notes: ["Definitions can differ between providers (unemployment by the ILO definition or by registration, for instance): compare them before you put series side by side."],
+  };
+}
+
+// ------------------------------------------------ the Add data wizard (A9c, ADR-0037)
+// One place to add data. First: where does it come from? Then the same path
+// for every source: find, choose, preview, add. Every step is also a tool.
+const ADD_FROM = [
+  ["public", "Public data source", "Statistical offices, international organisations and open-data portals, from a checked catalogue"],
+  ["file", "A file from your computer", "CSV, Excel or Parquet; or a .qs model file to copy data from"],
+  ["type", "Type or paste a table", "Rows copied from a spreadsheet, or CSV; stored in the model file"],
+  ["url", "Your own web address", "A file or an API on the web (https://), at your own responsibility"],
+  ["workspace", "This workspace", "A file or a model file in the workspace folder"],
+];
+const wizMsg = (t, bad = false) => { const m = $("wiz-msg"); if (m) { m.textContent = t; m.className = `small${bad ? " status-bad" : ""}`; } };
+function addWizard() {
+  const from = S.addFrom ?? "public";
+  return `<div class="pad16 addwiz"><h2 id="wiz-h" tabindex="-1">Add data</h2>
+    <fieldset class="wizfrom"><legend>Where does it come from?</legend>${ADD_FROM.map(([k, title, sub]) => `<label class="wizopt"><input type="radio" name="addfrom" value="${k}"${from === k ? " checked" : ""}><span><b>${title}</b><small>${sub}</small></span></label>`).join("")}</fieldset>
+    <div id="wiz-panel">${from === "public" ? catalogPanel() : from === "file" ? filePanel() : from === "type" ? typePanel() : from === "url" ? urlPanel(false) : urlPanel(true)}</div>
+    <div class="small" id="wiz-msg" role="status"></div></div>`;
+}
+const LIC_TEXT = { A: "Open licence, works straight from the browser", B: "Licence fine; needs a key, a download, or a licence check per dataset", C: "Usable with a restriction: read the flag" };
+// Search the catalogue: words in name, maintainer, themes, protocol and notes; filters as in ADR-0037.
+function findSources({ query = "", theme = "", provider_type = "", licence_class = "", access = "" } = {}) {
+  const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
+  const used = new Set(Object.values(S.model?.data ?? {}).map((d) => (d?.sdmx ? `sdmx:${d.sdmx.provider}` : d?.cbs ? "cbs" : "")).filter(Boolean));
+  return (S.sources?.sources ?? []).filter((s) => {
+    const hay = [s.id, s.name, s.maintainer, s.protocol, s.coverage, s.notes, ...(s.themes ?? [])].join(" ").toLowerCase();
+    return words.every((w) => hay.includes(w)) && (!theme || s.themes.includes(theme)) && (!provider_type || s.provider_type === provider_type)
+      && (!licence_class || s.licence_class === licence_class) && (!access || s.access === access);
+  }).map((s) => ({ ...s, used: used.has(s.adapter ?? "") }))
+    .sort((a, b) => (b.used - a.used) || (!!b.adapter - !!a.adapter) || a.licence_class.localeCompare(b.licence_class) || (S.sources.provider_types.indexOf(a.provider_type) - S.sources.provider_types.indexOf(b.provider_type)));
+}
+function catalogPanel() {
+  const f = S.catFilter ??= {}, cat = S.sources ?? {};
+  const sel = (id, label, opts, v) => `<label class="small">${label} <select id="${id}"><option value="">any</option>${opts.map((o) => `<option${o === v ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
+  const list = findSources(f), cur = (cat.sources ?? []).find((s) => s.id === S.catPick);
+  const d = S.discover;
+  return `<div class="discover"><label class="small" for="disc-q">Describe what you want to study</label><div class="addform"><input id="disc-q" type="search" placeholder="the global trend in wage growth; werkloosheid in Europa…" value="${esc(d?.q ?? "")}"><button id="disc-go">Find tables</button></div>
+    ${d?.candidates ? (d.candidates.length ? `<ul class="catlist" aria-label="Candidate tables">${d.candidates.map((c, i) => `<li><button data-cand="${i}"><b>${esc(c.title)}</b><small>${esc(c.provider_name)} · <span class="mono">${esc(c.id)}</span>${c.from ? ` · ${esc(c.from)}–${esc(c.to ?? "")}` : ""} · ${esc(c.licence)}</small></button></li>`).join("")}</ul>` : `<p class="small muted">No table found; try other words.</p>`) : ""}</div>
+    <div class="catfind"><input id="cat-q" type="search" placeholder="search: unemployment, climate, exchange rates, CBS…" aria-label="Search the public sources" value="${esc(f.query ?? "")}">
+      ${sel("cat-theme", "Theme", cat.themes ?? [], f.theme)}${sel("cat-type", "Provider", cat.provider_types ?? [], f.provider_type)}${sel("cat-class", "Licence class", ["A", "B", "C"], f.licence_class)}${sel("cat-access", "Access", ["direct", "key", "relay", "account"], f.access)}</div>
+    <p class="small muted">${list.length} of ${(cat.sources ?? []).length} sources. Sources this model already uses come first, then those with a guided form. Left out on purpose: ${(cat.excluded ?? []).map((e) => esc(e.name)).join("; ")}.</p>
+    <div class="catgrid"><ul class="catlist" aria-label="Public data sources">${list.map((s) => `<li><button data-src="${esc(s.id)}" aria-pressed="${s.id === S.catPick}"><b>${esc(s.name)}</b><small>${esc(s.maintainer)} · ${esc(s.protocol)} · <span class="lic lic-${s.licence_class}" title="${esc(LIC_TEXT[s.licence_class])}">${s.licence_class}</span> ${esc(s.licence)}${s.flag ? " · ⚠" : ""}${s.adapter ? " · guided" : ""}${s.used ? " · in this model" : ""}</small></button></li>`).join("") || `<li class="small muted">No source matches. Try fewer words, or another theme.</li>`}</ul>
+    <div class="catdetail" id="cat-detail">${cur ? sourceDetail(cur) : `<p class="small muted">Choose a source to see its licence, coverage and how to add it.</p>`}</div></div>`;
+}
+function sourceDetail(s) {
+  const allowed = S.hosts.allows(s.api);
+  const how = s.adapter?.startsWith("sdmx:") ? sdmxForm(s.adapter.slice(5)) : s.adapter === "cbs" ? cbsForm() : s.adapter?.startsWith("jsonstat:") ? jsonstatForm(s.adapter.slice(9))
+    : `<p class="small">No guided form for this source yet. Take a file or API address from its site and add it under <b>Your own web address</b>.${s.access === "key" ? " It needs a key of your own: do not put a key in a model file that you share." : s.access === "relay" ? " Its host does not let a web page read it: download the file and add it as a file from your computer." : ""}</p>
+       <button data-useurl="${esc(s.api)}">Use its address</button>${allowed || s.access !== "direct" ? "" : ` <button data-allowhost="${esc(hostOfURL(s.api))}">Allow ${esc(hostOfURL(s.api))} as a data host</button>`}`;
+  return `<h3>${esc(s.name)}</h3><dl class="kv">
+    <dt>Maintainer</dt><dd>${esc(s.maintainer)} (${esc(s.provider_type)})</dd>
+    <dt>Licence</dt><dd><span class="lic lic-${s.licence_class}">${s.licence_class}</span> ${esc(s.licence)} <span class="small muted">${esc(LIC_TEXT[s.licence_class])}</span></dd>
+    <dt>Themes</dt><dd>${esc(s.themes.join(", "))}</dd>
+    <dt>Coverage</dt><dd>${esc(s.coverage)} · ${esc(s.frequency)}</dd>
+    <dt>Access</dt><dd>${esc(s.protocol)} · ${esc(s.access)}</dd>
+    <dt>Links</dt><dd><a href="${esc(s.home)}" target="_blank" rel="noopener noreferrer">site</a> · <span class="mono small">${esc(s.api)}</span></dd></dl>
+    ${s.notes ? `<p class="small">${esc(s.notes)}</p>` : ""}${s.flag ? `<div class="warnbox"><b>⚠ Restriction.</b> ${esc(s.flag)}</div>` : ""}
+    ${how}`;
+}
+function filePanel() {
+  const qs = S.fromQs?.file ? S.fromQs : null;
+  return `<div class="addform"><label class="small" for="up-file">File</label><input type="file" id="up-file" accept=".csv,.txt,.xlsx,.parquet,.sav,.zsav,.dta,.qs">
+    <input id="up-name" placeholder="name (letters, digits, _)" aria-label="Name in the model"><button id="up-go">Add</button></div>
+    <p class="small muted">The file stays in this browser. The model file records its name and version; on another computer you add the file again on the Data page.</p>
+    ${qs ? fromQsList(qs) : ""}`;
+}
+function typePanel() {
+  return `<div class="addform typeform"><label class="small" for="type-text">The table: the first row holds the column names. Paste rows from a spreadsheet, or type them with commas or semicolons.</label>
+    <textarea id="type-text" rows="8" spellcheck="false" placeholder="year,population&#10;2020,17.4&#10;2021,17.5"></textarea>
+    <input id="type-name" placeholder="name (letters, digits, _)" aria-label="Name in the model"><input id="type-title" placeholder="title (optional)" aria-label="Title of the table"><button id="type-go">Add</button></div>
+    <p class="small muted">The table is stored in the model file (up to ${MAX_TABLE_ROWS} rows), so it travels with the model and can get variants on the Scenarios page.</p>`;
+}
+// A typed or pasted table (table-text.js) becomes named data stored in the model file.
+async function addTableData({ name, text, title } = {}) {
+  const t = parseTableText(text);
+  await addData(String(name ?? "").trim(), null, { title: String(title ?? "").trim() || String(name ?? "").trim(), embedded: { columns: t.columns, rows: t.rows } });
+  return { name, columns: t.columns, rows: t.rows.length, separator: t.separator, stored: "in the model file (embedded)" };
+}
+// A file from the computer, the workspace or the web stored in the model file, so it can get variants.
+async function embedData({ name } = {}) {
+  const e = S.model.data?.[name];
+  if (!e) throw new Error(`no data named '${name}'; the model has ${Object.keys(S.model.data ?? {}).join(", ") || "none"}`);
+  if (e.embedded) return { name, text: `'${name}' is already stored in the model file.` };
+  const d = S.datasets.find((x) => x.name === name) ?? { name };
+  const readers = [S.model.pipeline, ...(S.model.analyses ?? []).map((a) => a.pipeline)].flatMap((wf) => wf?.steps ?? []).filter((x) => x.params?.data === name);
+  const own = readers.find((x) => x.module !== "io.embedded_source") ?? null;
+  if (readers.some((x) => JSON.stringify({ ...x.params, data: 0 }) !== JSON.stringify({ ...(own?.params ?? {}), data: 0 }))) throw new Error(`steps read '${name}' with different settings; store it by hand from one of them`);
+  const t = await readHead(d, MAX_TABLE_ROWS + 1, own);
+  if (t.rows.length > MAX_TABLE_ROWS) throw new Error(`'${name}' has more than ${MAX_TABLE_ROWS} rows: too large to store in the model file. Filter it in the pipeline instead.`);
+  const plain = (v) => (typeof v === "bigint" ? Number(v) : v === undefined ? null : v);
+  const { source, fingerprint, bytes, read_only, columns: _stats, sdmx, cbs, jsonstat, ...keep } = e; // the licence, title and attribution stay
+  S.model.data[name] = { ...keep, embedded: { columns: t.schema.map((f) => f.name), rows: t.rows.map((r) => r.map(plain)) }, embedded_from: source };
+  // The steps that read the file now read the stored table.
+  for (const x of readers) { x.module = "io.embedded_source"; x.version = defVersion("io.embedded_source") ?? "1.0.0"; x.params = { data: name }; }
+  S.dirty = true; S.dataView = viewOf(`emb:${name}`); remember(); rowCache.clear();
+  log("INFO", "data", `'${name}' is now stored in the model file (${t.rows.length} rows, from ${source}).`);
+  checkSources(); renderData(); renderDataBlock();
+  return { name, rows: t.rows.length, columns: t.schema.length, from: source, steps_changed: readers.map((x) => x.id), text: `'${name}' is stored in the model file now: it travels with the model and can get variants.` };
+}
+function urlPanel(workspace) {
+  return `<div class="addform"><input id="add-src" placeholder="${workspace ? "data/…/file.parquet, .csv, .xlsx, .sav or .dta" : "https://…"}" aria-label="${workspace ? "A file of this workspace, relative to its root" : "An https:// address"}" value="${esc(workspace ? "" : S.wizURL ?? "")}">
+    <input id="add-name" placeholder="name (letters, digits, _)" aria-label="Name in the model"><button id="add-go">Add</button><div class="small" id="add-msg"></div></div>
+    ${workspace ? `<h3>From a model file</h3><div class="addform"><input id="from-qs" placeholder="models/other.qs" aria-label="A model file of this workspace" value="${esc(S.fromQs?.path ?? "")}"><button id="from-go">List its data</button></div>${S.fromQs && !S.fromQs.file ? fromQsList(S.fromQs) : ""}`
+      : `<p class="small muted">The browser reads the address itself. A host that is not trusted or added under Settings → Data hosts is refused; the address of every request reaches that host.</p>`}`;
+}
+const fromQsList = (q) => `<p class="small">Data in <b>${esc(q.path)}</b>: click to copy it into this model.</p><div class="tree">${q.list.map(([n, e]) => `<a data-take="${esc(n)}" class="${S.model.data?.[n] ? "on" : ""}">${esc(e.title || n)}<small>${esc(n)} · ${e.embedded ? "embedded" : isRemote(e.source) ? "remote" : isUpload(e.source) ? "a file from a computer" : "workspace file"}${Number.isInteger(e.bytes) ? ` · ${fmtBytes(e.bytes)}` : ""}${S.model.data?.[n] ? " · added" : " · click to add"}</small></a>`).join("") || `<span class="small muted">No data in it.</span>`}</div>`;
+function wireAddWizard() {
+  document.querySelectorAll('input[name="addfrom"]').forEach((r) => (r.onchange = () => { S.addFrom = r.value; renderData(); }));
+  const fail = (e) => wizMsg(e.message, true);
+  if ($("cat-q")) {
+    const upd = () => { S.catFilter = { query: $("cat-q").value, theme: $("cat-theme").value, provider_type: $("cat-type").value, licence_class: $("cat-class").value, access: $("cat-access").value }; renderData(); $("cat-q").focus(); const q = $("cat-q"); q.setSelectionRange(q.value.length, q.value.length); };
+    const later = debounce(() => { if ($("cat-q")) $("cat-q").value = S.catFilter.query; upd(); }, 250);
+    $("cat-q").oninput = () => { (S.catFilter ??= {}).query = $("cat-q").value; later(); }; // kept at once: a re-render meanwhile keeps it
+    ["cat-theme", "cat-type", "cat-class", "cat-access"].forEach((id) => ($(id).onchange = upd));
+    document.querySelectorAll("[data-src]").forEach((b) => (b.onclick = () => { S.catPick = b.dataset.src; renderData(); }));
+    document.querySelector("[data-useurl]")?.addEventListener("click", (ev) => { S.wizURL = ev.target.dataset.useurl; S.addFrom = "url"; renderData(); });
+    document.querySelector("[data-allowhost]")?.addEventListener("click", (ev) => {
+      const h = ev.target.dataset.allowhost;
+      if (!window.confirm(`Add ${h} as a data host?\n\nThe browser may then fetch data from it. The address of every request is sent to that host.`)) return;
+      const r = addDataHost(h); wizMsg(r.ok ? `${r.host} added. Reload the page to use it.` : r.problem, !r.ok);
+    });
+    $("disc-go").onclick = async () => {
+      const q = $("disc-q").value.trim();
+      if (!q) return;
+      try { wizMsg("Searching the index…"); S.discover = { q, ...(await findSourcesForQuestion({ question: q })) }; wizMsg(`${S.discover.candidates.length} candidate table(s).`); renderData(); }
+      catch (e) { wizMsg(e.message, true); }
+    };
+    document.querySelectorAll("[data-cand]").forEach((b) => (b.onclick = async () => {
+      const c = S.discover.candidates[Number(b.dataset.cand)];
+      if (c.provider === "CBS") {
+        S.catPick = "cbs";
+        try { S.cbsForm = { q: c.id, found: [], table: await cbsTable(c.id), sel: {} }; } catch (e) { wizMsg(e.message, true); }
+      } else { S.catPick = c.provider.toLowerCase() === "estat" ? "estat" : c.provider.toLowerCase(); S.sdmxPrefill = { provider: c.provider, flow: c.id, name: c.id.split(/[,@]/).filter(Boolean).slice(-2, -1)[0]?.toLowerCase() ?? "" }; }
+      renderData();
+      $("cat-detail")?.scrollIntoView({ block: "nearest" });
+    }));
+    if ($("sx-prov")) wireSdmxForm();
+    if ($("cbs-q")) wireCbsForm();
+    if ($("js-go")) wireJsonstatForm();
+  }
+  $("add-go")?.addEventListener("click", () => addData($("add-name").value.trim(), $("add-src").value.trim()).then(() => { S.dataView.add = false; renderData(); }).catch((e) => { $("add-msg").textContent = e.message; $("add-msg").className = "small status-bad"; }));
+  $("from-go")?.addEventListener("click", () => listFromQs($("from-qs").value.trim()));
+  $("up-file")?.addEventListener("change", async () => {
+    const f = $("up-file").files?.[0];
+    if (!f) return;
+    if (/\.qs$/i.test(f.name)) { listFromQsText(await f.text(), f.name); return; }
+    if (!$("up-name").value) $("up-name").value = f.name.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_]+/g, "_").replace(/^(\d)/, "_$1").slice(0, 40);
+  });
+  $("type-go")?.addEventListener("click", () => QS_API.do("add_table_data", { name: $("type-name").value.trim(), text: $("type-text").value, title: $("type-title").value }, { origin: "user" }).then((r) => { S.dataView.add = false; renderData(); toast(`${r.name}: ${r.rows} rows stored in the model file`); }).catch(fail));
+  $("up-go")?.addEventListener("click", () => { const f = $("up-file").files?.[0]; if (!f) { wizMsg("Choose a file first.", true); return; } addUpload($("up-name").value.trim(), f).then(() => { S.dataView.add = false; renderData(); }).catch(fail); });
+}
+function listFromQsText(text, label) {
+  try { const { model } = parseModel(text); S.fromQs = { path: label, file: true, list: Object.entries(model.data ?? {}) }; }
+  catch (e) { S.fromQs = { path: label, file: true, list: [] }; log("ERROR", "data", `${label}: ${e.message}`); }
+  renderData();
+}
+// A file from the person's computer: kept in this browser, recorded by name (isUpload).
+async function addUpload(name, file) {
+  if (!S.cache) throw new Error("This browser keeps no local files (the data cache is off), so a file from your computer cannot be added.");
+  if (!/\.(csv|txt|xlsx|parquet|sav|zsav|dta)$/i.test(file.name)) throw new Error("Add a CSV, Excel (.xlsx), Parquet, SPSS (.sav) or Stata (.dta) file. A .qs model file lists its data instead.");
+  const source = `upload:${file.name.replace(/[/\\:*?"<>|]/g, "_")}`;
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error("A name is letters, digits and _, not starting with a digit.");
+  if (S.model.data?.[name]) throw new Error(`The model already has data named '${name}'.`);
+  const got = await S.cache.put(source, file, { keep: new Set(S.datasets.filter((x) => x.url).map((x) => x.url)) });
+  if (!got.ok) throw new Error(got.reason);
+  await addData(name, null, { title: file.name, source, read_only: true, fingerprint: got.fingerprint, bytes: file.size });
+  log("INFO", "data", `${file.name} (${fmtBytes(file.size)}) is kept in this browser as '${name}'.`);
+}
+// --- CBS StatLine: search a table, choose codes per dimension, preview, add.
+function cbsForm() {
+  const c = S.cbsForm ??= { q: "", found: [], table: null };
+  const dimSel = (d) => `<label class="small cbsdim">${esc(d.title)} <span class="muted">(${d.codes.length})</span><select multiple size="${Math.min(6, Math.max(2, d.codes.length))}" data-dim="${esc(d.id)}" aria-label="${esc(d.title)}: codes to keep (none = all)">${d.codes.map((x) => `<option value="${esc(x.id)}"${(c.sel?.[d.id] ?? []).includes(x.id) ? " selected" : ""}>${esc(x.title)}${x.unit ? ` [${esc(x.unit)}]` : ""}</option>`).join("")}</select></label>`;
+  return `<h3>A CBS table</h3><div class="addform"><input id="cbs-q" type="search" placeholder="words in the title (Dutch), or a table id such as 86161NED" aria-label="Search CBS tables" value="${esc(c.q)}"><button id="cbs-find">Search</button></div>
+    ${c.found.length ? `<ul class="catlist">${c.found.map((x) => `<li><button data-cbs="${esc(x.Identifier)}" aria-pressed="${x.Identifier === c.table?.id}"><b>${esc(x.Title)}</b><small>${esc(x.Identifier)} · ${esc(String(x.Modified ?? "").slice(0, 10))}</small></button></li>`).join("")}</ul>` : ""}
+    ${c.table ? `<h4>${esc(c.table.title)} <span class="mono small">${esc(c.table.id)}</span></h4><p class="small muted">Choose codes per dimension; none chosen means all. Hold Ctrl or Shift to choose more.</p>
+      <div class="cbsdims">${c.table.dims.map(dimSel).join("")}</div>
+      <div class="addform"><input id="cbs-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(c.name ?? `cbs_${c.table.id.toLowerCase()}`)}"><button id="cbs-preview">Preview</button><button id="cbs-add">Add</button></div>
+      <div id="cbs-prev">${c.preview ?? ""}</div><p class="small">Licence: CC BY 4.0, Source: CBS.</p>` : ""}`;
+}
+const cbsSelection = () => {
+  const sel = {};
+  document.querySelectorAll("[data-dim]").forEach((s) => { const v = [...s.selectedOptions].map((o) => o.value); if (v.length) sel[s.dataset.dim] = v; });
+  const { Measure: measures, ...filter } = sel;
+  return { table: S.cbsForm.table.id, filter, ...(measures ? { measures } : {}) };
+};
+async function cbsSearch(words) {
+  const r = await getSourceJSON(cbsSearchUrl(words));
+  return (r.value ?? []).map(({ Identifier, Title, Modified, Language }) => ({ Identifier, Title, Modified, Language }));
+}
+async function cbsTable(table) {
+  const id = String(table);
+  const dims = (await getSourceJSON(cbsDimensionsUrl(table))).value ?? [];
+  const out = [];
+  for (const d of [{ Identifier: "Measure", Title: "Measure (Onderwerp)" }, ...dims]) {
+    const codes = [];
+    let next = cbsCodesUrl(table, d.Identifier);
+    while (next) { const r = await getSourceJSON(next); codes.push(...(r.value ?? []).map((x) => ({ id: x.Identifier, title: x.Title, ...(x.Unit ? { unit: x.Unit } : {}) }))); next = r["@odata.nextLink"]; }
+    out.push({ id: d.Identifier, title: d.Title, codes });
+  }
+  const info = (await getSourceJSON(cbsSearchUrl(table)).catch(() => ({}))).value?.[0];
+  return { id: table, title: info?.Title ?? `CBS ${id}`, dims: out };
+}
+async function cbsPreview(ref, n = 10) {
+  const base = cbsEntry(ref).source.split("#")[0];
+  const r = await getSourceJSON(`${base}${base.includes("?") ? "&" : "?"}$top=${n}`);
+  return r.value ?? [];
+}
+function wireCbsForm() {
+  const c = S.cbsForm;
+  $("cbs-find").onclick = async () => {
+    c.q = $("cbs-q").value.trim();
+    try { wizMsg("Searching CBS…"); c.found = await cbsSearch(c.q); wizMsg(`${c.found.length} table(s) found.`); renderData(); }
+    catch (e) { wizMsg(e.message, true); }
+  };
+  document.querySelectorAll("[data-cbs]").forEach((b) => (b.onclick = async () => {
+    try { wizMsg("Reading the dimensions of the table…"); c.table = await cbsTable(b.dataset.cbs); c.sel = {}; c.preview = ""; c.name = undefined; wizMsg(""); renderData(); }
+    catch (e) { wizMsg(e.message, true); }
+  }));
+  const keepSel = () => { const r = cbsSelection(); c.sel = { ...r.filter, ...(r.measures ? { Measure: r.measures } : {}) }; c.name = $("cbs-name").value.trim(); return r; };
+  $("cbs-preview")?.addEventListener("click", async () => {
+    const ref = keepSel();
+    try {
+      const rows = await cbsPreview(ref);
+      const t = Object.fromEntries(c.table.dims.map((d) => [d.id, Object.fromEntries(d.codes.map((x) => [x.id, x.title]))]));
+      const cols = c.table.dims.map((d) => d.id);
+      c.preview = rows.length ? `<table class="grid"><tr>${cols.map((k) => `<th>${esc(k)}</th>`).join("")}<th>Value</th></tr>${rows.map((o) => `<tr>${cols.map((k) => `<td>${esc(t[k]?.[o[k]] ?? o[k])}</td>`).join("")}<td class="n">${esc(o.Value ?? o.StringValue ?? "")}</td></tr>`).join("")}</table>` : `<p class="small muted">No figures for this choice.</p>`;
+      renderData();
+    } catch (e) { wizMsg(e.message, true); }
+  });
+  $("cbs-add")?.addEventListener("click", () => {
+    const ref = keepSel();
+    addCbsData({ name: c.name, ...ref, title: c.table.title }).then(() => { S.dataView.add = false; renderData(); }).catch((e) => wizMsg(e.message, true));
+  });
+}
+// --- Offices with JSON-stat (A10): search or name a table, choose codes, add.
+function jsonstatForm(office) {
+  const o = JSONSTAT_OFFICES[office], f = S.jsForm?.office === office ? S.jsForm : (S.jsForm = { office, q: "", found: [], table: null });
+  const search = jsCanChoose(office);
+  const n = f.table ? f.table.vars.reduce((a, v) => a * ((f.sel?.[v.id]?.length) || v.codes.length), 1) : 0;
+  return `<h3>A ${esc(o.name)} table</h3><div class="addform"><input id="js-q" type="search" placeholder="${search ? "words in the title, or a table id" : "a table id, such as CPM01"}" aria-label="${search ? "Search tables" : "Table id"}" value="${esc(f.q)}"><button id="js-go">${search ? "Search" : "Open"}</button></div>
+    ${f.found.length ? `<ul class="catlist">${f.found.map((x) => `<li><button data-jst="${esc(x.id)}" aria-pressed="${x.id === f.table?.id}"><b>${esc(x.label)}</b><small>${esc(x.id)}${x.firstPeriod ? ` · ${esc(x.firstPeriod)}–${esc(x.lastPeriod ?? "")}` : ""}</small></button></li>`).join("")}</ul>` : ""}
+    ${f.table ? `<h4>${esc(f.table.title)} <span class="mono small">${esc(f.table.id)}</span></h4>
+      ${search ? `<p class="small muted">Choose codes per variable; none chosen means all. Hold Ctrl or Shift to choose more.</p><div class="cbsdims">${f.table.vars.map((v) => `<label class="small cbsdim">${esc(v.title)} <span class="muted">(${v.codes.length})</span><select multiple size="${Math.min(6, Math.max(2, v.codes.length))}" data-jsdim="${esc(v.id)}" aria-label="${esc(v.title)}: codes to keep (none = all)">${v.codes.map((x) => `<option value="${esc(x.id)}"${(f.sel?.[v.id] ?? []).includes(x.id) ? " selected" : ""}>${esc(x.title)}</option>`).join("")}</select></label>`).join("")}</div>` : `<p class="small muted">The whole table is read: ${f.table.vars.map((v) => `${esc(v.title)} (${v.codes.length})`).join(", ")}.</p>`}
+      <p class="small" id="js-count">About ${n.toLocaleString("en")} figures.</p>
+      <div class="addform"><input id="js-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(f.name ?? `${office.toLowerCase()}_${f.table.id.toLowerCase()}`)}"><button id="js-add">Add</button></div>
+      <p class="small">Licence: ${esc(o.licence)}, ${esc(o.attribution)}.</p>` : ""}`;
+}
+async function jsonstatSearch(office, words) {
+  const u = jsSearchUrl(office, words);
+  if (!u) return [{ id: String(words).trim().toUpperCase(), label: `Table ${String(words).trim().toUpperCase()}` }];
+  return jsSearchResults(office, await getSourceJSON(u));
+}
+async function jsonstatTable(office, table) {
+  const t = jsTableOf(office, await getSourceJSON(jsMetadataUrl(office, table)));
+  return { id: table, title: t.title ?? `${JSONSTAT_OFFICES[office].name} ${table}`, updated: t.updated, vars: t.vars };
+}
+function wireJsonstatForm() {
+  const f = S.jsForm, o = JSONSTAT_OFFICES[f.office];
+  const keepSel = () => { const sel = {}; document.querySelectorAll("[data-jsdim]").forEach((s) => { const v = [...s.selectedOptions].map((x) => x.value); if (v.length) sel[s.dataset.jsdim] = v; }); f.sel = sel; f.name = $("js-name")?.value.trim(); return sel; };
+  const open = async (id) => { try { wizMsg("Reading the table's variables…"); f.table = await jsonstatTable(f.office, id); f.sel = {}; f.name = undefined; wizMsg(""); renderData(); } catch (e) { wizMsg(e.message, true); } };
+  $("js-go").onclick = async () => {
+    f.q = $("js-q").value.trim();
+    if (!jsCanChoose(f.office)) { await open(f.q.toUpperCase()); return; }
+    try { wizMsg("Searching…"); f.found = await jsonstatSearch(f.office, f.q); wizMsg(`${f.found.length} table(s) found.`); renderData(); } catch (e) { wizMsg(e.message, true); }
+  };
+  document.querySelectorAll("[data-jst]").forEach((b) => (b.onclick = () => open(b.dataset.jst)));
+  document.querySelectorAll("[data-jsdim]").forEach((s) => (s.onchange = () => { keepSel(); const n = f.table.vars.reduce((a, v) => a * ((f.sel[v.id]?.length) || v.codes.length), 1); $("js-count").textContent = `About ${n.toLocaleString("en")} figures.`; }));
+  $("js-add")?.addEventListener("click", () => {
+    keepSel();
+    addJsonstatData({ name: f.name, office: f.office, table: f.table.id, filter: f.sel, title: f.table.title }).then(() => { S.dataView.add = false; renderData(); }).catch((e) => wizMsg(e.message, true));
+  });
+}
+// Every variable not chosen is asked for whole ("*"): PxWebApi 2 would otherwise pick a default, StatBank the total.
+async function addJsonstatData({ name, office, table, filter = {}, title }) {
+  office = String(office).toUpperCase();
+  let full = filter;
+  if (JSONSTAT_OFFICES[office] && jsCanChoose(office)) {
+    const t = await jsonstatTable(office, table);
+    full = Object.fromEntries(t.vars.map((v) => [v.id, filter[v.id]?.length ? filter[v.id] : ["*"]]));
+    title ||= t.title;
+  } else full = {};
+  return addData(name, null, jsonstatEntry({ office, table, filter: full }, { title: title || `${JSONSTAT_OFFICES[office]?.name ?? office} ${table}` }), { lenient: true });
+}
+async function addCbsData({ name, table, filter = {}, measures, title }) {
+  const ref = { table, filter, ...(measures?.length ? { measures } : {}) };
+  return addData(name, null, cbsEntry(ref, { title: title || `CBS ${table}` }), { lenient: true });
+}
+// Remove a dataset from the model (the original file stays). The last removed one
+// can be put back; steps that read it show a red ! until then.
+function removeData(name) {
+  const e = S.model.data?.[name];
+  if (!e) return;
+  S.removedData = { name, entry: e };
+  delete S.model.data[name];
+  S.dirty = true; S.dataView = viewOf(Object.keys(S.model.data)[0]);
+  const users = [["model", S.model.pipeline], ["analysis", S.model.analyses[0]?.pipeline]].flatMap(([k, w]) => (w?.steps ?? []).filter((s) => s.params?.data === name).map((s) => `${k}: ${s.id}`));
+  log(users.length ? "WARN" : "INFO", "data", `Dataset '${name}' removed from the model.${users.length ? ` Steps that read it now have a problem (${users.join(", ")}).` : ""} Restore puts it back.`);
+  remember(); renderData(); renderDataBlock(); renderOverviewFlow();
+}
+function restoreData() {
+  const r = S.removedData;
+  if (!r || S.model.data?.[r.name]) return;
+  (S.model.data ??= {})[r.name] = r.entry;
+  S.removedData = null; S.dirty = true; S.dataView = viewOf(r.name);
+  log("INFO", "data", `Dataset '${r.name}' restored.`);
+  remember(); renderData(); renderDataBlock(); renderOverviewFlow();
+}
+// Buttons for a data set: a source step for it; pin or drop a local copy.
+function dataTools(d) {
+  const rm = d.name !== undefined && S.model.data?.[d.name] ? `<button data-rmds title="Remove this dataset from the model file (the original file is not touched). Steps that read it get a red !">Remove from model</button>` : "";
+  if (d.embedded) return rm;
+  const used = S.model.pipeline.steps.some((s) => datasetFor(s)?.id === d.id);
+  let out = used || d.name === undefined ? "" : `<button data-usestep>＋ Source step</button>`;
+  if (d.url && S.cache) {
+    const c = S.cache.entry(d.url);
+    out += `<button data-pin="${c?.pinned ? "0" : "1"}" title="A pinned copy is never removed to make room">${c?.pinned ? "📌 Unpin" : "📌 Keep on this computer"}</button>`;
+    if (c?.stored) out += `<button data-drop title="Remove the local copy; it is fetched again when needed">Remove local copy</button>`;
+    // A9b: a host that does not let a web page read it (no CORS): download it yourself and drop it here.
+    if (!isUpload(d.url)) out += `<a class="btnlike" href="${esc(request(d.url).url)}" target="_blank" rel="noopener noreferrer" download title="Opens the exact source address; save the file">⇩ Direct download</a>
+`;
+    out += `<label class="btnlike">⇪ Use a downloaded file<input type="file" data-dropfile hidden accept=".csv,.txt,.json,.xlsx,.parquet,.xml"></label>`;
+  }
+  return out + rm;
+}
+// The step that reads a data source, by its kind: SDMX answer, Parquet, Excel
+// (.xlsx, A6) or CSV. {module, params}: the params besides data/path.
+function sourceStepFor(d) {
+  const p = String(d.path ?? d.source ?? "");
+  if (S.model?.data?.[d.name]?.sdmx || d.sdmx) return { module: "io.sdmx_source", params: {} };
+  if (isCbs(p) || isJsonStat(p)) return { module: "io.csv_source", params: {} }; // the long CSV made in this page
+  if (isOData(p)) return { module: "io.odata_source", params: {} }; // all pages, stored as one JSON file (A19)
+  if (isPaged(p) || /\.(json|jsonl|ndjson)$/i.test(p.split("?")[0])) return { module: "io.json_source", params: {} };
+  if (/\.parquet$/i.test(p)) return { module: "io.parquet_source", params: {} };
+  if (/\.(sav|zsav|dta)$/i.test(p)) return { module: "io.stat_file_source", params: {} };
+  const miss = d.missing_values?.length ? { missing_values: d.missing_values } : {};
+  if (/\.xlsx$/i.test(p)) return { module: "io.excel_source", params: { ...(d.sheet ? { sheet: d.sheet } : {}), ...(d.header_row ? { header_row: d.header_row } : {}), ...miss } };
+  return { module: "io.csv_source", params: { ...(d.delimiter ? { delimiter: d.delimiter } : {}), ...miss } };
+}
+const defVersion = (id) => (findDef(S.defs, id, null) ?? S.latest.find((x) => x.id === id))?.version;
+function useInPipeline(d) {
+  const steps = S.model.pipeline.steps;
+  const k = sourceStepFor(d), version = defVersion(k.module);
+  if (!version) { log("ERROR", "data", "No source module found."); return; }
+  const step = { id: uniqueId(steps, d.name), module: k.module, version, params: { data: d.name, ...k.params } };
+  steps.unshift(step);
+  S.dirty = true; S.sel.model = step.id; S.results.model = null;
+  remember();
+  log("INFO", "pipeline", `source step '${step.id}' added for data '${d.name}'; connect a step to it with + below it`);
+  location.hash = "#pipeline";
+}
+async function listFromQs(path) {
+  try {
+    const { model } = parseModel(await fetchText(path));
+    S.fromQs = { path, list: Object.entries(model.data ?? {}) };
+  } catch (e) { S.fromQs = { path, list: [] }; log("ERROR", "data", `${path}: ${e.message}`); }
+  renderData();
+}
+// Add a named data source to the model (SPEC-004 §2b). src: a workspace path or
+// an https:// address; or entry: a data entry taken from another model file.
+// The version and size are recorded now, so a later change is noticed.
+async function addData(name, src, entry = null, { lenient = false } = {}) {
+  const m = S.model;
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error("A name is letters, digits and _, not starting with a digit.");
+  if (m.data?.[name]) throw new Error(`The model already has data named '${name}'.`);
+  entry ??= { source: src, read_only: true };
+  // An OData service address (…/odata/…) is read page by page (A19).
+  if (typeof entry.source === "string" && isRemote(entry.source) && !entry.source.includes("#") && /\/odata\//i.test(entry.source)) entry.source += ODATA_HINT;
+  if (entry.source !== undefined && !isUpload(entry.source)) { // an upload is checked by addUpload
+    const s = String(entry.source);
+    if (!isRemote(s) && (/^[a-z]+:/i.test(s) || s.startsWith("/") || s.split(/[\\/]/).includes(".."))) throw new Error("Give a path relative to the workspace root (without ..) or an https:// address.");
+    let r, why = "";
+    try { r = isRemote(s) ? (isSdmx(s) || isCbs(s) || isJsonStat(s) || isPaged(s) ? { ok: true, headers: new Headers() } : await fetchSource(s, { method: "HEAD" })) : await fetch(new URL(s, WORKSPACE), { method: "HEAD", cache: "no-store" }); }
+    catch (err) { if (err.kind === "not_allowed" || !lenient) throw err; r = { ok: false, status: 0, headers: new Headers() }; why = `${s}: ${err.message}`; }
+    why ||= r.ok ? "" : `${s}: ${isRemote(s) ? explainFetch(null, { url: s, status: r.status }).message : `HTTP ${r.status}${r.status === 404 ? " (not found)" : ""}`}`;
+    if (why && !lenient) throw new Error(why);
+    if (why) log("WARN", "data", `${why}. '${name}' is added anyway; runs that read it fail until the file is there.`);
+    const now = !r.ok ? {} : isRemote(s) ? { fingerprint: versionOf(r.headers), bytes: Number(r.headers.get("Content-Length")) } : { fingerprint: await httpDatasetResolver(WORKSPACE.href)(s), bytes: Number(r.headers.get("Content-Length")) };
+    const cmp = compareRef(name, entry, now);
+    if (cmp.state === "changed") log("WARN", "data", cmp.message);
+    if (now.fingerprint) entry.fingerprint = now.fingerprint;
+    if (Number.isFinite(now.bytes)) entry.bytes = now.bytes;
+    if (isRemote(s) && !isTrusted(s, S.trusted)) log("WARN", "data", `'${name}' comes from ${hostOf(s)}, which is not in app/data/trusted_hosts.json. It can be used; check the source.`);
+  }
+  m.data = { ...(m.data ?? {}), [name]: entry };
+  S.dirty = true; S.dataView = viewOf(name);
+  remember();
+  log("INFO", "data", `data '${name}' added to the model${entry.source !== undefined ? ` (${entry.source})` : ""}`);
+  checkSources();
+  renderData(); renderDataBlock();
+}
+function colsTable(d) {
+  const cols = d.columns ?? [];
+  if (!cols.length) return `<p class="small muted">No statistics recorded for this set yet. Show the first rows to look at it.</p>`;
+  return `<table class="grid"><tr><th>Column</th><th>Type</th><th>Missing</th><th>Min</th><th>Max</th><th>Values</th></tr>${cols.map((c) => `<tr><td class="mono">${esc(c.name)}</td><td>${esc(c.type)}</td><td class="n">${fmtNum(c.missing ?? null)}</td><td class="n">${fmtNum(c.min ?? null)}</td><td class="n">${fmtNum(c.max ?? null)}</td><td class="small muted">${Array.isArray(c.values) ? esc(c.values.slice(0, 8).join(", ")) + (c.values.length > 8 ? ` … (${c.values.length})` : "") : ""}</td></tr>`).join("")}</table><p class="small muted">${d.embedded ? "Statistics of the table stored in the model file." : cols.length ? "Statistics at rest, recorded in the model file (ADR-0010). Rows are read only when you ask for them." : "No statistics recorded for this set yet. Show the first rows to look at it."}</p>`;
+}
+// The first n rows of a data source, read in a compute Worker.
+async function readHead(d, n, step = null) {
+  const at = d.name !== undefined && S.model.data?.[d.name] ? { data: d.name } : { path: d.path };
+  const k = sourceStepFor(d);
+  // A step of the model that reads this data (embed_data) is read with its own settings (sheet, header row…).
+  const src = step ? { id: "src", module: step.module, version: step.version ?? defVersion(step.module) ?? "1.0.0", params: { ...step.params } }
+    : { id: "src", module: k.module, version: defVersion(k.module) ?? "1.0.0", params: { ...at, ...k.params } };
+  // data.head keeps at most 1000 rows; more (embed_data) come from data.sample, method first.
+  const head = n <= 1000 ? { id: "head", module: "data.head", version: "1.0.0", inputs: { data: "src.data" }, params: { n } }
+    : { id: "head", module: "data.sample", version: defVersion("data.sample") ?? "1.0.0", inputs: { data: "src.data" }, params: { method: "first", n } };
+  const wf = runnable({ schema_version: "1.0", id: "rows", title: "First rows", steps: [src, head] }, S.model, S.baseDir);
+  const prep = await prepareRun(wf, { quiet: true });
+  const r = await (await ensurePool()).runWorkflow(JSON.stringify(wf), { label: "rows", files: prep.files });
+  if (r.errors) throw new Error(r.errors.join("; "));
+  return r.tables["head.table"] ?? r.tables["head.data"];
+}
+// A source added without statistics gets its columns from its first rows, so
+// the assistant knows what it can ask for (types, and values when few).
+async function profileSource(d) {
+  const t = await readHead(d, 1000);
+  const names = t.schema.map((f) => f.name);
+  const e = S.model.data[d.name];
+  e.columns = names.map((nm, i) => colStats(nm, t.rows.map((r) => r[i])));
+  e.columns_from = t.num_rows >= 1000 ? "first 1000 rows" : "all rows";
+  dataChanged();
+  remember(true);
+  log("INFO", "data", `Columns of '${d.name}' recorded from its ${e.columns_from}, so the assistant can use them.`);
+}
+// Data page (ROADMAP 7q, 7h): a table opens on its rows, 100 at a time; the
+// definition is behind a button. Embedded tables can be edited as a named
+// variant (ADR-0032): the original stays as it is, the changes are data in the .qs.
+const PAGE = 100;
+function viewOf(ds) { return { ds, rows: null, page: 0, def: false, filter: "", sort: null, variant: null }; }
+const rowCache = new Map(); // `${id}:${n}` -> first n rows of an external set
+const embCols = (e) => e.columns.map((c) => (typeof c === "string" ? c : c.name));
+const variantsOf = (d) => Object.entries(S.model.variants ?? {}).filter(([, v]) => v.of === d.name);
+function rowsBar(d) {
+  const vs = d.embedded ? variantsOf(d) : [], cur = S.dataView.variant, v = cur && S.model.variants?.[cur];
+  const vbar = !d.embedded ? (d.name !== undefined && S.model.data?.[d.name] ? `<span class="sep"></span><button id="emb-go" data-emb="${esc(d.name)}" title="Copy the rows into the model file, so the table travels with the model and can get variants">Store in the model file</button><span class="small muted">for variants</span>` : "") : `<span class="sep"></span><label class="small" for="var-sel">Variant</label><select id="var-sel"><option value="">Base · original, read-only</option>${vs.map(([n, x]) => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>${esc(x.title || n)} · ${x.changes?.length ?? 0} change(s)</option>`).join("")}</select>${v ? `<button id="var-del" title="Remove this variant from the model">🗑 Delete variant</button><span class="small muted">Edit a cell to change this variant.</span>` : `<input id="var-name" placeholder="new variant name" aria-label="Name of a new variant" size="16"><button id="var-new">＋ New variant</button>`}`;
+  return `<div class="toolbar rowsbar"><label class="small" for="rows-filter">Filter</label><input id="rows-filter" type="search" value="${esc(S.dataView.filter)}" placeholder="text in any column" size="18">${vbar}<span class="small" id="var-msg" role="status"></span></div>`;
+}
+function defInfo(d) {
+  const e = d.name !== undefined ? S.model.data?.[d.name] : null;
+  const src = d.embedded ? "Stored in the model file" : esc(d.url ?? d.path);
+  return `<table class="grid deftbl"><tr><th scope="row">Source</th><td>${src}</td></tr>${d.rows != null ? `<tr><th scope="row">Rows</th><td>${fmt.format(d.rows)}</td></tr>` : ""}<tr><th scope="row">Columns</th><td>${(d.columns ?? []).length || "?"}</td></tr>${e?.fingerprint ? `<tr><th scope="row">Version</th><td class="mono small">${esc(String(e.fingerprint).slice(0, 40))}</td></tr>` : ""}${Number.isInteger(e?.bytes) ? `<tr><th scope="row">Size</th><td>${fmtBytes(e.bytes)}</td></tr>` : ""}${e?.licence || e?.license ? `<tr><th scope="row">Licence</th><td>${esc(e.licence ?? e.license)}</td></tr>` : ""}${e?.sdmx ? `<tr><th scope="row">Institute</th><td>${esc(PROFILES[e.sdmx.provider]?.name ?? e.sdmx.provider)} · dataflow <span class="mono">${esc(e.sdmx.flow)}</span> · key <span class="mono">${esc(e.sdmx.key ?? "all")}</span></td></tr>${e.attribution ? `<tr><th scope="row">Attribution</th><td>${esc(e.attribution)}</td></tr>` : ""}${e.definition ? Object.entries(e.definition).map(([k, v]) => `<tr><th scope="row">${esc(cap(k))}</th><td>${esc(v)}</td></tr>`).join("") : ""}` : ""}${d.embedded ? `<tr><th scope="row">Variants</th><td>${variantsOf(d).map(([n]) => esc(n)).join(", ") || "none"}</td></tr>` : ""}</table>`;
+}
+// Rows to show: [original index, row] after variant, filter and sort.
+function shownRows(cols, rows) {
+  const f = S.dataView.filter.trim().toLowerCase();
+  let list = rows.map((r, i) => [i, r]);
+  if (f) list = list.filter(([, r]) => r.some((v) => v !== null && String(v).toLowerCase().includes(f)));
+  const so = S.dataView.sort;
+  if (so) {
+    const k = cols.indexOf(so.col), dir = so.dir === "desc" ? -1 : 1;
+    if (k >= 0) list.sort(([, a], [, b]) => {
+      const x = a[k], y = b[k];
+      if (x === null || x === "") return 1; if (y === null || y === "") return -1;
+      return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir;
+    });
+  }
+  return list;
+}
+function gridRows(cols, list, { edit = false, changed = new Set(), base = null } = {}) {
+  const so = S.dataView.sort;
+  const yr = cols.map((c) => rx("^{time_col}$").test(c));
+  const head = cols.map((c) => { const on = so?.col === c; return `<th aria-sort="${on ? (so.dir === "desc" ? "descending" : "ascending") : "none"}"><button class="sortbtn" data-sort="${esc(c)}" title="Sort by ${esc(c)}">${esc(c)}${on ? (so.dir === "desc" ? " ▼" : " ▲") : ""}</button></th>`; }).join("");
+  const body = list.map(([i, r]) => `<tr><th scope="row" class="rn">${i + 1}</th>${r.map((v, k) => {
+    const chg = changed.has(`${i}:${k}`);
+    if (edit) return `<td class="${chg ? "chg" : ""}"><input class="cellin" data-r="${i}" data-c="${k}" value="${esc(v ?? "")}" aria-label="${esc(cols[k])}, row ${i + 1}${chg ? `, changed from ${esc(base?.[i]?.[k] ?? "")}` : ""}"></td>`;
+    return `<td class="${chg ? "chg" : ""}${typeof v === "number" ? " n" : ""}">${yr[k] && v !== null ? esc(v) : fmtNum(v)}</td>`;
+  }).join("")}</tr>`).join("");
+  return `<div class="tblwrap" tabindex="0" role="region" aria-label="Rows of the dataset"><table class="prev rowsgrid"><tr><th scope="col" class="rn">#</th>${head}</tr>${body}</table></div>`;
+}
+function pager(from, to, total, note) {
+  const p = S.dataView.page;
+  return `<div class="pager small"><button id="pg-prev"${p ? "" : " disabled"}>‹ Previous 100</button><span>${total ? `Rows ${fmt.format(from)}–${fmt.format(to)} of ${fmt.format(total)}` : "No rows match"}${note ? ` · <span class="muted">${note}</span>` : ""}</span><button id="pg-next"${to < total ? "" : " disabled"}>Next 100 ›</button></div>`;
+}
+function rowsView(d) {
+  if (d.embedded) {
+    const cols = embCols(d.src), vn = S.dataView.variant, v = vn && S.model.variants?.[vn];
+    const t = v ? applyVariant(d.src, v) : d.src;
+    const changed = new Set((v?.changes ?? []).map((c) => `${findRow(d.src, c)}:${cols.indexOf(c.column)}`));
+    const list = shownRows(cols, t.rows), p = S.dataView.page, part = list.slice(p * PAGE, (p + 1) * PAGE);
+    const note = `${S.dataView.filter ? `filtered from ${fmt.format(t.rows.length)} · ` : ""}stored in the model file${v ? ` · variant '${esc(vn)}'` : ""}`;
+    return pager(part.length ? p * PAGE + 1 : 0, p * PAGE + part.length, list.length, note) + gridRows(cols, part, { edit: !!v, changed, base: d.src.rows });
+  }
+  const n = (S.dataView.page + 1) * PAGE, t = rowCache.get(`${d.id}:${n}`);
+  if (!t) return `<div class="msg-empty">Reading rows ${fmt.format(n - PAGE + 1)}–${fmt.format(n)} in a compute Worker…</div>`;
+  if (t.error) return `<div class="msg-empty status-bad">${esc(t.error)}</div>`;
+  const cols = t.schema.map((f) => f.name), page = t.rows.slice(n - PAGE), list = shownRows(cols, page).map(([i, r]) => [i + n - PAGE, r]);
+  const total = d.rows ?? (t.rows.length < n ? t.rows.length : t.num_rows);
+  return pager(page.length ? n - PAGE + 1 : 0, n - PAGE + page.length, total, `read by streaming; filter and sort apply to these ${page.length} rows`).replace(/Rows [^<]* of/, (m) => (S.dataView.filter ? `${list.length} shown · ${m}` : m)) + gridRows(cols, list);
+}
+async function fetchRows(d) {
+  const n = (S.dataView.page + 1) * PAGE, key = `${d.id}:${n}`;
+  if (rowCache.has(key)) return;
+  try { rowCache.set(key, await readHead(d, n)); } catch (e) { rowCache.set(key, { error: e.message }); log("ERROR", "data", e.message); }
+  if (S.dataView.ds === d.id && current() === "data") paintRows(d);
+}
+function paintRows(d) {
+  const m = $("data-main");
+  if (!m) return;
+  m.innerHTML = rowsView(d);
+  wireGrid(d);
+}
+function wireGrid(d) {
+  const m = $("data-main");
+  if (!d.embedded && !rowCache.has(`${d.id}:${(S.dataView.page + 1) * PAGE}`)) fetchRows(d);
+  $("pg-prev")?.addEventListener("click", () => { S.dataView.page = Math.max(0, S.dataView.page - 1); paintRows(d); });
+  $("pg-next")?.addEventListener("click", () => { S.dataView.page++; paintRows(d); });
+  m.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => {
+    const c = b.dataset.sort, so = S.dataView.sort;
+    S.dataView.sort = so?.col !== c ? { col: c, dir: "asc" } : so.dir === "asc" ? { col: c, dir: "desc" } : null;
+    S.dataView.page = 0; paintRows(d); m.querySelector(`[data-sort="${CSS.escape(c)}"]`)?.focus();
+  }));
+  m.querySelectorAll("input.cellin").forEach((inp) => (inp.onchange = () => editCell(d, +inp.dataset.r, +inp.dataset.c, inp)));
+}
+function editCell(d, r, k, inp) {
+  const vn = S.dataView.variant, v = S.model.variants?.[vn];
+  if (!v) return;
+  const cols = embCols(d.src), was = d.src.rows[r][k], raw = inp.value.trim();
+  let value = raw === "" ? null : raw;
+  if (typeof was === "number" || (was === null && d.columns?.[k]?.type === "number")) {
+    if (raw !== "" && !Number.isFinite(Number(raw))) { $("var-msg").textContent = `'${raw}' is not a number; ${cols[k]} holds numbers.`; $("var-msg").className = "small status-bad"; inp.focus(); return; }
+    if (raw !== "") value = Number(raw);
+  }
+  S.model.variants[vn] = setCell(v, d.src, r, cols[k], value);
+  S.dirty = true; remember();
+  const n = S.model.variants[vn].changes.length;
+  $("var-msg").textContent = `Saved in variant '${vn}' · ${n} change(s).`; $("var-msg").className = "small";
+  const opt = $("var-sel")?.querySelector(`option[value="${CSS.escape(vn)}"]`);
+  if (opt) opt.textContent = `${v.title || vn} · ${n} change(s)`;
+  inp.parentElement.classList.toggle("chg", value !== was);
+}
+function wireRows(d) {
+  const f = $("rows-filter");
+  if (f) f.oninput = () => { S.dataView.filter = f.value; S.dataView.page = 0; paintRows(d); };
+  $("var-sel")?.addEventListener("change", (e) => { S.dataView.variant = e.target.value || null; renderData(); });
+  $("emb-go")?.addEventListener("click", () => { const n = $("emb-go").dataset.emb; $("var-msg").textContent = "Reading the rows…"; QS_API.do("embed_data", { name: n }, { origin: "user" }).then((r) => toast(r.text)).catch((e) => { if ($("var-msg")) $("var-msg").textContent = e.message; }); });
+  $("var-new")?.addEventListener("click", () => {
+    const n = $("var-name").value.trim(), msg = $("var-msg");
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) { msg.textContent = "A name is letters, digits and _, not starting with a digit."; msg.className = "small status-bad"; return; }
+    if (S.model.variants?.[n]) { msg.textContent = `There is already a variant '${n}'.`; msg.className = "small status-bad"; return; }
+    S.model.variants = { ...(S.model.variants ?? {}), [n]: { of: d.name, key: suggestKey(d.src), changes: [] } };
+    S.dataView.variant = n; S.dirty = true; remember();
+    log("INFO", "data", `variant '${n}' of '${d.name}' added; edit cells to change it`);
+    renderData();
+  });
+  $("var-del")?.addEventListener("click", () => {
+    const n = S.dataView.variant;
+    delete S.model.variants[n];
+    for (const [sn, sc] of Object.entries(S.model.scenarios ?? {})) {
+      if (sc.variants?.includes(n)) { sc.variants = sc.variants.filter((x) => x !== n); log("WARN", "data", `scenario '${sn}' no longer uses variant '${n}'`); }
+    }
+    S.dataView.variant = null; S.dirty = true; remember();
+    log("INFO", "data", `variant '${n}' removed`);
+    renderData();
+  });
+  wireGrid(d);
+}
+
+// ------------------------------------------------------------ scenarios (7h, ADR-0032)
+// A scenario is the model pipeline run with one or more variants of its embedded
+// tables. After a base model run every scenario runs too, and the base cell gets
+// one comparison chart per primary variable: base solid, scenarios dashed.
+const SC_DASH = ["", "6 3", "2 3", "8 3 2 3"];
+const SC_MAX = 3;
+async function runScenarios(base) {
+  const names = Object.keys(S.model.scenarios ?? {});
+  if (!names.length || !base?.charts?.length || S.running) return;
+  S.running = { kind: "scenarios", t0: performance.now() };
+  runBusy(true);
+  base.scenarios = [];
+  for (const name of names) {
+    const sc = S.model.scenarios[name], t0 = performance.now();
+    $("run-state").textContent = `scenario ${name}…`;
+    log("INFO", "run", `scenario '${name}' started (${(sc.variants ?? []).join(", ") || "no variants"})`);
+    let reply;
+    try {
+      await refreshCodeApprovals();
+      const wf = runnable(S.model.pipeline, scenarioModel(S.model, name), S.baseDir);
+      delete wf.__defs;
+      const prep = await prepareRun(wf, { quiet: true });
+      reply = await (await ensurePool()).runWorkflow(JSON.stringify(wf), { label: `scenario ${name}`, files: prep.files });
+    } catch (e) { reply = { errors: [e.message] }; }
+    const secs = (performance.now() - t0) / 1000;
+    if (reply.errors) reply.errors.forEach((e) => log("ERROR", "scenario", `${name}: ${e}`));
+    else log("INFO", "run", `scenario '${name}' finished in ${secs.toFixed(1)} s`);
+    base.scenarios.push({ name, title: sc.title || name, variants: sc.variants ?? [], seconds: secs, errors: reply.errors ?? null,
+      charts: reply.errors ? [] : base.charts.map((ch) => {
+        const t = reply.tables?.[`${ch.step}.series`];
+        if (!t) return null;
+        const nm = t.schema.map((f) => f.name), idx = [0, ...ch.cols.map((n) => nm.indexOf(n))];
+        return { step: ch.step, rows: t.rows.map((r) => idx.map((i) => (i < 0 ? null : r[i]))) };
+      }).filter(Boolean) });
+    saveNotebook(); renderNotebooks();
+  }
+  S.running = null;
+  runBusy(false);
+  $("run-state").textContent = `${names.length} scenario(s) done`;
+  saveNotebook(); renderNotebooks(); renderMode(current());
+}
+// Several series on one small chart, one axis. The base series is registered for hover and ✦.
+function compareChart(key, title, xs, series) {
+  const W = 240, H = 92, P = { l: 6, r: 6, t: 20, b: 14 };
+  const all = series.flatMap((s) => s.ys.filter((v) => v !== null && Number.isFinite(v)));
+  if (!all.length) return `<div class="secchart"><div class="mt">${esc(title)}</div><div class="small muted">no values</div></div>`;
+  const x0 = xs[0], x1 = xs.at(-1) === x0 ? x0 + 1 : xs.at(-1);
+  let lo = Math.min(0, ...all), hi = Math.max(...all);
+  if (hi === lo) hi = lo + 1;
+  hi += (hi - lo) * 0.08;
+  const x = (v) => P.l + ((v - x0) / (x1 - x0)) * (W - P.l - P.r), y = (v) => H - P.b - ((v - lo) / (hi - lo)) * (H - P.t - P.b);
+  const pts = (ys) => xs.map((xv, i) => [xv, ys[i]]).filter((p) => p[1] !== null && Number.isFinite(p[1]));
+  const base = pts(series[0].ys), last = base.at(-1) ?? [x1, 0];
+  // All series for the full-size view (owner, 2026-12-19: it showed only the base).
+  CHARTS.set(key, { pts: base, x0, x1, lo, hi, W, H, P, title, series: series.map((s) => ({ name: s.name, pts: pts(s.ys) })) });
+  if (CHARTS.size > 600) CHARTS.delete(CHARTS.keys().next().value);
+  const paths = series.map((s, k) => { const p = pts(s.ys); return p.length ? `<path class="ln sc${k}" ${SC_DASH[k] ? `stroke-dasharray="${SC_DASH[k]}"` : ""} d="${p.map((q, i) => `${i ? "L" : "M"}${x(q[0]).toFixed(1)},${y(q[1]).toFixed(1)}`).join("")}"/>` : ""; }).reverse().join("");
+  const ends = series.map((s) => { const p = pts(s.ys).at(-1); return p ? `${s.name} ${compactVal(p[1])}` : null; }).filter(Boolean).join(", ");
+  const lastText = `${compactVal(last[1])} in ${fmtX(last[0])}`;
+  return `<div class="secchart"><div class="mt"><span>${esc(title)}</span>${ZOOM(key, title)}</div>${chartTextBlock(title, xs, series)}
+    <svg viewBox="0 0 ${W} ${H}" class="minisvg chartsvg cmp" data-chart="${esc(key)}" role="img" aria-label="${esc(title)} from ${fmtX(x0)} to ${fmtX(last[0])}; last values: ${esc(ends)}">
+      <line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>${paths}
+      <line class="cross hidden" x1="0" x2="0" y1="${P.t - 4}" y2="${H - P.b}"/><circle class="hov hidden" r="3.5"/>
+      <text class="ax" x="${P.l}" y="${H - 2}">${fmtX(x0)}</text><text class="ax" x="${W - P.r}" y="${H - 2}" text-anchor="end">${fmtX(x1)}</text>
+      <text class="val" x="${W - P.r}" y="12" text-anchor="end" data-last="${esc(lastText)}">${esc(lastText)}</text></svg></div>`;
+}
+function scenarioCharts(c, compactView) {
+  const scs = (c.scenarios ?? []).filter((s) => s.charts.length).slice(0, SC_MAX);
+  const legend = `<div class="sclegend small" data-ask="scenarios" data-cell="${c.n}"><b>Scenarios compared</b>${[{ title: "Base" }, ...scs].map((s, k) => `<span class="sckey"><svg width="26" height="8" aria-hidden="true"><line class="sc${k}" x1="1" x2="25" y1="4" y2="4" ${SC_DASH[k] ? `stroke-dasharray="${SC_DASH[k]}"` : ""}/></svg>${esc(s.title)}</span>`).join("")}${(c.scenarios ?? []).length > SC_MAX ? `<span class="muted">${c.scenarios.length - SC_MAX} more in the table</span>` : ""}${(c.scenarios ?? []).filter((s) => s.errors).map((s) => `<span class="status-bad">⚠ ${esc(s.title)} failed: ${esc(s.errors[0])}</span>`).join("")}</div>`;
+  if (!scs.length) return legend;
+  return legend + (c.charts ?? []).map((ch) => {
+    const cd = chartData({ columns: [ch.x, ...ch.cols], rows: ch.rows }, { rows: ch.labels });
+    const list = compactView ? ch.cols.slice(0, 6) : ch.cols;
+    return `<div class="charts">${list.map((n, j) => {
+      const series = [{ name: "Base", ys: cd.col(n) }, ...scs.map((s) => { const sc = s.charts.find((x) => x.step === ch.step); return { name: s.title, ys: cd.xs.map((xv) => { const r = sc?.rows.find((q) => q[0] === xv); return r ? r[j + 1] : null; }) }; })];
+      return compareChart(`cell${c.n}:${ch.step}:${n}`, cd.title(n), cd.xs, series);
+    }).join("")}</div>`;
+  }).join("") + `${!compactView ? tableHTML(scenarioTable(c), 200) : ""}`;
+}
+// ------------------------------------------------------------ loop dominance (ROADMAP 7l)
+// A step that computes loop dominance (sim.system_dynamics with the parameter
+// dominance, sim.world3_explain for a why-question) gives two tables: per time
+// step and per period. The cell keeps the periods and the share of reinforcing
+// loops per step; the bar shows which loop dominates when, coloured by polarity
+// (two categorical slots, never status colours) and numbered, with the list of
+// periods as its text version.
+function domOf(reply) {
+  const k = Object.keys(reply.tables ?? {}).find((x) => x.endsWith(".dominance_periods"));
+  if (!k) return null;
+  const step = k.split(".")[0], per = reply.tables[k], st = reply.tables[`${step}.dominance`];
+  const ix = (t, n) => t.schema.findIndex((f) => f.name === n);
+  const P = per.rows.map((r) => ({ from: r[ix(per, "from")], to: r[ix(per, "to")], loop: r[ix(per, "loop")], name: r[ix(per, "name")] ?? "", polarity: r[ix(per, "polarity")], share: r[ix(per, "share_pct")] }));
+  const R = st ? st.rows.map((r) => [r[ix(st, "time")], r[ix(st, "reinforcing_pct")]]) : [];
+  return P.length ? { step, periods: P, reinforcing: R } : null;
+}
+function shortLoop(l) {
+  const p = String(l).split("->").map((x) => x.trim()), n = p.length - 1;
+  return n <= 6 ? p.join(" → ") : `${p.slice(0, 3).join(" → ")} → … → ${p.at(-2)} → ${p.at(-1)} (${n} links)`;
+}
+const DOM_CLS = { reinforcing: "dom0", balancing: "dom1" };
+const loopLabel = (p) => S.model?.assistant?.loop_names?.[p.loop] || p.name || "";
+function dominanceBar(c, compactView) {
+  const d = c.dominance;
+  if (!d?.periods?.length) return "";
+  const per = d.periods, W = 480, H = 40, P = { l: 4, r: 4, t: 4, b: 14 };
+  const x0 = per[0].from, x1 = per.at(-1).to > x0 ? per.at(-1).to : x0 + 1;
+  const x = (v) => P.l + ((v - x0) / (x1 - x0)) * (W - P.l - P.r);
+  const segs = per.map((p, i) => {
+    const a = x(p.from), b = i + 1 < per.length ? x(per[i + 1].from) : x(x1), w = Math.max(1, b - a - 2), lab = loopLabel(p);
+    return `<g><title>${i + 1}. ${fmtX(p.from)}–${fmtX(p.to)}: ${esc(lab ? `${lab}: ` : "")}${esc(shortLoop(p.loop))} (${esc(p.polarity)}, ${Math.round(p.share)}% of the loop strength)</title><rect class="dom ${DOM_CLS[p.polarity] ?? "dom2"}" x="${(a + 1).toFixed(1)}" y="${P.t}" width="${w.toFixed(1)}" height="${H - P.t - P.b}" rx="3"/>${w >= 14 ? `<text class="domn ${DOM_CLS[p.polarity] ?? ""}" x="${(a + 1 + w / 2).toFixed(1)}" y="${P.t + 14}" text-anchor="middle">${i + 1}</text>` : ""}</g>`;
+  }).join("");
+  const desc = per.map((p, i) => `${i + 1}. ${fmtX(p.from)}–${fmtX(p.to)} ${p.polarity}`).join("; ");
+  const list = per.map((p, i) => { const lab = loopLabel(p); return `<li><span class="domkey ${DOM_CLS[p.polarity] ?? "dom2"}" aria-hidden="true"></span>${fmtX(p.from)}–${fmtX(p.to)}: ${lab ? `<b>${esc(lab)}</b> · ` : ""}<span class="mono">${esc(shortLoop(p.loop))}</span> <span class="muted">${esc(p.polarity)}, ${Math.round(p.share)}%</span></li>`; }).join("");
+  return `<div class="dombox" data-ask="dominance" data-cell="${c.n}"><div class="sclegend small"><b>Which feedback loop dominates</b><span class="sckey"><span class="domkey dom0" aria-hidden="true"></span>reinforcing</span><span class="sckey"><span class="domkey dom1" aria-hidden="true"></span>balancing</span><span class="muted">Loops That Matter · ${per.length} period(s)</span></div>
+    <svg viewBox="0 0 ${W} ${H}" class="domsvg" role="img" aria-label="Dominant feedback loop over time: ${esc(desc)}"><line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b + 1}" y2="${H - P.b + 1}"/>${segs}
+      <text class="ax" x="${P.l}" y="${H - 2}">${fmtX(x0)}</text><text class="ax" x="${W - P.r}" y="${H - 2}" text-anchor="end">${fmtX(x1)}</text></svg>
+    <details class="chtxt" ${compactView ? "" : "open"}><summary class="small">The periods as text (${per.length})</summary><ol class="domlist small">${list}</ol></details></div>`;
+}
+// Assistant tool: the loop dominance as facts (ADR-0027). Computed, never guessed.
+function dominanceFacts(c) {
+  const d = c.dominance, per = d.periods;
+  const pol = (p) => (p === "reinforcing" ? "reinforcing" : "balancing");
+  const longest = [...per].sort((a, b) => (b.to - b.from) - (a.to - a.from)).slice(0, 3);
+  const marks = [];
+  if (d.reinforcing.length) {
+    const t0 = d.reinforcing[0][0], t1 = d.reinforcing.at(-1)[0], every = (t1 - t0) / 4;
+    for (let k = 0; k <= 4; k++) { const t = t0 + k * every; const r = d.reinforcing.reduce((best, q) => (Math.abs(q[0] - t) < Math.abs(best[0] - t) ? q : best)); marks.push(`${fmtX(r[0])} ${Math.round(r[1])}%`); }
+  }
+  const text = `The model computed loop dominance (Loops That Matter) in step ${d.step}: ${per.length} period(s) from ${fmtX(per[0].from)} to ${fmtX(per.at(-1).to)}. `
+    + `It starts with ${pol(per[0].polarity)} loop ${shortLoop(per[0].loop)}${loopLabel(per[0]) ? ` (${loopLabel(per[0])})` : ""} and ends with ${pol(per.at(-1).polarity)} loop ${shortLoop(per.at(-1).loop)}${loopLabel(per.at(-1)) ? ` (${loopLabel(per.at(-1))})` : ""}. `
+    + `Longest periods: ${longest.map((p) => `${fmtX(p.from)}–${fmtX(p.to)} ${shortLoop(p.loop)} (${p.polarity}, ${Math.round(p.share)}%)`).join("; ")}.`
+    + (marks.length ? ` Share of reinforcing loops in all loop strength: ${marks.join(", ")}.` : "");
+  const table = { columns: ["from", "to", "loop", "name", "polarity", "share %"], rows: per.map((p) => [p.from, p.to, p.loop, loopLabel(p), p.polarity, Math.round(p.share * 10) / 10]), num_rows: per.length };
+  return { text, notes: ["A loop's share is its part of the strength of all loops found at that moment; the loops are found as strongest paths (Eberlein and Schoenberg 2020), so a loop that never matters may be missing."], tables: { dominance: table } };
+}
+// Assistant tool: the scenarios against the base, as numbers (ADR-0027).
+function scenarioFacts(c) {
+  const t = scenarioTable(c);
+  if (!t.rows.length) return { text: "There are no scenario results yet. Define a scenario on the Model page and run the model.", tables: {} };
+  const big = t.rows.filter((r) => r[5] !== null && r[5] !== 0).sort((a, b) => Math.abs(b[5]) - Math.abs(a[5])).slice(0, 4);
+  const text = `${c.scenarios.length} scenario(s) ran next to the base: ${c.scenarios.map((s) => `${s.title} (${s.variants.join(", ") || "no variants"})`).join("; ")}. `
+    + (big.length ? `Largest differences at the end of the run: ${big.map((r) => `${r[0]} in ${r[1]} ${r[5] > 0 ? "+" : ""}${r[5]}% (${compactVal(r[4])} against ${compactVal(r[3])} in ${r[2]})`).join(", ")}.` : "The scenarios end at the same values as the base.");
+  const notes = c.scenarios.flatMap((s) => (s.variants ?? []).map((vn) => { const v = S.model.variants?.[vn]; return v ? `Variant ${vn} changes ${v.changes.length} value(s) in ${v.of}: ${v.changes.slice(0, 4).map((ch) => `${ch.match ? Object.values(ch.match).join("/") : `row ${ch.row + 1}`} ${ch.column} ${ch.was} → ${ch.value}`).join("; ")}.` : null; })).filter(Boolean);
+  return { text, notes, tables: { scenarios: t } };
+}
+function scenariosCard(m) {
+  const vs = Object.entries(m.variants ?? {}), scs = Object.entries(m.scenarios ?? {});
+  return `<div class="card"><h4>Scenarios <span class="muted small">· the model run with variants of its data; they run after every model run and are compared with the base</span></h4>
+    ${scs.length ? `<div class="looplist">${scs.map(([n, s]) => `<div class="looprow"><b>${ed(`scenario.${n}.title`, s.title || n, { label: `the title of scenario ${n}` })}</b><span class="small muted">${esc((s.variants ?? []).join(", ") || "no variants")}</span><button class="mk" data-scdel="${esc(n)}" title="Remove this scenario" aria-label="Remove scenario ${esc(n)}">🗑</button></div>`).join("")}</div>` : ""}
+    ${vs.length ? `<div class="scform"><input id="sc-name" placeholder="scenario name" aria-label="Name of a new scenario" size="18">${vs.map(([n, v]) => `<label class="small"><input type="checkbox" data-scvar="${esc(n)}"> ${esc(v.title || n)} <span class="muted">(${esc(v.of)}, ${v.changes?.length ?? 0} change(s))</span></label>`).join("")}<button id="sc-add">＋ Add scenario</button><button id="sc-run"${scs.length ? "" : " disabled"}>▶ Run model with scenarios</button><span class="small" id="sc-msg" role="status"></span></div>`
+      : `<p class="small muted">No variants yet. Open a table on the <a href="#data">Data</a> page, make a variant and edit its cells; then combine variants into a scenario here.</p>`}</div>`;
+}
+function wireScenarios(v) {
+  $("sc-add")?.addEventListener("click", () => {
+    const n = $("sc-name").value.trim(), msg = $("sc-msg"), chosen = [...v.querySelectorAll("[data-scvar]:checked")].map((i) => i.dataset.scvar);
+    const bad = (t) => { msg.textContent = t; msg.className = "small status-bad"; };
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) return bad("A name is letters, digits and _, not starting with a digit.");
+    if (S.model.scenarios?.[n]) return bad(`There is already a scenario '${n}'.`);
+    if (!chosen.length) return bad("Choose at least one variant.");
+    const ofs = chosen.map((x) => S.model.variants[x].of);
+    if (new Set(ofs).size < ofs.length) return bad("Choose at most one variant per table.");
+    S.model.scenarios = { ...(S.model.scenarios ?? {}), [n]: { title: n.replace(/_/g, " "), variants: chosen } };
+    S.dirty = true; remember();
+    log("INFO", "model", `scenario '${n}' added (${chosen.join(", ")})`);
+    renderMode(current());
+  });
+  v.querySelectorAll("[data-scdel]").forEach((b) => (b.onclick = () => { delete S.model.scenarios[b.dataset.scdel]; S.dirty = true; remember(); log("INFO", "model", `scenario '${b.dataset.scdel}' removed`); renderMode(current()); }));
+  $("sc-run")?.addEventListener("click", () => runPipeline("model").then(() => renderMode(current())));
+}
+// The Scenarios page (A4): variants of the data, the scenarios made of them,
+// and the latest comparison with the base. Scenarios are orange throughout.
+function renderScenarios() {
+  const v = $("v-scenarios"), m = S.model;
+  const vs = Object.entries(m.variants ?? {});
+  const last = S.cells.find((c) => c.scenarios?.length);
+  const facts = last ? scenarioFacts(last) : null;
+  v.innerHTML = `<div class="page scenpage">${header("Scenarios", "The model run with variants of its data. Every model run also runs the scenarios and compares them with the base.")}
+   <div class="pb"><div class="col grow1 scrollcol pad16">
+    ${scenariosCard(m)}
+    <div class="card"><h4>Variants <span class="muted small">· changed copies of a table; make one on the Data page</span></h4>
+      ${vs.length ? `<ul class="varlist">${vs.map(([n, x]) => `<li><b>${ed(`variant.${n}.title`, x.title || n, { label: `the title of variant ${n}` })}</b> <span class="small muted">of ${esc(x.of)} · ${x.changes?.length ?? 0} change(s)</span>
+        <ul class="small">${(x.changes ?? []).slice(0, 6).map((ch) => `<li>${esc(ch.match ? Object.values(ch.match).join(" / ") : `row ${ch.row + 1}`)}: ${esc(ch.column)} ${esc(String(ch.was ?? ""))} → ${esc(String(ch.value ?? ""))}</li>`).join("")}${(x.changes?.length ?? 0) > 6 ? `<li class="muted">and ${x.changes.length - 6} more</li>` : ""}</ul></li>`).join("")}</ul>`
+        : `<p class="small muted">No variants yet. Open a table on the <a href="#data">Data</a> page and choose <i>New variant</i>.</p>`}</div>
+    <div class="card"><h4>Latest comparison</h4>${facts ? `<p>${esc(facts.text)}</p>${tableHTML(facts.tables.scenarios, 60)}<p class="small"><a href="#output">The charts are in the notebook.</a></p>`
+      : `<p class="small muted">${Object.keys(m.scenarios ?? {}).length ? "Run the model to compare the scenarios with the base." : "Make a scenario above, then run the model."}</p>`}</div>
+   </div></div></div>`;
+  wireScenarios(v);
+}
+
+// ------------------------------------------------------------ external statistical sources (7p, ADR-0032)
+const sdmxSources = () => Object.entries(S.model.data ?? {}).filter(([, d]) => d?.sdmx).map(([name, d]) => ({ name, provider: d.sdmx.provider, title: d.title || name, definition: d.definition, licence: d.licence, attribution: d.attribution, d }));
+// Assistant tool: the external sources of the model, their licences and where their definitions differ.
+function sourcesFacts() {
+  const src = sdmxSources();
+  if (!src.length) { const rel = relationsFacts(); return rel.text ? { text: rel.text, tables: rel.tables } : { text: "This model has no sources from statistical institutes (SDMX).", tables: {} }; }
+  const diff = definitionDiffs(src);
+  const list = { columns: ["data", "institute", "dataflow", "key", "licence"], rows: src.map((s) => [s.name, PROFILES[s.provider]?.name ?? s.provider, s.d.sdmx.flow, s.d.sdmx.key ?? "all", s.licence ?? "not stated"]), num_rows: src.length };
+  const text = `${src.length} source(s) from statistical institutes: ${src.map((s) => `${s.title} (${PROFILES[s.provider]?.name ?? s.provider}, ${s.licence ?? "licence not stated"})`).join("; ")}. ${src.length > 1 ? diff.text : ""}`;
+  const notes = [...new Set(src.flatMap((s) => [s.attribution, ...(PROFILES[s.provider]?.notes ?? [])]).filter(Boolean))];
+  const rel = relationsFacts();
+  return { text: `${text}${rel.text ? ` ${rel.text}` : ""}`, notes, tables: { sources: list, ...(diff.rows.length ? { definitions: { columns: diff.columns, rows: diff.rows, num_rows: diff.rows.length } } : {}), ...rel.tables } };
+}
+// A short name for a source: its office, else the start of its title.
+function sourceLabel(n) {
+  const d = S.model?.data?.[n];
+  if (!d) return n;
+  if (d.sdmx) return PROFILES[d.sdmx.provider]?.name?.replace(/ \(.*\)$/, "") ?? d.sdmx.provider;
+  if (d.cbs) return "CBS";
+  if (d.jsonstat) return JSONSTAT_OFFICES[d.jsonstat.office]?.name ?? d.jsonstat.office;
+  return d.title?.split(",")[0] || n;
+}
+// How the model's sources of one concept relate: confirmed relations, and proposals that wait for a person.
+function relationsFacts() {
+  const pairs = S.model?.data ? comparablePairs(S.model, Object.keys(S.model.data).filter((n) => conceptFor(S.model, n))) : [];
+  if (!pairs.length) return { text: "", tables: {}, pairs };
+  const title = sourceLabel;
+  const open = pairs.filter((r) => !r.confirmed).length;
+  return { pairs, text: `Relations between the sources: ${pairs.map((r) => relationLine(S.model, r, title)).join("; ")}.${open ? ` ${open} relation(s) are not confirmed by a person yet and count as Unknown.` : ""}${(() => { const conv = pairs.filter((r) => r.relation === "Convertible" && r.corrections?.length); return conv.length ? ` To make a Convertible pair comparable, add the correction steps: ${conv.map((r) => `${title(r.a)} ↔ ${title(r.b)}: ${r.corrections.map((c) => `${c.step} (${c.facet})`).join(", ")}`).join("; ")}.` : ""; })()}`,
+    tables: { relations: { columns: ["a", "b", "relation", "confirmed_by", "proposed", "differs", "reason", "note", "correction_steps"], rows: pairs.map((r) => [r.a, r.b, r.relation, r.confirmed_by ?? "", r.proposed, (r.differs ?? []).join(", "), r.reason, r.note ?? "", (r.corrections ?? []).map((c) => c.step).join(", ")]), num_rows: pairs.length } } };
+}
+// A line the assistant adds to every answer in a model that combines sources with different definitions.
+function definitionWarning() {
+  const src = sdmxSources();
+  if (src.length < 2) return "";
+  const diff = definitionDiffs(src);
+  return diff.rows.length ? `⚠ Sources differ in definition (${diff.rows.map((r) => r[0]).join(", ")}): ${diff.text}` : "";
+}
+function sourcesCard(m) {
+  const src = sdmxSources(), cats = Object.entries(m.catalogues ?? {});
+  if (!src.length && !cats.length && !relationsFacts().pairs.length) return "";
+  const diff = src.length > 1 ? definitionDiffs(src) : null;
+  return `<div class="card"><h4 data-ask="sources">External sources <span class="muted small">· statistical institutes over SDMX; definitions and licences travel with the model (ADR-0032)</span></h4>
+    ${src.map((s) => `<div class="srcrow"><span class="dot done"></span><div><b>${esc(s.name)}</b> → ${esc(s.title)}<div class="src">${esc(PROFILES[s.provider]?.name ?? s.provider)} · ${esc(s.d.sdmx.flow)} · key ${esc(s.d.sdmx.key ?? "all")} · ${esc(s.licence ?? "licence not stated")}${s.definition ? ` · ${esc([s.definition.measure, s.definition.age && `age ${s.definition.age}`, s.definition.method].filter(Boolean).join(", "))}` : ""}</div></div><div></div></div>`).join("")}
+    ${diff?.rows.length ? `<p class="small"><b>Definitions differ</b> in ${diff.rows.length} point(s); the assistant names this when it compares the sources.</p><div class="tblwrap" tabindex="0" role="region" aria-label="Definitions that differ"><table class="prev"><tr>${diff.columns.map((c) => `<th scope="col">${esc(c)}</th>`).join("")}</tr>${diff.rows.map((r) => `<tr>${r.map((v, i) => (i ? `<td>${esc(v)}</td>` : `<th scope="row">${esc(v)}</th>`)).join("")}</tr>`).join("")}</table></div>` : ""}
+    ${relationsPanel()}
+    ${cats.length ? `<p class="small muted">Catalogues: ${cats.map(([n, c]) => `${esc(c.title ?? n)} (<span class="mono">${esc(catalogueUrl(c.sdmx.provider))}</span>)`).join("; ")}. Searching them from the workspace comes later.</p>` : ""}</div>`;
+}
+function relationsPanel() {
+  const { pairs } = relationsFacts();
+  if (!pairs.length) return "";
+  const title = sourceLabel;
+  return `<h4 class="relhead">Compare and harmonise <span class="muted small">· how sources of one concept relate; a relation counts only when a person confirms it (ADR-0036)</span></h4>
+    <div class="tblwrap" tabindex="0" role="region" aria-label="Relations between sources"><table class="prev reltable"><tr><th scope="col">Sources</th><th scope="col">Concept</th><th scope="col">Relation</th><th scope="col">Proposal</th><th scope="col">Confirm as</th></tr>
+    ${pairs.map((r) => `<tr><th scope="row">${esc(title(r.a))} ↔ ${esc(title(r.b))}</th><td>${esc(CONCEPTS[conceptFor(S.model, r.a)]?.title ?? "")}</td>
+      <td><span class="rel rel-${r.relation.toLowerCase()}" title="${esc(RELATION_TEXT[r.relation])}">${esc(r.relation)}</span>${r.confirmed ? `<div class="small muted">by ${esc(r.confirmed_by)}, ${esc(r.confirmed_at ?? "")}${r.note ? `: ${esc(r.note)}` : ""}</div>` : ""}</td>
+      <td class="small">${esc(r.proposed)}${r.differs?.length ? ` · differs in ${esc(r.differs.join(", "))}` : ""}<div class="muted">${esc(r.reason)}</div></td>
+      <td><select data-relpick="${esc(r.a)}|${esc(r.b)}" aria-label="Relation of ${esc(title(r.a))} and ${esc(title(r.b))}">${RELATIONS.map((x) => `<option${x === (r.confirmed ? r.relation : r.proposed) ? " selected" : ""}>${x}</option>`).join("")}</select>
+        <input data-relnote="${esc(r.a)}|${esc(r.b)}" placeholder="why (optional)" aria-label="Why" size="14" value="${esc(r.note ?? "")}"><button data-relok="${esc(r.a)}|${esc(r.b)}">Confirm</button></td></tr>`).join("")}</table></div>`;
+}
+function wireRelations(root = document) {
+  root.querySelectorAll("[data-relok]").forEach((b) => (b.onclick = () => {
+    const [a, c] = b.dataset.relok.split("|"), rel = root.querySelector(`[data-relpick="${CSS.escape(b.dataset.relok)}"]`).value;
+    const note = root.querySelector(`[data-relnote="${CSS.escape(b.dataset.relok)}"]`)?.value.trim();
+    QS_API.do("confirm_relation", { a, b: c, relation: rel, ...(note ? { note } : {}) }, { origin: "user" }).then(() => toast(`${a} ↔ ${c}: ${rel}, confirmed`)).catch((e) => toast(e.message));
+  }));
+}
+function sdmxForm(pick) {
+  return `<h3>A dataflow</h3><div class="addform">
+    <label class="small" for="sx-prov">Institute</label><select id="sx-prov">${Object.entries(PROFILES).map(([k, p]) => `<option value="${k}"${k === pick ? " selected" : ""}>${esc(p.name)} · ${esc(p.licence)}</option>`).join("")}</select>
+    <input id="sx-flow" placeholder="dataflow, e.g. une_rt_a" aria-label="Dataflow id" value="${esc(S.sdmxPrefill?.provider === pick ? S.sdmxPrefill.flow : "")}">
+    <input id="sx-key" placeholder="key, e.g. A.Y15-74.PC_ACT.T.NL" aria-label="Key (codes per dimension, . between dimensions, + between codes)">
+    <input id="sx-start" placeholder="from year (optional)" aria-label="Start period" size="8">
+    <input id="sx-name" placeholder="name (letters, digits, _)" aria-label="Name in the model">
+    <button id="sx-dims" title="Ask the institute for the dimensions of this dataflow, in key order">Dimensions</button><button id="sx-add">Add</button>
+    <div class="small" id="sx-msg" role="status"></div></div>`;
+}
+function wireSdmxForm() {
+  const msg = (t, bad = false) => { $("sx-msg").textContent = t; $("sx-msg").className = `small${bad ? " status-bad" : ""}`; };
+  const ref = () => ({ provider: $("sx-prov").value, flow: $("sx-flow").value.trim(), key: $("sx-key").value.trim() || "all", ...($("sx-start").value.trim() ? { start: $("sx-start").value.trim() } : {}) });
+  $("sx-dims").onclick = async () => {
+    try {
+      msg("Asking the institute for the structure…");
+      const r = await fetchSource(structureUrl(ref()));
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      msg(`Dimensions in key order: ${dimensionsOf(await r.text()).join(" . ")}`);
+    } catch (e) { msg(`Could not read the structure: ${e.message}`, true); }
+  };
+  $("sx-add").onclick = () => {
+    try {
+      const r = ref(), entry = sdmxEntry(r);
+      if (PROFILES[r.provider].limit) log("INFO", "data", `${PROFILES[r.provider].name} allows at most ${PROFILES[r.provider].limit.per_hour} downloads per hour; the local copy avoids asking again.`);
+      addData($("sx-name").value.trim(), null, entry, { lenient: true }).then(() => { S.dataView.add = false; renderData(); }).catch((e) => msg(e.message, true));
+    } catch (e) { msg(e.message, true); }
+  };
+}
+
+// ------------------------------------------------------------ output mode
+function renderOutput() {
+  const v = $("v-output");
+  v.innerHTML = `<div class="page">${header("Notebook", "Every run and every answer becomes a cell: this is the conversation with the assistant and the log of what ran. It is yours; you can save it into the model as a base for others.")}
+    <div class="toolbar"><button id="nb-base">Save notebook into the model as base</button><button id="nb-md" title="Markdown, for a report or a wiki">⇩ Markdown</button><button id="nb-html" title="One HTML file with tables and charts, opens in any browser">⇩ HTML</button><button id="nb-export" title="The cells as JSON">⇩ JSON</button><button id="nb-clear">Clear notebook</button><span class="grow"></span><span class="small muted">${S.cells.length} cell(s) · kept in this browser</span></div>
+    <div class="pb"><div class="col grow1 scrollcol pad16"><div class="suggest" id="full-suggest"></div><div id="nb-full"></div></div></div></div>`;
+  renderCells($("nb-full"), false);
+  renderSuggest();
+  $("nb-dot").classList.add("hidden");
+  $("nb-base").onclick = () => { S.model.notebook = { ...(S.model.notebook ?? {}), cells: S.cells.slice(0, 20) }; remember(); log("INFO", "notebook", `${Math.min(20, S.cells.length)} cell(s) stored in the model as base; save the model to keep them in the .qs`); };
+  $("nb-export").onclick = () => download(`${S.model.id}-notebook.json`, JSON.stringify({ cells: S.cells }, null, 2) + "\n");
+  const meta = () => ({ title: `${S.model.title} · notebook`, model: S.model.title, version: S.model.version, at: new Date().toLocaleString() });
+  $("nb-md").onclick = () => download(`${S.model.id}-notebook.md`, toMarkdown(S.cells, meta()), "text/markdown");
+  $("nb-html").onclick = () => download(`${S.model.id}-notebook.html`, toHTML(S.cells, meta()), "text/html");
+  $("nb-clear").onclick = () => { S.cells = []; S.suggest = null; saveNotebook(); renderOutput(); renderNotebooks(); };
+}
+
+// ------------------------------------------------------------ model mode (7b)
+// The main chart (★, assistant.main_variable): chosen here, with /review, or by the set_main_variable tool.
+function mainChartRow() {
+  const vars = variableChoices(), set = S.model.assistant?.main_variable ?? "";
+  if (!vars.length) return "";
+  const cur = mainVariable()?.name ?? "";
+  return `<dt>Main chart</dt><dd><select id="m-mainvar" aria-label="Variable of the main chart"><option value=""${set ? "" : " selected"}>Chosen by the app${!set && cur ? ` (now ${esc(vars.find((v) => v.name === cur)?.title ?? cur)})` : ""}</option>${vars.map((v) => `<option value="${esc(v.name)}"${v.name === set ? " selected" : ""}>★ ${esc(v.title)}${v.title !== v.name ? ` (${esc(v.name)})` : ""}</option>`).join("")}</select></dd>`;
+}
+function renderModel() {
+  const v = $("v-model");
+  const m = S.model;
+  const data = Object.entries(m.data ?? {});
+  const stateDot = (n) => ({ ok: "done", missing: "err", url: "done", embedded: "done" })[sourceState[n]] ?? "";
+  v.innerHTML = `<div class="page">${header("Model", "What is loaded and from where. A model is a .qs file: named data plus pipelines (SPEC-004).")}
+   <div class="toolbar"><button id="m-new">＋ New model</button><button class="primary" id="m-open">📂 Open model…</button><input id="m-url" placeholder="models/world3.qs or a URL on this server"><button id="m-openurl">Open</button><span class="sep"></span><button id="m-save">💾 Save model as .qs</button><span class="grow"></span><button id="m-check">↻ Check sources</button></div>
+   <div class="pb"><div class="col grow1 scrollcol pad16">
+    <div class="card modelcard"><h4>${ed("title", m.title, { label: "the title" })} <span class="muted small">· version ${m.version}${S.dirty ? " · unsaved changes" : ""}</span></h4>
+      <dl class="kv"><dt>Opened from</dt><dd class="mono">${esc(S.source)}</dd><dt>Id</dt><dd class="mono">${lockedHTML(m.id, "The id is locked: drafts, results and links find the model by it")}</dd>
+      <dt>Assistant</dt><dd>size ${esc(S.size)}, chosen for this computer (up to ${esc(S.hwMax)})</dd>
+      ${mainChartRow()}
+      <dt>Problems</dt><dd>${checkModel(m).map(esc).join("<br>") || "none"}</dd></dl></div>
+    <div class="card"><h4>Data sources <span class="muted small">· the pipeline refers to these names, never to a path</span></h4>
+      ${data.length ? data.map(([n, d]) => `<div class="srcrow"><span class="dot ${stateDot(n)}"></span><div>${untrusted(S.datasets.find((x) => x.name === n)) ? `<span class="warnsign" title="${esc(warnText(S.datasets.find((x) => x.name === n)))}">⚠</span>` : ""}<b>${esc(n)}</b> → ${ed(`data.${n}.title`, d.title, { label: `the title of ${n}`, placeholder: "add a title" })}${d.licence ? ` ${lockedHTML(d.licence, "The licence of the data is locked: it states on which terms the data may be used")}` : ""}<div class="small">${ed(`data.${n}.description`, d.description, { multi: true, label: `the description of ${n}`, placeholder: "add a description" })}</div><div class="src">${d.embedded ? `embedded · ${d.embedded.rows.length} rows × ${d.embedded.columns.length} columns` : `${isRemote(d.source) ? "url" : "file"}: ${esc(d.source)}${Number.isInteger(d.bytes) ? ` · ${fmtBytes(d.bytes)}` : ""} · ${esc(STATUS_TEXT[dsStatus(S.datasets.find((x) => x.name === n) ?? { name: n })] ?? "")}`}${sourceState[n] === "missing" ? " · not found" : ""}</div></div><div>${d.read_only ? `<span class="pill ro">read-only</span>` : ""}</div></div>`).join("")
+        : S.model.pipeline.steps.some((st) => st.params?.path) ? `<p class="small muted">This model has no named data yet: its steps still contain paths (an older workflow). <button id="m-name">Name the data of this model</button></p>` : `<p class="small muted">No data yet. Add it on the <a href="#data">Data</a> page: a workspace file, an https:// address, or a set from another model file (.qs).</p>`}
+    </div>
+    <div class="card"><h4>Pipelines</h4>
+      <div class="srcrow"><span class="dot done"></span><div><b>Model pipeline</b> · ${m.pipeline.steps.length} steps<div class="src">${esc(m.pipeline.id)}</div></div><div><a class="small" href="#pipeline">open ▸</a></div></div>
+      <div class="srcrow"><span class="dot done"></span><div><b>Analysis</b> · ${m.analyses[0].pipeline.steps.length} steps<div class="src">${m.analyses[0].origin === "question" ? "✦ from a question" : "✎ built by hand"}</div></div><div><a class="small" href="#analysis">open ▸</a></div></div>
+      <div class="srcrow"><span class="dot"></span><div><b>Base notebook</b><div class="src">${m.notebook?.cells?.length ? `${m.notebook.cells.length} cell(s)` : "none"}</div></div><div></div></div>
+    </div>
+    ${sourcesCard(m)}
+    <div class="card"><h4>Scenarios</h4><p class="small">${Object.keys(m.scenarios ?? {}).length} scenario(s) and ${Object.keys(m.variants ?? {}).length} variant(s). Make and compare them on the <a href="#scenarios">Scenarios</a> page.</p></div>
+    <div class="card"><h4>Guided tour</h4><p class="small">${tourOf() ? `${esc(tourOf().title ?? "Tour")}: ${tourOf().steps.length} step(s). <button id="m-tour">Open the tour</button> Change, add or remove steps under “Edit this tour” in its panel.` : "No tour yet. Make one from the notebook with /maketour, or start one here."} <button id="m-tourstep">＋ Add a tour step</button></p></div>
+    ${loopsCard(m)}
+    ${aboutCard(m)}
+   </div>
+   <aside class="pane w320 right" tabindex="0" aria-label="Open an example"><h3>Open an example</h3><div id="m-examples">${examplesHTML(m)}</div>
+   <h3>Start link</h3><div class="pad small muted">Open the workspace with a model: <span class="mono">workspace.html?model=models/…qs</span>. Everyone who opens that link sees the same model.</div>
+   <h3>Before it runs</h3><div class="pad small muted">Opening a model reads only the file and the statistics at rest. Nothing runs until you press Run.</div></aside></div></div>`;
+  wireRelations($("v-model") ?? document);
+  $("m-open").onclick = () => $("file-open").click();
+  $("m-new").onclick = () => { openEmpty(); location.hash = "#data"; };
+  $("m-openurl").onclick = () => openFromURL($("m-url").value.trim()).catch((e) => log("ERROR", "model", e.message));
+  $("m-save").onclick = () => { if (S.dirty) S.model.version += 1; S.dirty = false; saveModel(); remember(); renderModel(); };
+  $("m-check").onclick = checkSources;
+  $("m-tour")?.addEventListener("click", () => { startTour(true); saveTour(); });
+  $("m-tourstep")?.addEventListener("click", () => QS_API.do("add_tour_step", { title: "New step", text: "" }, { origin: "user" }).then(() => { renderModel(); $("tour")?.querySelector(".tour-edit")?.setAttribute("open", ""); }).catch((e) => toast(e.message)));
+  $("m-mainvar")?.addEventListener("change", (e) => { editModelText("main_variable", e.target.value, { label: "the main chart" }); renderModel(); });
+  $("m-name")?.addEventListener("click", nameData);
+  v.querySelectorAll("[data-loopname]").forEach((i) => (i.onchange = () => setLoopName(i.dataset.loopname, i.value.trim())));
+  v.querySelectorAll("[data-loopdel]").forEach((b) => (b.onclick = () => setLoopName(b.dataset.loopdel, "")));
+  v.querySelectorAll("[data-ex]").forEach((a) => (a.onclick = () => openExample(a.dataset.ex).then(() => (location.hash = "#"))));
+  wireExamples(v);
+  if (!S.modelIndex) loadModelIndex().then(() => { const box = $("m-examples"); if (box && S.modelIndex) { box.innerHTML = examplesHTML(S.model); wireExamples(box); } });
+}
+// The example models by field (models/index.json, written by
+// python/tools/make_teaching_models.py), with a search; the field of the open
+// model is unfolded. Without the index: the short list below.
+async function loadModelIndex() {
+  try { S.modelIndex = JSON.parse(await fetchText("models/index.json")); } catch { S.modelIndex = { fields: [], models: MODELS.map(([file, title]) => ({ file, title, field: "" })) }; }
+  return S.modelIndex;
+}
+function examplesHTML(m) {
+  const idx = S.modelIndex ?? { fields: [], models: MODELS.map(([file, title]) => ({ file, title, field: "" })) };
+  const q = (S.exampleQuery ?? "").trim().toLowerCase();
+  const hit = (x) => !q || `${x.title} ${x.file} ${x.field}`.toLowerCase().includes(q);
+  const link = (x) => `<a data-url="${esc(x.file)}">${esc(x.title)}<small>${esc(x.file.replace(/^models\//, ""))}</small></a>`;
+  const groups = [...idx.fields, { id: "", title: "Other models" }].map((f) => ({ f, list: idx.models.filter((x) => (x.field || "") === f.id && hit(x)) })).filter((g) => g.list.length);
+  const mine = m?.field ?? idx.models.find((x) => S.source?.includes(x.file))?.field;
+  return `<input id="m-exq" type="search" placeholder="search ${idx.models.length} examples" aria-label="Search the example models" value="${esc(S.exampleQuery ?? "")}">
+    ${EXAMPLES.map(([f, t]) => `<div class="tree"><a data-ex="${esc(f)}">${esc(t)}<small>workflows/examples/${esc(f)}</small></a></div>`).join("")}
+    ${groups.length ? groups.map((g) => `<details class="exgroup"${q || g.f.id === mine || groups.length === 1 ? " open" : ""}><summary><b>${esc(g.f.title)}</b> <span class="small muted">${g.list.length}</span></summary><div class="tree">${g.list.map(link).join("")}</div></details>`).join("") : `<p class="small muted pad">No example matches “${esc(q)}”.</p>`}`;
+}
+function wireExamples(root) {
+  root.querySelectorAll("[data-url]").forEach((a) => (a.onclick = () => openFromURL(a.dataset.url).then(() => (location.hash = "#")).catch((e) => log("ERROR", "model", e.message))));
+  const qi = root.querySelector("#m-exq");
+  if (qi) qi.oninput = () => { S.exampleQuery = qi.value; const box = $("m-examples"); const pos = qi.selectionStart; box.innerHTML = examplesHTML(S.model); wireExamples(box); const n = $("m-exq"); n.focus(); n.setSelectionRange(pos, pos); };
+}
+// The feedback loops of the model with their names (assistant.loop_names). The
+// language model names a loop the first time it uses one; you rename or remove
+// it here. The names travel with the .qs file.
+function loopsCard(m) {
+  const names = Object.entries(m.assistant?.loop_names ?? {});
+  if (!names.length && !canExplain()) return "";
+  return `<div class="card"><h4>Feedback loops <span class="muted small">· named by the assistant when it first uses a loop; rename or remove them here</span></h4>
+    ${names.length ? `<div class="looplist">${names.map(([loop, name]) => `<div class="looprow"><input data-loopname="${esc(loop)}" value="${esc(name)}" aria-label="Name of the loop ${esc(loop)}"><span class="mono small muted">${esc(loop)}</span><button class="mk" data-loopdel="${esc(loop)}" title="Remove this name">🗑</button></div>`).join("")}</div>`
+      : `<p class="small muted">No loops named yet. Ask a why-question at size M or L (for example with ✦ on a chart); the loops the assistant uses get a name here.</p>`}</div>`;
+}
+function setLoopName(loop, name) {
+  const ln = { ...(S.model.assistant?.loop_names ?? {}) };
+  if (name) ln[loop] = name.slice(0, 60); else delete ln[loop];
+  S.model.assistant = { ...(S.model.assistant ?? {}), loop_names: ln };
+  S.dirty = true;
+  remember();
+  log("INFO", "model", name ? `loop renamed: “${name}”` : `loop name removed for ${loop}`);
+  renderModel();
+}
+// ------------------------------------------------------------ in-place editing (owner, 2026-12-19)
+// Click a text to change it; Enter (Ctrl+Enter in a longer text) or clicking
+// away keeps it as a draft in this browser, Esc cancels; only "Save model"
+// writes the .qs file. Paths: model-edit.js; cell.<n>.title|question are the
+// notebook's, aliases_of.<variable> all other names of one variable.
+function ed(path, value, { multi = false, label = path, placeholder = "click to add", tag = "span", display = null } = {}) {
+  const v = value == null ? "" : String(value);
+  const shown = display ?? (v ? esc(v) : "");
+  return `<${tag} class="ed${multi ? " multi" : ""}${v ? "" : " empty"}" data-edit="${esc(path)}"${multi ? ' data-multi="1"' : ""} data-label="${esc(label)}" tabindex="0" role="button" title="Click to edit${multi ? "; Ctrl+Enter keeps it" : ""}">${shown || `<span class="muted">${esc(placeholder)}</span>`}<span class="sr-only"> (edit ${esc(label)})</span></${tag}>`;
+}
+const lockedHTML = (value, why) => `<span class="locked" title="${esc(why)}"><span aria-hidden="true">🔒</span> ${esc(value)}<span class="sr-only"> (locked)</span></span>`;
+const aliasesOf = (v) => Object.entries(S.model?.assistant?.aliases ?? {}).filter(([, x]) => x === v).map(([w]) => w);
+function readAny(path) {
+  const cm = /^cell\.(\d+)\.(title|question)$/.exec(path);
+  if (cm) return S.cells.find((c) => c.n === Number(cm[1]))?.[cm[2]];
+  if (path.startsWith("aliases_of.")) return aliasesOf(path.slice(11)).join(", ");
+  return readText(S.model, path);
+}
+function editModelText(path, value, { quiet = false, label } = {}) {
+  path = String(path ?? "");
+  const before = readAny(path) ?? "";
+  const cm = /^cell\.(\d+)\.(title|question)$/.exec(path);
+  if (cm) {
+    const c = S.cells.find((x) => x.n === Number(cm[1]));
+    if (!c) throw new Error(`no notebook cell [${cm[1]}]`);
+    const v = String(value ?? "").trim().slice(0, 2000);
+    if (!v) throw new Error("this text cannot be empty");
+    c[cm[2]] = v;
+    saveNotebook();
+  } else if (path.startsWith("aliases_of.")) {
+    const v = path.slice(11), want = new Set(String(value ?? "").split(/[,;\n]/).map((w) => w.trim().toLowerCase()).filter(Boolean));
+    const al = { ...(S.model.assistant?.aliases ?? {}) };
+    for (const [w, x] of Object.entries(al)) if (x === v && !want.has(w)) delete al[w];
+    for (const w of want) al[w] = v;
+    S.model.assistant = { ...(S.model.assistant ?? {}), aliases: al };
+  } else editText(S.model, path, value);
+  const after = readAny(path) ?? "";
+  if (String(before) === String(after)) return { path, before, after, changed: false };
+  if (!cm) { S.dirty = true; remember(); }
+  log("INFO", "model", `edited ${path}`);
+  if (!quiet) toast(`Changed ${label ?? path}`, () => { editModelText(path, before, { quiet: true }); });
+  render();
+  if (S.tour) renderTour();
+  return { path, before, after, changed: true };
+}
+function startEdit(el) {
+  if (el.classList.contains("editing")) return;
+  const path = el.dataset.edit, multi = !!el.dataset.multi, label = el.dataset.label || path;
+  const old = String(readAny(path) ?? "");
+  const f = document.createElement(multi ? "textarea" : "input");
+  f.className = "edfield"; f.value = old; f.setAttribute("aria-label", `Edit ${label}`);
+  if (multi) f.rows = Math.min(14, Math.max(3, old.split("\n").length + 1));
+  const keep = el.innerHTML;
+  el.classList.add("editing"); el.removeAttribute("role"); el.innerHTML = ""; el.append(f);
+  f.focus(); if (!multi) f.select();
+  let done = false;
+  const finish = (save) => {
+    if (done) return; done = true;
+    if (save && f.value !== old) { try { editModelText(path, f.value, { label }); if (el.isConnected) { el.classList.remove("editing"); el.setAttribute("role", "button"); el.innerHTML = esc(f.value); } return; } catch (err) { toast(err.message); } }
+    el.classList.remove("editing"); el.setAttribute("role", "button"); el.innerHTML = keep; el.focus();
+  };
+  f.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+    else if (e.key === "Enter" && (!multi || e.ctrlKey || e.metaKey)) { e.preventDefault(); finish(true); }
+    e.stopPropagation();
+  });
+  f.addEventListener("blur", () => finish(true));
+  f.addEventListener("click", (e) => e.stopPropagation());
+}
+document.addEventListener("click", (e) => {
+  const el = e.target.closest?.("[data-edit]");
+  if (el && !e.target.closest("a,button,input,textarea")) { e.preventDefault(); e.stopPropagation(); startEdit(el); }
+}, true);
+document.addEventListener("keydown", (e) => {
+  if ((e.key === "Enter" || e.key === "F2") && e.target?.matches?.("[data-edit]")) { e.preventDefault(); startEdit(e.target); }
+});
+// The texts of the model that teach: title, field, description, theory,
+// references and exercises, each editable in place; the id stays locked.
+function aboutCard(m) {
+  const p = m.provenance && typeof m.provenance === "object" ? m.provenance : { notes: m.provenance ?? "" };
+  const ol = (xs) => (xs?.length ? `<ol class="edlist">${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : "");
+  return `<div class="card about"><h4>About this model <span class="muted small">· click a text to change it; Save model writes the file</span></h4>
+    <dl class="kv"><dt>Field</dt><dd>${ed("field", m.field, { label: "the field", placeholder: "for example biology" })}</dd>
+    <dt>Description</dt><dd>${ed("description", m.description, { multi: true, label: "the description", placeholder: "what the model shows, in two or three sentences" })}</dd>
+    <dt>Theory</dt><dd>${ed("theory", p.theory, { multi: true, label: "the theory", placeholder: "the theory behind the model" })}</dd>
+    <dt>References</dt><dd>${ed("references", (p.references ?? []).join("\n"), { multi: true, tag: "div", label: "the references (one per line)", placeholder: "one reference per line", display: ol(p.references) })}</dd>
+    <dt>Exercises</dt><dd>${ed("exercises", (p.exercises ?? []).join("\n"), { multi: true, tag: "div", label: "the exercises (one per line)", placeholder: "one exercise per line", display: ol(p.exercises) })}</dd>
+    ${p.notes && !p.theory ? `<dt>Notes</dt><dd>${ed("notes", p.notes, { multi: true, label: "the notes" })}</dd>` : ""}
+    ${p.data ? `<dt>Data</dt><dd class="small">${esc(p.data)}</dd>` : ""}</dl></div>`;
+}
+
+// ------------------------------------------------------------ what the assistant learns (owner, 2026-12-19)
+// Other names: after "which variable do you mean?" the next why-question that
+// finds one teaches the word; a toast says so, with Undo. The main chart
+// follows from use: a variable asked about three times, more than the current
+// main one, becomes it (★). Both are in the model file (assistant.aliases,
+// assistant.main_variable) and are reviewed with Ctrl+K "Review concepts and relations".
+function learnFrom(q, plan) {
+  const pend = S.aliasAsk;
+  S.aliasAsk = null;
+  if (!pend || Date.now() - pend.at > 10 * 60000) return null;
+  const word = learnAlias(pend.q, q, plan.target, { labels: plan.labels, aliases: S.model.assistant?.aliases ?? {}, noise: words("question_words") });
+  if (!word) return null;
+  editModelText(`alias.${word}`, plan.target.name, { quiet: true });
+  log("INFO", "assistant", `remembered: ${word} = ${plan.target.name}`);
+  toast(`Remembered: ${word} = ${plan.target.title}`, () => editModelText(`alias.${word}`, "", { quiet: true }));
+  return word;
+}
+const useKey = () => `qs.use.${S.model?.id}`;
+function noteUse(v, title = v) {
+  if (!v || !S.model) return;
+  let use = {};
+  try { use = JSON.parse(localStorage.getItem(useKey()) ?? "{}") || {}; } catch { /* */ }
+  use[v] = (use[v] ?? 0) + 1;
+  try { localStorage.setItem(useKey(), JSON.stringify(use)); } catch { /* */ }
+  const cur = mainVariable()?.name;
+  if (v === cur || use[v] < 3 || use[v] <= (use[cur] ?? 0)) return;
+  const before = S.model.assistant?.main_variable ?? "";
+  editModelText("main_variable", v, { quiet: true });
+  log("INFO", "assistant", `main chart is now ${v} (asked about ${use[v]} times)`);
+  toast(`Main chart: ${title} ★`, () => editModelText("main_variable", before, { quiet: true }));
+}
+// The variables a person can pick: the why-labels of a simulation, else the charted columns.
+function variableChoices() {
+  const labs = canExplain() ? whyLabels() : [];
+  if (labs.length) return labs.map((l) => ({ name: l.name, title: l.title || l.name }));
+  const names = [...new Set((S.model?.pipeline?.steps ?? []).filter((x) => x.module === "viz.chart").flatMap((x) => x.params?.primary ?? []))];
+  return names.map((n) => ({ name: n, title: n }));
+}
+
+// ------------------------------------------------------------ Ctrl+K: make tour from notebook, review concepts and relations
+function makeTour() {
+  const old = S.model.notebook?.tour ? JSON.parse(JSON.stringify(S.model.notebook.tour)) : null;
+  const tour = tourFromCells(S.cells, { title: S.model.title, description: S.model.description ?? "" });
+  S.model.notebook = { ...(S.model.notebook ?? {}), tour };
+  S.dirty = true;
+  remember();
+  log("INFO", "model", `tour made from the notebook: ${tour.steps.length} steps${old ? " (it replaces the old tour)" : ""}`);
+  startTour(true); saveTour();
+  render();
+  toast(`Tour made from the notebook: ${tour.steps.length} steps`, () => {
+    if (old) S.model.notebook.tour = old; else delete S.model.notebook.tour;
+    S.dirty = true; remember(); S.tour = null; renderTour(); render();
+    log("INFO", "model", "tour from the notebook undone");
+  });
+  return { steps: tour.steps.length, replaced: !!old, tour };
+}
+function openReview() {
+  let dlg = $("review-dlg");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "review-dlg"; dlg.className = "explain reviewdlg";
+    dlg.setAttribute("aria-labelledby", "review-title");
+    document.body.append(dlg);
+    dlg.addEventListener("click", (e) => {
+      if (e.target === dlg || e.target.closest("[data-close]")) { dlg.close(); return; }
+      const b = e.target.closest("[data-rev]");
+      if (b) reviewAct(b).catch((err) => toast(err.message));
+    });
+  }
+  paintReview();
+  if (!dlg.open) dlg.showModal();
+  dlg.querySelector("[data-close]").focus();
+  log("INFO", "model", "Review concepts and relations opened");
+}
+function paintReview() {
+  const dlg = $("review-dlg");
+  if (!dlg) return;
+  const items = reviewList(S.model, relationsFacts().pairs), vars = variableChoices();
+  const opts = (sel) => vars.map((v) => `<option value="${esc(v.name)}"${v.name === sel ? " selected" : ""}>${esc(v.title)}${v.title !== v.name ? ` (${esc(v.name)})` : ""}</option>`).join("") + (sel && !vars.some((v) => v.name === sel) ? `<option value="${esc(sel)}" selected>${esc(sel)}</option>` : "");
+  const row = (it) => {
+    const k = esc(it.key), del = `<button class="mk" data-rev="del" data-kind="${it.kind}" data-key="${k}" aria-label="Delete: ${esc(it.label)}" title="Delete">🗑</button>`;
+    if (it.kind === "alias") return `<li class="revrow"><span class="revk">Other name</span><input data-f="word" value="${k}" aria-label="Other word"> means <select data-f="var" aria-label="Variable">${opts(it.value)}</select><button data-rev="save" data-kind="alias" data-key="${k}">Save</button>${del}</li>`;
+    if (it.kind === "loop") return `<li class="revrow"><span class="revk">Loop</span><input data-f="name" value="${esc(it.value)}" aria-label="Name of loop ${k}"><span class="mono small muted">${k}</span><button data-rev="save" data-kind="loop" data-key="${k}">Save</button>${del}</li>`;
+    if (it.kind === "main") return `<li class="revrow"><span class="revk">Main chart</span><select data-f="var" aria-label="Variable of the main chart">${opts(it.value)}</select><button data-rev="save" data-kind="main" data-key="${k}">Save</button>${del}</li>`;
+    return `<li class="revrow"><span class="revk">Relation</span><span>${esc(it.a)} ↔ ${esc(it.b)}</span><select data-f="rel" aria-label="Relation of ${esc(it.a)} and ${esc(it.b)}">${RELATIONS.map((r) => `<option${r === it.value ? " selected" : ""}>${r}</option>`).join("")}</select><button data-rev="save" data-kind="relation" data-key="${k}">${it.confirmed ? "Save" : "Confirm"}</button>${del}<div class="small muted">${it.confirmed ? "confirmed" : "proposed, not confirmed"}${it.reason ? ` · ${esc(it.reason)}` : ""}</div></li>`;
+  };
+  dlg.innerHTML = `<div class="explain-head"><span id="review-title">Review concepts and relations</span><span class="grow"></span><button data-close aria-label="Close">✕</button></div>
+    <div class="explain-body" tabindex="0"><p class="small muted">What the assistant learned or proposed for this model. Confirm, change or delete each; changes are a draft until you save the model.</p>
+    ${items.length ? `<ul class="revlist">${items.map(row).join("")}</ul>` : `<p class="small">Nothing learned or proposed yet. Other names are learned when you name a variable after “which variable do you mean?”; the main chart follows the variables you ask about.</p>`}
+    ${vars.length && !items.some((x) => x.kind === "main") ? `<h4>Main chart</h4><div class="revrow"><span class="small muted">Now: ${esc(mainVariable()?.title ?? "the first chart")} (chosen by the app)</span> <select id="rev-main" aria-label="Variable of the main chart">${opts(mainVariable()?.name ?? "")}</select><button data-rev="main">Set</button></div>` : ""}
+    ${vars.length ? `<h4>Add another name</h4><div class="revrow"><input id="rev-word" placeholder="word, for example bevolking" aria-label="New other word"> means <select id="rev-var" aria-label="Variable">${opts("")}</select><button data-rev="add">Add</button></div>` : ""}</div>`;
+}
+async function reviewAct(b) {
+  const li = b.closest(".revrow"), kind = b.dataset.kind, key = b.dataset.key, act = b.dataset.rev;
+  const f = (n) => li?.querySelector(`[data-f="${n}"]`)?.value ?? "";
+  if (act === "main") {
+    editModelText("main_variable", $("rev-main").value, { quiet: true });
+    toast(`Main chart: ${$("rev-main").selectedOptions[0]?.textContent ?? ""} ★`);
+  } else if (act === "add") {
+    const w = $("rev-word").value.trim();
+    if (!w) throw new Error("type the other word first");
+    editModelText(`alias.${w}`, $("rev-var").value, { quiet: true });
+    toast(`Remembered: ${w.toLowerCase()} = ${$("rev-var").selectedOptions[0]?.textContent ?? ""}`);
+  } else if (kind === "alias") {
+    if (act === "del" || f("word").trim().toLowerCase() !== key) editModelText(`alias.${key}`, "", { quiet: true });
+    if (act === "save") editModelText(`alias.${f("word")}`, f("var"), { quiet: true });
+    toast(act === "del" ? `Forgot “${key}”` : "Other name saved");
+  } else if (kind === "loop") {
+    editModelText(`loop.${key}`, act === "del" ? "" : f("name"), { quiet: true });
+    toast(act === "del" ? "Loop name removed" : "Loop name saved");
+  } else if (kind === "main") {
+    editModelText("main_variable", act === "del" ? "" : f("var"), { quiet: true });
+    toast(act === "del" ? "Main chart back to the first chart" : "Main chart saved");
+  } else if (kind === "relation") {
+    const [a, c] = key.split("|");
+    if (act === "del") await QS_API.do("delete_relation", { a, b: c }, { origin: "user" });
+    else await QS_API.do("confirm_relation", { a, b: c, relation: f("rel") }, { origin: "user" });
+    toast(act === "del" ? `${a} ↔ ${c}: deleted` : `${a} ↔ ${c}: ${f("rel")}, confirmed`);
+  }
+  paintReview();
+  $("review-dlg")?.querySelector("[data-close]")?.focus();
+}
+const MODELS = [["models/world3.qs", "World3: the Limits to Growth model (1974)"], ["models/unemployment_sdmx.qs", "Unemployment: Eurostat, OECD and ILO compared (SDMX)"], ["models/epidemic_sd.qs", "Epidemic with a behavioural response (system dynamics)"], ["models/world3_sd.qs", "World3 as an equations table (system dynamics)"], ["models/clinic_des.qs", "Walk-in clinic: one day, and 20 days with a 95 % interval (discrete events)"], ["models/labour_market.qs", "The labour market as a Markov chain"], ["models/penguins.qs", "Palmer penguins: groups, tests and a paradox"], ["models/anscombe.qs", "Anscombe's quartet: same statistics, different data"], ["models/bathtub_sd.qs", "Bathtub: when is it full? (stocks and flows)"], ["models/rabbits_foxes_sd.qs", "Rabbits and foxes (stocks and flows)"], ["models/supermarket_des.qs", "Supermarket checkout on Saturday (discrete events)"], ["models/rich_and_poor.qs", "Rich and poor in the Netherlands (CBS income data)"]];
+$("file-open").onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try { openModelText(await f.text(), `file ${f.name} (relative data paths are read from the workspace root)`, ""); location.hash = "#"; }
+  catch (err) { log("ERROR", "model", `${f.name}: ${err.message}`); }
+  e.target.value = "";
+};
+// Turn path-based sources into named data (ADR-0019): one name per distinct path.
+function nameData() {
+  const m = S.model;
+  m.data ??= {};
+  for (const w of [m.pipeline, ...m.analyses.map((a) => a.pipeline)]) for (const s of w.steps) {
+    const p = s.params?.path;
+    if (!p) continue;
+    let name = Object.keys(m.data).find((k) => m.data[k].source === p);
+    if (!name) {
+      const ds = datasetOfStep({ params: { path: p } }, S.datasets);
+      name = uniqueName(m.data, (ds?.id ?? p.split("/").pop().split(".")[0]).replace(/^cbs_/, "").replace(/\W+/g, "_"));
+      m.data[name] = { source: p, read_only: true, ...(ds ? { title: ds.title } : {}) };
+    }
+    s.params.data = name;
+    delete s.params.path;
+  }
+  S.dirty = true;
+  remember();
+  log("INFO", "model", `named data: ${Object.keys(m.data).join(", ")}`);
+  checkSources();
+  render();
+}
+function uniqueName(obj, base) { let n = base || "data", k = 2; while (n in obj) n = `${base}_${k++}`; return n; }
+
+// ------------------------------------------------------------ assistant page
+// Settings only: questions are asked in the command bar and answered in the
+// notebook (ADR-0028).
+function renderPrompt() {
+  const g = assistant.gpuInfo;
+  const asks = S.cells.filter((c) => c.kind === "ask").length;
+  $("v-prompt").innerHTML = `<div class="page">${header("Assistant", "Ask in the command bar at the top (Ctrl+K) or with ✦ on any object. Every answer lands in the notebook; the modules compute every number, never the language model.")}
+    <div class="pb"><div class="col grow1 pad16 scrollcol">
+      <div class="card"><h4>How to ask</h4><ul class="small">
+        <li><b>Ctrl+K</b> puts the cursor in the command bar, on every page. In a work mode the bar knows the step or dataset you are looking at; × or Esc asks without it.</li>
+        <li><b>✦</b> appears when you point at a step, a dataset, a chart, a log line or an error. Clicking it asks about that object.</li>
+        <li>Short commands work too: <span class="mono">run</span>, <span class="mono">run analysis</span>, <span class="mono">data</span>, <span class="mono">log</span>, <span class="mono">notebook</span>, <span class="mono">dark</span>.</li>
+        <li>After a model run the app marks the peaks and turning points itself and offers questions about them above the notebook.</li></ul>
+        <p class="small muted">${asks} question(s) in the notebook of this model. <a class="u" href="#output">Open the notebook</a></p></div></div>
+    <div class="col pane w280 pad16"><div class="card"><h4>Language model</h4>
+      <p class="small">Size ${esc(S.size)}, chosen for this computer (up to ${esc(S.hwMax)})</p>
+      <p class="small">${assistant.modelId ? `Loaded: <span class="mono">${esc(assistant.modelId)}</span>` : "Not loaded; it loads at the first question that needs it."}</p>
+      <p class="small muted">${g ? (g.ok ? `WebGPU: ${esc(g.gpu)} · 16-bit floats ${g.f16 ? "yes" : "no"}` : esc(g.reason)) : "checking WebGPU…"}</p>
+      <p class="small muted">XS builds the pipeline; S and up also explain the result in words; M and up look into causes and feedback loops themselves. Summaries and “first N rows” need no language model.</p>
+      ${assistant.modelId ? `<button id="pr-free">Free GPU memory</button>` : ""}</div></div></div></div>`;
+  $("pr-free")?.addEventListener("click", async () => { await assistant.unload(); S.llm = { state: "idle", text: "" }; paintLlm(); log("INFO", "assistant", "language model unloaded"); renderPrompt(); });
+}
+
+// ------------------------------------------------------------ run page (7d)
+// ------------------------------------------------------------ run page (ROADMAP 7d)
+// Step through the model pipeline: one stop per step, and one per checkpoint
+// year for a simulation (World3). Breakpoints pause before a stop. Basic view:
+// steps, the current result and mini charts per sector. Nerd view adds the
+// Workers, the main-thread frame gap, cache and fingerprints.
+const SECTOR_LINES = { population: ["pop"], capital: ["iopc", "sopc"], agriculture: ["fpc"], pollution: ["ppolx"], resource: ["nrfr"] };
+const LINE_NAMES = { pop: "population", iopc: "industrial output per person", sopc: "services per person", fpc: "food per person", ppolx: "pollution index (1970 = 1)", nrfr: "resources left (fraction)" };
+const R = { stops: [], at: -1, bp: new Set(), state: "ready", reply: null, done: {}, nerd: false, cache: true, frames: [], gaps: [], lanes: {}, hits: 0, t0: 0, off: null };
+function runStopsFor() {
+  const wf = runnable(S.model.pipeline, S.model, S.baseDir);
+  delete wf.__defs;
+  return { wf, stops: planStops(wf.steps, (m, v) => findDef(S.defs, m, v)) };
+}
+function renderRunPage() {
+  const { stops } = runStopsFor();
+  if (R.model !== S.model || R.stops.length !== stops.length) Object.assign(R, { stops, at: -1, reply: null, done: {}, state: "ready", model: S.model });
+  const v = $("v-run");
+  document.body.classList.toggle("nerd", R.nerd);
+  v.innerHTML = `<div class="page">${header("Run model", "Step through the model pipeline; a simulation stops at every checkpoint year.", `<span class="seg" id="run-view"><button data-v="basic" class="${R.nerd ? "" : "on"}">Basic</button><button data-v="nerd" class="${R.nerd ? "on" : ""}">Nerd</button></span>`)}
+    <div class="runctl"><button class="primary" id="r-play">▶ Run</button><button id="r-step" title="Run only the next stop">⤼ Step</button><button id="r-pause">❚❚ Pause</button><button id="r-reset">↺ Reset</button>
+      <label class="small row"><input type="checkbox" id="r-cache"${R.cache ? " checked" : ""}> use cache</label><div class="prog"><i id="r-bar"></i></div><span class="small mono" id="r-prog"></span></div>
+    <div class="pb"><aside class="pane w320"><h3>Steps <span class="small muted">· click ● for a breakpoint</span></h3><ul class="steplist" id="r-steps"></ul></aside>
+      <div class="col grow1 scrollcol pad16 runmain">
+        <div class="card"><h4 id="r-title"></h4><div class="small muted" id="r-desc"></div></div>
+        <div class="card"><h4>Result of this stop</h4><div id="r-result" class="small muted">Shown after each stop.</div></div>
+        <div class="card nerdonly" data-ask="run"><h4>Workers</h4><div class="small muted" id="r-formula"></div><div class="lanes" id="r-lanes"></div></div>
+        <div class="card nerdonly" data-ask="run"><h4>Runtime</h4><div class="kpis">
+          <div class="kpi"><div class="l">frame gap (last 1 s)</div><div class="v" id="k-fg">—</div></div>
+          <div class="kpi"><div class="l">tasks queued / running / done</div><div class="v" id="k-tasks">—</div></div>
+          <div class="kpi"><div class="l">Worker memory (est.)</div><div class="v" id="k-mem">—</div></div>
+          <div class="kpi"><div class="l">cache hits</div><div class="v" id="k-cache">0</div></div></div>
+          <div class="small muted fgnote">Longest pause of this page per animation frame, live. The line marks 50 ms.</div><canvas id="fgplot" width="800" height="56"></canvas></div>
+        <div class="card nerdonly"><h4>Current stop · internals</h4><dl class="kv mono" id="r-internals"><dt>fingerprint</dt><dd>—</dd></dl></div>
+      </div></div></div>`;
+  v.querySelectorAll("#run-view button").forEach((b) => (b.onclick = () => { R.nerd = b.dataset.v === "nerd"; renderRunPage(); }));
+  $("r-play").onclick = () => runPlay(false);
+  $("r-step").onclick = () => runPlay(true);
+  $("r-pause").onclick = () => { if (R.state === "running") R.state = "pausing"; drawRun(); };
+  $("r-reset").onclick = () => { if (R.state === "running") return; Object.assign(R, { at: -1, reply: null, done: {}, state: "ready" }); drawRun(); };
+  $("r-cache").onchange = (e) => (R.cache = e.target.checked);
+  $("r-steps").onclick = (e) => {
+    const li = e.target.closest("li[data-i]");
+    if (!li) return;
+    const key = R.stops[Number(li.dataset.i)].key;
+    if (e.target.closest(".bp")) { R.bp.has(key) ? R.bp.delete(key) : R.bp.add(key); drawRun(); }
+  };
+  drawRun();
+  startFrameMeter();
+}
+function drawRun() {
+  if (current() !== "run") return;
+  const n = R.stops.length;
+  let lastStep = null;
+  $("r-steps").innerHTML = R.stops.map((st, i) => {
+    const s = S.model.pipeline.steps[st.index];
+    const head = st.year !== undefined && lastStep !== st.step ? `<li class="grp">${esc(stepLabel(s))} · checkpoints</li>` : "";
+    lastStep = st.step;
+    const d = R.done[st.key];
+    const label = st.year !== undefined ? `${st.from}–${st.year}` : esc(stepLabel(s));
+    return `${head}<li data-i="${i}" class="${i === R.at ? "cur" : ""}${st.year !== undefined ? " sub" : ""}"><span class="no">${i + 1}</span><span class="bp${R.bp.has(st.key) ? " on" : ""}" title="Breakpoint: pause before this stop"></span><span>${stepStatusDotFor(d)}${label}</span><span class="tm">${d ? `${d.seconds.toFixed(2)} s${d.cached ? " · cache" : ""}` : ""}</span></li>`;
+  }).join("");
+  $("r-bar").style.width = `${(100 * (R.at + 1)) / Math.max(1, n)}%`;
+  $("r-prog").textContent = `${R.at + 1} / ${n}`;
+  $("r-play").disabled = $("r-step").disabled = R.state === "running" || R.state === "pausing" || R.at >= n - 1;
+  $("r-pause").disabled = R.state !== "running";
+  $("r-reset").disabled = R.state === "running" || R.state === "pausing";
+  const st = R.stops[R.at];
+  const s = st ? S.model.pipeline.steps[st.index] : null;
+  $("r-title").textContent = R.state === "ready" ? "Ready" : R.at >= n - 1 && R.state !== "running" ? "Run complete" : s ? `${stepLabel(s)}${st.year !== undefined ? ` · ${st.from}–${st.year}` : ""}` : "";
+  $("r-desc").textContent = R.state === "ready" ? "Run goes through every stop; Step runs one. A breakpoint pauses before its stop. Results come from the same Workers and cache as the top-bar Run."
+    : R.state === "paused" ? `Paused${R.bp.has(R.stops[R.at + 1]?.key) ? " at a breakpoint" : ""}. Press Run or Step to go on.` : R.state === "running" ? "Running…" : "";
+  $("r-result").innerHTML = st && R.reply ? runResultHTML(st, s, R.reply) : `<span class="small muted">Shown after each stop.</span>`;
+  drawNerd(st);
+}
+const stepStatusDotFor = (d) => `<span class="dot ${!d ? "" : d.err ? "err" : d.cached ? "cache" : "done"}"></span>`;
+function runResultHTML(st, s, reply) {
+  if (reply.errors) return `<div class="errs">${reply.errors.map(esc).join("<br>")}</div>`;
+  const outs = outputsOf(s);
+  if (s.module === "viz.chart" && reply.tables?.[`${s.id}.series`]) {
+    const t = reply.tables[`${s.id}.series`], cd = chartData({ columns: t.schema.map((f) => f.name), rows: t.rows }, reply.tables[`${s.id}.labels`]);
+    return `${relationNote(s)}<div class="charts">${isCombo(s.params?.type) ? comboChart(`run:${s.id}:${s.params.type}`, s.params?.title || Charts.TYPE_NAMES[s.params.type], cd, s.params?.primary ?? [], s.params.type, comboParams(s.params)) : (s.params?.primary ?? []).filter((n) => cd.names.includes(n)).map((n) => lineChart(`run:${s.id}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: s.params?.type })).join("")}</div><div class="small muted">Open the Charts step in the pipeline to show any of the ${cd.names.length} variables.</div>`;
+  }
+  if (s.module === "viz.distribution" && reply.tables?.[`${s.id}.box`]) return distPanel(s, reply.tables);
+  if (s.module === "viz.map" && reply.tables?.[`${s.id}.map`]) return mapPanel(s, reply.tables);
+  if (s.module === "out.report" && reply.tables?.[`${s.id}.outline`]) return reportPanel(s.pipeline ?? "model", s, reply);
+  if (FILE_STEPS.has(s.module)) return exportPanel("run", s, reply);
+  if (sectorsOf(s)) {
+    const y1 = st.to, y0 = st.from;
+    return `<div class="sparks">${sectorsOf(s).map((sec) => miniChart(sec, reply.tables?.[`${s.id}.${sec}`], y0, y1)).join("")}</div><div class="small muted">Up to ${st.year}. The axes span the whole run, ${y0}–${y1}, so the lines grow from stop to stop.</div>`;
+  }
+  const sm = reply.samples?.[s.id];
+  const t = outs.length ? reply.tables?.[`${s.id}.${outs[0]}`] : null;
+  if (sm?.rows?.length) return `${fmt.format(sm.num_rows)} rows · ${sm.columns.length} columns${tableHTML(sm, 5)}`;
+  if (t) return `${fmt.format(t.num_rows)} rows${tableHTML({ columns: t.schema.map((f) => f.name), rows: t.rows }, 5)}`;
+  return "No rows.";
+}
+// ------------------------------------------------------------ export step (out.export, A6)
+// The file an export step made: one row of its "file" table. The bytes live in
+// memory only (FILES); the notebook keeps name and size.
+const FILES = new Map(); // "<where>:<step id>" -> {step, name, mime, bytes, rows, b64}
+const FILE_STEPS = new Set(["out.export", "out.xmile"]); // steps whose output is one file to download
+function exportFile(res, s) {
+  const t = res?.tables?.[`${s.id}.file`];
+  const r = t?.rows?.[0];
+  if (!r) return null;
+  const cols = t.schema ? t.schema.map((f) => f.name) : t.columns;
+  const g = (k) => r[cols.indexOf(k)];
+  return { step: s.id, name: g("name"), mime: g("mime"), bytes: g("bytes"), rows: g("rows"), b64: g("base64") };
+}
+const sizeText = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : b >= 1024 ? `${Math.round(b / 1024)} KB` : `${b} bytes`);
+function downloadButton(key, f) {
+  return `<span class="dl"><button class="btn" data-download="${esc(key)}">⬇ Download ${esc(f.name)}</button><span class="small muted">${sizeText(f.bytes)} · ${fmt.format(f.rows)} ${/\.xmile$/.test(f.name) ? "variables" : "rows"}</span></span>`;
+}
+function exportPanel(kind, s, res) {
+  const f = exportFile(res, s);
+  if (!f) return `<div class="msg-empty">Run the pipeline to make the file.</div>`;
+  FILES.set(`${kind}:${s.id}`, f);
+  return `${downloadButton(`${kind}:${s.id}`, f)}<div class="small muted">Made in your browser from the last run; nothing was sent anywhere.</div>`;
+}
+function cellFiles(c) {
+  return (c.files ?? []).map((f) => FILES.has(`cell${c.n}:${f.step}`) ? `<div>${downloadButton(`cell${c.n}:${f.step}`, f)}</div>`
+    : `<div class="small muted">File ${esc(f.name)} (${sizeText(f.bytes)}) was made in this run; run again to download it.</div>`).join("");
+}
+function saveFile(f) {
+  const bin = atob(f.b64), buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([buf], { type: f.mime }));
+  const a = document.createElement("a");
+  a.href = url; a.download = f.name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  log("INFO", "export", `file '${f.name}' downloaded (${sizeText(f.bytes)}, ${f.rows} rows)`);
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-download]");
+  if (!b) return;
+  const f = FILES.get(b.dataset.download);
+  if (f) saveFile(f); else log("WARN", "export", "the file is no longer in memory; run the pipeline again");
+});
+// ------------------------------------------------------------ report step (out.report, A17)
+// The report is built here from the last run of the step's pipeline: each item
+// is a step's table, or its chart (distribution, map, chart) with its text line.
+function reportStep(step, pipeline = "model") {
+  const steps = wfOf(pipeline).steps, s = step ? steps.find((x) => x.id === step) : steps.find((x) => x.module === "out.report");
+  if (!s || s.module !== "out.report") throw new Error(step ? `'${step}' is not a report step of the ${pipeline} pipeline` : `the ${pipeline} pipeline has no report step; add one with add_step "Build report"`);
+  if (!S.results[pipeline]?.tables) throw new Error("run the pipeline first: the report is built from its last run");
+  return s;
+}
+async function reportParts(kind, s, res) {
+  const wf = wfOf(kind), parts = [];
+  for (const it of s.params?.items ?? []) {
+    const st = wf.steps.find((x) => x.id === it.step), def = st && findDef(S.defs, st.module, st.version);
+    const caption = it.caption || (st ? `${stepLabel(st)} (${def?.title ?? st.module})` : it.step);
+    if (!st) { parts.push({ caption, error: `There is no step '${it.step}' in this pipeline.` }); continue; }
+    const tables = res?.tables ?? {};
+    const textOf = (html) => (/<div class="chtxt">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+    const svgOf = (html) => [...html.matchAll(/<svg[\s\S]*?<\/svg>/g)].map((m) => m[0]).join("") + (/<div class="maplegend[\s\S]*?<\/div>/.exec(html)?.[0] ?? "") + (/Boundaries: CBS[^<]*/.exec(html) ? `<p class="m">${/Boundaries: CBS[^<]*/.exec(html)[0]}</p>` : "");
+    if (!it.output && ["viz.distribution", "viz.map", "viz.chart"].includes(st.module)) {
+      let html = "";
+      if (st.module === "viz.distribution") html = distPanel(st, tables);
+      else if (st.module === "viz.map") {
+        const t = tables[`${st.id}.map`];
+        if (t) { const geo = await loadGeo(...geoOf(st)); html = mapSvg(st, geo, t.rows.map((r) => ({ region: r[0], value: r[1], cls: r[2], label: r[3] })), (tables[`${st.id}.classes`]?.rows ?? []).map((r) => ({ cls: r[0], lower: r[1], upper: r[2], n: r[3] }))); }
+      } else {
+        const ser = tables[`${st.id}.series`];
+        if (ser) { const cd = chartData({ columns: ser.schema.map((f) => f.name), rows: ser.rows }, tables[`${st.id}.labels`]); html = isCombo(st.params?.type) ? comboChart(`report:${st.id}:${st.params.type}`, st.params?.title || Charts.TYPE_NAMES[st.params.type], cd, st.params?.primary ?? [], st.params.type, comboParams(st.params)) : (st.params?.primary ?? cd.names.slice(0, 1)).filter((n) => cd.names.includes(n)).map((n) => lineChart(`report:${st.id}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: st.params?.type })).join(""); }
+      }
+      if (!html || /msg-empty/.test(html)) parts.push({ caption, error: "Run the pipeline first: this step has no result yet." });
+      else parts.push({ caption, svg: svgOf(html), text: textOf(html) });
+      continue;
+    }
+    const out = it.output || outputsOf(st)[0];
+    const tb = tables[`${st.id}.${out}`];
+    if (!tb) { parts.push({ caption, error: `No result '${out}' of step '${it.step}' yet: run the pipeline first.` }); continue; }
+    parts.push({ caption, table: { columns: tb.schema.map((f) => f.name), rows: tb.rows, num_rows: tb.num_rows ?? tb.rows.length } });
+  }
+  return parts;
+}
+// ------------------------------------------------------------ dashboards (viz.dashboard, A19)
+S.dashFilter ??= {};
+function dashboardStep(step, pipeline = "model") {
+  const steps = wfOf(pipeline).steps, s = step ? steps.find((x) => x.id === step) : steps.find((x) => x.module === "viz.dashboard");
+  if (!s || s.module !== "viz.dashboard") throw new Error(step ? `'${step}' is not a dashboard step of the ${pipeline} pipeline` : `the ${pipeline} pipeline has no dashboard step; add one with add_step "Make dashboard"`);
+  if (!S.results[pipeline]?.tables) throw new Error("run the pipeline first: the dashboard is built from its last run");
+  return s;
+}
+async function dashboardParts(kind, s) {
+  const parts = await reportParts(kind, s, S.results[kind]);
+  const filters = Object.fromEntries((s.params?.filters ?? []).map((c) => [c, S.dashFilter[`${kind}:${s.id}`]?.[c] ?? ""]));
+  return { all: parts, parts: filterParts(parts, filters), filters };
+}
+async function fillDashboard(kind, s, box) {
+  if (!box) return;
+  const { all, parts, filters } = await dashboardParts(kind, s);
+  const cols = Math.min(3, Math.max(1, Number(s.params?.columns ?? 2)));
+  const sel = Object.keys(filters).map((c, i) => { const id = `dashf-${s.id}-${i}`; return `<label for="${id}">${esc(c)}</label><select id="${id}" data-dashf="${esc(c)}"><option value="">all</option>${filterValues(all, c).map((v) => `<option${v === filters[c] ? " selected" : ""}>${esc(v)}</option>`).join("")}</select>`; }).join("");
+  box.innerHTML = `${sel ? `<div class="dashfilters small">${sel}</div>` : ""}<div class="dashgrid c${cols}">${parts.map((p, i) => {
+    const w = Math.min(cols, Math.max(1, Number(s.params?.items?.[i]?.width ?? 1)));
+    return `<figure class="dashitem w${w}">${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}${p.svg ? `<div class="dashsvg" role="img" aria-label="${esc(p.text ?? p.caption ?? "chart")}">${p.svg}</div>` : ""}${p.text ? `<p class="small muted">${esc(p.text)}</p>` : ""}${p.table ? tableHTML(p.table, 50) : ""}${p.note ? `<p class="small muted">${esc(p.note)}</p>` : ""}${p.error ? `<p class="small status-bad">${esc(p.error)}</p>` : ""}</figure>`;
+  }).join("")}</div><p class="small"><button data-dashdl>⇩ Download the dashboard (HTML)</button></p>`;
+  box.querySelectorAll("[data-dashf]").forEach((el) => (el.onchange = () => { setDashFilter(kind, s.id, el.dataset.dashf, el.value); fillDashboard(kind, s, box); }));
+  box.querySelector("[data-dashdl]").onclick = () => HANDLERS.download_dashboard({ step: s.id, pipeline: kind });
+}
+function setDashFilter(kind, id, column, value) {
+  const k = `${kind}:${id}`;
+  S.dashFilter[k] = { ...(S.dashFilter[k] ?? {}), [column]: value ?? "" };
+  log("INFO", "dashboard", `${id}: filter ${column} = ${value || "all"}`);
+}
+// ------------------------------------------------------------ publication page (out.publish, A21)
+function publishStep(step, pipeline = "model") {
+  const steps = wfOf(pipeline).steps, s = step ? steps.find((x) => x.id === step) : steps.find((x) => x.module === "out.publish");
+  if (!s || s.module !== "out.publish") throw new Error(step ? `'${step}' is not a publish step of the ${pipeline} pipeline` : `the ${pipeline} pipeline has no publish step; add one with add_step "Publish model page"`);
+  if (!S.results[pipeline]?.tables) throw new Error("run the pipeline first: the page is built from its last run");
+  return s;
+}
+async function buildPublication(kind, s) {
+  const parts = (await reportParts(kind, s, S.results[kind])).map((p) => (p.table ? { ...p, fullTable: p.table } : p));
+  const meta = { ...reportMeta(kind), description: S.model.description ?? "", tour: (tourOf()?.steps ?? []).map((x) => ({ title: x.title, text: x.text })) };
+  const name = `${String(s.params?.title || S.model.id || "results").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "results"}.html`;
+  return { name, html: toPublication(s.params ?? {}, parts, meta), parts, meta };
+}
+function reportMeta(kind) {
+  const m = S.model, wf = wfOf(kind), res = S.results[kind];
+  const used = new Set(wf.steps.map((x) => x.params?.data).filter(Boolean));
+  return { model: m.title, version: m.version, at: new Date().toLocaleString(), fingerprint: res?.fingerprint ?? res?.report?.fingerprint ?? "",
+    sources: Object.entries(m.data ?? {}).filter(([n]) => used.has(n)).map(([n, d]) => ({ name: n, title: d.title, source: d.source ?? d.url ?? (d.embedded ? "embedded in the model" : ""), licence: d.licence, attribution: d.attribution })),
+    steps: wf.steps.filter((x) => !["out.report", "out.publish"].includes(x.module)).map((x) => ({ label: stepLabel(x), title: findDef(S.defs, x.module, x.version)?.title ?? x.module })) };
+}
+async function buildReport(kind, s) {
+  const parts = await reportParts(kind, s, S.results[kind]), meta = reportMeta(kind), md = (s.params?.format ?? "html") === "markdown";
+  const name = `${String(s.params?.title || S.model.id || "report").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "report"}.${md ? "md" : "html"}`;
+  return { name, md, text: md ? toReportMarkdown(s.params ?? {}, parts, meta) : toReport(s.params ?? {}, parts, meta), markdown: toReportMarkdown(s.params ?? {}, parts, meta), parts };
+}
+function reportPanel(kind, s, res) {
+  const o = res?.tables?.[`${s.id}.outline`];
+  if (!o) return `<div class="msg-empty">Run the pipeline to build the report.</div>`;
+  return `<ol class="small">${o.rows.map((r) => `<li><b>${esc(r[0])}</b>${r[1] ? ` ${esc(r[1])}` : ""}: ${esc(r[2])}</li>`).join("")}</ol>
+    <button data-report="${esc(`${kind}:${s.id}`)}">⇩ Download the report (${(s.params?.format ?? "html") === "markdown" ? "Markdown" : "HTML; print it for a PDF"})</button>
+    <div class="small muted">Made in your browser from the last run; nothing was sent anywhere.</div>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest?.("[data-report]");
+  if (!b) return;
+  const [kind, id] = b.dataset.report.split(":"), s = wfOf(kind).steps.find((x) => x.id === id);
+  if (!s) return;
+  const r = await buildReport(kind, s);
+  download(r.name, r.text, r.md ? "text/markdown" : "text/html");
+  log("INFO", "export", `report '${r.name}' downloaded (${r.parts.length} item${r.parts.length === 1 ? "" : "s"})`);
+});
+// ------------------------------------------------------------ distribution step (viz.distribution, A17)
+// One small chart per group, drawn from the step's tables: histogram, box
+// plot, density curve or normal Q-Q plot. Each has a text line for screen readers.
+function distPanel(s, tables) {
+  const T = (o) => tables?.[`${s.id}.${o}`];
+  const box = T("box");
+  if (!box) return `<div class="msg-empty">Run the pipeline to see the distribution.</div>`;
+  const rowsOf = (t) => { const c = t?.schema.map((f) => f.name) ?? []; return (t?.rows ?? []).map((r) => Object.fromEntries(c.map((n, i) => [n, r[i]]))); };
+  const type = s.params?.type ?? "histogram", col = s.params?.column ?? "", W = 240, H = 104, P = { l: 6, r: 6, t: 8, b: 16 };
+  const boxes = rowsOf(box), v = (x) => compactVal(x);
+  // One scale for all groups, so the charts compare.
+  const lo = Math.min(...boxes.map((b) => b.min)), hi = Math.max(...boxes.map((b) => b.max)), dx = rowsOf(T("density")).map((d) => d.x);
+  const describe = (b) => `${b.n} values from ${v(b.min)} to ${v(b.max)}; median ${v(b.median)}, middle half between ${v(b.q1)} and ${v(b.q3)}; mean ${v(b.mean)}, sd ${v(b.sd)}${b.outliers ? `; ${b.outliers} outlier${b.outliers > 1 ? "s" : ""}` : ""}.`;
+  const axis = (x0, x1, x) => `<line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/><text class="ax" x="${P.l}" y="${H - 3}">${esc(fmtX(x0))}</text><text class="ax" x="${W - P.r}" y="${H - 3}" text-anchor="end">${esc(fmtX(x1))}</text>${x ? "" : ""}`;
+  const one = (b) => {
+    const g = b.group, name = g ? `${col} · ${g}` : col, mine = (t) => rowsOf(T(t)).filter((r) => (r.group ?? "") === (g ?? ""));
+    let marks = "", lead = "";
+    if (type === "box") {
+      const x0 = lo, x1 = hi === lo ? lo + 1 : hi, x = (u) => P.l + ((u - x0) / (x1 - x0)) * (W - P.l - P.r), y = 46;
+      marks = `<line class="ln" x1="${x(b.lower_whisker)}" x2="${x(b.q1)}" y1="${y}" y2="${y}"/><line class="ln" x1="${x(b.q3)}" x2="${x(b.upper_whisker)}" y1="${y}" y2="${y}"/>
+        <rect class="bm" x="${x(b.q1).toFixed(1)}" y="${y - 14}" width="${Math.max(1, x(b.q3) - x(b.q1)).toFixed(1)}" height="28" rx="2"/><line class="med" x1="${x(b.median)}" x2="${x(b.median)}" y1="${y - 14}" y2="${y + 14}"/>
+        ${[b.lower_whisker, b.upper_whisker].map((w) => `<line class="ln" x1="${x(w)}" x2="${x(w)}" y1="${y - 7}" y2="${y + 7}"/>`).join("")}
+        ${b.min < b.lower_whisker ? `<circle class="dotm" cx="${x(b.min)}" cy="${y}" r="2.5"/>` : ""}${b.max > b.upper_whisker ? `<circle class="dotm" cx="${x(b.max)}" cy="${y}" r="2.5"/>` : ""}` + axis(x0, x1);
+      lead = "Box plot";
+    } else if (type === "qq") {
+      const pts = mine("qq");
+      if (!pts.length) return `<div class="secchart"><div class="mt">${esc(name)}</div><div class="small muted">too few values for a Q-Q plot</div></div>`;
+      const all = pts.flatMap((p) => [p.expected, p.observed]), lo = Math.min(...all), hi0 = Math.max(...all), hi = hi0 === lo ? lo + 1 : hi0;
+      const x = (u) => P.l + ((u - lo) / (hi - lo)) * (W - P.l - P.r), y = (u) => H - P.b - ((u - lo) / (hi - lo)) * (H - P.t - P.b);
+      marks = `<line class="ref" x1="${x(lo)}" y1="${y(lo)}" x2="${x(hi)}" y2="${y(hi)}"/>${pts.map((p) => `<circle class="dotm" cx="${x(p.expected).toFixed(1)}" cy="${y(p.observed).toFixed(1)}" r="2"/>`).join("")}` + axis(lo, hi);
+      lead = "Normal Q-Q plot (points on the line: normal)";
+    } else {
+      const hist = mine("histogram"), dens = mine("density");
+      const x0 = type === "density" ? Math.min(...dx) : hist[0]?.lower, x1 = type === "density" ? Math.max(...dx) : hist.at(-1)?.upper;
+      const x = (u) => P.l + ((u - x0) / ((x1 - x0) || 1)) * (W - P.l - P.r);
+      const top = Math.max(...(type === "density" ? dens.map((d) => d.density) : hist.map((h) => h.density)), 1e-12);
+      const y = (u) => H - P.b - (u / top) * (H - P.t - P.b);
+      marks = type === "density"
+        ? `<path class="ln" d="${dens.map((d, i) => `${i ? "L" : "M"}${x(d.x).toFixed(1)},${y(d.density).toFixed(1)}`).join("")}"/>`
+        : hist.map((h) => `<g class="bar"><title>${esc(`${fmtX(h.lower)} to ${fmtX(h.upper)}: ${h.count} (${h.percent.toFixed(1)}%)`)}</title><rect class="bm" x="${(x(h.lower) + 0.5).toFixed(1)}" y="${y(h.density).toFixed(1)}" width="${Math.max(0.5, x(h.upper) - x(h.lower) - 1).toFixed(1)}" height="${(H - P.b - y(h.density)).toFixed(1)}"/></g>`).join("");
+      marks += axis(x0, x1);
+      if (type === "histogram" && hist.length) { const m = hist.reduce((a, h) => (h.count > a.count ? h : a)); lead = `Histogram; the tallest bar is ${fmtX(m.lower)} to ${fmtX(m.upper)} with ${m.count} values`; }
+      else lead = "Density curve";
+    }
+    const text = `${name}. ${lead}. ${describe(b)}`;
+    const zk = `dist:${type}:${name}`;
+    return `<div class="secchart"><div class="mt"><span>${esc(name)}</span>${ZOOM(zk, name)}</div><div class="chtxt"><p>${esc(text)}</p></div>
+      <svg viewBox="0 0 ${W} ${H}" class="minisvg distsvg" data-zoomsrc="${esc(zk)}" role="img" aria-label="${esc(text)}">${marks}</svg>
+      <div class="small muted">n ${b.n} · median ${esc(v(b.median))} · mean ${esc(v(b.mean))} · sd ${esc(v(b.sd))}</div></div>`;
+  };
+  return `<div class="charts">${boxes.map(one).join("")}</div><div class="small muted">The tables behind it (histogram, box, density, qq) are outputs of this step.</div>`;
+}
+// ------------------------------------------------------------ map step (viz.map, A17)
+// A choropleth on the CBS boundaries in app/geo (CC BY 4.0), loaded once per
+// level and year. Regions are matched by code, else by name. The text line
+// names the classes, the highest and lowest regions and what is missing.
+const GEO = new Map();
+// countries: Natural Earth (public domain), app/geo/country_europe.json or country_world.json
+const geoOf = (s) => { const level = s.params?.level ?? "municipality"; return [level, level === "country" ? (s.params?.area ?? "europe") : (s.params?.year ?? "2025")]; };
+const loadGeo = (level, year) => {
+  const k = `${level}_${year}`;
+  if (!GEO.has(k)) GEO.set(k, fetch(new URL(`../geo/${k}.json`, import.meta.url)).then((r) => { if (!r.ok) throw new Error(`no boundaries for ${level} ${year}`); return r.json(); }).catch((e) => { GEO.delete(k); throw e; }));
+  return GEO.get(k);
+};
+// Nine shades in ws.css (.mc0–.mc8; no inline styles under the CSP); n classes spread over them.
+const mapColour = (i, n) => `mc${n < 2 ? 4 : Math.round((i * 8) / (n - 1))}`;
+function mapPanel(s, tables) {
+  const t = tables?.[`${s.id}.map`], c = tables?.[`${s.id}.classes`];
+  if (!t) return `<div class="msg-empty">Run the pipeline to see the map.</div>`;
+  const [level, year] = geoOf(s);
+  const id = `map-${s.id}-${Math.random().toString(36).slice(2, 8)}`;
+  const rows = t.rows.map((r) => ({ region: r[0], value: r[1], cls: r[2], label: r[3] })), classes = (c?.rows ?? []).map((r) => ({ cls: r[0], lower: r[1], upper: r[2], n: r[3] }));
+  loadGeo(level, year).then((geo) => {
+    const box = document.getElementById(id);
+    if (box) box.innerHTML = mapSvg(s, geo, rows, classes);
+  }, (e) => { const box = document.getElementById(id); if (box) box.innerHTML = `<div class="errs">${esc(e.message)}</div>`; });
+  return `<div class="mapbox" id="${id}"><div class="small muted">Loading the ${level === "country" ? `countries of ${esc(year === "world" ? "the world" : "Europe")}` : `${esc(level)} boundaries of ${esc(year)}`}…</div></div>`;
+}
+function mapSvg(s, geo, rows, classes) {
+  // a country is found by its ISO code, its alpha-2 code, its Eurostat code (EL, UK) or a name
+  const byCode = new Map(geo.regions.flatMap((g) => [[g.code, g], ...(g.alias ?? []).filter((a) => a.length <= 3).map((a) => [a.toUpperCase(), g])]));
+  const byName = new Map(geo.regions.flatMap((g) => [[g.name.toLowerCase(), g], ...(g.alias ?? []).filter((a) => a.length > 3).map((a) => [a.toLowerCase(), g])]));
+  const n = Math.max(1, classes.length), val = new Map(), unknown = [];
+  for (const r of rows) { const g = byCode.get(r.region) ?? byCode.get(String(r.region).toUpperCase()) ?? byName.get(String(r.region).toLowerCase()); if (g) val.set(g.code, r); else unknown.push(r.region); }
+  const paths = geo.regions.map((g) => { const r = val.get(g.code);
+    return `<path d="${g.d}" class="reg ${r ? mapColour(r.cls - 1, n) : "none"}"><title>${esc(`${g.name}: ${r ? compactVal(r.value) : "no value"}`)}</title></path>`; }).join("");
+  const matched = [...val.values()].sort((a, b) => b.value - a.value), nameOf = (r) => (byCode.get(r.region) ?? byCode.get(String(r.region).toUpperCase()) ?? byName.get(String(r.region).toLowerCase())).name;
+  const what = s.params?.value ?? "value", lvl = { municipality: "municipality", province: "province", corop: "COROP area", country: "country" }[geo.level] ?? geo.level;
+  const missing = geo.regions.length - val.size;
+  const text = `Map of ${what} by ${lvl}, ${geo.level === "country" ? `${geo.area === "world" ? "the world" : "Europe"} (Natural Earth)` : `boundaries of ${geo.year}`}: ${n} classes, ${classes.map((k) => `${compactVal(k.lower)} to ${compactVal(k.upper)} (${k.n})`).join(", ")}. `
+    + (matched.length ? `Highest: ${matched.slice(0, 3).map((r) => `${nameOf(r)} ${compactVal(r.value)}`).join(", ")}. Lowest: ${matched.slice(-3).reverse().map((r) => `${nameOf(r)} ${compactVal(r.value)}`).join(", ")}. ` : "")
+    + (missing ? `${missing} ${missing > 1 ? (lvl === "country" ? "countries" : `${lvl}s`) : lvl} without a value. ` : "") + (unknown.length ? `${unknown.length} region${unknown.length > 1 ? "s" : ""} in the data not on this map: ${unknown.slice(0, 5).join(", ")}${unknown.length > 5 ? "…" : ""}.` : "");
+  const legend = classes.map((k, i) => `<span class="lg"><i class="${mapColour(i, n)}"></i>${esc(`${compactVal(k.lower)} – ${compactVal(k.upper)}`)} <span class="muted">(${k.n})</span></span>`).join("");
+  return `${s.params?.title ? `<div class="small"><b>${esc(s.params.title)}</b></div>` : ""}<div class="chtxt"><p>${esc(text)}</p></div>
+    <svg viewBox="0 0 ${geo.width} ${geo.height}" class="mapsvg" role="img" aria-label="${esc(text)}">${paths}</svg>
+    <div class="maplegend small">${legend}<span class="lg"><i class="none"></i>no value</span></div>
+    ${unknown.length ? `<div class="small warn">Not on the ${esc(geo.level === "country" ? (geo.area === "world" ? "world" : "Europe") : String(geo.year))} map: ${esc(unknown.slice(0, 8).join(", "))}${unknown.length > 8 ? "…" : ""}. ${geo.level === "country" ? "Use ISO codes (NL, NLD) or English names; EU, EA and other aggregates are not countries." : "Check the year of the boundaries."}</div>` : ""}
+    <div class="small muted">${esc(geo.attribution)}</div>`;
+}
+// ------------------------------------------------------------ chart step (viz.chart)
+// Small multiples: one line per chart, so no legend; the title names it and the
+// last value is written at the end. Hover shows the value at that x (crosshair).
+const CHARTS = new Map(); // chart key -> {xs, ys, title}
+const ZOOM = (key, title) => `<button class="zoombtn" data-zoom="${esc(key)}" title="Show full size (Esc closes)" aria-label="Show ${esc(String(title).replace(/^★ /, ""))} full size">⤢</button>`;
+function lineChart(key, title, xs, ys, { tools = "", type = "line", xName = "" } = {}) {
+  if (S.model && String(key).split(":").at(-1) === mainVariable()?.name && !String(title).startsWith("★")) title = `★ ${title}`; // the main chart (assistant.main_variable)
+  tools = `${tools}${ZOOM(key, title)}`;
+  if (type === "bar") return barChart(key, title, xs, ys, { tools });
+  const W = 240, H = 84, P = { l: 6, r: 6, t: 20, b: 14 };
+  const pts = xs.map((x, i) => [x, ys[i]]).filter((p) => p[1] !== null && Number.isFinite(p[1]));
+  if (!pts.length) return `<div class="secchart"><div class="mt">${esc(title)}${tools}</div><div class="small muted">no values</div></div>`;
+  const scatter = type === "scatter";
+  const xv = pts.map((p) => p[0]).filter(Number.isFinite);
+  const x0 = scatter ? Math.min(...xv) : xs[0], x1raw = scatter ? Math.max(...xv) : xs.at(-1), x1 = x1raw === x0 ? x0 + 1 : x1raw;
+  let lo = Math.min(0, ...pts.map((p) => p[1])), hi = Math.max(...pts.map((p) => p[1]));
+  if (hi === lo) hi = lo + 1;
+  hi += (hi - lo) * 0.08;
+  const x = (v) => P.l + ((v - x0) / (x1 - x0)) * (W - P.l - P.r), y = (v) => H - P.b - ((v - lo) / (hi - lo)) * (H - P.t - P.b);
+  const stepped = type === "step", area = type === "area";
+  const d = pts.map((p, i) => (!i ? `M${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}` : stepped ? `H${x(p[0]).toFixed(1)}V${y(p[1]).toFixed(1)}` : `L${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`)).join("");
+  const last = pts.at(-1);
+  CHARTS.set(key, { pts, x0, x1, lo, hi, W, H, P, title, scatter, xName, xs, stepped, area });
+  if (CHARTS.size > 600) CHARTS.delete(CHARTS.keys().next().value);
+  const lastText = scatter ? `${pts.length} points` : `${compactVal(last[1])} in ${fmtX(last[0])}`;
+  const marks = scatter ? pts.map((p) => `<circle class="dotm" cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="2.5"/>`).join("")
+    : `${area ? `<path class="areafill" d="${d}V${y(Math.max(lo, 0)).toFixed(1)}H${x(pts[0][0]).toFixed(1)}Z"/>` : ""}<path class="ln" d="${d}"/><circle class="end" cx="${x(last[0]).toFixed(1)}" cy="${y(last[1]).toFixed(1)}" r="3"/>`;
+  return `<div class="secchart"><div class="mt"><span>${esc(title)}</span>${tools}</div>${chartTextBlock(title, xs, [{ name: title, ys }])}
+    <svg viewBox="0 0 ${W} ${H}" class="minisvg chartsvg" data-chart="${esc(key)}" role="img" aria-label="${esc(seriesText(title, pts))}">
+      <line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>
+      ${marks}
+      <line class="cross hidden" x1="0" x2="0" y1="${P.t - 4}" y2="${H - P.b}"/><circle class="hov hidden" r="3.5"/>
+      <text class="ax" x="${P.l}" y="${H - 2}">${fmtX(x0)}</text><text class="ax" x="${W - P.r}" y="${H - 2}" text-anchor="end">${fmtX(x1)}</text>
+      <text class="val" x="${W - P.r}" y="12" text-anchor="end" data-last="${esc(lastText)}">${esc(lastText)}</text></svg></div>`;
+}
+
+// One chart of several columns (charts.js): lines, stacked bars and areas, band, bubble,
+// combo, radar, pie, doughnut, polar, heatmap, pyramid, waterfall (owner, 2026-12-20).
+// cd: chartData of the series table; names: the shown columns; params: the chart step's.
+function comboChart(key, title, cd, names, type, params = {}, { tools = "" } = {}) {
+  const shown = Charts.columnsFor(type, cd.names, names.filter((n) => cd.names.includes(n)));
+  const series = shown.map((n) => ({ name: n, title: cd.title(n), ys: cd.col(n) }));
+  const r = Charts.render(type, { xs: cd.xs, series, params, col: (n) => cd.col(n), has: (n) => cd.names.includes(n) });
+  const head = `<div class="mt"><span>${esc(title)}</span>${tools}${r.svg ? ZOOM(key, title) : ""}</div>`;
+  if (!r.svg) return `<div class="secchart wide">${head}<div class="small muted">${esc(r.text)}</div></div>`;
+  const svg = r.svg.replace('<svg ', `<svg data-zoomsrc="${esc(key)}" aria-label="${esc(r.text)}" `);
+  return `<div class="secchart wide" data-type="${esc(type)}">${head}${r.legend}<div class="chtxt"><p>${esc(r.text)}</p></div>${series.length ? chartTextBlock(title, cd.xs, series.map((s) => ({ name: s.title, ys: s.ys }))).replace('<div class="chtxt">', '<div class="chtxt tbl">') : ""}${svg}</div>`;
+}
+// The params of a chart step that a combined chart reads.
+const comboParams = (p = {}) => Object.fromEntries(["y2", "bars", "low", "high", "size", "total"].filter((k) => p[k] !== undefined && p[k] !== "").map((k) => [k, p[k]]));
+const isCombo = (type) => !!type && !Charts.SMALL.has(type);
+
+// ------------------------------------------------------------ a chart full size (owner, 2026-12-19)
+// ⤢ on a chart opens it large in a dialog: axes with values, gridlines, the axis names
+// and a legend; hover shows the value as on the small chart. Esc or ✕ closes it and the
+// focus goes back to the ⤢. A chart drawn otherwise (bars, scenarios) is shown enlarged.
+const niceTicks = (lo, hi, n = 5) => {
+  const raw = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(raw || 1)), step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((x) => x >= raw) ?? raw;
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Number(v.toPrecision(12)));
+  return out;
+};
+function bigChartSVG(key, c) {
+  const W = 960, H = 520, P = { l: 72, r: 28, t: 24, b: 56 };
+  const numX = c.pts.every((p) => Number.isFinite(p[0]));
+  const x = (v) => P.l + ((v - c.x0) / (c.x1 - c.x0)) * (W - P.l - P.r), y = (v) => H - P.b - ((v - c.lo) / (c.hi - c.lo)) * (H - P.t - P.b);
+  const yt = niceTicks(c.lo, c.hi), xt = numX ? niceTicks(c.x0, c.x1, 8).filter((v) => v >= c.x0 && v <= c.x1) : [];
+  CHARTS.set(`zoom:${key}`, { ...c, W, H, P });
+  const name = String(c.title).replace(/^★ /, "");
+  const dOf = (pts) => pts.map((p, i) => (!i ? `M${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}` : c.stepped ? `H${x(p[0]).toFixed(1)}V${y(p[1]).toFixed(1)}` : `L${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`)).join("");
+  const line = (pts, cls = "ln", dash = "") => `${c.area && cls === "ln" && pts.length ? `<path class="areafill" d="${dOf(pts)}V${y(Math.max(c.lo, 0)).toFixed(1)}H${x(pts[0][0]).toFixed(1)}Z"/>` : ""}<path class="${cls}" ${dash ? `stroke-dasharray="${dash}"` : ""} d="${dOf(pts)}"/>`;
+  const marks = c.scatter ? c.pts.map((p) => `<circle class="dotm" cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="4"/>`).join("")
+    : c.series?.length > 1 ? c.series.map((s, k) => (s.pts.length ? line(s.pts, `ln sc${k}`, SC_DASH[k] ? SC_DASH[k].split(" ").map((v) => v * 2).join(" ") : "") : "")).join("")
+    : line(c.pts);
+  return `<svg viewBox="0 0 ${W} ${H}" class="minisvg bigsvg chartsvg${c.series?.length > 1 ? " cmp" : ""}" data-chart="${esc(`zoom:${key}`)}" role="img" aria-label="${esc(seriesText(name, c.pts))}">
+    ${yt.map((v) => `<line class="grid" x1="${P.l}" x2="${W - P.r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="axl" x="${P.l - 8}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${esc(v === 0 ? "0" : compactVal(v))}</text>`).join("")}
+    ${xt.map((v) => `<line class="tick" x1="${x(v).toFixed(1)}" x2="${x(v).toFixed(1)}" y1="${H - P.b}" y2="${H - P.b + 5}"/><text class="axl" x="${x(v).toFixed(1)}" y="${H - P.b + 20}" text-anchor="middle">${esc(fmtX(v))}</text>`).join("")}
+    <line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/><line class="base" x1="${P.l}" x2="${P.l}" y1="${P.t}" y2="${H - P.b}"/>
+    ${marks}
+    <line class="cross hidden" x1="0" x2="0" y1="${P.t}" y2="${H - P.b}"/><circle class="hov hidden" r="5"/>
+    <text class="axn" x="${(P.l + W - P.r) / 2}" y="${H - 10}" text-anchor="middle">${esc(c.xName || "")}</text>
+    <text class="axn" transform="translate(16 ${(P.t + H - P.b) / 2}) rotate(-90)" text-anchor="middle">${esc(name)}</text>
+    <text class="val" x="${W - P.r}" y="16" text-anchor="end" data-last="${esc(c.scatter ? `${c.pts.length} points` : `${compactVal(c.pts.at(-1)[1])} at ${fmtX(c.pts.at(-1)[0])}`)}">${esc(c.scatter ? `${c.pts.length} points` : `${compactVal(c.pts.at(-1)[1])} at ${fmtX(c.pts.at(-1)[0])}`)}</text></svg>`;
+}
+let zoomFrom = null;
+function openChartZoom(key, from = null) {
+  // Every chart has a ⤢ (owner, 2026-12-19): charts without hover data (distributions) are zoomed as a copy.
+  const src = [...document.querySelectorAll(`svg.chartsvg[data-chart="${CSS.escape(key)}"], svg[data-zoomsrc="${CSS.escape(key)}"]`)].at(-1);
+  const box = src?.closest(".secchart"), c = CHARTS.get(key);
+  if (!box && !c) return null;
+  let d = $("chartzoom");
+  if (!d) {
+    d = document.createElement("dialog");
+    d.id = "chartzoom"; d.className = "chartzoom"; d.setAttribute("aria-labelledby", "cz-title");
+    d.innerHTML = `<div class="czh"><h2 id="cz-title"></h2><button class="czx" aria-label="Close the full-size chart (Esc)" title="Close (Esc)">✕</button></div><div class="czb"></div>`;
+    document.body.appendChild(d);
+    d.querySelector(".czx").onclick = () => d.close();
+    d.addEventListener("click", (e) => { if (e.target === d) d.close(); }); // a click beside the chart
+    d.addEventListener("close", () => { CHARTS.delete(`zoom:${d.dataset.key}`); zoomFrom?.focus?.(); zoomFrom = null; });
+  }
+  const title = String(c?.title ?? box?.querySelector(".mt span")?.textContent ?? key).replace(/^★ /, "");
+  d.dataset.key = key;
+  d.querySelector("#cz-title").textContent = title;
+  const legend = c?.series?.length > 1
+    ? `<div class="czlegend small">${c.series.map((s, k) => `<span class="lg"><svg width="26" height="8" aria-hidden="true"><line class="sc${k}" x1="1" x2="25" y1="4" y2="4" stroke-width="2.5" ${SC_DASH[k] ? `stroke-dasharray="${SC_DASH[k]}"` : ""}/></svg>${esc(s.name)}</span>`).join("")}</div>`
+    : `<div class="czlegend small"><span class="lg"><i class="${c?.scatter ? "dot" : "line"}"></i>${esc(title)}</span>${c?.xName ? `<span class="muted">against ${esc(c.xName)}</span>` : ""}</div>`;
+  const big = c?.pts?.length ? bigChartSVG(key, c) : (() => { const k = src?.cloneNode(true); if (!k) return ""; k.classList.add("bigclone"); k.removeAttribute("data-chart"); k.classList.remove("chartsvg"); return k.outerHTML; })();
+  const text = box?.querySelector(".chtxt")?.outerHTML ?? "";
+  const source = box?.parentElement?.parentElement?.querySelector(".chartsrc")?.outerHTML ?? "";
+  d.querySelector(".czb").innerHTML = `${legend}${big}${text}${source}`;
+  zoomFrom = from ?? document.activeElement;
+  if (!d.open) d.showModal();
+  d.querySelector(".czx").focus();
+  log("INFO", "chart", `showing ${title} full size`);
+  return { opened: true, chart: title, key };
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-zoom]");
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  openChartZoom(b.dataset.zoom, b);
+});
+const fmtX = (v) => (typeof v !== "number" ? String(v ?? "") : Number.isInteger(v) ? String(v) : Math.abs(v) >= 100 ? v.toFixed(0) : String(Math.round(v * 100) / 100));
+document.addEventListener("mousemove", (e) => {
+  const svg = e.target.closest?.("svg.chartsvg");
+  document.querySelectorAll("svg.chartsvg.hovering").forEach((o) => { if (o !== svg) chartHover(o, null); });
+  if (svg) chartHover(svg, e);
+});
+function chartHover(svg, e) {
+  const c = CHARTS.get(svg.dataset.chart), val = svg.querySelector("text.val"), cross = svg.querySelector(".cross"), dot = svg.querySelector(".hov");
+  if (!c || !e) { svg.classList.remove("hovering"); cross?.classList.add("hidden"); dot?.classList.add("hidden"); if (val) val.textContent = val.dataset.last; return; }
+  const r = svg.getBoundingClientRect(), vx = ((e.clientX - r.left) / r.width) * c.W;
+  const xv = c.x0 + ((vx - c.P.l) / (c.W - c.P.l - c.P.r)) * (c.x1 - c.x0);
+  let best = c.pts[0];
+  for (const p of c.pts) if (Math.abs(p[0] - xv) < Math.abs(best[0] - xv)) best = p;
+  const px = c.P.l + ((best[0] - c.x0) / (c.x1 - c.x0)) * (c.W - c.P.l - c.P.r), py = c.H - c.P.b - ((best[1] - c.lo) / (c.hi - c.lo)) * (c.H - c.P.t - c.P.b);
+  svg.classList.add("hovering");
+  cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.classList.remove("hidden");
+  dot.setAttribute("cx", px); dot.setAttribute("cy", py); dot.classList.remove("hidden");
+  val.textContent = c.scatter ? `x ${fmtX(best[0])}: ${compactVal(best[1])}` : `${compactVal(best[1])} in ${fmtX(best[0])}`;
+}
+const barVal = (v) => (Math.abs(v) >= 1e4 ? compact(v) : String(Number(v.toPrecision(3))));
+// One bar per row (A6): horizontal, so names stay readable; the bars start at
+// zero, the value is written at the end of each bar, hover shows the row.
+function barChart(key, title, xs, ys, { tools = "" } = {}) {
+  const MAX = 30;
+  const all = xs.map((x, i) => [x, ys[i]]).filter((p) => p[1] !== null && Number.isFinite(p[1]));
+  if (!all.length) return `<div class="secchart"><div class="mt">${esc(title)}${tools}</div><div class="small muted">no values</div></div>`;
+  const pts = all.slice(0, MAX), row = 15, W = 240, L = 78, R = 44, T = 4, H = T + pts.length * row + 4;
+  const lo = Math.min(0, ...pts.map((p) => p[1])), hi0 = Math.max(0, ...pts.map((p) => p[1])), hi = hi0 === lo ? lo + 1 : hi0;
+  const x = (v) => L + ((v - lo) / (hi - lo)) * (W - L - R);
+  const cut = (t) => { const s = fmtX(t); return s.length > 13 ? s.slice(0, 12) + "…" : s; };
+  const bars = pts.map((p, i) => {
+    const y0 = T + i * row, a = x(Math.min(0, p[1])), b = x(Math.max(0, p[1])), w = Math.max(1, b - a);
+    return `<g class="bar"><title>${esc(`${fmtX(p[0])}: ${barVal(p[1])}`)}</title><rect class="hit" x="0" y="${y0}" width="${W}" height="${row}"/>
+      <text class="ax" x="${L - 4}" y="${y0 + 11}" text-anchor="end">${esc(cut(p[0]))}</text>
+      <rect class="bm" x="${a.toFixed(1)}" y="${y0 + 2}" width="${w.toFixed(1)}" height="${row - 4}" rx="2"/>
+      <text class="val" x="${(b + 3).toFixed(1)}" y="${y0 + 11}">${esc(barVal(p[1]))}</text></g>`;
+  }).join("");
+  const more = all.length > MAX ? `<div class="small muted">first ${MAX} of ${all.length} rows</div>` : "";
+  return `<div class="secchart"><div class="mt"><span>${esc(title)}</span>${tools}</div>${chartTextBlock(title, xs, [{ name: title, ys }])}
+    <svg viewBox="0 0 ${W} ${H}" class="minisvg barsvg" data-zoomsrc="${esc(key)}" role="img" aria-label="${esc(`${title}: ${pts.map((p) => `${fmtX(p[0])} ${barVal(p[1])}`).join(", ")}`)}">
+      <line class="base" x1="${x(0).toFixed(1)}" x2="${x(0).toFixed(1)}" y1="${T}" y2="${H - 4}"/>${bars}</svg>${more}</div>`;
+}
+// Columns of a chart step's result: {x, xs, col(name) -> values, title(name), group(name), names}.
+function chartData(series, labels) {
+  const cols = series.columns ?? series.schema.map((f) => f.name);
+  const x = cols[0], xs = series.rows.map((r) => r[0]);
+  const lt = {}, lg = {};
+  for (const r of labels?.rows ?? []) { lt[r[0]] = r[1]; lg[r[0]] = r[2]; }
+  return { x, xs, names: cols.slice(1), col: (n) => { const i = cols.indexOf(n); return series.rows.map((r) => r[i]); },
+    title: (n) => lt[n] || n, group: (n) => lg[n] || "" };
+}
+// The charts of a chart step in the step pane: primary first, then those you
+// asked for (on demand). ★ makes a chart primary (saved in the step), ✕ hides it.
+// Data entries a step depends on (walking its inputs back to the source steps).
+function sourcesOfStep(s, steps = S.model?.pipeline?.steps ?? []) {
+  const byId = new Map(steps.map((x) => [x.id, x])), seen = new Set(), names = new Set();
+  const walk = (st) => {
+    if (!st || seen.has(st.id)) return;
+    seen.add(st.id);
+    if (st.params?.data && S.model.data?.[st.params.data]) names.add(st.params.data);
+    for (const ref of Object.values(st.inputs ?? {})) walk(byId.get(String(ref).split(".")[0]));
+  };
+  walk(s);
+  return [...names];
+}
+// A chart that compares sources of one concept shows how they relate (A10b, ADR-0036).
+function relationNote(s) {
+  if (!S.model?.data) return "";
+  const pairs = comparablePairs(S.model, sourcesOfStep(s).filter((n) => conceptFor(S.model, n)));
+  if (!pairs.length) return "";
+  const title = sourceLabel;
+  return `<div class="relnote small" role="note"><b>Compared sources:</b> ${pairs.map((r) => `<span class="rel rel-${r.relation.toLowerCase()}">${esc(relationLine(S.model, r, title))}</span>`).join(" · ")} <a href="#model" class="small">relations on the Model page</a></div>`;
+}
+function chartPanel(kind, s, res) {
+  const series = res?.tables?.[`${s.id}.series`], labels = res?.tables?.[`${s.id}.labels`];
+  if (!series) return `<div class="msg-empty">Run the pipeline to see the charts.</div>`;
+  const cd = chartData({ columns: series.schema.map((f) => f.name), rows: series.rows }, labels);
+  const primary = (s.params?.primary ?? []).filter((n) => cd.names.includes(n));
+  S.chartExtra ??= {};
+  const extra = [...(S.chartExtra[s.id] ?? [])].filter((n) => cd.names.includes(n) && !primary.includes(n));
+  const chart = (n, isPrimary) => lineChart(`${kind}:${s.id}:${n}`, cd.title(n), cd.xs, cd.col(n),
+    { type: s.params?.type, tools: isPrimary ? `<button class="mk" data-unstar="${esc(n)}" title="Remove from the charts shown right away">★</button>`
+      : `<button class="mk" data-star="${esc(n)}" title="Show right away (saved in the step)">☆</button><button class="mk" data-hide="${esc(n)}" title="Hide">✕</button>` });
+  const q = (S.chartQuery ?? "").toLowerCase();
+  const rest = cd.names.filter((n) => !primary.includes(n) && (!q || n.includes(q) || cd.title(n).toLowerCase().includes(q)));
+  let grp = null;
+  const opts = rest.map((n) => { const g = cd.group(n); const h = g && g !== grp ? `<div class="grp">${esc(cap(g))}</div>` : ""; grp = g; return `${h}<label><input type="checkbox" data-pick="${esc(n)}"${extra.includes(n) ? " checked" : ""}> <span class="mono">${esc(n)}</span> ${esc(cd.title(n) === n ? "" : cd.title(n))}</label>`; }).join("");
+  const one = isCombo(s.params?.type) ? comboChart(`${kind}:${s.id}:${s.params.type}`, s.params?.title || Charts.TYPE_NAMES[s.params.type], cd, [...primary, ...extra], s.params.type, comboParams(s.params)) : null;
+  return `${s.params?.title && !one ? `<div class="small"><b>${esc(s.params.title)}</b></div>` : ""}${kind === "model" ? relationNote(s) : ""}
+    <div class="charts">${one ?? `${primary.map((n) => chart(n, true)).join("")}${extra.map((n) => chart(n, false)).join("")}`}</div>${one && primary.length ? `<div class="small muted">Shown: ${primary.map((n) => `<span class="mono">${esc(n)}</span> <button class="mk" data-unstar="${esc(n)}" title="Leave out of the chart (saved in the step)">✕</button>`).join(" ")}</div>` : ""}${sourceLine(sourcesFor(wfOf(kind), S.model, s.id))}
+    <div class="small muted">${isCombo(s.params?.type) ? `One chart: ${esc(Charts.TYPE_NAMES[s.params.type])}. ` : ""}${primary.length} shown right away, ${extra.length} on demand, ${cd.names.length} available · ${fmt.format(series.num_rows)} points per line.</div>
+    <div class="chartpick"><h3>More variables</h3><input id="chart-q" placeholder="search ${cd.names.length} variables" value="${esc(S.chartQuery ?? "")}"><div class="opts">${opts || `<span class="small muted">nothing found</span>`}</div></div>`;
+}
+function wireChartPanel(kind, s, box) {
+  const set = () => (S.chartExtra[s.id] ??= new Set());
+  box.querySelectorAll("[data-pick]").forEach((c) => (c.onchange = () => { if (c.checked) set().add(c.dataset.pick); else set().delete(c.dataset.pick); drawInspector(kind); }));
+  box.querySelectorAll("[data-hide]").forEach((b) => (b.onclick = () => { set().delete(b.dataset.hide); drawInspector(kind); }));
+  // Which charts show right away is saved in the step, but the result already
+  // holds every column: keep it on screen instead of asking for a new run.
+  const editPrimary = (fn) => { snapshot(kind); s.params = { ...(s.params ?? {}), primary: fn([...(s.params?.primary ?? [])]) }; if (kind === "model") S.dirty = true; remember(); drawGraph(kind); drawInspector(kind); };
+  box.querySelectorAll("[data-star]").forEach((b) => (b.onclick = () => { set().delete(b.dataset.star); editPrimary((p) => [...p, b.dataset.star]); }));
+  box.querySelectorAll("[data-unstar]").forEach((b) => (b.onclick = () => editPrimary((p) => p.filter((n) => n !== b.dataset.unstar))));
+  const qi = box.querySelector("#chart-q");
+  if (qi) qi.oninput = () => { S.chartQuery = qi.value; const pos = qi.selectionStart; drawInspector(kind); const n = $("chart-q"); n?.focus(); n?.setSelectionRange(pos, pos); };
+}
+// Source and licence under a chart (A28): CC BY asks that a chart names its source.
+function sourceLine(src) {
+  const named = (src ?? []).filter((x) => x.licence || x.attribution);
+  return named.length ? `<div class="small muted chartsrc">Source: ${named.map((x) => esc([x.attribution || x.title, licenceName(x.licence)].filter(Boolean).join(", "))).join("; ")}.</div>` : "";
+}
+// The charts of a run in a notebook cell: the primary ones (stored with the cell).
+function cellCharts(c, compactView) {
+  if (c.scenarios?.length) return scenarioCharts(c, compactView) + dominanceBar(c, compactView) + cellDists(c);
+  return dominanceBar(c, compactView) + cellDists(c) + (c.charts ?? []).map((ch) => {
+    const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels });
+    const list = compactView ? ch.cols.slice(0, 6) : ch.cols;
+    if (isCombo(ch.type)) return `<div class="charts">${comboChart(`cell${c.n}:${ch.step}:${ch.type}`, ch.title || Charts.TYPE_NAMES[ch.type], cd, ch.cols, ch.type, ch.params ?? {})}</div>${sourceLine(ch.sources)}`;
+    return `${ch.title ? `<div class="small"><b>${esc(ch.title)}</b></div>` : ""}<div class="charts">${list.map((n) => lineChart(`cell${c.n}:${ch.step}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: ch.type, xName: ch.x })).join("")}</div>${sourceLine(ch.sources)}${compactView && ch.cols.length > 6 ? `<div class="repline">${ch.cols.length - 6} more charts in the notebook</div>` : ""}`;
+  }).join("");
+}
+
+// The distribution steps of a run cell, drawn as in the step panel.
+const cellDists = (c) => (c.dists ?? []).map((d) => distPanel({ id: d.step, params: d.params }, Object.fromEntries(Object.entries(d.tables).map(([o, t]) => [`${d.step}.${o}`, t])))).join("");
+
+// One small chart per sector: one series each, so no legend; the name is the title
+// and the last value is written at the end of the line (dataviz: one hue, thin line).
+function miniChart(sector, t, y0, y1) {
+  const W = 240, H = 76, P = { l: 6, r: 6, t: 18, b: 14 };
+  if (!t) return `<div class="secchart"><div class="mt">${esc(cap(sector))}</div><div class="small muted">not run yet</div></div>`;
+  const cols = t.schema.map((f) => f.name), ti = cols.indexOf("time");
+  const lines = SECTOR_LINES[sector].filter((v) => cols.includes(v)).slice(0, 1);
+  return lines.map((v) => {
+    const vi = cols.indexOf(v);
+    const pts = t.rows.filter((r) => r[vi] !== null).map((r) => [r[ti], r[vi]]);
+    const ymax = Math.max(...pts.map((p) => p[1])) * 1.1 || 1;
+    const x = (yr) => P.l + ((yr - y0) / (y1 - y0)) * (W - P.l - P.r), y = (val) => H - P.b - (val / ymax) * (H - P.t - P.b);
+    const d = pts.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
+    const last = pts.at(-1);
+    return `<div class="secchart" data-sector="${esc(sector)}"><div class="mt">${esc(cap(sector))} <span class="muted">· ${esc(LINE_NAMES[v] ?? v)}</span></div>
+      <svg viewBox="0 0 ${W} ${H}" class="minisvg" role="img" aria-label="${esc(LINE_NAMES[v] ?? v)} from ${y0} to ${last[0]}, last value ${fmtNum(last[1])}">
+        <line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>
+        <path class="ln" d="${d}"/><circle class="end" cx="${x(last[0]).toFixed(1)}" cy="${y(last[1]).toFixed(1)}" r="3"/>
+        <text class="ax" x="${P.l}" y="${H - 2}">${y0}</text><text class="ax" x="${W - P.r}" y="${H - 2}" text-anchor="end">${y1}</text>
+        <text class="val" x="${W - P.r}" y="12" text-anchor="end">${esc(compactVal(last[1]))} in ${last[0]}</text></svg></div>`;
+  }).join("");
+}
+const compactVal = (v) => (Math.abs(v) >= 1000 ? compact(v) : Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(2));
+
+async function runPlay(single) {
+  if (R.state === "running") return;
+  const { wf } = runStopsFor();
+  R.state = "running";
+  R.lanes = {};
+  drawRun();
+  const pool = await ensurePool();
+  R.off ??= pool.on?.((ev) => {
+    if (ev.type === "task" && ev.worker) { (R.lanes[ev.worker] ??= []).push({ t: performance.now(), state: ev.state, label: ev.label }); }
+    if (ev.type === "task" && ev.state === "cached") R.hits += 1;
+    if (current() === "run" && R.nerd) drawNerd(R.stops[R.at]);
+  }) ?? (() => {});
+  let prep;
+  try { prep = await prepareRun(wf, { quiet: R.at >= 0 }); }
+  catch (e) { log("ERROR", "run", e.message); R.state = "ready"; renderRunPage(); return; }
+  let first = true;
+  while (R.at < R.stops.length - 1) {
+    const next = R.stops[R.at + 1];
+    if (!first && (R.state === "pausing" || R.bp.has(next.key))) break;
+    if (first && R.bp.has(next.key) && R.at >= 0 && !single) { /* resume past the breakpoint we stopped at */ }
+    first = false;
+    const t0 = performance.now();
+    let reply;
+    try { reply = await pool.runWorkflow(JSON.stringify(stopWorkflow(wf, next)), { label: `run ${next.key}`, cache: R.cache, files: prep.files }); }
+    catch (e) { reply = { errors: [e.message] }; }
+    R.at += 1;
+    R.reply = reply;
+    R.done[next.key] = { seconds: (performance.now() - t0) / 1000, cached: !!reply.from_cache, err: !!reply.errors, fp: reply.fingerprint, rep: reply.report };
+    log(reply.errors ? "ERROR" : "INFO", "run page", `${next.key}: ${reply.errors ? reply.errors.join("; ") : `${R.done[next.key].seconds.toFixed(2)} s${reply.from_cache ? " (cache)" : ""}`}`, next.step);
+    drawRun();
+    if (reply.errors || single) break;
+  }
+  R.state = R.at >= R.stops.length - 1 ? "done" : "paused";
+  drawRun();
+}
+
+function drawNerd(st) {
+  if (!R.nerd || current() !== "run" || !$("r-lanes")) return;
+  const stats = S.pool?.stats?.() ?? null;
+  const cores = navigator.hardwareConcurrency || 2;
+  $("r-formula").textContent = stats ? `${stats.size} Worker(s) = min(cores − 1 = ${Math.max(1, cores - 1)}, memory budget at ${MB_PER_WORKER} MB per Worker)` : "Workers start with the first run.";
+  const now = performance.now(), span = 20000;
+  $("r-lanes").innerHTML = (stats?.workers ?? []).map((w) => {
+    const ev = R.lanes[w.worker] ?? [];
+    const bars = [];
+    for (let i = 0; i < ev.length; i += 1) if (ev[i].state === "running") {
+      const end = ev.slice(i + 1).find((e) => e.state !== "running" && e.state !== "progress")?.t ?? now;
+      const a = Math.max(0, 1 - (now - ev[i].t) / span), b = Math.max(0, 1 - (now - end) / span);
+      if (b > 0) bars.push(`<i class="busy" data-l="${(a * 100).toFixed(1)}" data-w="${Math.max(0.5, (b - a) * 100).toFixed(1)}" title="${esc(ev[i].label)}"></i>`);
+    }
+    return `<div class="lane"><span class="mono">W${w.worker}</span><div class="bar">${bars.join("")}</div><span class="small muted">${esc(w.state)}</span></div>`;
+  }).join("") || `<div class="small muted">No Workers yet.</div>`;
+  for (const i of $("r-lanes").querySelectorAll("i[data-l]")) { i.style.left = `${i.dataset.l}%`; i.style.width = `${i.dataset.w}%`; }
+  if (stats) {
+    $("k-tasks").textContent = `${stats.waiting ?? 0} / ${stats.running ?? 0} / ${(stats.done ?? 0) + (stats.cached ?? 0)}`;
+    $("k-mem").textContent = `~${stats.workers.filter((w) => ["idle", "busy"].includes(w.state)).length * MB_PER_WORKER} MB`;
+  }
+  $("k-cache").textContent = String(R.hits);
+  const d = st ? R.done[st.key] : null;
+  const ws = d?.rep?.steps?.find((x) => x.id === st.step);
+  $("r-internals").innerHTML = d ? `<dt>stop</dt><dd>${esc(st.key)}</dd><dt>fingerprint</dt><dd>${esc(d.fp ?? "—")}</dd><dt>step fingerprint</dt><dd>${esc(ws?.fingerprint ?? "—")}</dd><dt>from cache</dt><dd>${d.cached ? "yes" : "no"}</dd>${ws?.info ? Object.entries(ws.info).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join("") : ""}`
+    : `<dt>fingerprint</dt><dd>—</dd>`;
+}
+function startFrameMeter() {
+  if (R.meter) return;
+  R.meter = true;
+  const tick = (t) => {
+    R.frames.push(t);
+    while (R.frames.length > 2 && R.frames[0] < t - 3000) R.frames.shift();
+    if (current() === "run" && R.nerd && $("k-fg")) {
+      const g = maxGap(R.frames, t);
+      R.gaps.push(g); if (R.gaps.length > 200) R.gaps.shift();
+      $("k-fg").textContent = `${g.toFixed(0)} ms`;
+      $("k-fg").className = `v ${g > 50 ? "status-bad" : ""}`;
+      const c = $("fgplot"), x = c.getContext("2d");
+      x.clearRect(0, 0, c.width, c.height);
+      const css = getComputedStyle(document.body);
+      x.strokeStyle = css.getPropertyValue("--done").trim() || "#2e9d5b"; x.beginPath(); x.moveTo(0, c.height - 50 / 4); x.lineTo(c.width, c.height - 50 / 4); x.stroke();
+      x.strokeStyle = css.getPropertyValue("--ink").trim() || "#333"; x.beginPath();
+      R.gaps.forEach((v, i) => { const px = (i / 200) * c.width, py = c.height - Math.min(c.height, v / 4); i ? x.lineTo(px, py) : x.moveTo(px, py); });
+      x.stroke();
+    }
+    if (current() === "run") requestAnimationFrame(tick); else R.meter = false;
+  };
+  requestAnimationFrame(tick);
+}
+
+boot();
+
+// ------------------------------------------------------------ automation interface (A6b)
+// The AI scenario tests (test/assistant/*.json, test/browser/assistant.mjs)
+// drive the assistant through this, as a person would through the command bar:
+// a command runs as a command, anything else is a question, optionally about an
+// object (the same objects the ✦ buttons pass). Answers are what the notebook shows.
+const cellPlain = (c) => (!c ? "" : [c.answer?.before, c.answer?.after, c.text, ...(c.notes ?? []), ...(c.warnings ?? [])].filter(Boolean).join("\n"));
+const QS_API = window.QuoptStudio = {
+  ready: () => !!S.model && !S.booting && !!S.started && !!S.defs?.length,
+  // The slash commands, as tools of the assistant (AI-first): their names and
+  // what they do, and running one by its text ("/run", "/export csv").
+  // ✦ by script: ask about an object as a click on its ✦ does (the default question when q is empty).
+  askAbout: (o, q = "") => {
+    if (o?.type === "dataset" && !o.id) { const d = datasetsOfModel().find((x) => x.name === o.name); if (!d) return null; o = { type: "dataset", id: d.id, name: d.name, label: shortTitle(d) }; }
+    return ask(q, o);
+  },
+  commands: () => SLASH.map((c) => ({ name: `/${c.name}`, args: c.args ?? "", help: c.help })),
+  command: (text) => runSlash(String(text).startsWith("/") ? text : `/${text}`),
+  // Everything the assistant and the command bar can do (ADR-0035): the
+  // intent registry with its examples per language, whether this app handles
+  // it, and how a text would be understood.
+  intents: () => toolList().map((x) => ({ ...x, handled: !!HANDLERS[x.name] || x.kind === "question" })),
+  languages: () => LANGUAGES,
+  understand: (text) => recognise(text),
+  // origin "user" (default: a person's own command or click) runs at once; any
+  // other origin (a language model, a file) gets back what would change and
+  // runs only with confirmed: true, after the person said yes (ADR-0038).
+  do: async (id, params = {}, { origin = "user", confirmed = false } = {}) => {
+    if (!HANDLERS[id]) throw new Error(`no intent "${id}" with an action; QuoptStudio.intents() lists them`);
+    if (needsConfirmation(id, origin) && !confirmed) {
+      log("WARN", "assistant", `${id} proposed by ${origin} waits for your confirmation: ${JSON.stringify(params).slice(0, 160)}`);
+      return { needs_confirmation: true, intent: id, params, description: byId[id].description };
+    }
+    // a change keeps the tool undo, so the undo tool takes it back (as for the assistant)
+    const isChange = META[id]?.kind === "W" && !NO_UNDO.has(id);
+    if (isChange && S.readOnly && !READ_ONLY_OK.has(id)) throw new Error(READ_ONLY_MSG);
+    const out = await (isChange ? withUndo(id, () => HANDLERS[id](params)) : HANDLERS[id](params));
+    return out === undefined ? true : out;
+  },
+  // The tools the language model's loop offers to a size (M and L), and what
+  // the model reads back from a tool: the bounded text (llm/context-budget.js).
+  loopTools: (size = S.size) => loopTools(size),
+  toolText: (out, maxTokens = 300) => toolText(out, maxTokens),
+  // Scripts and tests: answer yes to a change the assistant proposes (ADR-0038).
+  setAutoAllow: (on = true) => { S.autoAllow = !!on; return S.autoAllow; },
+  // Fault injection for the tests (A31): the failures the app must survive,
+  // made real where a browser allows it. worker: the running Python Workers
+  // are killed; memory: an allocation fails; gpu: the WebGPU device is lost.
+  // (offline is tested with the browser's own offline mode.)
+  injectFault: (kind) => {
+    if (kind === "worker") return S.pool?.crashBusy("killed by a test") ?? 0;
+    if (kind === "memory") { setTimeout(() => { throw new RangeError("Array buffer allocation failed"); }); return 1; }
+    if (kind === "gpu") { Promise.reject(new Error("GPUDevice was lost: the device was lost (reason: unknown)")); return 1; }
+    throw new Error(`no fault "${kind}": worker, memory or gpu`);
+  },
+  errors: () => S.errors.map(({ ms, ...e }) => e),
+  // The log, newest first: {t, level, source, step, msg} (AI-first: what happened, ADR-0027).
+  log: (n = 50) => S.log.slice(0, n),
+  // For tests: a file as if the person dropped it on the Data page (A9b).
+  useDownloadedFile: (name, text, fileName = "data.csv") => useDownloadedFile(name, new File([text], fileName, { type: "text/csv" })),
+  // The model file format (SPEC-004), and what happened when the file was
+  // opened: an upgrade from an older format is named (A29, AI-first).
+  fileFormat: () => ({ format: FORMAT, key: "qs_model", openedAs: S.openNote || "format " + FORMAT + ", no migration needed" }),
+  // What a screen reader user hears when the model opens (full: the long one).
+  orientation: (full = true) => orientText(full),
+  async ask(q, obj = null) {
+    const before = S.log.length, top = S.cells.find((c) => c.kind === "ask")?.n ?? 0;
+    const cmd = obj ? null : matchCommand(q);
+    if (cmd) await runCommand(q);
+    else await ask(q, obj);
+    const c = S.cells.find((x) => x.kind === "ask");
+    const fresh = c && c.n > top ? c : null;
+    // llm: whether the language model wrote the answer, and the numbers in it
+    // that the result does not hold (the app's own check), for the benchmark.
+    const llm = fresh?.answer?.before ? { used: true, text: [fresh.answer.before, fresh.answer.after].filter(Boolean).join("\n"), bad: fresh.answer.bad ?? [], model: assistant.modelId } : { used: false };
+    return { command: !!cmd, text: fresh ? cellPlain(fresh) : "", log: S.log.slice(0, Math.max(0, S.log.length - before)).map((l) => `${l.level} ${l.source}: ${l.msg}`), llm };
+  },
+  // An object of objects() by a scenario's description: "model", {step}, {dataset: i}, {log}.
+  object(want) {
+    const o = this.objects();
+    return !want ? null : typeof want === "string" ? o[want]
+      : want.step ? o.steps.find((x) => x.id === want.step) : want.dataset !== undefined ? o.datasets[want.dataset]
+      : want.log ? { type: "log", id: want.log, label: want.log, step: "" } : null;
+  },
+  // Open a model file as a person would (results and notebook start afresh);
+  // a loaded language model stays loaded (the benchmark, ?bench=assistant).
+  async open(path) { await openFromURL(path); },
+  setSize(size) {
+    if (!SIZES.includes(size)) throw new Error(`unknown size ${size}`);
+    S.size = size; S.sizeChosen = true;
+    try { localStorage.setItem("qs.size", size); } catch { /* private mode */ }
+    renderOverview();
+    return S.size;
+  },
+  // Load the language model of the current size now (as clicking the size does).
+  async load() {
+    preload(S.size);
+    await S.preload;
+    if (!assistant.modelId) throw new Error(`${S.size} did not load: ${$("llm-state")?.title ?? ""}`);
+    return assistant.modelId;
+  },
+  async info() {
+    const g = await assistant.gpu();
+    return { size: S.size, hwMax: S.hwMax, gpu: g, model: assistant.modelId };
+  },
+  run: () => runPipeline("model"),
+  model: () => JSON.parse(serializeModel(S.model)),
+  ran: () => !!S.results.model && !S.results.model.errors,
+  // The objects a person can ask about, as the ✦ buttons pass them (coverage, A6b).
+  objects: () => ({
+    model: { type: "model", id: "model", label: S.model.title ?? "" },
+    result: { type: "result", id: "result", label: "Main result" },
+    run: { type: "run", id: "run", kind: "model", label: "Last model run" },
+    pipeline: { type: "pipeline", id: "model", kind: "model", label: "Model pipeline" },
+    steps: S.model.pipeline.steps.map((x) => ({ type: "step", id: x.id, kind: "model", label: stepLabel(x) })),
+    datasets: datasetsOfModel().map((d) => ({ type: "dataset", id: d.id, name: d.name, label: shortTitle(d) })),
+    chart: (() => { const mv = mainVariable(); return mv ? { type: "chart", id: `chart:${mv.name}`, variable: mv.name, label: mv.title } : null; })(),
+  }),
+};
+// The assistant benchmark per size (ROADMAP A6b): only with ?bench=assistant.
+if (new URLSearchParams(location.search).get("bench") === "assistant") import("./bench.js").then((m) => m.start());

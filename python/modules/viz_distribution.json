@@ -1,0 +1,92 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "viz.distribution",
+  "version": "1.0.0",
+  "title": "Show distribution",
+  "description": "Shows how the values of one number column are spread: a histogram, box plot, density curve or normal Q-Q plot, optionally one per group. The tables behind the chart are outputs too.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "histogram",
+      "type": "dataset",
+      "description": "One row per bar: group, lower and upper bound, count, percent and density."
+    },
+    {
+      "name": "box",
+      "type": "dataset",
+      "description": "One row per group: n, mean, standard deviation, minimum, quartiles, maximum, whiskers and the number of outliers."
+    },
+    {
+      "name": "density",
+      "type": "dataset",
+      "description": "The density curve: group, x and density (a Gaussian kernel with Scott's bandwidth)."
+    },
+    {
+      "name": "qq",
+      "type": "dataset",
+      "description": "The normal Q-Q plot: group, the expected value under a normal distribution with the group's mean and sd, and the observed value."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "column": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column to show."
+      },
+      "type": {
+        "type": "string",
+        "enum": [
+          "histogram",
+          "box",
+          "density",
+          "qq"
+        ],
+        "default": "histogram",
+        "description": "The chart drawn on the page; all four tables are computed."
+      },
+      "group_by": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: one chart per value of this column, side by side.",
+        "default": ""
+      },
+      "bins": {
+        "type": "integer",
+        "description": "Number of bars. Empty: the Freedman-Diaconis rule (Sturges when the IQR is 0).",
+        "minimum": 1,
+        "maximum": 200
+      }
+    },
+    "required": [
+      "column"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "viz_distribution"
+  },
+  "aliases": [
+    "histogram",
+    "box plot",
+    "boxplot",
+    "density plot",
+    "q-q plot",
+    "qq plot",
+    "distribution",
+    "show distribution",
+    "spread of values",
+    "normal probability plot"
+  ]
+}

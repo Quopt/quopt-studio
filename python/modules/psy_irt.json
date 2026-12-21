@@ -1,0 +1,108 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "psy.irt",
+  "version": "1.0.0",
+  "title": "Fit item response model",
+  "description": "Item response theory for test items: Rasch, two-parameter logistic or graded response model by marginal maximum likelihood. Gives discrimination and difficulty per item with standard errors, item fit, test information, each person's ability with its standard error, and optionally differential item functioning between two groups.",
+  "aliases": [
+    "item response theory",
+    "IRT",
+    "Rasch model",
+    "2PL",
+    "graded response model",
+    "item information",
+    "differential item functioning",
+    "DIF",
+    "ability estimate"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "items",
+      "type": "dataset",
+      "description": "Per item discrimination, difficulty, thresholds with standard errors, mean score and RMSD fit."
+    },
+    {
+      "name": "persons",
+      "type": "dataset",
+      "description": "Per person ability (EAP), its standard error, sum score and items answered."
+    },
+    {
+      "name": "information",
+      "type": "dataset",
+      "description": "Test information and the standard error of ability along the scale."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Persons, items, log-likelihood, iterations, marginal reliability and misfitting items."
+    },
+    {
+      "name": "dif",
+      "type": "dataset",
+      "description": "With a group: per item uniform and non-uniform DIF tests, the Mantel–Haenszel delta and the ETS class."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The item columns: 0/1 for right or wrong, 0..K−1 for ordered answers."
+      },
+      "model": {
+        "type": "string",
+        "enum": [
+          "2pl",
+          "rasch",
+          "graded"
+        ],
+        "default": "2pl",
+        "description": "Rasch (one common discrimination), 2PL, or graded response for ordered answers."
+      },
+      "id": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: the person id column."
+      },
+      "group": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: a column with two groups for DIF."
+      },
+      "max_iter": {
+        "type": "integer",
+        "description": "Most EM iterations.",
+        "default": 500,
+        "minimum": 10,
+        "maximum": 5000
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "psy_irt",
+    "packages": [
+      "scipy",
+      "statsmodels"
+    ]
+  }
+}

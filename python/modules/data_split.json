@@ -1,0 +1,91 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.split",
+  "version": "1.0.0",
+  "title": "Split data",
+  "description": "Marks each row as train or test, or numbers the rows into folds: at random, stratified so a column keeps its shares, by time so the test set is the last periods, or by group so a person or school is never on both sides.",
+  "aliases": [
+    "train test split",
+    "hold-out",
+    "k-fold",
+    "cross-validation folds",
+    "stratified sample split"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows, one per case."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows with a split column (train or test) or a fold column (1 to k)."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "method": {
+        "type": "string",
+        "enum": [
+          "random",
+          "stratified",
+          "time",
+          "group",
+          "kfold"
+        ],
+        "default": "random",
+        "description": "random, stratified (by a column), time (the last periods are test), group (whole groups to one side) or kfold (fold numbers)."
+      },
+      "test_share": {
+        "type": "number",
+        "description": "Share of the rows (or periods, or groups) in the test set.",
+        "default": 0.25,
+        "minimum": 0.01,
+        "maximum": 0.99
+      },
+      "by": {
+        "type": "string",
+        "format": "column",
+        "description": "stratified and kfold: the column whose shares are kept; group: the group column."
+      },
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "time: the time column."
+      },
+      "folds": {
+        "type": "integer",
+        "description": "kfold: number of folds.",
+        "default": 5,
+        "minimum": 2,
+        "maximum": 100
+      },
+      "into": {
+        "type": "string",
+        "default": "",
+        "description": "Name of the new column. Empty: split, or fold for kfold."
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Random seed: the same seed gives the same result.",
+        "default": 1,
+        "minimum": 0,
+        "maximum": 2147483647
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_split"
+  }
+}

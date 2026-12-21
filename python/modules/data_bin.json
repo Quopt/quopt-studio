@@ -1,0 +1,89 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.bin",
+  "version": "1.0.0",
+  "title": "Group into bins",
+  "description": "Turns a number column into classes: equal-width bins, quantile bins (each about as many rows), or your own break points, with labels such as [20, 30). Open-ended first and last classes when you give breaks.",
+  "aliases": [
+    "bin",
+    "bins",
+    "classes",
+    "categorise numbers",
+    "histogram classes",
+    "age groups",
+    "quartiles",
+    "deciles",
+    "cut"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The table with the new class column."
+    },
+    {
+      "name": "bins",
+      "type": "dataset",
+      "description": "Per class: its label, lower and upper bound and the number of rows."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "column": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column to put into classes."
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "equal_width",
+          "quantile",
+          "custom"
+        ],
+        "default": "equal_width",
+        "description": "equal_width: classes of the same width. quantile: classes with about the same number of rows (quartiles with 4, deciles with 10). custom: at the break points you give."
+      },
+      "bins": {
+        "type": "integer",
+        "description": "equal_width and quantile: the number of classes. Empty: Sturges' rule.",
+        "minimum": 2,
+        "maximum": 100
+      },
+      "breaks": {
+        "type": "string",
+        "default": "",
+        "description": "custom: the break points, as 0, 18, 65; values below the first and above the last form open classes."
+      },
+      "labels": {
+        "type": "string",
+        "default": "",
+        "description": "Optional: the class names, separated by commas, one per class."
+      },
+      "into": {
+        "type": "string",
+        "default": "",
+        "description": "Name of the new column. Empty: column_class."
+      }
+    },
+    "required": [
+      "column"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_bin"
+  }
+}

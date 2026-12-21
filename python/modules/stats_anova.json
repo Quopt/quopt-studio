@@ -1,0 +1,87 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.anova",
+  "version": "1.0.0",
+  "title": "Compare groups (ANOVA)",
+  "description": "One-way or two-way analysis of variance: does the mean of value differ between groups? Gives the ANOVA table (sums of squares, F, p and partial eta squared, Type III as SPSS for two factors), the means per group and post-hoc comparisons of every pair (Tukey or Bonferroni).",
+  "aliases": [
+    "anova",
+    "analysis of variance",
+    "tukey",
+    "post hoc",
+    "f-test",
+    "compare means of groups"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "anova",
+      "type": "dataset",
+      "description": "Source, sum of squares, df, mean square, F, p and partial eta squared."
+    },
+    {
+      "name": "means",
+      "type": "dataset",
+      "description": "Per group (or combination of groups): n, mean, standard deviation."
+    },
+    {
+      "name": "posthoc",
+      "type": "dataset",
+      "description": "One-way: every pair of groups, with the difference, its standard error, adjusted p-value and confidence interval."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "value": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column whose mean is compared."
+      },
+      "factors": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "One or two columns with the groups."
+      },
+      "posthoc": {
+        "type": "string",
+        "enum": [
+          "tukey",
+          "bonferroni",
+          "none"
+        ],
+        "default": "tukey",
+        "description": "tukey: Tukey's honestly significant difference. bonferroni: t-tests with p times the number of pairs. none: no pairwise comparisons."
+      },
+      "interaction": {
+        "type": "boolean",
+        "default": true,
+        "description": "Two factors: include their interaction."
+      }
+    },
+    "required": [
+      "value",
+      "factors"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_anova",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

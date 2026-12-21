@@ -1,0 +1,52 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.recode",
+  "version": "1.0.0",
+  "title": "Recode values",
+  "description": "Maps values to new values (\"M\" to \"man\"), or number ranges to classes (0 to 18 becomes \"child\"). Rules are tried in order; a value no rule fits keeps its value, becomes missing or gets one fixed value. The result replaces the column or goes into a new one.",
+  "kind": "transform",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [{ "name": "data", "type": "dataset" }],
+  "outputs": [{ "name": "data", "type": "dataset" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "column": { "type": "string", "description": "The column whose values are recoded." },
+      "mapping": {
+        "type": "array",
+        "description": "Value to value, tried first. An empty from catches the missing values.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "from": { "type": ["string", "number", "null"], "description": "The value as it is now." },
+            "to": { "type": ["string", "number", "null"], "description": "The new value." }
+          },
+          "required": ["to"],
+          "additionalProperties": false
+        }
+      },
+      "ranges": {
+        "type": "array",
+        "description": "For a number column: min up to (not including) max becomes the class. An empty min or max is open.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "min": { "type": ["number", "null"], "description": "From this value (included)." },
+            "max": { "type": ["number", "null"], "description": "Up to this value (not included)." },
+            "to": { "type": ["string", "number"], "description": "The class." }
+          },
+          "required": ["to"],
+          "additionalProperties": false
+        }
+      },
+      "else": { "type": "string", "enum": ["keep", "missing", "value"], "default": "keep", "description": "A value no rule fits: keep it, make it missing, or give it else value." },
+      "else_value": { "type": ["string", "number", "null"], "description": "The value for everything no rule fits, when else is value." },
+      "into": { "type": "string", "default": "", "description": "Name of a new column for the result. Empty: the column itself is replaced." }
+    },
+    "required": ["column"],
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "data_recode" }
+}

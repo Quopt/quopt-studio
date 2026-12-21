@@ -1,0 +1,100 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.cohort",
+  "version": "1.0.0",
+  "title": "Project population by cohort",
+  "description": "Cohort-component population projection in single years of age: every year people age, are born, die and migrate. Gives the population by year, age and sex, the yearly totals (births, deaths, migration, ageing) and the age pyramid at the end.",
+  "aliases": ["population projection", "cohort component", "demographic projection", "age pyramid"],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "population",
+      "type": "dataset",
+      "description": "age, count and optionally sex: the population at the start."
+    },
+    {
+      "name": "mortality",
+      "type": "dataset",
+      "description": "age, q and optionally sex: the probability of dying within the year (a life table's q)."
+    },
+    {
+      "name": "fertility",
+      "type": "dataset",
+      "description": "age, rate: children per woman per year at each age.",
+      "optional": true
+    },
+    {
+      "name": "migration",
+      "type": "dataset",
+      "description": "age, net and optionally sex: net migration per year.",
+      "optional": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "population",
+      "type": "dataset",
+      "description": "Per year, age and sex: the number of people."
+    },
+    {
+      "name": "totals",
+      "type": "dataset",
+      "description": "Per year: population, births, deaths, net migration, % aged 0-19 and 65+, the dependency ratio and the median age."
+    },
+    {
+      "name": "pyramid",
+      "type": "dataset",
+      "description": "The population at the end by age, one column per sex."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "start_year": {
+        "type": "integer",
+        "description": "The year of the starting population.",
+        "default": 2025
+      },
+      "horizon": {
+        "type": "integer",
+        "description": "How many years to project.",
+        "default": 25,
+        "minimum": 1,
+        "maximum": 200
+      },
+      "max_age": {
+        "type": "integer",
+        "description": "The last, open age group (such as 100: 100 and older).",
+        "default": 100,
+        "minimum": 1,
+        "maximum": 130
+      },
+      "sex_ratio_at_birth": {
+        "type": "number",
+        "description": "Boys born per girl.",
+        "default": 1.05,
+        "minimum": 0.8,
+        "maximum": 1.3
+      },
+      "female": {
+        "type": "string",
+        "default": "female",
+        "description": "The value of the sex column for women (fertility applies to them)."
+      },
+      "male": {
+        "type": "string",
+        "default": "male",
+        "description": "The value of the sex column for men."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "sim_cohort"
+  }
+}

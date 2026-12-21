@@ -1,0 +1,105 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// This file is part of Quopt Studio. It is dual licensed. You may use it
+// under the terms of:
+//   - the GNU Affero General Public License, version 3, as published by the
+//     Free Software Foundation (see the LICENSE file), or
+//   - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+//
+//
+// CBS StatLine over OData v4 (ROADMAP A9c, the former A9). The browser reads
+// datasets.cbs.nl itself (CORS: *). A source is a table with a filter per
+// dimension; its address ends in #cbs-odata. The app turns the answer into one
+// long CSV (a row per figure: the dimension codes and titles, the measure, its
+// unit and the value), keeps it as the local copy and the run reads that.
+// Licence: CC BY 4.0, "Source: CBS" (licenses/third_party.json).
+
+export const CBS_BASE = "https://datasets.cbs.nl/odata/v1/CBS";
+export const CBS_HINT = "#cbs-odata";
+export const isCbs = (url) => String(url).endsWith(CBS_HINT);
+export const MAX_ROWS = 500000;
+const TABLE_RE = /^[A-Za-z0-9]{4,12}$/;
+const CODE_RE = /^[A-Za-z0-9_ .-]{1,40}$/;
+const DIM_RE = /^[A-Za-z][A-Za-z0-9_]{0,60}$/;
+const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
+
+function checkTable(table) {
+  if (!TABLE_RE.test(String(table ?? ""))) throw new Error(`'${table}' is no CBS table id (such as 86161NED)`);
+  return String(table);
+}
+
+// Search the CBS catalogue: words in the title (all must occur), newest first.
+export function searchUrl(words, { top = 30 } = {}) {
+  const ws = String(words ?? "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
+  const f = [...ws.map((w) => `contains(tolower(Title),${q(w)})`), "Status ne 'Gediscontinueerd'"];
+  if (/^[a-z0-9]{4,12}$/i.test(String(words).trim())) return `${CBS_BASE}/Datasets?$filter=Identifier eq ${q(String(words).trim().toUpperCase())}&$select=Identifier,Title,Language,Modified,Status,Version`;
+  return `${CBS_BASE}/Datasets?$filter=${encodeURIComponent(f.join(" and "))}&$select=Identifier,Title,Language,Modified,Status,Version&$orderby=Modified desc&$top=${top}`;
+}
+export const versionUrl = (table) => `${CBS_BASE}/Datasets?$filter=Identifier eq ${q(checkTable(table))}&$select=Identifier,Title,Version,Modified`;
+export const dimensionsUrl = (table) => `${CBS_BASE}/${checkTable(table)}/Dimensions`;
+export const codesUrl = (table, dim) => `${CBS_BASE}/${checkTable(table)}/${dim === "Measure" ? "MeasureCodes" : `${dim}Codes`}`;
+
+// The address of a source: {table, filter: {Dim: [codes]}, measures?: [codes]}.
+export function dataUrl(ref) {
+  const table = checkTable(ref?.table);
+  const parts = [];
+  for (const [dim, codes] of Object.entries(ref.filter ?? {})) {
+    if (!DIM_RE.test(dim)) throw new Error(`'${dim}' is no dimension name`);
+    const list = [].concat(codes ?? []).filter((c) => c !== "" && c != null);
+    if (!list.length) continue;
+    for (const c of list) if (!CODE_RE.test(String(c))) throw new Error(`code '${c}' of ${dim} has characters CBS codes do not have`);
+    parts.push(list.length === 1 ? `${dim} eq ${q(list[0])}` : `(${list.map((c) => `${dim} eq ${q(c)}`).join(" or ")})`);
+  }
+  const ms = [].concat(ref.measures ?? []).filter(Boolean);
+  for (const c of ms) if (!CODE_RE.test(String(c))) throw new Error(`measure '${c}' has characters CBS codes do not have`);
+  if (ms.length) parts.push(ms.length === 1 ? `Measure eq ${q(ms[0])}` : `(${ms.map((c) => `Measure eq ${q(c)}`).join(" or ")})`);
+  return `${CBS_BASE}/${table}/Observations${parts.length ? `?$filter=${encodeURIComponent(parts.join(" and "))}` : ""}${CBS_HINT}`;
+}
+
+// {table, filter, measures} back from an address (for a model file's check).
+export function refOf(url) {
+  const m = /^https:\/\/datasets\.cbs\.nl\/odata\/v1\/CBS\/([A-Za-z0-9]+)\/Observations(?:\?\$filter=([^#]*))?#cbs-odata$/.exec(String(url));
+  return m ? { table: m[1] } : null;
+}
+
+// A data entry for the model file.
+export function cbsEntry(ref, extra = {}) {
+  return { title: extra.title ?? `CBS ${ref.table}`, cbs: { table: ref.table, ...(ref.filter && Object.keys(ref.filter).length ? { filter: ref.filter } : {}), ...(ref.measures?.length ? { measures: ref.measures } : {}) },
+    source: dataUrl(ref), read_only: true, licence: "CC BY 4.0", attribution: "Source: CBS", ...extra };
+}
+
+const csvCell = (v) => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+
+// Fetch a source and return {csv, rows, version}. getJSON(url) -> parsed JSON
+// (the app passes its own fetch, so the same rules and messages hold).
+export async function fetchCsv(url, getJSON, { maxRows = MAX_ROWS } = {}) {
+  const table = refOf(url)?.table;
+  if (!table) throw new Error(`${url} is no CBS address`);
+  const dims = (await getJSON(dimensionsUrl(table))).value ?? [];
+  const names = dims.map((d) => d.Identifier).filter((d) => DIM_RE.test(d));
+  const titles = {};
+  for (const d of ["Measure", ...names]) {
+    titles[d] = {};
+    let next = codesUrl(table, d);
+    while (next) { const r = await getJSON(next); for (const c of r.value ?? []) titles[d][c.Identifier] = { title: c.Title, unit: c.Unit }; next = r["@odata.nextLink"]; }
+  }
+  const head = [...names.flatMap((d) => [d, `${d}_title`]), "Measure", "Measure_title", "Unit", "Value"];
+  const lines = [head.join(",")];
+  let next = url.split("#")[0];
+  while (next) {
+    const r = await getJSON(next);
+    for (const o of r.value ?? []) {
+      const m = titles.Measure[o.Measure] ?? {};
+      lines.push([...names.flatMap((d) => [o[d], titles[d][o[d]]?.title]), o.Measure, m.title, m.unit, o.Value ?? o.StringValue].map(csvCell).join(","));
+    }
+    if (lines.length - 1 > maxRows) throw new Error(`this CBS selection has more than ${maxRows.toLocaleString("en")} figures; choose fewer codes`);
+    next = r["@odata.nextLink"];
+  }
+  const v = (await getJSON(versionUrl(table)).catch(() => ({}))).value?.[0]?.Version;
+  return { csv: lines.join("\n") + "\n", rows: lines.length - 1, version: v ? `cbs:${table}:${v}` : null };
+}

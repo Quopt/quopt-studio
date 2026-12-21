@@ -1,0 +1,52 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "ml.score",
+  "version": "1.0.0",
+  "title": "Score new data",
+  "description": "Applies a trained model to new rows: adds the prediction and, for classification, the probability of each class. Works from the model table alone.",
+  "aliases": [
+    "apply model",
+    "predict new rows",
+    "inference",
+    "score"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "model",
+      "type": "dataset",
+      "description": "The model output of Train prediction model."
+    },
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows to apply the model to; they need the model's feature columns."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows with the prediction (and probabilities) added."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "into": {
+        "type": "string",
+        "default": "prediction",
+        "description": "Name of the prediction column."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "ml_score"
+  }
+}

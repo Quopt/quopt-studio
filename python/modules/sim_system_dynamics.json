@@ -1,0 +1,115 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.system_dynamics",
+  "version": "1.1.0",
+  "title": "Simulate system dynamics",
+  "description": "A generic stock-and-flow simulation. The model is data: an equations table (name, kind, equation, inflows, outflows, table, group, units, doc), constants (name, value) and graphical functions (table, x, y). Integrates with Euler at a fixed dt. Built-ins: SMOOTH, SMOOTH3, DLINF3, DELAY1, DELAY3; functions MIN, MAX, ABS, EXP, LN, SQRT, LOOKUP, IF THEN ELSE. A variant of the constants or tables is a scenario (ADR-0023, ADR-0024). Optionally computes loop dominance (which feedback loops drive the behaviour when, ROADMAP 7l).",
+  "kind": "simulation",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "equations",
+      "type": "dataset",
+      "description": "One row per variable: name, kind (stock, flow, aux, constant, table, delay, smooth), equation (for a stock: its initial value), inflows and outflows (for a stock), table (for a graphical function), group, units, doc."
+    },
+    {
+      "name": "constants",
+      "type": "dataset",
+      "optional": true,
+      "description": "name and value; these win over a constant row in the equations."
+    },
+    {
+      "name": "tables",
+      "type": "dataset",
+      "optional": true,
+      "description": "Graphical functions in long form: table, x, y."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "time plus every variable that is not a constant."
+    },
+    {
+      "name": "structure",
+      "type": "dataset",
+      "description": "Per variable: kind, group, units, the names its equation reads, the equation and its description."
+    },
+    {
+      "name": "dominance",
+      "type": "dataset",
+      "description": "With the parameter dominance (ROADMAP 7l): per time step the dominant feedback loop, its polarity and share of all loop strength, the share of reinforcing loops, and the smallest set of loops with half of the strength."
+    },
+    {
+      "name": "dominance_periods",
+      "type": "dataset",
+      "description": "With the parameter dominance: periods in which one loop dominates (from, to, loop, name, polarity, average share)."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "start": {
+        "type": "number",
+        "default": 0,
+        "description": "Start time."
+      },
+      "stop": {
+        "type": "number",
+        "default": 100,
+        "description": "End time."
+      },
+      "dt": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "default": 0.25,
+        "description": "Time step of the Euler integration."
+      },
+      "save_every": {
+        "type": "integer",
+        "minimum": 1,
+        "default": 1,
+        "description": "Keep every n-th time step in the output (the last is always kept)."
+      },
+      "dominance": {
+        "type": "string",
+        "default": "",
+        "description": "Loop dominance (Loops That Matter): empty for none, all for every loop found, or a variable name for the loops through it."
+      },
+      "loop_names": {
+        "type": "object",
+        "default": {},
+        "description": "Readable names of loops, from the model file (assistant.loop_names)."
+      },
+      "checkpoint_time": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Optional: keep the state at this time, so a later run that differs only in late constants resumes from it instead of starting again (for example the policy year)."
+      },
+      "late_constants": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Constants that only act after the checkpoint time; runs that differ only in these share the checkpoint."
+      }
+    },
+    "required": [
+      "start",
+      "stop",
+      "dt"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "sim_system_dynamics"
+  }
+}

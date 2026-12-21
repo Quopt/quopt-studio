@@ -1,0 +1,102 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "psy.thurstonian_irt",
+  "version": "1.0.0",
+  "title": "Score forced-choice test",
+  "description": "Normative trait scores from forced-choice answers (pick one of two statements, as in the EPPS) with the Thurstonian IRT model, instead of ipsative counts that cannot compare people. Gives scores with standard errors, reliability per trait, item loadings, pair thresholds and trait correlations.",
+  "aliases": [
+    "Thurstonian IRT",
+    "forced choice",
+    "ipsative scores",
+    "EPPS",
+    "paired comparison",
+    "normative scores",
+    "personality questionnaire"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "answers",
+      "type": "dataset",
+      "description": "One row per person, one column per pair: 1 when the first statement was chosen, 0 for the second."
+    },
+    {
+      "name": "design",
+      "type": "dataset",
+      "description": "One row per pair: pair, item_a, item_b, scale_a, scale_b and optionally key_a and key_b (1 or −1)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "scores",
+      "type": "dataset",
+      "description": "Per person and trait the score, its standard error and the classical ipsative count."
+    },
+    {
+      "name": "traits",
+      "type": "dataset",
+      "description": "Per trait the reliability, the mean standard error and the spread of the ipsative counts."
+    },
+    {
+      "name": "items",
+      "type": "dataset",
+      "description": "Per statement its scale, key and loading."
+    },
+    {
+      "name": "pairs",
+      "type": "dataset",
+      "description": "Per pair its threshold and the observed and predicted share choosing the first statement."
+    },
+    {
+      "name": "correlations",
+      "type": "dataset",
+      "description": "The estimated trait correlations."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Persons, pairs, traits, statements, mixed-keyed pairs and the spread of ipsative totals."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: the person id column of the answers."
+      },
+      "estimate_correlations": {
+        "type": "boolean",
+        "default": true,
+        "description": "Estimate the trait correlations (off: traits independent)."
+      },
+      "rounds": {
+        "type": "integer",
+        "description": "Rounds of score estimation and correlation update.",
+        "default": 5,
+        "minimum": 1,
+        "maximum": 20
+      },
+      "max_iter": {
+        "type": "integer",
+        "description": "Most optimiser iterations per round.",
+        "default": 3000,
+        "minimum": 100,
+        "maximum": 20000
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "psy_thurstonian_irt",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

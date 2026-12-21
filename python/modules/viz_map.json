@@ -1,0 +1,119 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "viz.map",
+  "version": "1.0.0",
+  "title": "Map by region",
+  "description": "A choropleth map of a value per country (Europe or the world, Natural Earth boundaries, public domain) or per municipality, province or COROP area of the Netherlands (CBS boundaries of the chosen year), with classes by quantiles, equal intervals or natural breaks. Region codes such as NL, NLD, EL (Eurostat for Greece), GM0363, 0363 or the region's name are recognised.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "map",
+      "type": "dataset",
+      "description": "One row per region: its code, value, class number and class label."
+    },
+    {
+      "name": "classes",
+      "type": "dataset",
+      "description": "One row per class: lower and upper bound and the number of regions."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "region": {
+        "type": "string",
+        "format": "column",
+        "description": "The column with the region code (NL, NLD or EL for a country; GM0363, PV27, CR17 or the number for the Netherlands) or its name."
+      },
+      "value": {
+        "type": "string",
+        "format": "column",
+        "description": "The number to map. Map rates or shares (per 1,000 inhabitants, %), not counts."
+      },
+      "level": {
+        "type": "string",
+        "enum": [
+          "country",
+          "municipality",
+          "province",
+          "corop"
+        ],
+        "default": "municipality",
+        "description": "The kind of region: a country, or a municipality, province or COROP area of the Netherlands."
+      },
+      "area": {
+        "type": "string",
+        "enum": [
+          "europe",
+          "world"
+        ],
+        "default": "europe",
+        "description": "country: the map of Europe or of the world."
+      },
+      "year": {
+        "type": "string",
+        "enum": [
+          "2024",
+          "2025",
+          "2026"
+        ],
+        "default": "2025",
+        "description": "Netherlands: the year of the boundaries (municipalities merge almost every year; take the year of your data). Not used for countries."
+      },
+      "classes": {
+        "type": "string",
+        "enum": [
+          "quantiles",
+          "equal",
+          "natural_breaks"
+        ],
+        "default": "quantiles",
+        "description": "How the class bounds are chosen."
+      },
+      "n_classes": {
+        "type": "integer",
+        "description": "Number of classes.",
+        "default": 5,
+        "minimum": 2,
+        "maximum": 9
+      },
+      "title": {
+        "type": "string",
+        "default": "",
+        "description": "Title above the map."
+      }
+    },
+    "required": [
+      "region",
+      "value"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "viz_map"
+  },
+  "aliases": [
+    "map",
+    "choropleth",
+    "map by region",
+    "map of municipalities",
+    "municipality map",
+    "province map",
+    "regional map",
+    "thematic map",
+    "country map",
+    "world map",
+    "map of europe",
+    "map by country"
+  ]
+}

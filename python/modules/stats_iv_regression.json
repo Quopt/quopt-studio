@@ -1,0 +1,109 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.iv_regression",
+  "version": "1.0.0",
+  "title": "Use instrumental variables",
+  "description": "Two-stage least squares for a predictor that is correlated with the error (endogenous), using instruments; with the first-stage F for weak instruments, Sargan's overidentification test and the Wu–Hausman endogeneity test.",
+  "aliases": [
+    "instrumental variables",
+    "2SLS",
+    "two-stage least squares",
+    "endogeneity",
+    "weak instruments",
+    "returns to schooling"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "coefficients",
+      "type": "dataset",
+      "description": "2SLS: per term B, standard error, t (or z), p and 95 % interval."
+    },
+    {
+      "name": "ols",
+      "type": "dataset",
+      "description": "Ordinary regression of the same model, to see the bias."
+    },
+    {
+      "name": "first_stage",
+      "type": "dataset",
+      "description": "Per endogenous predictor the F of the excluded instruments, partial R² and whether they are weak (F < 10)."
+    },
+    {
+      "name": "tests",
+      "type": "dataset",
+      "description": "Sargan overidentification (with more instruments than endogenous predictors) and Wu–Hausman endogeneity."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Rows, coefficients, instruments and overidentifying restrictions."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "dependent": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column to explain."
+      },
+      "endogenous": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The predictors that may be correlated with the error (such as years of schooling)."
+      },
+      "instruments": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Excluded instruments: they move the endogenous predictors but affect the outcome only through them."
+      },
+      "exogenous": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Other predictors, used as their own instruments."
+      },
+      "errors": {
+        "type": "string",
+        "enum": [
+          "robust",
+          "classical"
+        ],
+        "default": "robust",
+        "description": "robust (HC1) or classical standard errors."
+      }
+    },
+    "required": [
+      "dependent",
+      "endogenous",
+      "instruments"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_iv_regression",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

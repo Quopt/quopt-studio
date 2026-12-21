@@ -1,0 +1,47 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// This file is part of Quopt Studio. It is dual licensed. You may use it
+// under the terms of:
+//   - the GNU Affero General Public License, version 3, as published by the
+//     Free Software Foundation (see the LICENSE file), or
+//   - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+//
+// Finding sources for a research question (discover.js, ROADMAP A9d), on the
+// real index app/data/source_index.json. The test topics: five subjects, each asked
+// in English and in Dutch; for each, the main tables of at least two providers
+// must be among the first candidates. (Topics proposed 2026-12-18; the owner
+// may choose others: edit TOPICS.)
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { discover, conceptsOf, CONCEPTS } from "../discover.js";
+
+const idx = JSON.parse(readFileSync(new URL("../../data/source_index.json", import.meta.url), "utf8"));
+const TOPICS = [
+  { en: "Which sources do I have to study the global trend in wage growth?", nl: "Welke bronnen zijn er voor de wereldwijde trend in loongroei?", want: ["OECD.ELS.SAE,DSD_EARNINGS@AV_AN_WAGE,1.0", "tesem170", "teilm120", "85663NED", "lc_lci_r2_a", "earn_nt_net"] },
+  { en: "unemployment in Europe", nl: "werkloosheid in Europa", want: ["une_rt_a", "une_rt_m", "OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0", "80590ned", "DF_UNE_2EAP_SEX_AGE_RT"] },
+  { en: "inflation in the euro area", nl: "inflatie in de eurozone", want: ["prc_hicp_manr", "prc_hicp_aind", "OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,1.0", "86141NED"] },
+  { en: "greenhouse gas emissions per country", nl: "uitstoot van broeikasgassen per land", want: ["env_air_gge", "OECD.ENV.EPI,DSD_AIR_GHG@DF_AIR_GHG,1.0", "85669NED"] },
+  { en: "house prices in the Netherlands and Europe", nl: "huizenprijzen in Nederland en Europa", want: ["prc_hpi_a", "prc_hpi_q", "OECD.SDD.TPS,DSD_RHPI@DF_RHPI_ALL,1.1", "OECD.ECO.MPD,DSD_AN_HOUSE_PRICES@DF_HOUSE_PRICES,1.0", "85773NED"] },
+];
+const providerOf = (id) => idx.items.find((r) => r[1] === id)?.[0];
+for (const t of TOPICS) {
+  for (const lang of ["en", "nl"]) {
+    const r = discover(idx, t[lang], { limit: 12, perProvider: 4 });
+    const hits = r.candidates.slice(0, 12).filter((c) => t.want.includes(c.id));
+    const providers = new Set(hits.map((c) => c.provider));
+    assert.ok(providers.size >= 2, `${lang} "${t[lang]}": main tables of ${providers.size} provider(s) among the first 12: ${r.candidates.map((c) => c.id).join(", ")}`);
+    assert.ok(t.want.includes(r.candidates[0].id) || r.candidates.slice(0, 3).some((c) => t.want.includes(c.id)), `${lang} "${t[lang]}": no main table in the first three`);
+  }
+  for (const id of t.want) if (!/^DF_UNE/.test(id)) assert.ok(providerOf(id), `${id} is not in the index any more: rebuild it or update the test`);
+}
+// Compounds and synonyms.
+assert.deepEqual(conceptsOf("loongroei").map((i) => CONCEPTS[i][0]).sort(), ["growth", "wages"]);
+assert.deepEqual(conceptsOf("unemployment").map((i) => CONCEPTS[i][0]), ["unemployment"]);
+assert.ok(conceptsOf("", ["salaries"]).length === 1);
+assert.deepEqual(discover(idx, "the and of").candidates, []);
+console.log(`discover: ${TOPICS.length} topics in English and Dutch find the main tables of at least two providers (index of ${idx.items.length} tables)`);

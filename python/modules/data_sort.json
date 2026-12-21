@@ -1,0 +1,71 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.sort",
+  "version": "1.0.0",
+  "title": "Sort rows",
+  "description": "Orders the rows by one or more columns, each ascending or descending. The sort is stable: ties keep their original order. Missing values go last or first. The table is read whole, up to 1,000,000 rows.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "by": {
+        "type": "array",
+        "description": "Sort columns, most important first. A later column only decides between rows that tie on the earlier ones.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "column": {
+              "type": "string"
+            },
+            "descending": {
+              "type": "boolean",
+              "default": false,
+              "description": "Largest (or Z) first."
+            }
+          },
+          "required": [
+            "column"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "missing": {
+        "type": "string",
+        "enum": [
+          "last",
+          "first"
+        ],
+        "default": "last",
+        "description": "Where rows with a missing value go, whatever the direction."
+      },
+      "ignore_case": {
+        "type": "boolean",
+        "default": false,
+        "description": "Treat upper and lower case as the same letter when sorting text."
+      }
+    },
+    "required": [
+      "by"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_sort"
+  }
+}

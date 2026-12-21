@@ -1,0 +1,97 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.mixed_model",
+  "version": "1.0.0",
+  "title": "Run multilevel model",
+  "description": "Mixed effects regression for nested data (pupils in schools, years in regions): a random intercept per group and optional random slopes. Gives the fixed effects, the variance components, the intraclass correlation and each group's estimated deviation.",
+  "aliases": [
+    "multilevel model",
+    "mixed model",
+    "random effects",
+    "hierarchical linear model",
+    "intraclass correlation",
+    "ICC",
+    "random slopes"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "fixed",
+      "type": "dataset",
+      "description": "Fixed effects: per term B, standard error, z, p and 95 % interval."
+    },
+    {
+      "name": "variance",
+      "type": "dataset",
+      "description": "Variance and standard deviation of the group effects (and their correlations) and of the residual."
+    },
+    {
+      "name": "groups",
+      "type": "dataset",
+      "description": "Per group its estimated deviation (intercept and slopes) and size."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Observations, groups, intraclass correlation, log-likelihood, and with a random intercept only how much ordinary regression understates the standard errors."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "dependent": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column to explain."
+      },
+      "fixed": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The predictors with one effect for everyone."
+      },
+      "group": {
+        "type": "string",
+        "format": "column",
+        "description": "The column that names the groups (school, region)."
+      },
+      "random_slopes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Predictors whose effect may differ per group; they must also be fixed predictors."
+      },
+      "reml": {
+        "type": "boolean",
+        "default": true,
+        "description": "Fit by restricted maximum likelihood (REML; off: maximum likelihood, to compare models by likelihood)."
+      }
+    },
+    "required": [
+      "dependent",
+      "group"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_mixed_model",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

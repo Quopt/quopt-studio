@@ -1,0 +1,99 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.dates",
+  "version": "1.0.0",
+  "title": "Work with dates",
+  "description": "Takes a column of dates or periods apart: year, quarter, month, ISO week, day, weekday, and the start date of the period. Reads ISO dates (2024-03-15), day-month-year, Excel serial numbers and the period codes of CBS (2024KW01, 2024MM03, 2024JJ00) and SDMX (2024-Q1, 2024-03, 2024-W05). Optional: the number of days to another date column.",
+  "aliases": [
+    "dates",
+    "date parts",
+    "year from date",
+    "iso week",
+    "quarter",
+    "cbs period",
+    "periods",
+    "parse dates"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The table with one new column per part."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "column": {
+        "type": "string",
+        "format": "column",
+        "description": "The column with dates or period codes."
+      },
+      "parts": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "year",
+            "quarter",
+            "month",
+            "week",
+            "iso_year",
+            "day",
+            "weekday",
+            "date",
+            "period_type"
+          ]
+        },
+        "default": [
+          "year",
+          "month"
+        ],
+        "description": "Which parts to add: year, quarter, month, week (ISO), iso_year, day, weekday (1 = Monday), date (the first day, as 2024-03-01), period_type (year, quarter, month, week or day)."
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "iso",
+          "dmy",
+          "mdy",
+          "excel",
+          "cbs",
+          "sdmx"
+        ],
+        "default": "auto",
+        "description": "How the column is written. auto: recognised per value. dmy: 15-03-2024 or 15/3/2024. mdy: 3/15/2024. excel: day numbers since 1899-12-30."
+      },
+      "difference_to": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: another date column; adds the days between the two (other minus this).",
+        "default": ""
+      },
+      "prefix": {
+        "type": "string",
+        "default": "",
+        "description": "Text before the new column names. Empty: the column name and an underscore."
+      }
+    },
+    "required": [
+      "column"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_dates"
+  }
+}

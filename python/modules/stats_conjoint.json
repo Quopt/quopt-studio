@@ -1,0 +1,107 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.conjoint",
+  "version": "1.0.0",
+  "title": "Analyse conjoint experiment",
+  "description": "Average marginal component effects (AMCE) and marginal means from a choice-based conjoint survey, with standard errors clustered by respondent, and marginal means compared between two subgroups.",
+  "aliases": [
+    "conjoint",
+    "AMCE",
+    "marginal means",
+    "choice experiment",
+    "candidate choice",
+    "survey experiment"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "amce",
+      "type": "dataset",
+      "description": "Per attribute level its AMCE against the reference level, with standard error, z, p and interval."
+    },
+    {
+      "name": "marginal_means",
+      "type": "dataset",
+      "description": "Per attribute level the share of profiles with it that were chosen, with interval."
+    },
+    {
+      "name": "subgroups",
+      "type": "dataset",
+      "description": "With a subgroup: the marginal means of both groups, their difference and its p."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Respondents, tasks, profiles and attributes."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "respondent": {
+        "type": "string",
+        "format": "column",
+        "description": "The respondent column."
+      },
+      "task": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: the task (choice set) column."
+      },
+      "attributes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The attribute columns of the profiles."
+      },
+      "chosen": {
+        "type": "string",
+        "format": "column",
+        "description": "1 if the profile was chosen, 0 if not (or a rating)."
+      },
+      "weight": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: a weight column."
+      },
+      "reference": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "default": {},
+        "description": "Reference level per attribute; default the first in sorted order."
+      },
+      "subgroup": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: a column with two groups whose marginal means are compared."
+      }
+    },
+    "required": [
+      "respondent",
+      "attributes",
+      "chosen"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_conjoint",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

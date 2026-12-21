@@ -1,0 +1,99 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "psy.norm_table",
+  "version": "1.0.0",
+  "title": "Build norm table",
+  "description": "Turns raw scores into norm scores per norm group: percentile rank (mid-point), z, T, stanine, sten and IQ scale, normalised (from the percentile, the area transformation) or linear, from a weighted norm sample. Every person also gets their norm scores.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "norms",
+      "type": "dataset",
+      "description": "One row per norm group and raw score: n, cumulative %, percentile rank, z, T, stanine, sten and IQ."
+    },
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The input with the norm scores of each person within their norm group."
+    },
+    {
+      "name": "groups",
+      "type": "dataset",
+      "description": "One row per norm group: n, sum of weights, mean, sd and a warning when the group is smaller than the minimum."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "score": {
+        "type": "string",
+        "format": "column",
+        "description": "The raw score column."
+      },
+      "groups": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Norm groups, e.g. sex and age band. Empty: one norm for all."
+      },
+      "weight": {
+        "type": "string",
+        "format": "column",
+        "description": "Weight column, to make the norm sample represent the population. Empty: the case weight, else 1.",
+        "default": ""
+      },
+      "transform": {
+        "type": "string",
+        "enum": [
+          "normalised",
+          "linear"
+        ],
+        "default": "normalised",
+        "description": "normalised: z from the percentile rank (area transformation); linear: z = (score - mean) / sd."
+      },
+      "min_group": {
+        "type": "integer",
+        "description": "Smallest norm group that is fit to use; smaller groups get a warning.",
+        "default": 100,
+        "minimum": 1,
+        "maximum": 100000
+      },
+      "fill_scores": {
+        "type": "boolean",
+        "default": true,
+        "description": "List every whole raw score between the lowest and highest, also those nobody had."
+      }
+    },
+    "required": [
+      "score"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "psy_norm_table"
+  },
+  "aliases": [
+    "norm table",
+    "norms",
+    "percentile rank",
+    "t-score",
+    "t score",
+    "stanine",
+    "sten",
+    "norm scores",
+    "norming",
+    "iq scale"
+  ]
+}

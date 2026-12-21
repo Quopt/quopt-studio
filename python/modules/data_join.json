@@ -1,0 +1,29 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.join",
+  "version": "1.0.0",
+  "title": "Join two tables",
+  "description": "Combines the rows of two tables on key columns: inner, left, right or full (outer) join, semi (left rows with a match), anti (left rows without a match) or cross (every pair). A missing key value never matches. Both inputs are read whole, up to 1,000,000 rows each.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    { "name": "left", "type": "dataset" },
+    { "name": "right", "type": "dataset" }
+  ],
+  "outputs": [{ "name": "data", "type": "dataset" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "how": { "type": "string", "enum": ["inner", "left", "right", "full", "semi", "anti", "cross"], "default": "inner", "description": "full = full outer join; left and right are outer joins that keep every row of that side." },
+      "on": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Key columns with the same name in both tables." },
+      "left_on": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Key columns of the left table, when the names differ (pairs with right_on)." },
+      "right_on": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Key columns of the right table, in the same order as left_on." },
+      "suffix": { "type": "string", "default": "_right", "description": "Added to a right column whose name the left table already has." }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "data_join" }
+}

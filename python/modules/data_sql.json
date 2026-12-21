@@ -1,0 +1,84 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.sql",
+  "version": "1.0.0",
+  "title": "Run SQL query",
+  "description": "A DuckDB SQL query over up to five upstream tables, for what no form covers: window functions, complex joins, conditional sums. The tables are called by their alias in the query (a, b, c ... unless you name them).",
+  "aliases": [
+    "sql",
+    "query",
+    "select",
+    "duckdb",
+    "sql query"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The first table (a)."
+    },
+    {
+      "name": "data2",
+      "type": "dataset",
+      "optional": true,
+      "description": "Table 2 (b, optional)."
+    },
+    {
+      "name": "data3",
+      "type": "dataset",
+      "optional": true,
+      "description": "Table 3 (c, optional)."
+    },
+    {
+      "name": "data4",
+      "type": "dataset",
+      "optional": true,
+      "description": "Table 4 (d, optional)."
+    },
+    {
+      "name": "data5",
+      "type": "dataset",
+      "optional": true,
+      "description": "Table 5 (e, optional)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The result of the query."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "The SQL query, for example SELECT region, avg(income) AS mean_income FROM a GROUP BY region ORDER BY 2 DESC."
+      },
+      "aliases": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Names for the input tables in the query, in input order. Empty: a, b, c, d, e."
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_sql",
+    "packages": [
+      "duckdb"
+    ]
+  }
+}

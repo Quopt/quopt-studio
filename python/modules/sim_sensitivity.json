@@ -1,0 +1,169 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.sensitivity",
+  "version": "1.0.0",
+  "title": "Analyse sensitivity",
+  "description": "Which constants of a model matter for an outcome: one at a time (a tornado chart), Morris screening (many constants, few runs) or Sobol indices (the share of the outcome's variance due to each constant, alone and with interactions). Runs the model step again for every point.",
+  "aliases": [
+    "sensitivity analysis",
+    "Sobol indices",
+    "Morris method",
+    "tornado chart",
+    "global sensitivity",
+    "which inputs matter"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "model",
+      "type": "dataset",
+      "description": "Any output of the simulation step to run (System dynamics, Discrete events or World3)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "indices",
+      "type": "dataset",
+      "description": "Per constant: the swing (one at a time), μ, μ* and σ (Morris), or first-order and total Sobol indices with 95 % intervals; most important first."
+    },
+    {
+      "name": "runs",
+      "type": "dataset",
+      "description": "The value of every varied constant and the outcome in every run."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Runs, constants, and mean and standard deviation of the outcome."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "constants": {
+        "type": "array",
+        "default": [],
+        "description": "The constants to vary, each with its lowest and highest value.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The constant: a row of the constants table, a World3 constant, a resource, an arrival process or a setting."
+            },
+            "min": {
+              "type": "number",
+              "description": "Lowest value."
+            },
+            "max": {
+              "type": "number",
+              "description": "Highest value."
+            }
+          },
+          "required": [
+            "name",
+            "min",
+            "max"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "morris",
+          "sobol",
+          "one_at_a_time"
+        ],
+        "default": "morris",
+        "description": "morris (screening), sobol (variance shares) or one_at_a_time (tornado)."
+      },
+      "output": {
+        "type": "string",
+        "default": "",
+        "description": "The number column of the model's result to measure (for example population)."
+      },
+      "at": {
+        "type": "string",
+        "enum": [
+          "last",
+          "time",
+          "mean",
+          "max",
+          "min"
+        ],
+        "default": "last",
+        "description": "Which value of the output: at the last time, at a given time, or its mean, maximum or minimum over time."
+      },
+      "time": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "The time to read the output at, when at = time."
+      },
+      "samples": {
+        "type": "integer",
+        "description": "Morris: trajectories (runs = samples × (constants + 1)); Sobol: base runs N (runs = N × (constants + 2)).",
+        "default": 10,
+        "minimum": 2,
+        "maximum": 8192
+      },
+      "levels": {
+        "type": "integer",
+        "description": "Morris: levels of the grid (even).",
+        "default": 4,
+        "minimum": 2,
+        "maximum": 20
+      },
+      "table": {
+        "type": "string",
+        "default": "",
+        "description": "Which result table of the model step; empty: its usual one."
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed of the sample.",
+        "default": 1,
+        "minimum": 0
+      },
+      "part": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "readOnly": true,
+        "description": "Set by the page when it splits the runs over the worker pool: which share of the runs this worker does ({index, of})."
+      },
+      "given_outcomes": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "readOnly": true,
+        "items": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "description": "Set by the page after splitting: the outcome of every run, gathered from the workers."
+      }
+    },
+    "required": [
+      "constants",
+      "output"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "sim_sensitivity",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

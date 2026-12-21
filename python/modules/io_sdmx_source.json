@@ -1,0 +1,24 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "io.sdmx_source",
+  "version": "1.0.0",
+  "title": "Read SDMX source",
+  "description": "Reads an SDMX-CSV answer of Eurostat, the OECD, the ILO or another SDMX source and gives one shape for all: ref_area (ISO alpha-3), period, year, the value and its flag, plus the dimensions named in keep. So series of different institutes can be joined on ref_area and year (ADR-0032).",
+  "kind": "source",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [],
+  "outputs": [{ "name": "data", "type": "dataset" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "path": { "type": "string", "description": "The SDMX-CSV file; for a source in the model file the page fills this in from the data name." },
+      "value": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$", "default": "value", "description": "Name of the value column, e.g. unemployment_eurostat, so joined sources stay apart." },
+      "keep": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Dimension columns to keep (e.g. SEX, AGE); empty = only area and period." }
+    },
+    "required": ["path"],
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "io_sdmx_source" }
+}

@@ -1,0 +1,114 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "geo.distance",
+  "version": "1.0.0",
+  "title": "Measure distance",
+  "description": "Distances between points: per row between two coordinate pairs, to the nearest facility (school, station, GP), or the number of facilities within a radius; great-circle (haversine) or straight-line.",
+  "aliases": [
+    "distance",
+    "nearest facility",
+    "haversine",
+    "accessibility",
+    "within radius",
+    "travel distance"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "from",
+      "type": "dataset",
+      "description": "The points (homes, schools, addresses)."
+    },
+    {
+      "name": "to",
+      "type": "dataset",
+      "optional": true,
+      "description": "The facilities to measure to."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows with the distance, the nearest facility and its distance, or the count within the radius."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Mean and largest distance and the share within the radius."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "mode": {
+        "type": "string",
+        "enum": [
+          "nearest",
+          "within",
+          "pairs"
+        ],
+        "default": "nearest",
+        "description": "nearest facility, number within a radius, or pairs (two points in one row)."
+      },
+      "x": {
+        "type": "string",
+        "format": "column",
+        "description": "Longitude or RD x of the points."
+      },
+      "y": {
+        "type": "string",
+        "format": "column",
+        "description": "Latitude or RD y of the points."
+      },
+      "to_x": {
+        "type": "string",
+        "format": "column",
+        "description": "Longitude or RD x of the facilities (or of the second point); empty: the same name as x."
+      },
+      "to_y": {
+        "type": "string",
+        "format": "column",
+        "description": "Latitude or RD y of the facilities (or of the second point)."
+      },
+      "to_label": {
+        "type": "string",
+        "format": "column",
+        "description": "The column that names the facilities."
+      },
+      "coordinates": {
+        "type": "string",
+        "enum": [
+          "wgs84",
+          "rd"
+        ],
+        "default": "wgs84",
+        "description": "wgs84 (degrees) or rd (RD New, metres)."
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "haversine",
+          "straight"
+        ],
+        "default": "haversine",
+        "description": "haversine (great circle) or straight (straight line on the map)."
+      },
+      "radius": {
+        "type": "number",
+        "description": "Radius in km for within.",
+        "default": 1.0,
+        "minimum": 0
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "geo_distance"
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.survey_estimate",
+  "version": "1.0.0",
+  "title": "Compute weighted estimates",
+  "description": "Weighted means, totals or shares with standard errors and confidence intervals that take the survey design into account: weights, strata and clusters (Taylor linearisation, as R's survey package and SPSS Complex Samples). Groups are estimated as domains, so their errors are right.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "estimates",
+      "type": "dataset",
+      "description": "One row per group (and category for shares): estimate, standard error, confidence interval, coefficient of variation, design effect, rows and sum of weights."
+    },
+    {
+      "name": "design",
+      "type": "dataset",
+      "description": "The design as used: rows, strata, clusters, degrees of freedom, sum of weights and Kish's effective sample size."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "value": {
+        "type": "string",
+        "format": "column",
+        "description": "The column to estimate: a number column for mean and total, any column for shares."
+      },
+      "statistic": {
+        "type": "string",
+        "enum": [
+          "mean",
+          "total",
+          "share"
+        ],
+        "default": "mean",
+        "description": "mean, total, or the share of every category of the value column."
+      },
+      "group_by": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Estimate per group (each group as a domain of the whole sample)."
+      },
+      "weight": {
+        "type": "string",
+        "format": "column",
+        "description": "Weight column. Empty: the case weight set by Weight cases, else 1.",
+        "default": ""
+      },
+      "strata": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: the stratum of every row.",
+        "default": ""
+      },
+      "cluster": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: the cluster (primary sampling unit) of every row, e.g. the school or the municipality.",
+        "default": ""
+      },
+      "confidence": {
+        "type": "number",
+        "description": "Confidence level of the interval.",
+        "default": 0.95,
+        "minimum": 0.5,
+        "maximum": 0.999
+      }
+    },
+    "required": [
+      "value"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_survey_estimate",
+    "packages": [
+      "scipy"
+    ]
+  },
+  "aliases": [
+    "survey estimate",
+    "weighted mean",
+    "weighted total",
+    "weighted share",
+    "complex samples",
+    "confidence interval for a mean",
+    "design effect",
+    "svymean",
+    "survey"
+  ]
+}

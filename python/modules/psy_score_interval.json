@@ -1,0 +1,93 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "psy.score_interval",
+  "version": "1.0.0",
+  "title": "Add measurement error to scores",
+  "description": "Adds the standard error of measurement and a confidence interval around every person's score, around the observed score or around the estimated true score; with a second score (a retest), the reliable change index of Jacobson and Truax.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The input with sem, the interval and, with a retest, the change, its standard error, the RCI and whether the change is reliable."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Reliability, sd, mean, SEM, standard error of the difference, z and the width of the interval."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "score": {
+        "type": "string",
+        "format": "column",
+        "description": "The score column."
+      },
+      "reliability": {
+        "type": "number",
+        "description": "The reliability of the score (alpha, omega or test-retest), between 0 and 1.",
+        "minimum": 0,
+        "maximum": 0.9999
+      },
+      "sd": {
+        "type": "number",
+        "description": "The standard deviation of the score in the norm group. Empty: from the data."
+      },
+      "mean": {
+        "type": "number",
+        "description": "The mean in the norm group (for true scores). Empty: from the data."
+      },
+      "confidence": {
+        "type": "number",
+        "description": "Confidence level.",
+        "default": 0.95,
+        "minimum": 0.5,
+        "maximum": 0.999
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "observed",
+          "true_score"
+        ],
+        "default": "observed",
+        "description": "observed: score ± z·SEM; true_score: around the estimated true score mean + r·(score - mean), ± z·SD·√(r(1 - r))."
+      },
+      "retest": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: a second score of the same person, for the reliable change index.",
+        "default": ""
+      }
+    },
+    "required": [
+      "score",
+      "reliability"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "psy_score_interval"
+  },
+  "aliases": [
+    "sem",
+    "standard error of measurement",
+    "confidence interval score",
+    "reliable change",
+    "rci",
+    "jacobson truax",
+    "true score"
+  ]
+}

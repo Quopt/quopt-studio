@@ -1,0 +1,36 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.filter",
+  "version": "1.0.1",
+  "title": "Filter rows and columns",
+  "description": "Keeps the rows that meet all conditions (AND) and, optionally, only the listed columns. A missing value never satisfies a comparison.",
+  "kind": "transform",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [{ "name": "data", "type": "dataset" }],
+  "outputs": [{ "name": "data", "type": "dataset" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "where": {
+        "type": "array",
+        "default": [],
+        "items": {
+          "type": "object",
+          "properties": {
+            "column": { "type": "string" },
+            "op": { "type": "string", "enum": ["==", "!=", "<", "<=", ">", ">=", "in", "not_in", "is_missing", "not_missing"] },
+            "value": { "type": ["number", "string", "array"] }
+          },
+          "required": ["column", "op"],
+          "additionalProperties": false
+        }
+      },
+      "columns": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Columns to keep. Empty = all." }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "data_filter" }
+}

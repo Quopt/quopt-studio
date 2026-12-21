@@ -1,0 +1,142 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "viz.table",
+  "version": "1.0.0",
+  "title": "Show table",
+  "description": "A formatted table for the notebook and reports: chosen columns, decimals, thousands separators, percentages and units in the headers, a totals row, and highlighted cells with the reason, listed for a screen reader too.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "table",
+      "type": "dataset",
+      "description": "The formatted table, as text."
+    },
+    {
+      "name": "highlights",
+      "type": "dataset",
+      "description": "Every highlighted cell: row, column, value and why."
+    },
+    {
+      "name": "align",
+      "type": "dataset",
+      "description": "Per column: right for numbers, left for text."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "columns": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The columns to show, in this order. Empty: all."
+      },
+      "formats": {
+        "type": "array",
+        "description": "Per column: decimals, thousands separator, percent (for a share: 0.25 is 25 %) and a unit for the header.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "column": {
+              "type": "string"
+            },
+            "decimals": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 10,
+              "description": "Digits after the point. Empty: as computed."
+            },
+            "thousands": {
+              "type": "boolean",
+              "default": true,
+              "description": "1,234 instead of 1234."
+            },
+            "percent": {
+              "type": "boolean",
+              "default": false,
+              "description": "The column holds shares; show them as percentages."
+            },
+            "unit": {
+              "type": "string",
+              "default": "",
+              "description": "Shown in the header: income (k€)."
+            }
+          },
+          "required": [
+            "column"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "totals": {
+        "type": "boolean",
+        "default": false,
+        "description": "Add a Total row with the sum of every number column."
+      },
+      "highlight": {
+        "type": "array",
+        "description": "Rules that mark cells, with the reason a reader hears.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "column": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                ">",
+                ">=",
+                "<",
+                "<=",
+                "==",
+                "!="
+              ]
+            },
+            "value": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "label": {
+              "type": "string",
+              "description": "Why the cell is marked, such as above the national mean."
+            }
+          },
+          "required": [
+            "column",
+            "op",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "max_rows": {
+        "type": "integer",
+        "minimum": 1,
+        "default": 200,
+        "description": "At most this many rows are shown."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "viz_table"
+  }
+}

@@ -1,0 +1,450 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "comment": "Fixed test questions for comparing language models (MVP step 3). For each question: what a correct workflow must contain. 'filters' are == conditions that must be present (value per column; a list of alternatives in 'any_of'); no other == value may be set on these columns or on the dataset's dimensions. 'group_by' and the measured 'column' must match. Checked by checkExpectation() in workflow-prompt.js. set 'tuning' (questions 1-10): used while writing the prompts and the form rules. set 'holdout' (questions 11-20): written on 2026-12-16 before the simple form was built, and not used for tuning; run them only to report a score. set 'hard' (questions 21-30): written on 2026-12-16 before Qwen3 4B was tried, not used for tuning; 'needs': 'extended form' marks questions the simple form cannot express (two measures, grouping by household type or population, the income-group percentages).",
+  "dataset": "cbs_86161NED",
+  "questions": [
+    {
+      "question": "Geef het gemiddelde inkomen per regio",
+      "filters": {
+        "regio_niveau": "provincie",
+        "jaar": 2024,
+        "populatie": "incl. studenten",
+        "kenmerk": "Totaal"
+      },
+      "group_by": "regio_naam",
+      "column": "gemiddeld_besteedbaar_inkomen",
+      "set": "tuning"
+    },
+    {
+      "question": "Gemiddeld gestandaardiseerd inkomen per provincie in 2015",
+      "filters": {
+        "regio_niveau": "provincie",
+        "jaar": 2015,
+        "populatie": "incl. studenten",
+        "kenmerk": "Totaal"
+      },
+      "group_by": "regio_naam",
+      "column": "gemiddeld_gestandaardiseerd_inkomen",
+      "set": "tuning"
+    },
+    {
+      "question": "Wat was het mediane besteedbare inkomen van huurders per gemeente in Groningen in 2020?",
+      "filters": {
+        "regio_niveau": "gemeente",
+        "provincie": "Groningen",
+        "jaar": 2020,
+        "populatie": "incl. studenten",
+        "kenmerk": "Woningbezit: huurwoning"
+      },
+      "group_by": "regio_naam",
+      "column": "mediaan_besteedbaar_inkomen",
+      "set": "tuning"
+    },
+    {
+      "question": "Hoe ontwikkelde het gemiddelde inkomen in Nederland zich van 2011 tot 2024?",
+      "filters": {
+        "populatie": "incl. studenten",
+        "kenmerk": "Totaal"
+      },
+      "any_of": [
+        {
+          "regio_niveau": "land"
+        },
+        {
+          "regio_naam": "Nederland"
+        }
+      ],
+      "group_by": "jaar",
+      "column": "gemiddeld_besteedbaar_inkomen",
+      "set": "tuning"
+    },
+    {
+      "question": "Gemiddeld inkomen van eenoudergezinnen per landsdeel in 2023, zonder studenten",
+      "filters": {
+        "regio_niveau": "landsdeel",
+        "jaar": 2023,
+        "populatie": "excl. studenten",
+        "kenmerk": "Type: Eenoudergezin"
+      },
+      "group_by": "regio_naam",
+      "column": "gemiddeld_besteedbaar_inkomen",
+      "set": "tuning"
+    },
+    {
+      "question": "Mediaan besteedbaar inkomen van huishoudens met een pensioenuitkering per provincie in 2022",
+      "filters": {
+        "regio_niveau": "provincie",
+        "jaar": 2022,
+        "populatie": "incl. studenten",
+        "kenmerk": "Bron: Uitkering pensioen"
+      },
+      "group_by": "regio_naam",
+      "column": "mediaan_besteedbaar_inkomen",
+      "set": "tuning"
+    },
+    {
+      "question": "Hoeveel huishoudens waren er in Amsterdam in 2024?",
+      "filters": {
+        "regio_naam": "Amsterdam",
+        "jaar": 2024,
+        "populatie": "incl. studenten",
+        "kenmerk": "Totaal"
+      },
+      "any_of": [
+        {
+          "regio_niveau": "gemeente"
+        },
+        {}
+      ],
+      "group_by": null,
+      "column": "huishoudens_x1000",
+      "set": "tuning"
+    },
+    {
+      "question": "Gemiddeld besteedbaar inkomen van paren met kinderen in Friesland per jaar",
+      "filters": {
+        "regio_naam": "Fryslân",
+        "populatie": "incl. studenten",
+        "kenmerk": "Type: Paar, met kind(eren)"
+      },
+      "any_of": [
+        {
+          "regio_niveau": "provincie"
+        },
+        {}
+      ],
+      "group_by": "jaar",
+      "column": "gemiddeld_besteedbaar_inkomen",
+      "set": "tuning"
+    },
+    {
+      "question": "Mediaan gestandaardiseerd inkomen per COROP-gebied in 2021 voor huishoudens met een hoofdkostwinner jonger dan 25",
+      "filters": {
+        "regio_niveau": "corop",
+        "jaar": 2021,
+        "populatie": "incl. studenten",
+        "kenmerk": "Hoofdkostwinner: tot 25 jaar"
+      },
+      "group_by": "regio_naam",
+      "column": "mediaan_gestandaardiseerd_inkomen",
+      "set": "tuning"
+    },
+    {
+      "question": "Gemiddeld inkomen per gemeente in Limburg, exclusief studenten",
+      "filters": {
+        "regio_niveau": "gemeente",
+        "provincie": "Limburg",
+        "jaar": 2024,
+        "populatie": "excl. studenten",
+        "kenmerk": "Totaal"
+      },
+      "group_by": "regio_naam",
+      "column": "gemiddeld_besteedbaar_inkomen",
+      "set": "tuning"
+    },
+    {
+      "set": "holdout",
+      "question": "Wat is het gemiddelde besteedbare inkomen in Eindhoven?",
+      "filters": {
+        "regio_naam": "Eindhoven",
+        "jaar": 2024,
+        "populatie": "incl. studenten",
+        "kenmerk": "Totaal"
+      },
+      "any_of": [
+        {
+          "regio_niveau": "gemeente"
+        },
+        {}
+      ],
+      "group_by": null,
+      "column": "gemiddeld_besteedbaar_inkomen"
+    },
+    {
+      "set": "holdout",
+      "question": "Mediaan inkomen per provincie in 2018",
+      "filters": {
+        "regio_niveau": "provincie",
+        "jaar": 2018,
+        "populatie": "incl. studenten",
+        "kenmerk": "Totaal"
+      },
+      "group_by": "regio_naam",
+      "column": "mediaan_besteedbaar_inkomen"
+    },
+    {
+      "set": "holdout",
+      "question": "Hoe veranderde het gemiddelde inkomen van huishoudens met huurtoeslag in Nederland?",
+      "filters": {
+        "populatie": "incl. studenten",
+        "kenmerk": "Woningbezit: huurwoning met huurtoeslag"
+      },
+      "any_of": [
+        {
+          "regio_niveau": "land"
+        },
+        {
+          "regio_naam": "Nederland"
+        }
+      ],
+      "group_by": "jaar",
+      "column": "gemiddeld_besteedbaar_inkomen"
+    },
+    {
+      "set": "holdout",
+      "question": "Gemiddeld gestandaardiseerd inkomen per gemeente in Zuid-Holland in 2022",
+      "filters": {
+        "regio_niveau": "gemeente",
+        "provincie": "Zuid-Holland",
+        "jaar": 2022,
+        "populatie": "incl. studenten",
+        "kenmerk": "Totaal"
+      },
+      "group_by": "regio_naam",
+      "column": "gemiddeld_gestandaardiseerd_inkomen"
+    },
+    {
+      "set": "holdout",
+      "question": "Aantal huishoudens per landsdeel in 2015",
+      "filters": {
+        "regio_niveau": "landsdeel",
+        "jaar": 2015,
+        "populatie": "incl. studenten",
+        "kenmerk": "Totaal"
+      },
+      "group_by": "regio_naam",
+      "column": "huishoudens_x1000"
+    },
+    {
+      "set": "holdout",
+      "question": "Mediaan besteedbaar inkomen van zelfstandigen per provincie",
+      "filters": {
+        "regio_niveau": "provincie",
+        "jaar": 2024,
+        "populatie": "incl. studenten",
+        "kenmerk": "Bron: Inkomen als zelfstandige (totaal)"
+      },
+      "group_by": "regio_naam",
+      "column": "mediaan_besteedbaar_inkomen"
+    },
+    {
+      "set": "holdout",
+      "question": "Gemiddeld inkomen in Den Haag in 2020, zonder studenten",
+      "filters": {
+        "regio_naam": "'s-Gravenhage (gemeente)",
+        "jaar": 2020,
+        "populatie": "excl. studenten",
+        "kenmerk": "Totaal"
+      },
+      "any_of": [
+        {
+          "regio_niveau": "gemeente"
+        },
+        {}
+      ],
+      "group_by": null,
+      "column": "gemiddeld_besteedbaar_inkomen"
+    },
+    {
+      "set": "holdout",
+      "question": "Inkomen van 65-plussers per arbeidsmarktregio in 2023",
+      "filters": {
+        "regio_niveau": "arbeidsmarktregio",
+        "jaar": 2023,
+        "populatie": "incl. studenten",
+        "kenmerk": "Hoofdkostwinner: 65 jaar of ouder"
+      },
+      "group_by": "regio_naam",
+      "column": "gemiddeld_besteedbaar_inkomen"
+    },
+    {
+      "set": "holdout",
+      "question": "Hoe ontwikkelde het mediane inkomen van paren zonder kinderen in Gelderland?",
+      "filters": {
+        "regio_naam": "Gelderland",
+        "populatie": "incl. studenten",
+        "kenmerk": "Type: Paar, zonder kind"
+      },
+      "any_of": [
+        {
+          "regio_niveau": "provincie"
+        },
+        {}
+      ],
+      "group_by": "jaar",
+      "column": "mediaan_besteedbaar_inkomen"
+    },
+    {
+      "set": "holdout",
+      "question": "Gemiddeld besteedbaar inkomen van huishoudens met een werkloosheidsuitkering per provincie in 2021",
+      "filters": {
+        "regio_niveau": "provincie",
+        "jaar": 2021,
+        "populatie": "incl. studenten",
+        "kenmerk": "Bron: Uitkering werkloosheid"
+      },
+      "group_by": "regio_naam",
+      "column": "gemiddeld_besteedbaar_inkomen"
+    },
+    {
+      "set": "hard",
+      "question": "Vergelijk het gemiddelde en mediane inkomen per provincie in 2024",
+      "filters": {
+        "regio_niveau": "provincie",
+        "jaar": 2024,
+        "populatie": "incl. studenten",
+        "kenmerk": "Totaal"
+      },
+      "group_by": "regio_naam",
+      "columns": [
+        "gemiddeld_besteedbaar_inkomen",
+        "mediaan_besteedbaar_inkomen"
+      ],
+      "needs": "extended form"
+    },
+    {
+      "set": "hard",
+      "question": "Gemiddeld inkomen in Nederland in 2024, met en zonder studenten",
+      "filters": {
+        "jaar": 2024,
+        "kenmerk": "Totaal"
+      },
+      "any_of": [
+        {
+          "regio_niveau": "land"
+        },
+        {
+          "regio_naam": "Nederland"
+        }
+      ],
+      "group_by": "populatie",
+      "column": "gemiddeld_besteedbaar_inkomen",
+      "needs": "extended form"
+    },
+    {
+      "set": "hard",
+      "question": "Mediaan inkomen per huishoudkenmerk in Amsterdam in 2023",
+      "filters": {
+        "regio_naam": "Amsterdam",
+        "jaar": 2023,
+        "populatie": "incl. studenten"
+      },
+      "any_of": [
+        {
+          "regio_niveau": "gemeente"
+        },
+        {}
+      ],
+      "group_by": "kenmerk",
+      "column": "mediaan_besteedbaar_inkomen",
+      "needs": "extended form"
+    },
+    {
+      "set": "hard",
+      "question": "Gemiddeld en mediaan gestandaardiseerd inkomen per landsdeel",
+      "filters": {
+        "regio_niveau": "landsdeel",
+        "jaar": 2024,
+        "populatie": "incl. studenten",
+        "kenmerk": "Totaal"
+      },
+      "group_by": "regio_naam",
+      "columns": [
+        "gemiddeld_gestandaardiseerd_inkomen",
+        "mediaan_gestandaardiseerd_inkomen"
+      ],
+      "needs": "extended form"
+    },
+    {
+      "set": "hard",
+      "question": "Hoe ontwikkelde het aantal huishoudens in Flevoland?",
+      "filters": {
+        "regio_naam": "Flevoland",
+        "populatie": "incl. studenten",
+        "kenmerk": "Totaal"
+      },
+      "any_of": [
+        {
+          "regio_niveau": "provincie"
+        },
+        {}
+      ],
+      "group_by": "jaar",
+      "column": "huishoudens_x1000"
+    },
+    {
+      "set": "hard",
+      "question": "Wat verdienen huishoudens met bijstand gemiddeld per provincie in 2019?",
+      "filters": {
+        "regio_niveau": "provincie",
+        "jaar": 2019,
+        "populatie": "incl. studenten",
+        "kenmerk": "Bron: Uitkering sociale voorziening"
+      },
+      "group_by": "regio_naam",
+      "column": "gemiddeld_besteedbaar_inkomen"
+    },
+    {
+      "set": "hard",
+      "question": "Mediaan inkomen van eenpersoonshuishoudens in de gemeente Utrecht, zonder studenten, 2021",
+      "filters": {
+        "regio_naam": "Utrecht (gemeente)",
+        "jaar": 2021,
+        "populatie": "excl. studenten",
+        "kenmerk": "Type: Eenpersoonshuishouden"
+      },
+      "any_of": [
+        {
+          "regio_niveau": "gemeente"
+        },
+        {}
+      ],
+      "group_by": null,
+      "column": "mediaan_besteedbaar_inkomen"
+    },
+    {
+      "set": "hard",
+      "question": "Gemiddeld inkomen per corop-gebied van huishoudens met een hoofdkostwinner van 45 tot 65 jaar in 2020",
+      "filters": {
+        "regio_niveau": "corop",
+        "jaar": 2020,
+        "populatie": "incl. studenten",
+        "kenmerk": "Hoofdkostwinner: 45 tot 65 jaar"
+      },
+      "group_by": "regio_naam",
+      "column": "gemiddeld_besteedbaar_inkomen"
+    },
+    {
+      "set": "hard",
+      "question": "Hoeveel procent van de huishoudens in Zeeland zit in de laagste inkomensgroep?",
+      "filters": {
+        "regio_naam": "Zeeland",
+        "jaar": 2024,
+        "populatie": "incl. studenten",
+        "kenmerk": "Totaal"
+      },
+      "any_of": [
+        {
+          "regio_niveau": "provincie"
+        },
+        {}
+      ],
+      "group_by": null,
+      "column": "pct_inkomensgroep_1",
+      "needs": "extended form"
+    },
+    {
+      "set": "hard",
+      "question": "Gemiddeld inkomen van huishoudens met studiefinanciering per gemeente in Gelderland in 2022",
+      "filters": {
+        "regio_niveau": "gemeente",
+        "provincie": "Gelderland",
+        "jaar": 2022,
+        "populatie": "incl. studenten",
+        "kenmerk": "Bron: Studiefinanciering"
+      },
+      "group_by": "regio_naam",
+      "column": "gemiddeld_besteedbaar_inkomen"
+    }
+  ]
+}

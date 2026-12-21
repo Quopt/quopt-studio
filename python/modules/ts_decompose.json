@@ -1,0 +1,83 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "ts.decompose",
+  "version": "1.0.0",
+  "title": "Decompose time series",
+  "description": "Splits a series into trend, season and remainder with STL (seasonal-trend decomposition by Loess), per group, and measures how strong the trend and the season are (0 to 1).",
+  "aliases": [
+    "STL",
+    "seasonal decomposition",
+    "trend and season",
+    "seasonal adjustment"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The series: one row per period (per group)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "components",
+      "type": "dataset",
+      "description": "Per period: the value, trend, seasonal and remainder; value = trend + seasonal + remainder."
+    },
+    {
+      "name": "strength",
+      "type": "dataset",
+      "description": "Per group: strength of trend and of season, from 0 (none) to 1 (strong)."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "The time column: a number (year) or text such as 2024, 2024Q1, 2024-03 or 2024-03-15."
+      },
+      "value": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column with the values of the series."
+      },
+      "group_by": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Decompose each group separately."
+      },
+      "season": {
+        "type": "integer",
+        "description": "Season length in periods: 12 for months, 4 for quarters, 7 for days in a week. 0: 12 for months, 4 for quarters, none otherwise.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 366
+      },
+      "robust": {
+        "type": "boolean",
+        "default": false,
+        "description": "Robust fitting: outliers do not pull the trend and season along; they end up in the remainder."
+      }
+    },
+    "required": [
+      "time",
+      "value"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "ts_decompose",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

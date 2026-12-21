@@ -1,0 +1,96 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.survival",
+  "version": "1.0.0",
+  "title": "Model survival times",
+  "description": "Time until an event (death, leaving a job, a machine failing, a customer leaving) with censored cases: Kaplan–Meier curves with 95 % intervals, the median, the log-rank test between groups and Cox regression with hazard ratios.",
+  "aliases": [
+    "survival analysis",
+    "Kaplan-Meier",
+    "log-rank test",
+    "Cox regression",
+    "hazard ratio",
+    "time to event",
+    "censoring"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "curve",
+      "type": "dataset",
+      "description": "Per group and time: at risk, events, censored, survival with standard error and 95 % interval."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Per group: rows, events and the median survival time with its interval."
+    },
+    {
+      "name": "tests",
+      "type": "dataset",
+      "description": "The log-rank test and the observed and expected events per group."
+    },
+    {
+      "name": "cox",
+      "type": "dataset",
+      "description": "Cox regression: per predictor the coefficient, hazard ratio with 95 % interval and p, and the proportional hazards check."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "Time until the event or until the case was last seen."
+      },
+      "event": {
+        "type": "string",
+        "format": "column",
+        "description": "1 (or yes) if the event happened at that time, 0 (or no) if the case was censored."
+      },
+      "group": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: compare the curves of these groups."
+      },
+      "predictors": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Optional: predictors for Cox regression."
+      },
+      "confidence": {
+        "type": "number",
+        "description": "Confidence level of the intervals.",
+        "default": 0.95,
+        "minimum": 0.5,
+        "maximum": 0.999
+      }
+    },
+    "required": [
+      "time",
+      "event"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_survival",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.heckman",
+  "version": "1.0.0",
+  "title": "Correct for selection (Heckman)",
+  "description": "Heckman's two-step correction when the outcome is seen only for a selected group (wages only for people who work): a probit for being selected, then the outcome regression with the inverse Mills ratio and corrected standard errors.",
+  "aliases": [
+    "Heckman",
+    "sample selection",
+    "inverse Mills ratio",
+    "selection bias",
+    "two-step",
+    "censored outcome"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "outcome",
+      "type": "dataset",
+      "description": "The corrected outcome equation: per term B, standard error, t (or z), p and 95 % interval, including the inverse Mills ratio."
+    },
+    {
+      "name": "selection",
+      "type": "dataset",
+      "description": "The probit for being selected: per term B, standard error, t (or z), p and 95 % interval."
+    },
+    {
+      "name": "naive_ols",
+      "type": "dataset",
+      "description": "Ordinary regression on the selected rows, to see the bias."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Rows, selected rows, ρ, σ, λ and its p, exclusion restrictions and the probit's pseudo R²."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "outcome": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column, empty where not observed."
+      },
+      "predictors": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Predictors of the outcome."
+      },
+      "selected": {
+        "type": "string",
+        "format": "column",
+        "description": "1 if the outcome is observed, 0 if not."
+      },
+      "selection_predictors": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Predictors of being selected; include at least one that is not a predictor of the outcome. Empty: the outcome's predictors."
+      }
+    },
+    "required": [
+      "outcome",
+      "predictors",
+      "selected"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_heckman",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

@@ -1,0 +1,230 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// This file is part of Quopt Studio. It is dual licensed. You may use it
+// under the terms of:
+//   - the GNU Affero General Public License, version 3, as published by the
+//     Free Software Foundation (see the LICENSE file), or
+//   - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+//
+// Quopt Studio language-model client (MVP step 3): WebGPU check, loading the model
+// in its own Worker (llm-worker.js), and asking it for a workflow under a JSON
+// Schema, so it can only produce JSON of the right shape (ADR-0012, ADR-0015).
+
+import { llmConfig, VENDOR_URL } from "../config.js";
+
+// Is WebGPU there, and which GPU does the browser offer? Never throws.
+export async function checkWebGPU() {
+  if (!globalThis.isSecureContext) {
+    return { ok: false, reason: "WebGPU needs a secure page. Open the app as http://localhost:8000/app/ (not via an IP address or file://)." };
+  }
+  if (!("gpu" in navigator)) {
+    return { ok: false, reason: "This browser has no WebGPU (navigator.gpu is missing). Use a recent Chrome or Edge (version 113 or later) on Windows or macOS, or Firefox 141 or later on Windows." };
+  }
+  let adapter = null;
+  try {
+    // Ask for the fast GPU. Chrome and Edge on Windows ignore this
+    // (crbug.com/369219127): there the Windows graphics setting decides.
+    adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+  } catch (err) {
+    return { ok: false, reason: `WebGPU is present but asking for a GPU failed: ${err.message}` };
+  }
+  if (!adapter) {
+    return { ok: false, reason: "WebGPU is present, but the browser offers no GPU adapter. The GPU or its driver may be blocked; in Chrome or Edge, open chrome://gpu (edge://gpu) and look at the WebGPU line." };
+  }
+  const info = adapter.info ?? {};
+  return {
+    ok: true,
+    f16: adapter.features.has("shader-f16"),
+    gpu: [info.vendor, info.architecture, info.description].filter(Boolean).join(" ") || "unknown GPU",
+    maxBufferMB: Math.round(adapter.limits.maxBufferSize / 2 ** 20),
+    maxStorageMB: Math.round(adapter.limits.maxStorageBufferBindingSize / 2 ** 20),
+  };
+}
+
+export function defaultModel(gpu) {
+  return llmConfig.models.find((m) => !m.needsF16 || gpu.f16) ?? llmConfig.models[0];
+}
+
+export class LanguageModel {
+  #engine = null;
+  #worker = null;
+  #warm = new Set(); // JSON Schemas whose grammar WebLLM has compiled
+
+  constructor() {
+    this.modelId = null;
+  }
+
+  get loaded() {
+    return this.#engine !== null;
+  }
+
+  // onProgress({progress: 0..1, text}) while downloading and compiling.
+  async load(modelId, { onProgress = () => {}, contextTokens = null } = {}) {
+    const had = this.#engine !== null;
+    await this.unload();
+    // The GPU frees the previous model's memory shortly after its Worker ends.
+    // Loading at once made a larger model fail on an integrated GPU (seen
+    // 2026-12-16 switching 1.7B -> 4B: the engine dropped at its first request).
+    if (had) await new Promise((r) => setTimeout(r, 2000));
+    const ready = await fetch(`${VENDOR_URL}models/${modelId}/resolve/main/mlc-chat-config.json`, { method: "HEAD" }).catch(() => null);
+    if (!ready?.ok) throw new Error(`${modelId} is not in vendor/ on this server. Run python app/tools/fetch_vendor.py${modelId.startsWith("Ministral-3-14B") ? " --with-xl" : modelId.includes("8B") ? " --with-8b" : modelId.includes("9B") ? " --with-l" : modelId.includes("q4f32") ? " --f32" : modelId.startsWith("Qwen3.5-") && !modelId.includes("9B") ? " --comparison" : ""} once, then reload.`);
+    const webllm = await import(llmConfig.webllmURL);
+    // WebLLM's own record for this model (context size, GPU memory, ...), with
+    // weights and compiled code taken from this server instead of the internet.
+    // Quopt's own builds (config.js ownBuild, such as XL) are not in that list: their record
+    // is made here from the same facts.
+    const own = llmConfig.models.find((m) => m.id === modelId)?.ownBuild;
+    const rec = own ? { model_id: modelId, model: "", model_lib: own.modelLib, vram_required_MB: own.vramMB, low_resource_required: false, required_features: ["shader-f16"] }
+      : webllm.prebuiltAppConfig.model_list.find((r) => r.model_id === modelId);
+    if (!rec) throw new Error(`${modelId} is not in WebLLM's model list`);
+    const appConfig = {
+      ...webllm.prebuiltAppConfig,
+      model_list: [{ ...rec, model: `${VENDOR_URL}models/${modelId}/`, model_lib: `${VENDOR_URL}model-libs/${rec.model_lib.split("/").pop()}`,
+        // A larger context than WebLLM's 4096 (config.js contextTokens, or ?ctx=N to measure it).
+        ...(contextTokens ? { overrides: { ...(rec.overrides ?? {}), context_window_size: contextTokens } } : {}) }],
+    };
+    this.contextTokens = contextTokens ?? rec.overrides?.context_window_size ?? 4096;
+    this.#worker = new Worker(new URL("./llm-worker.js", import.meta.url), { type: "module", name: "qs-llm" });
+    const failed = new Promise((_, reject) => {
+      this.#worker.addEventListener("message", (ev) => {
+        if (ev.data?.kind === "qs-load-error") reject(new Error(`the model Worker could not load WebLLM: ${ev.data.message}`));
+      });
+      this.#worker.addEventListener("error", (ev) => reject(new Error(`the model Worker failed: ${ev.message || "see the console"}`)));
+    });
+    try {
+      this.#engine = await Promise.race([
+        webllm.CreateWebWorkerMLCEngine(this.#worker, modelId, { appConfig, initProgressCallback: onProgress }),
+        failed,
+      ]);
+    } catch (err) {
+      await this.unload();
+      throw err;
+    }
+    this.modelId = modelId;
+  }
+
+  // Generate a workflow. onText(fullTextSoFar) while tokens arrive.
+  // Returns {text, usage, seconds, finishReason}.
+  // followUp: true continues the previous conversation (WebLLM then reuses its
+  // KV cache and only processes the new messages); false starts fresh.
+  //
+  // Note on responsiveness: the model and the browser's own drawing share the
+  // GPU. On a laptop's integrated GPU the whole browser can freeze while the
+  // model works. Measured 2026-12-16: no long JavaScript tasks and timers on
+  // time, but frame gaps of 350 ms during generation and up to 4 s while the
+  // prompt is processed. Pausing for a frame between tokens (tried) made it
+  // slower without helping, so the fix is a dedicated GPU (README) or a
+  // smaller model, not code here.
+  async complete(messages, schema, { onText = () => {}, followUp = false, maxTokens = null } = {}) {
+    if (!this.#engine) throw new Error("load the model first");
+    const t0 = performance.now();
+    // No explicit resetChat(): WebLLM starts afresh by itself when the messages
+    // do not continue its current conversation, and an explicit reset after a
+    // grammar was compiled breaks WebLLM 0.2.89 ("Cannot pass deleted object
+    // as a pointer of type GrammarMatcher", seen 2026-12-16).
+    void followUp;
+    const stream = await this.#run(() => this.#engine.chat.completions.create({
+      messages,
+      temperature: 0, // deterministic: the same question gives the same workflow
+      max_tokens: maxTokens ?? llmConfig.maxTokens, // each task its own room (context-budget.js ANSWER_RESERVE)
+      stream: true,
+      stream_options: { include_usage: true },
+      ...(schema ? { response_format: { type: "json_object", schema: JSON.stringify(schema) } } : {}), // schema null: plain text
+      ...this.#extra(),
+    }));
+    let text = "";
+    let usage = null;
+    let finishReason = null;
+    try {
+      for await (const chunk of stream) {
+      const choice = chunk.choices?.[0];
+      if (choice?.delta?.content) {
+        text += choice.delta.content;
+        onText(text);
+      }
+      if (choice?.finish_reason) finishReason = choice.finish_reason;
+      if (chunk.usage) usage = chunk.usage;
+      }
+    } catch (err) {
+      await this.#run(() => Promise.reject(err)); // marks the engine as broken if it is that WebLLM error
+    }
+    return { text, usage, finishReason, seconds: (performance.now() - t0) / 1000 };
+  }
+
+  // Qwen3 models answer without their "thinking" phase (config.js, noThinking).
+  #extra() {
+    const m = llmConfig.models.find((x) => x.id === this.modelId);
+    return m?.noThinking ? { extra_body: { enable_thinking: false } } : {};
+  }
+
+  // Prepare the model for an answer format and measure this device, in one
+  // request that ends normally (a full answer to a short test question).
+  // WebLLM compiles the grammar for the schema and keeps it. Earlier this was a
+  // one-token request plus a 24-token probe; requests cut off by max_tokens
+  // ("length") made the next request fail now and then with "Cannot pass
+  // deleted object as a pointer of type GrammarMatcher" (WebLLM 0.2.89).
+  async prepare(messages, schema) {
+    if (!this.#engine) throw new Error("load the model first");
+    const key = JSON.stringify(schema);
+    const t0 = performance.now();
+    const r = await this.#run(() => this.#engine.chat.completions.create({
+      messages,
+      max_tokens: llmConfig.maxTokens,
+      temperature: 0,
+      response_format: { type: "json_object", schema: key },
+      ...this.#extra(),
+    }));
+    this.#warm.add(key);
+    const x = r.usage?.extra ?? {};
+    const grammarSeconds = x.grammar_init_s ?? 0;
+    return {
+      text: r.choices?.[0]?.message?.content ?? "",
+      finishReason: r.choices?.[0]?.finish_reason,
+      seconds: (performance.now() - t0) / 1000,
+      grammarSeconds,
+      promptTokens: r.usage?.prompt_tokens,
+      answerTokensSeen: r.usage?.completion_tokens,
+      prefillSeconds: (x.time_to_first_token_s ?? NaN) - grammarSeconds,
+      decodePerSecond: x.decode_tokens_per_s || NaN,
+    };
+  }
+
+  isWarm(schema) {
+    return this.#warm.has(JSON.stringify(schema));
+  }
+
+  // WebLLM 0.2.89 sometimes loses its internal state ("deleted object",
+  // "already been disposed"). Then the engine cannot answer any more; the
+  // caller reloads the model (see workflow.js) instead of showing the error.
+  broken = false;
+  async #run(fn) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (/deleted object|already been disposed|GrammarMatcher/i.test(String(err?.message ?? err))) this.broken = true;
+      throw err;
+    }
+  }
+
+  stop() {
+    this.#engine?.interruptGenerate();
+  }
+
+  async unload() {
+    const e = this.#engine;
+    this.#engine = null;
+    this.#warm = new Set();
+    this.broken = false;
+    this.modelId = null;
+    try {
+      await e?.unload();
+    } catch { /* Worker may be gone already */ }
+    this.#worker?.terminate();
+    this.#worker = null;
+  }
+}

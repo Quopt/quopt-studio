@@ -1,0 +1,101 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.seat_allocation",
+  "version": "1.0.0",
+  "title": "Allocate seats",
+  "description": "Turns votes into seats with D'Hondt, Sainte-Laguë, largest remainder (Hare or Droop quota) or the Dutch Tweede Kamer rules, with an optional threshold and list combinations; gives the Gallagher index of disproportionality and the effective number of parties.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "seats",
+      "type": "dataset",
+      "description": "One row per party: votes, vote share, seats, seat share and whether it passed the threshold."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Seats, votes, quota, Gallagher index and the effective number of parties by votes and by seats."
+    },
+    {
+      "name": "steps",
+      "type": "dataset",
+      "description": "How the seats were handed out: one row per seat with the party and the quotient or remainder that won it."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "party": {
+        "type": "string",
+        "format": "column",
+        "description": "The column with the party (or list) names."
+      },
+      "votes": {
+        "type": "string",
+        "format": "column",
+        "description": "The column with the votes per party."
+      },
+      "seats": {
+        "type": "integer",
+        "description": "Seats to fill.",
+        "default": 150,
+        "minimum": 1,
+        "maximum": 10000
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "dhondt",
+          "sainte_lague",
+          "hare",
+          "droop",
+          "dutch"
+        ],
+        "default": "dhondt",
+        "description": "dhondt and sainte_lague: highest averages. hare and droop: largest remainder. dutch: full seats by the quota, remainder seats by highest averages, threshold one quota (Tweede Kamer since 2017)."
+      },
+      "threshold": {
+        "type": "number",
+        "description": "Minimum share of the votes in % to take part (0 = none). With dutch the threshold is one quota.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 50
+      },
+      "combination": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: a column naming the list combination of each party; a combination first competes as one list.",
+        "default": ""
+      }
+    },
+    "required": [
+      "party",
+      "votes"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_seat_allocation"
+  },
+  "aliases": [
+    "seats",
+    "seat allocation",
+    "d'hondt",
+    "dhondt",
+    "sainte-lague",
+    "election",
+    "apportionment",
+    "largest remainder",
+    "gallagher"
+  ]
+}

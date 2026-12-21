@@ -1,0 +1,53 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "io.json_source",
+  "version": "1.0.0",
+  "title": "Read JSON or web API",
+  "description": "Reads JSON into a table: a file, or the answer of a web API (an address ending in #json-pages is followed page by page). The records are found by themselves or at a record path; nested objects become columns such as address.city.",
+  "aliases": [
+    "JSON",
+    "REST API",
+    "web API",
+    "JSON lines",
+    "read json"
+  ],
+  "kind": "source",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "One row per record, one column per field."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "The JSON file; for a source in the model file the page fills this in from the data name."
+      },
+      "record_path": {
+        "type": "string",
+        "default": "",
+        "description": "Where the list of records is, as a dotted path (for example data.items). Empty: found by itself."
+      },
+      "flatten": {
+        "type": "boolean",
+        "default": true,
+        "description": "Turn nested objects into columns (address.city); off: keep them as JSON text."
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "io_json_source"
+  }
+}

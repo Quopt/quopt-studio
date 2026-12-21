@@ -1,0 +1,105 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "viz.dashboard",
+  "version": "1.0.0",
+  "title": "Make dashboard",
+  "description": "A page of charts and tables from the pipeline's results on a grid, with filters a reader can set; shown in the step pane and downloadable as one HTML file.",
+  "aliases": [
+    "dashboard",
+    "overview page",
+    "charts page",
+    "KPI page",
+    "report page"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [],
+  "outputs": [
+    {
+      "name": "layout",
+      "type": "dataset",
+      "description": "Per item its step, output, caption, and place on the grid (row, column, width)."
+    },
+    {
+      "name": "filters",
+      "type": "dataset",
+      "description": "The filter columns."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "default": "Dashboard",
+        "description": "Title of the dashboard."
+      },
+      "items": {
+        "type": "array",
+        "default": [],
+        "description": "The results to show, in order: a step, which of its outputs (empty: its first; a chart step: its chart), a caption and a width in columns.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "step": {
+              "type": "string",
+              "description": "The id of a step in this pipeline."
+            },
+            "output": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Which output of the step; empty: the first."
+            },
+            "caption": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Caption above the item."
+            },
+            "width": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 3,
+              "description": "How many columns the item spans (1 to 3)."
+            }
+          },
+          "required": [
+            "step"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "filters": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Columns a reader can filter on; tables with that column show only the chosen value."
+      },
+      "columns": {
+        "type": "integer",
+        "description": "Columns of the grid (1 to 3).",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 3
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "viz_dashboard"
+  }
+}

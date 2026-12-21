@@ -1,0 +1,79 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.correlation",
+  "version": "1.0.0",
+  "title": "Correlate columns",
+  "description": "Correlation between every pair of columns, with its p-value and the number of rows used: Pearson for straight-line relations, Spearman or Kendall for ranks. Missing values pairwise (every pair uses all rows it can) or listwise (only rows complete in all columns).",
+  "aliases": [
+    "correlation",
+    "pearson",
+    "spearman",
+    "kendall",
+    "correlation matrix"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "pairs",
+      "type": "dataset",
+      "description": "One row per pair of columns: r, p-value (two-sided), n."
+    },
+    {
+      "name": "matrix",
+      "type": "dataset",
+      "description": "The correlations as a square table, one row and one column per column."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "columns": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The number columns to correlate (at least two)."
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "pearson",
+          "spearman",
+          "kendall"
+        ],
+        "default": "pearson",
+        "description": "pearson: straight-line relation of the values. spearman: of their ranks (also for ordinal data). kendall: concordant against discordant pairs."
+      },
+      "missing": {
+        "type": "string",
+        "enum": [
+          "pairwise",
+          "listwise"
+        ],
+        "default": "pairwise",
+        "description": "pairwise: each pair uses all rows with both values. listwise: only rows with a value in every column."
+      }
+    },
+    "required": [
+      "columns"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_correlation",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

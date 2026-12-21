@@ -1,0 +1,81 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "code.python",
+  "version": "1.0.0",
+  "title": "Run Python code",
+  "description": "A step of your own in Python: the connected tables come in as dicts of NumPy columns, and the table you put in `result` goes out. It runs only after you approved the code on this computer.",
+  "aliases": [
+    "python code",
+    "custom step",
+    "own code",
+    "script",
+    "write code"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The first table: `data` in the code."
+    },
+    {
+      "name": "data2",
+      "type": "dataset",
+      "optional": true,
+      "description": "Table 2 (optional): `data2` in the code."
+    },
+    {
+      "name": "data3",
+      "type": "dataset",
+      "optional": true,
+      "description": "Table 3 (optional): `data3` in the code."
+    },
+    {
+      "name": "data4",
+      "type": "dataset",
+      "optional": true,
+      "description": "Table 4 (optional): `data4` in the code."
+    },
+    {
+      "name": "data5",
+      "type": "dataset",
+      "optional": true,
+      "description": "Table 5 (optional): `data5` in the code."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The table the code put in result."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "code": {
+        "type": "string",
+        "default": "",
+        "description": "The Python code. data (and data2 … data5) are dicts of columns; set result to a dict of columns or a list of row dicts. Example: result = {'region': data['region'], 'income_k': data['income'] / 1000}",
+        "format": "code"
+      },
+      "approved": {
+        "type": "boolean",
+        "default": false,
+        "description": "Set by the page when you approve this exact code on this computer; a model file cannot set it.",
+        "readOnly": true
+      }
+    },
+    "required": [
+      "code"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "code_python"
+  }
+}

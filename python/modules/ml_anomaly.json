@@ -1,0 +1,96 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "ml.anomaly",
+  "version": "1.0.0",
+  "title": "Detect anomalies",
+  "description": "Flags unusual rows over several number columns with an isolation forest or a robust z-score (median and MAD), and lists the most unusual ones.",
+  "aliases": [
+    "anomaly detection",
+    "outlier detection",
+    "isolation forest",
+    "unusual rows",
+    "fraud signals"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows, one per case."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows with an anomaly score and a 0/1 anomaly flag."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Rows checked, rows flagged and the threshold."
+    },
+    {
+      "name": "top",
+      "type": "dataset",
+      "description": "The most unusual flagged rows (row number, score, and for robust z the column that stands out most)."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "features": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The number columns to look at together."
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "isolation_forest",
+          "robust_z"
+        ],
+        "default": "isolation_forest",
+        "description": "isolation_forest or robust_z."
+      },
+      "expected_share": {
+        "type": "number",
+        "description": "Share of rows you expect to be unusual; that share is flagged.",
+        "default": 0.05,
+        "minimum": 0.001,
+        "maximum": 0.49
+      },
+      "threshold": {
+        "type": "number",
+        "description": "robust_z only: flag rows whose largest |z| is above this (3.5 is common). 0: use the expected share.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 100
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Random seed: the same seed gives the same result.",
+        "default": 1,
+        "minimum": 0,
+        "maximum": 2147483647
+      }
+    },
+    "required": [
+      "features"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "ml_anomaly",
+    "packages": [
+      "scikit-learn"
+    ]
+  }
+}

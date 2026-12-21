@@ -1,0 +1,759 @@
+{
+ "comment": "Every third-party part of Quopt Studio: what it is, its licence, and where it sits. Checked by python/tools/check_licenses.py against the policy in Docs/02-adr/ADR-0025_dependency_license_policy.md. Add an entry here BEFORE a new package, library, model or data set is used.",
+ "components": [
+  {
+   "name": "Pyodide",
+   "version": "314.0.8",
+   "kind": "js",
+   "scope": "shipped",
+   "license": "MPL-2.0",
+   "source": "https://github.com/pyodide/pyodide (npm package pyodide)",
+   "license_file": "licenses/MPL-2.0.txt",
+   "files": [
+    "vendor/pyodide/*/pyodide.mjs",
+    "vendor/pyodide/*/pyodide.asm.mjs",
+    "vendor/pyodide/*/pyodide.asm.wasm",
+    "vendor/pyodide/*/pyodide-lock.json"
+   ]
+  },
+  {
+   "name": "CPython standard library (in Pyodide)",
+   "version": "3.14",
+   "kind": "python",
+   "scope": "shipped",
+   "license": "PSF-2.0",
+   "source": "https://www.python.org",
+   "license_file": "licenses/Python-PSF-2.0.txt",
+   "files": [
+    "vendor/pyodide/*/python_stdlib.zip"
+   ]
+  },
+  {
+   "name": "NumPy",
+   "version": "2.4.6",
+   "kind": "python-wheel",
+   "package": "numpy",
+   "scope": "shipped",
+   "license": "BSD-3-Clause",
+   "source": "https://numpy.org (Pyodide build)",
+   "license_file": "licenses/numpy-LICENSE.txt",
+   "notes": "Bundles parts under BSD-3-Clause, MIT, 0BSD and Apache-2.0; their texts are in the wheel (numpy-*.dist-info/licenses/).",
+   "files": [
+    "vendor/pyodide/*/numpy-*.whl"
+   ]
+  },
+  {
+   "name": "DuckDB",
+   "version": "1.5.1",
+   "kind": "python-wheel",
+   "package": "duckdb",
+   "scope": "shipped",
+   "license": "MIT",
+   "source": "https://duckdb.org (Pyodide build)",
+   "license_file": "licenses/duckdb-LICENSE.txt",
+   "files": [
+    "vendor/pyodide/*/duckdb-*.whl"
+   ]
+  },
+  {
+   "name": "SciPy",
+   "version": "1.18.0",
+   "kind": "python-wheel",
+   "package": "scipy",
+   "scope": "shipped",
+   "license": "BSD-3-Clause",
+   "source": "https://scipy.org (Pyodide build)",
+   "license_file": "licenses/scipy-LICENSE.txt",
+   "notes": "Bundled parts (uarray, ducc fft, DOP integrators, Qhull) are under BSD-style or Qhull's permissive licence; their texts are in the wheel. Tests and distributions of the Phase 1 statistics steps (A17); loaded only when a pipeline uses such a step.",
+   "files": [
+    "vendor/pyodide/*/scipy-*.whl"
+   ]
+  },
+  {
+   "name": "statsmodels",
+   "version": "0.14.6",
+   "kind": "python-wheel",
+   "package": "statsmodels",
+   "scope": "shipped",
+   "license": "BSD-3-Clause",
+   "source": "https://www.statsmodels.org (Pyodide build)",
+   "license_file": "licenses/statsmodels-LICENSE.txt",
+   "notes": "Regression, ANOVA and post-hoc tests of the Phase 1 steps (A17); loaded only when a pipeline uses such a step.",
+   "files": [
+    "vendor/pyodide/*/statsmodels-*.whl"
+   ]
+  },
+  {
+   "name": "pandas",
+   "version": "3.0.2",
+   "kind": "python-wheel",
+   "package": "pandas",
+   "scope": "shipped",
+   "license": "BSD-3-Clause",
+   "source": "https://pandas.pydata.org (Pyodide build)",
+   "license_file": "licenses/pandas-LICENSE.txt",
+   "notes": "Dependency of statsmodels; not used for data handling (DuckDB and NumPy do that).",
+   "files": [
+    "vendor/pyodide/*/pandas-*.whl"
+   ]
+  },
+  {
+   "name": "patsy",
+   "version": "1.0.2",
+   "kind": "python-wheel",
+   "package": "patsy",
+   "scope": "shipped",
+   "license": "BSD-2-Clause",
+   "source": "https://github.com/pydata/patsy",
+   "license_file": "licenses/patsy-LICENSE.txt",
+   "notes": "Dependency of statsmodels. A few parts are under the PSF licence, as stated in its licence file.",
+   "files": [
+    "vendor/pyodide/*/patsy-*.whl"
+   ]
+  },
+  {
+   "name": "packaging",
+   "version": "26.1",
+   "kind": "python-wheel",
+   "package": "packaging",
+   "scope": "shipped",
+   "license": "BSD-2-Clause",
+   "source": "https://github.com/pypa/packaging",
+   "license_file": "licenses/packaging-LICENSE.txt",
+   "notes": "Dual licensed Apache-2.0 OR BSD-2-Clause; used under BSD-2-Clause. Dependency of statsmodels.",
+   "files": [
+    "vendor/pyodide/*/packaging-*.whl"
+   ]
+  },
+  {
+   "name": "scikit-learn",
+   "version": "1.8.0",
+   "kind": "python-wheel",
+   "package": "scikit-learn",
+   "import": "sklearn",
+   "scope": "shipped",
+   "license": "BSD-3-Clause",
+   "source": "https://scikit-learn.org (Pyodide build)",
+   "license_file": "licenses/scikit-learn-LICENSE.txt",
+   "notes": "Machine-learning steps of Phase 2 (A19): train, evaluate, score, cluster, explain, anomaly, tune. Bundles array-api-compat and array-api-extra under MIT, both in the licence file. Loaded only when a pipeline uses such a step.",
+   "files": [
+    "vendor/pyodide/*/scikit_learn-*.whl"
+   ]
+  },
+  {
+   "name": "joblib",
+   "version": "1.5.3",
+   "kind": "python-wheel",
+   "package": "joblib",
+   "scope": "shipped",
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/joblib/joblib",
+   "license_file": "licenses/joblib-LICENSE.txt",
+   "notes": "Dependency of scikit-learn.",
+   "files": [
+    "vendor/pyodide/*/joblib-*.whl"
+   ]
+  },
+  {
+   "name": "threadpoolctl",
+   "version": "3.6.0",
+   "kind": "python-wheel",
+   "package": "threadpoolctl",
+   "scope": "shipped",
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/joblib/threadpoolctl",
+   "license_file": "licenses/threadpoolctl-LICENSE.txt",
+   "notes": "Dependency of scikit-learn.",
+   "files": [
+    "vendor/pyodide/*/threadpoolctl-*.whl"
+   ]
+  },
+  {
+   "name": "python-dateutil",
+   "version": "2.9.0.post0",
+   "kind": "python-wheel",
+   "package": "python-dateutil",
+   "scope": "shipped",
+   "license": "Apache-2.0",
+   "source": "https://github.com/dateutil/dateutil",
+   "license_file": "licenses/python-dateutil-LICENSE.txt",
+   "notes": "Apache-2.0 for newer code, BSD-3-Clause for older code (both texts in its licence file). Dependency of pandas.",
+   "files": [
+    "vendor/pyodide/*/python_dateutil-*.whl"
+   ]
+  },
+  {
+   "name": "pytz",
+   "version": "2026.1.post1",
+   "kind": "python-wheel",
+   "package": "pytz",
+   "scope": "shipped",
+   "license": "MIT",
+   "source": "https://pythonhosted.org/pytz",
+   "license_file": "licenses/pytz-LICENSE.txt",
+   "notes": "Dependency of pandas.",
+   "files": [
+    "vendor/pyodide/*/pytz-*.whl"
+   ]
+  },
+  {
+   "name": "six",
+   "version": "1.17.0",
+   "kind": "python-wheel",
+   "package": "six",
+   "scope": "shipped",
+   "license": "MIT",
+   "source": "https://github.com/benjaminp/six",
+   "license_file": "licenses/six-LICENSE.txt",
+   "notes": "Dependency of python-dateutil.",
+   "files": [
+    "vendor/pyodide/*/six-*.whl"
+   ]
+  },
+  {
+   "name": "WebLLM",
+   "version": "0.2.89",
+   "kind": "js",
+   "scope": "shipped",
+   "license": "Apache-2.0",
+   "source": "https://github.com/mlc-ai/web-llm (npm package @mlc-ai/web-llm)",
+   "license_file": "licenses/Apache-2.0.txt",
+   "files": [
+    "vendor/web-llm/*/index.js"
+   ]
+  },
+  {
+   "name": "MLC compiled model libraries",
+   "kind": "wasm",
+   "scope": "shipped",
+   "license": "Apache-2.0",
+   "source": "https://github.com/mlc-ai/binary-mlc-llm-libs",
+   "license_file": "licenses/Apache-2.0.txt",
+   "files": [
+    "vendor/model-libs/*.wasm"
+   ]
+  },
+  {
+   "name": "Qwen3 1.7B",
+   "kind": "model",
+   "scope": "shipped",
+   "license": "Apache-2.0",
+   "models": [
+    "Qwen3-1.7B-q4f16_1-MLC",
+    "Qwen3-1.7B-q4f32_1-MLC"
+   ],
+   "source": "Qwen team, Alibaba Cloud; MLC conversion https://huggingface.co/mlc-ai",
+   "license_file": "licenses/Apache-2.0.txt",
+   "files": [
+    "vendor/models/Qwen3-1.7B-*/**"
+   ]
+  },
+  {
+   "name": "Qwen3 4B",
+   "kind": "model",
+   "scope": "shipped",
+   "license": "Apache-2.0",
+   "models": [
+    "Qwen3-4B-q4f16_1-MLC"
+   ],
+   "source": "Qwen team, Alibaba Cloud; MLC conversion https://huggingface.co/mlc-ai",
+   "license_file": "licenses/Apache-2.0.txt",
+   "files": [
+    "vendor/models/Qwen3-4B-*/**"
+   ]
+  },
+  {
+   "name": "Qwen3 8B",
+   "kind": "model",
+   "scope": "shipped",
+   "license": "Apache-2.0",
+   "models": [
+    "Qwen3-8B-q4f16_1-MLC"
+   ],
+   "source": "Qwen team, Alibaba Cloud; MLC conversion https://huggingface.co/mlc-ai",
+   "license_file": "licenses/Apache-2.0.txt",
+   "files": [
+    "vendor/models/Qwen3-8B-*/**"
+   ]
+  },
+  {
+   "name": "Qwen3.5 2B, 4B and 9B",
+   "kind": "model",
+   "scope": "shipped",
+   "license": "Apache-2.0",
+   "models": [
+    "Qwen3.5-2B-q4f16_1-MLC",
+    "Qwen3.5-4B-q4f16_1-MLC",
+    "Qwen3.5-9B-q4f16_1-MLC"
+   ],
+   "source": "Qwen team, Alibaba Cloud; MLC conversion https://huggingface.co/mlc-ai",
+   "license_file": "licenses/Apache-2.0.txt",
+   "files": [
+    "vendor/models/Qwen3.5-*/**"
+   ]
+  },
+  {
+   "name": "World3 model data",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-Facts",
+   "source": "Meadows et al., The Limits to Growth (1972) and Dynamics of Growth in a Finite World (1974)",
+   "notes": "Parameters, tables and initial values of World3, embedded in models/world3.qs. Facts and numbers, not code: Quopt Studio rebuilds the model itself (inspiration, no code taken)."
+  },
+  {
+   "name": "pytest",
+   "kind": "python",
+   "package": "pytest",
+   "scope": "test",
+   "license": "MIT",
+   "source": "https://pytest.org"
+  },
+  {
+   "name": "axe-core",
+   "version": "4.14.1",
+   "kind": "js",
+   "package": "axe-core",
+   "scope": "test",
+   "license": "MPL-2.0",
+   "source": "https://github.com/dequelabs/axe-core (npm)",
+   "notes": "Accessibility scan in the tests (ADR-0029); not shipped."
+  },
+  {
+   "name": "puppeteer-core",
+   "version": "26.3.0",
+   "kind": "js",
+   "package": "puppeteer-core",
+   "scope": "test",
+   "license": "Apache-2.0",
+   "source": "https://github.com/puppeteer/puppeteer (npm)",
+   "notes": "Drives a local Chrome or Edge for the accessibility scan (ADR-0029); not shipped."
+  },
+  {
+   "name": "playwright-core",
+   "version": "1.66.1",
+   "kind": "js",
+   "package": "playwright-core",
+   "scope": "test",
+   "license": "Apache-2.0",
+   "source": "https://github.com/microsoft/playwright (npm)",
+   "notes": "Drives Playwright's WebKit build (Safari's engine) in test/browser/browsers.mjs, as the owner has no Apple device (2026-12-18); the WebKit browser is downloaded by `npx playwright install webkit` into the user's cache; not shipped."
+  },
+  {
+   "name": "playwright",
+   "version": "1.66.1",
+   "kind": "js",
+   "package": "playwright",
+   "scope": "test",
+   "license": "Apache-2.0",
+   "source": "https://github.com/microsoft/playwright (npm)",
+   "notes": "Drives Playwright's WebKit build (Safari's engine) in test/browser/browsers.mjs, as the owner has no Apple device (2026-12-18); the WebKit browser is downloaded by `npx playwright install webkit` into the user's cache; not shipped."
+  },
+  {
+   "name": "@guidepup/guidepup",
+   "version": "0.41.0",
+   "kind": "js",
+   "package": "@guidepup/guidepup",
+   "scope": "test",
+   "license": "MIT",
+   "source": "https://github.com/guidepup/guidepup (npm)",
+   "notes": "Drives NVDA for the NVDA smoke test (test/a11y/nvda.mjs, Windows only, installed with --no-save); its dependencies debug, plist, dbus-native, xml2js, xmlbuilder (MIT) and sax (ISC) were checked 2026-12-18; not shipped."
+  },
+  {
+   "name": "@guidepup/setup",
+   "version": "0.30.0",
+   "kind": "js",
+   "package": "@guidepup/setup",
+   "scope": "test",
+   "license": "MIT",
+   "source": "https://github.com/guidepup/setup (npm)",
+   "notes": "One-time setup of the machine for Guidepup (npx); not shipped."
+  },
+  {
+   "name": "CBS open data",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "Centraal Bureau voor de Statistiek, https://www.cbs.nl",
+   "terms": "https://www.cbs.nl/en-gb/about-us/website/copyright",
+   "providers": [
+    "CBS"
+   ],
+   "hosts": [
+    "dataportal.cbs.nl",
+    "opendata.cbs.nl",
+    "odata4.cbs.nl",
+    "datasets.cbs.nl"
+   ],
+   "notes": "Tables of StatLine and the CBS dataportal: the dataset catalogue (data/catalog.json, data/datasets.json), the example models rich_and_poor.qs and excel_in_out.qs, and the test data in test/data and test/fixtures/cbs.qs. Attribution: Source: CBS."
+  },
+  {
+   "name": "Eurostat",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "European Commission, Eurostat, https://ec.europa.eu/eurostat",
+   "terms": "https://ec.europa.eu/eurostat/about-us/policies/copyright",
+   "providers": [
+    "Eurostat"
+   ],
+   "hosts": [
+    "ec.europa.eu"
+   ],
+   "sdmx_profile": "ESTAT",
+   "notes": "Read over SDMX by io.sdmx_source (app/workspace/sdmx.js); Commission Decision 2011/833/EU, reuse under CC BY 4.0. Attribution: Source: Eurostat."
+  },
+  {
+   "name": "OECD Data Explorer",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "OECD, https://data-explorer.oecd.org",
+   "terms": "https://www.oecd.org/en/about/terms-conditions.html",
+   "providers": [
+    "OECD"
+   ],
+   "hosts": [
+    "sdmx.oecd.org"
+   ],
+   "sdmx_profile": "OECD",
+   "notes": "Read over SDMX by io.sdmx_source; OECD data are CC BY 4.0 since 1 July 2024. Attribution: Source: OECD."
+  },
+  {
+   "name": "ILOSTAT",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "International Labour Organization, https://ilostat.ilo.org",
+   "terms": "https://ilostat.ilo.org/about/terms-of-use/",
+   "providers": [
+    "ILO"
+   ],
+   "hosts": [
+    "sdmx.ilo.org"
+   ],
+   "sdmx_profile": "ILO",
+   "notes": "Read over SDMX by io.sdmx_source. Attribution: Source: ILOSTAT."
+  },
+  {
+   "name": "PyWorld3",
+   "kind": "python",
+   "scope": "private-test",
+   "license": "CeCILL-2.1",
+   "source": "https://github.com/cvanwynsberghe/pyworld3",
+   "notes": "Reference implementation for World3 tests only: run as a black box, code never read or copied. Stays in the private workspace, never in the app or the public repository.",
+   "paths": [
+    "test/reference/pyworld3",
+    "test/reference/sim_world3"
+   ]
+  },
+  {
+   "name": "ECB Data Portal",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-ECB-reuse-with-attribution",
+   "source": "European Central Bank, https://data.ecb.europa.eu",
+   "terms": "https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html",
+   "providers": [
+    "ECB"
+   ],
+   "hosts": [
+    "data-api.ecb.europa.eu"
+   ],
+   "sdmx_profile": "ECB",
+   "notes": "Read over SDMX by io.sdmx_source. Reuse allowed, also commercially, when the ECB is quoted as the source. Attribution: Source: ECB."
+  },
+  {
+   "name": "ABS Data API",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "Australian Bureau of Statistics, https://www.abs.gov.au",
+   "terms": "https://www.abs.gov.au/website-privacy-copyright-and-disclaimer",
+   "providers": [
+    "ABS"
+   ],
+   "hosts": [
+    "data.api.abs.gov.au"
+   ],
+   "sdmx_profile": "ABS",
+   "notes": "Read over SDMX by io.sdmx_source. Attribution: Source: ABS (changed: Based on ABS data)."
+  },
+  {
+   "name": "Statistics Norway StatBank",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "Statistisk sentralbyrå, https://www.ssb.no",
+   "terms": "https://www.ssb.no/en/diverse/lisens",
+   "providers": [
+    "SSB"
+   ],
+   "hosts": [
+    "data.ssb.no"
+   ],
+   "notes": "Read over PxWebApi 2 (JSON-stat) by jsonstat.js. Attribution: Source: Statistics Norway."
+  },
+  {
+   "name": "Statistics Denmark StatBank",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "Danmarks Statistik, https://www.dst.dk",
+   "terms": "https://www.dst.dk/en/Statistik/brug-statistikken/kildeangivelse",
+   "providers": [
+    "DST"
+   ],
+   "hosts": [
+    "api.statbank.dk"
+   ],
+   "notes": "Read over the StatBank API (JSON-stat 1.0) by jsonstat.js. CC BY 4.0, commercial use allowed; credit: Source: Statistics Denmark; processed figures: own calculations based on data from Statistics Denmark. The logo is not covered."
+  },
+  {
+   "name": "Statistics Sweden Statistical Database",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC0-1.0",
+   "source": "Statistiska centralbyrån, https://www.scb.se",
+   "terms": "https://www.scb.se/en/services/open-data-api",
+   "providers": [
+    "SCB"
+   ],
+   "hosts": [
+    "statistikdatabasen.scb.se"
+   ],
+   "notes": "Read over PxWebApi 2 (JSON-stat) by jsonstat.js. CC0; credit suggested: Source: Statistics Sweden. Tables of other agencies in the database name that agency."
+  },
+  {
+   "name": "CSO Ireland PxStat",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "Central Statistics Office, https://www.cso.ie",
+   "terms": "https://www.cso.ie/en/aboutus/whoweare/copyrightpolicy/",
+   "providers": [
+    "CSO"
+   ],
+   "hosts": [
+    "ws.cso.ie"
+   ],
+   "notes": "Read as JSON-stat by jsonstat.js. Attribution: Source: CSO Ireland."
+  },
+  {
+   "name": "CBS Gebiedsindelingen (generalised boundaries)",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "Statistics Netherlands (CBS), via PDOK, https://api.pdok.nl/cbs/gebiedsindelingen/ogc/v1",
+   "terms": "https://creativecommons.org/licenses/by/4.0/",
+   "providers": [
+    "CBS"
+   ],
+   "files": [
+    "app/geo/municipality_*.json",
+    "app/geo/province_*.json",
+    "app/geo/corop_*.json"
+   ],
+   "notes": "Municipality, province and COROP boundaries 2024-2026, simplified by python/tools/make_geo.py for viz.map. Attribution on every map: Boundaries: CBS, <year>, CC BY 4.0."
+  },
+  {
+   "name": "Natural Earth Admin 0 countries",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-PublicDomain",
+   "source": "Natural Earth, https://www.naturalearthdata.com (GeoJSON from github.com/nvkelso/natural-earth-vector)",
+   "terms": "https://www.naturalearthdata.com/about/terms-of-use/",
+   "providers": [
+    "Natural Earth"
+   ],
+   "files": [
+    "app/geo/country_*.json"
+   ],
+   "notes": "Country boundaries of Europe (1:50m) and the world (1:50m), simplified by python/tools/make_geo.py countries for viz.map. Public domain; the maps still say: Boundaries: Natural Earth (public domain)."
+  },
+  {
+   "name": "palmerpenguins",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC0-1.0",
+   "source": "Horst, Hill & Gorman (2020), palmerpenguins; Palmer Station LTER, https://allisonhorst.github.io/palmerpenguins/",
+   "terms": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "providers": [
+    "Palmer Station LTER"
+   ],
+   "hosts": [
+    "allisonhorst.github.io"
+   ],
+   "notes": "The 344-row penguins.csv, embedded in models/penguins.qs (Phase 1 example). Cited: Gorman, Williams & Fraser (2014), PLoS ONE 9(3): e90081."
+  },
+  {
+   "name": "UCI Machine Learning Repository data sets",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "UCI Machine Learning Repository, https://archive.ics.uci.edu/ (Iris, Wine, Breast Cancer Wisconsin (Diagnostic), Challenger USA Space Shuttle O-Ring)",
+   "terms": "https://creativecommons.org/licenses/by/4.0/",
+   "providers": [
+    "UCI Machine Learning Repository"
+   ],
+   "hosts": [
+    "archive.ics.uci.edu",
+    "doi.org"
+   ],
+   "notes": "Embedded in the teaching models models/datascience/iris-flowers.qs, wine-cultivars.qs, breast-cancer-diagnosis.qs and models/engineering/challenger-o-rings.qs; each data entry names its dataset DOI. CSV copies from scikit-learn's data folder (BSD-3-Clause package, the data files are the UCI data) and the UCI zip."
+  },
+  {
+   "name": "NOAA GML Mauna Loa CO2 annual means",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "NOAA Global Monitoring Laboratory and Scripps CO2 Program, https://gml.noaa.gov/ccgg/trends/",
+   "terms": "https://scrippsco2.ucsd.edu/ (Scripps data CC BY 4.0; NOAA data US government, public domain)",
+   "providers": [
+    "NOAA Global Monitoring Laboratory",
+    "Scripps CO2 Program"
+   ],
+   "hosts": [
+    "gml.noaa.gov"
+   ],
+   "notes": "Annual means 1959-2025 embedded in models/earth/mauna-loa-co2.qs. Data before 1974 are from C. D. Keeling (Scripps, CC BY 4.0); the stricter of the two terms (attribution) is used."
+  },
+  {
+   "name": "NASA GISS GISTEMP v4",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-PublicDomain",
+   "source": "GISTEMP Team, GISS Surface Temperature Analysis v4, NASA Goddard Institute for Space Studies, https://data.giss.nasa.gov/gistemp/",
+   "terms": "https://www.nasa.gov/nasa-brand-center/images-and-media/ (US government work, no copyright in the US)",
+   "providers": [
+    "NASA GISS"
+   ],
+   "hosts": [
+    "data.giss.nasa.gov"
+   ],
+   "notes": "Global annual (J-D) land-ocean anomalies 1880-2025 embedded in models/earth/global-temperature.qs."
+  },
+  {
+   "name": "nginx",
+   "version": "1.29",
+   "kind": "server",
+   "package": "nginx",
+   "scope": "server",
+   "license": "BSD-2-Clause",
+   "source": "https://nginx.org (Docker image nginx:1.29-alpine)",
+   "notes": "The web server of the deployment image (ROADMAP A26); not part of the app."
+  },
+  {
+   "name": "njs (nginx JavaScript)",
+   "version": "as in nginx:1.29-alpine",
+   "kind": "server",
+   "package": "njs",
+   "scope": "server",
+   "license": "BSD-2-Clause",
+   "source": "https://github.com/nginx/njs",
+   "notes": "Builds connect-src of the CSP from the qs_hosts cookie (deployments/nginx/csp.js)."
+  },
+  {
+   "name": "lego",
+   "version": "Alpine package",
+   "kind": "server",
+   "package": "lego",
+   "scope": "server",
+   "license": "MIT",
+   "source": "https://github.com/go-acme/lego",
+   "notes": "Fetches and renews the Let's Encrypt certificate (A26). Chosen over acme.sh, which is GPL-3.0."
+  },
+  {
+   "name": "OpenSSL",
+   "version": "3 (Alpine package)",
+   "kind": "server",
+   "package": "openssl",
+   "scope": "server",
+   "license": "Apache-2.0",
+   "source": "https://www.openssl.org",
+   "notes": "Makes the self-signed certificate when the container has no domain (A26)."
+  },
+  {
+   "name": "Alpine Linux (container operating system)",
+   "version": "as in nginx:1.29-alpine",
+   "kind": "server",
+   "package": "alpine",
+   "scope": "server-os",
+   "license": "LicenseRef-container-OS",
+   "source": "https://alpinelinux.org",
+   "notes": "musl (MIT), BusyBox (GPL-2.0), apk-tools (GPL-2.0) and other system packages under their own licences: the exception for the container's operating system in ADR-0025 (addendum 2026-12-18). They run beside Quopt Studio, which links to none of them."
+  },
+  {
+   "name": "Literata",
+   "version": "fontsource 5.3.1",
+   "kind": "font",
+   "scope": "shipped",
+   "license": "OFL-1.1",
+   "source": "https://github.com/googlefonts/literata (npm package @fontsource/literata)",
+   "copyright": "Copyright 2017 The Literata Project Authors",
+   "license_file": "licenses/Literata-OFL-1.1.txt",
+   "files": [
+    "app/fonts/literata-latin-600-normal.woff2"
+   ],
+   "note": "The word QUOPT in the logo, as on quopt.com (owner, 2026-12-19). Unmodified; not sold on its own (OFL-1.1)."
+  },
+  {
+   "name": "Fira Sans",
+   "version": "fontsource 5.3.1",
+   "kind": "font",
+   "scope": "shipped",
+   "license": "OFL-1.1",
+   "source": "https://github.com/mozilla/Fira (npm package @fontsource/fira-sans)",
+   "copyright": "Copyright (c) 2012-2015, The Mozilla Foundation and Telefonica S.A.",
+   "license_file": "licenses/FiraSans-OFL-1.1.txt",
+   "files": [
+    "app/fonts/fira-sans-latin-600-normal.woff2"
+   ],
+   "note": "The second line of the logo (STUDIO), as on quopt.com (owner, 2026-12-19). Unmodified; not sold on its own (OFL-1.1)."
+  },
+  {
+   "name": "Ministral 3 8B Instruct",
+   "kind": "model",
+   "scope": "shipped",
+   "license": "Apache-2.0",
+   "models": [
+    "Ministral-3-8B-Instruct-2512-BF16-q4f16_1-MLC"
+   ],
+   "source": "Mistral AI (weights, https://huggingface.co/mistralai); quantized and compiled for WebGPU by Quopt (vendor-builds/README.md); not endorsed by Mistral AI; from mistralai/Ministral-3-8B-Instruct-2512-BF16",
+   "license_file": "licenses/Apache-2.0.txt",
+   "files": [
+    "vendor/models/Ministral-3-8B-*/**",
+    "vendor-builds/Ministral-3-8B-*/**"
+   ]
+  },
+  {
+   "name": "Ministral 3 14B Instruct",
+   "kind": "model",
+   "scope": "shipped",
+   "license": "Apache-2.0",
+   "models": [
+    "Ministral-3-14B-Instruct-2512-BF16-q3f16_0-MLC"
+   ],
+   "source": "Mistral AI (weights, https://huggingface.co/mistralai); quantized and compiled for WebGPU by Quopt (vendor-builds/README.md); not endorsed by Mistral AI; from mistralai/Ministral-3-14B-Instruct-2512-BF16",
+   "license_file": "licenses/Apache-2.0.txt",
+   "files": [
+    "vendor/models/Ministral-3-14B-*/**",
+    "vendor-builds/Ministral-3-14B-*/**"
+   ]
+  },
+  {
+   "name": "Mistral Small 3.2 24B Instruct",
+   "kind": "model",
+   "scope": "shipped",
+   "license": "Apache-2.0",
+   "models": [
+    "Mistral-Small-3.2-24B-Instruct-2506-q3f16_0-MLC"
+   ],
+   "source": "Mistral AI (weights, https://huggingface.co/mistralai); quantized and compiled for WebGPU by Quopt (vendor-builds/README.md); not endorsed by Mistral AI; from mistralai/Mistral-Small-3.2-24B-Instruct-2506",
+   "license_file": "licenses/Apache-2.0.txt",
+   "files": [
+    "vendor/models/Mistral-Small-3.2-24B-*/**",
+    "vendor-builds/Mistral-Small-3.2-24B-*/**"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,68 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "io.xmile_source",
+  "version": "1.0.0",
+  "title": "Import SD model",
+  "description": "Reads a system dynamics model in XMILE (Stella, iThink, Vensim export) into the tables of the System dynamics step: equations, constants and graphical functions, with the simulation settings and a report of what was and was not translated.",
+  "aliases": [
+    "XMILE",
+    "Stella",
+    "Vensim",
+    "iThink",
+    "import system dynamics model",
+    "stmx"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [],
+  "outputs": [
+    {
+      "name": "equations",
+      "type": "dataset",
+      "description": "The variables: name, kind, equation, inflows, outflows, table, units and documentation."
+    },
+    {
+      "name": "constants",
+      "type": "dataset",
+      "description": "The constants: name, value and documentation."
+    },
+    {
+      "name": "tables",
+      "type": "dataset",
+      "description": "The graphical functions: table, x and y."
+    },
+    {
+      "name": "settings",
+      "type": "dataset",
+      "description": "start, stop and dt (set them on the System dynamics step), the time unit, title and the program it was made with."
+    },
+    {
+      "name": "report",
+      "type": "dataset",
+      "description": "What was renamed, approximated or not translated."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "default": "",
+        "description": "The XMILE file (.xmile, .stmx, .itmx) next to the model."
+      },
+      "content": {
+        "type": "string",
+        "default": "",
+        "description": "Or the XMILE text itself; the page fills this in when a file is picked."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "io_xmile_source"
+  }
+}

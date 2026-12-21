@@ -1,0 +1,194 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// This file is part of Quopt Studio. It is dual licensed. You may use it
+// under the terms of:
+//   - the GNU Affero General Public License, version 3, as published by the
+//     Free Software Foundation (see the LICENSE file), or
+//   - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+//
+//
+// Help, legal pages and the experimental notice (ROADMAP A28, A35). One place
+// for the texts, so the Help menu, the assistant (list_help, read_help) and
+// the tests read the same words. Site facts that differ per installation
+// (support address, company registration, where the source code is) come from
+// SITE in config.js, which a hosted site overrides with site.json (A26).
+import { MINIMUM, WEBGPU_FROM } from "./support.js";
+
+export const EXPERIMENTAL = "Quopt Studio is experimental software. Results can be wrong: check every number that matters against another source or method before you use it.";
+
+const NAMES = { chrome: "Chrome", edge: "Edge", firefox: "Firefox", safari: "Safari" };
+const missing = (v, what) => (v ? v : `(${what}: not filled in yet)`);
+
+/** The topics: id, title, words a question may use, and a function that writes the Markdown. */
+// The maker of the software; the operator of a website (SITE.owner, site.json) may be someone else.
+const MAKER = "Quopt IT Services B.V.";
+export const TOPICS = [
+  { id: "about", title: "About Quopt Studio", words: ["about quopt", "what is quopt", "experimental", "who makes"],
+    md: (s) => `**${EXPERIMENTAL}**
+
+Quopt Studio runs statistics, simulation models and data analysis in your browser: Python (Pyodide) in Web Workers, an optional language model on your own GPU, and data that you load yourself or that is fetched straight from public statistical offices.
+
+- Version ${s.version}.
+- Made by ${MAKER} and licensed under the GNU Affero General Public License 3.0, or a commercial licence from ${MAKER}${s.owner && s.owner !== MAKER ? `\n- This website is run by ${missing(s.owner, "operator")}, not by ${MAKER}` : ""}
+- The statistical steps are tested against reference software (SciPy, statsmodels, R examples), but tests cannot cover every data set. Read each step's explanation page (ⓘ) for its assumptions and pitfalls.` },
+  { id: "start", title: "Getting started", words: ["getting started", "get started", "how do i start", "how do i use", "first steps", "tutorial"],
+    md: () => `1. **Open a model.** Home lists example models; *Model › Open model…* opens a \`.qs\` file from your computer, or a link.
+2. **Run it.** *▶ Run model* (or type \`/run\` in the command bar). The first run loads Python, which takes a few seconds; later runs are quicker.
+3. **Look at the results.** Every run lands in the notebook with its charts and tables. *Pipeline* shows each step; select a step to see its result and settings, and ⓘ for what it does.
+4. **Ask.** Type a question in the command bar ("Why does the queue grow?", "What does this model do?"). The ✦ next to a chart, table or step asks about that thing.
+5. **Change and compare.** *Scenarios* holds variants of the model; *Data* adds data; the pipeline takes new steps.
+6. **Keep your work.** *Model › Save model as* writes a \`.qs\` file. Unsaved changes are kept in this browser and offered again when you come back.
+
+Many models have a guided tour: type \`/tour\`.` },
+  { id: "edit", title: "Changing the texts of a model", words: ["edit", "change the title", "rename", "description", "references", "theory", "other name", "alias", "main chart", "make tour", "review concepts", "tour step", "edit tour", "read-only", "edit here", "second tab", "use it here"],
+    md: () => `Every text of a model can be changed where you see it: the title, field, description, theory, references and exercises on the *Model* page, the title of a data source, a run in the notebook and the steps of the tour.
+
+- **Click the text**, type, and press **Enter** (in a longer text **Ctrl+Enter**) or click elsewhere. **Esc** cancels. A toast offers **Undo**.
+- Changes are kept in this browser as unsaved work; *Save model as .qs* writes them into the file.
+- One tab edits a model. Open the same model in a second tab and that tab shows it **read-only**, with **Edit here** to move editing there; when the editing tab closes, the other one edits again with its latest changes. The assistant also runs in one tab at a time: another tab offers **Use it here**.
+- **Locked**: the model's id, the format version, and the licence and source of external data (🔒). They say what the model is and on which terms its data may be used.
+- **Other names.** When the assistant asks *which variable do you mean?* and you then name it or click ✦ on its chart, the word you used first is remembered as another name for that variable (“Remembered: …”, with Undo). The variable shows it as *Also called*.
+- **Main chart.** The variable you ask about most becomes the main chart, marked ★.
+- **/maketour** (*Make tour from notebook*) turns the questions and runs in the notebook into the model's tour; it replaces the old tour, and Undo brings it back.
+- **Edit this tour**, at the bottom of the tour panel: what the step you see does (only explains, shows a page, asks a question about the model, a step or a chart, or runs the model), a new step after it, ↑ ↓ to move it, and 🗑 to remove it. *Model › Guided tour* starts a tour for a model without one.
+- **Main chart** on the *Model* page: the variable of the main chart (★), or *Chosen by the app*.
+- **/review** (*Review concepts and relations*) lists the other names, loop names, the main chart and the relations between sources: confirm, change or delete each, or add another name.` },
+  { id: "keys", title: "Keyboard shortcuts", words: ["keyboard", "shortcut", "hotkey", "screen reader"],
+    md: () => `| Keys | What it does |
+|---|---|
+| Ctrl+K (⌘K on a Mac) | Go to the command bar from anywhere |
+| / in the command bar | Commands: /run, /explain, /chart, /scenario, /export, /tour, /maketour, /review, /where, /table, /help |
+| ↑ ↓, Tab, Enter | Choose and take a command from the list |
+| Esc | Close a menu or popup; on a work page, back to the overview |
+| Alt+A | Ask the assistant about the chart, table or step that has the focus |
+| ↑ ↓ ← → Home End | Move through the pipeline tree; Enter selects a step |
+| Enter or Space | Open what has the focus |
+
+*Settings › Text mode* turns every chart into text and tables for screen readers.` },
+  { id: "faq", title: "Questions and answers", words: ["faq", "is my data", "my data sent", "offline", "does it cost", "is it free"],
+    md: () => `**Is my data sent anywhere?** No. Data you load stays in your browser and is computed there. Public statistics are fetched straight from the statistical office. See *Privacy*.
+
+**Does it work offline?** After the first start, models and data that are already loaded keep working; fetching new public data needs a connection.
+
+**Why is the first run slow?** Python is loaded into your browser the first time (about 10–30 MB). Later runs reuse it.
+
+**The assistant does not answer free questions.** The language model needs WebGPU and enough GPU memory. Without it the assistant still answers fixed questions and commands. *Settings › Assistant size* shows what this computer can run.
+
+**Can I trust the numbers?** ${EXPERIMENTAL}
+
+**Something went wrong.** Open *Settings › Diagnostics* (or ask "read diagnostics"), copy the report and send it to support. Nothing is sent automatically.` },
+  { id: "requirements", title: "System requirements", words: ["system requirement", "requirements", "which browser", "supported browser", "browser support", "safari", "webgpu", "run on my", "work on my"],
+    md: () => `| Browser | Runs from | Language model (WebGPU) from |
+|---|---|---|
+${Object.keys(MINIMUM).map((b) => `| ${NAMES[b]} | ${MINIMUM[b]} | ${WEBGPU_FROM[b]} |`).join("\n")}
+
+- **Memory:** 8 GB or more; large data sets and larger assistant sizes need more.
+- **Screen:** a laptop or desktop screen. Phones are not supported; tablets work with limits.
+- **Assistant:** a GPU with WebGPU; XS needs about 2 GB of GPU memory, L about 6.4 GB.
+- Safari is tested with WebKit, Safari's engine, on Windows, not yet on a real Mac or iPhone.
+
+When the app starts, it checks this browser and says what is missing; ask "read support" for the details.` },
+  { id: "privacy", title: "Privacy", words: ["privacy", "gdpr", "personal data", "cookie", "tracking", "ip address", "server log"],
+    md: (s) => `*Draft, to be approved by ${missing(s.owner, "operator")}.*
+
+**Your data stays in your browser.** Files you open, the data you load and everything computed from it stay on your computer. Quopt Studio has no account, no analytics and no tracking cookies.
+
+**What is stored on your computer.** Settings, unsaved work, the last results and downloaded public data are kept in your browser's storage (localStorage and the origin private file system) so you can continue later. You can remove them with your browser's *Clear site data*.
+
+**What leaves your computer.** Requests for the app itself go to this website; requests for public statistics go straight to the statistical office you chose (for example CBS, Eurostat, OECD), which sees your IP address as with any website. The language model's files come from this website too (they are not fetched from Hugging Face or anyone else), are kept in your browser and then run on your GPU; your questions are not sent anywhere.
+
+**Server logs.** The web server that serves the app keeps access logs (the IP address without its last part, the time and the requested file) for security and to keep the site running, for ${s.logDays} days, after which they are deleted. They are not shared or used for profiles.
+
+**Controller.** ${missing(s.owner, "operator")}${s.address ? `, ${s.address}` : ""}. Questions or a request to see or remove data: ${missing(s.support, "support address")}. You may complain to the Dutch Data Protection Authority (Autoriteit Persoonsgegevens).` },
+  { id: "terms", title: "Terms of use", words: ["terms of use", "conditions of use", "warranty", "liability", "disclaimer", "data processing", "processor", "controller", "dpa"],
+    md: (s) => `*Draft, to be approved by ${missing(s.owner, "operator")} and reviewed by a lawyer.*
+
+1. **Who and what.** These terms apply to the use of Quopt Studio on this website, offered by ${missing(s.owner, "operator")} ("we"). By using it you accept them. If you use it for an organisation, you accept them for that organisation.
+2. **Licence of the software.** The software is licensed under the GNU Affero General Public License 3.0 or, if you have one, a commercial licence; see *Source code*. Those licences govern the software itself. These terms govern the use of this website and do not limit the rights the AGPL gives you.
+3. **Lawful use.** You may use Quopt Studio for any lawful purpose. You are responsible for the files, data and models you open, and for having the right to use them.
+4. **Your data and personal data (GDPR).** Quopt Studio runs in your own browser: data you open and everything computed from it stay on your computer and are not sent to us. We do not receive, store or see that data, so we are not its controller or processor and no processing agreement with us is needed. If you process personal data with Quopt Studio, you (or your organisation) are the controller under the General Data Protection Regulation (AVG) and solely responsible for doing so lawfully: a legal basis, informing the people concerned, security, and the rights of those people. We are not responsible or liable for any processing of personal data you do with it. Data you fetch from a statistical office or another host goes straight from your browser to that host; their own terms and privacy statement apply. What this website itself records is in *Privacy*.
+5. **Experimental, no warranty.** ${EXPERIMENTAL} Quopt Studio, its example models, its language model and every result are provided "as is" and "as available", without any warranty, express or implied, including fitness for a particular purpose, correctness, completeness, availability and freedom from errors. Answers of the assistant are made by a language model and can be wrong. You are responsible for checking every result before you rely on it or share it.
+6. **Liability.** To the fullest extent the law allows, ${missing(s.owner, "operator")} is not liable for any damage that follows from using or not being able to use Quopt Studio or its results, including direct, indirect and consequential damage, lost profit, lost data and fines. Where liability cannot be excluded, it is limited to the amount you paid us for the use in question, or to zero if you paid nothing. This does not limit liability for intent or gross negligence where the law forbids that.
+7. **Data from others.** Public data keep their own licence (often CC BY 4.0). Charts, exports, reports and notebooks name the source and licence; keep that attribution when you share them.
+8. **Availability and changes.** We may change, suspend or end the website at any time. These terms may change; the version on this website when you use it applies.
+9. **Law and court.** Dutch law applies. Disputes go to the competent court in the Netherlands, unless the law gives you, as a consumer, another court.
+10. **Support contract.** If your organisation has a support or licence contract with us, that contract wins where it differs from these terms.` },
+  { id: "imprint", title: "Imprint", words: ["imprint", "colophon", "kvk", "chamber of commerce", "company address", "vat number"],
+    md: (s) => `**${missing(s.owner, "operator")}**
+
+- Address: ${missing(s.address, "address")}
+- Chamber of Commerce (KvK): ${missing(s.kvk, "KvK number")}${s.vat ? `\n- VAT: ${s.vat}` : ""}
+- Contact: ${missing(s.support, "support address")}` },
+  { id: "source", title: "Source code", words: ["source code", "github", "agpl", "open source"],
+    md: (s) => `Quopt Studio is free software under the GNU Affero General Public License 3.0. You may get, study, change and share its source code: [${s.source}](${s.source}). This is the code of version ${s.version} that runs here (AGPL section 13).
+
+A commercial licence, without the AGPL's obligations, is available from ${MAKER}.` },
+  { id: "licences", title: "Licences of included parts", words: ["third party", "third-party", "licences of", "licenses of", "notices", "which licence", "which license"],
+    md: (s, extra) => `Quopt Studio itself: GNU AGPL-3.0 or a commercial licence. It includes these parts, each under its own licence:
+
+| Part | Version | Licence |
+|---|---|---|
+${(extra?.notices ?? []).map((n) => `| ${n.source ? `[${n.name}](${n.source})` : n.name} | ${n.version} | ${n.license} |`).join("\n")}
+${extra?.sources?.length ? `\n**Data in the open model:**\n\n${extra.sources.map((d) => `- ${d.title}: ${d.licence || "licence not stated"}${d.attribution ? `, ${d.attribution}` : ""}`).join("\n")}` : ""}` },
+  { id: "changes", title: "What's new", words: ["what's new", "whats new", "what is new", "changelog", "change log", "release notes", "what changed", "which version"],
+    md: (s, extra) => `You are using version ${s.version}.${extra?.updatedFrom ? ` This browser had version ${extra.updatedFrom} before: Quopt Studio was updated.` : ""}
+
+${extra?.changelog ? String(extra.changelog).replace(/<!--[\s\S]*?-->\n?/g, "").replace(/^# .*\n+/, "").replace(/^Each release:.*\n+/m, "").replace(/^## /gm, "### ") : "The change log could not be loaded."}` },
+  { id: "support", title: "Support", words: ["support address", "contact support", "get support", "contact", "report a bug", "report a problem"],
+    md: (s) => `**Community support.** Quopt Studio is supported by its community: ask questions and report problems where the source code is kept ([${s.source}](${s.source})). There is no guaranteed answer or response time.
+
+**With a support contract.** If your organisation has a support contract with ${MAKER}, contact your own contact person named in that contract; they help you on the terms of that contract.
+
+Support address: ${missing(s.support, "support address")}
+
+With a problem, send the diagnostics: *Settings › Diagnostics › Copy* (or ask "read diagnostics"). It holds the browser, the errors of this session and the last log lines, no data. Say what you did just before.` },
+];
+
+const norm = (x) => String(x ?? "").toLowerCase();
+export const topicOf = (id) => TOPICS.find((t) => t.id === norm(id) || norm(t.title) === norm(id)) ?? null;
+
+/** The topic a question is about, or null: the longest matching word wins. */
+export function helpTopicFor(q) {
+  const clean = (x) => norm(x).replace(/[^\p{L}\p{N} -]+/gu, " ").replace(/\s+/g, " ").trim();
+  const s = ` ${clean(q)} `;
+  let best = null, len = 0;
+  for (const t of TOPICS) for (const w of t.words) if (s.includes(` ${clean(w)}`) && w.length > len) { best = t; len = w.length; } // a word may take an ending: requirement(s)
+  return best;
+}
+
+/** A topic's Markdown, with the site facts filled in. */
+export function helpText(id, site, extra) {
+  const t = topicOf(id);
+  return t ? `# ${t.title}\n\n${t.md(site, extra)}` : null;
+}
+
+/** Help Markdown as plain text for a notebook answer: tables become lines, links show their address. */
+export function helpPlain(md) {
+  const out = [];
+  let head = null;
+  for (const line of String(md).split("\n")) {
+    if (/^\s*\|.*\|\s*$/.test(line)) {
+      const cells = line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+      if (cells.every((c) => /^:?-+:?$/.test(c))) continue;
+      if (!head) { head = cells; continue; }
+      out.push(`- ${cells[0]}: ${cells.slice(1).map((c, i) => `${head[i + 1] ?? ""} ${c}`.trim()).join("; ")}`);
+      continue;
+    }
+    head = null;
+    out.push(line);
+  }
+  return out.join("\n").replace(/^# .*\n+/, "").replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, (m, a, u) => (a === u ? u : `${a} (${u})`))
+    .replace(/\*\*([^*]+)\*\*/g, "$1").replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, "$1$2").replace(/`([^`]+)`/g, "$1").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/** A licence as people know it: a Creative Commons address becomes "CC BY 4.0". */
+export function licenceName(x) {
+  const m = /creativecommons\.org\/(licenses|publicdomain)\/([a-z-]+)\/(\d\.\d)/i.exec(String(x ?? ""));
+  if (m) return m[1] === "publicdomain" ? `CC0 ${m[3]}` : `CC ${m[2].toUpperCase().replace(/-/g, "-")} ${m[3]}`;
+  return String(x ?? "").replace(/^CC-BY-(\d)/i, "CC BY $1").replace(/^CC-BY-SA-(\d)/i, "CC BY-SA $1");
+}

@@ -1,0 +1,36 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.world3",
+  "version": "1.0.0",
+  "title": "World3 (rebuilt, five sectors)",
+  "description": "World3 as in Dynamics of Growth in a Finite World (Meadows et al. 1974), rebuilt in Quopt Studio from the published equations (ADR-0020). Reads the constants and the lookup tables as data and returns one table per sector (population, capital, agriculture, pollution, resource): one row per time step, time first. Constants ending in 2 act only after the policy year pyear; runs that share their past start from a stored checkpoint (ADR-0014).",
+  "kind": "simulation",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    { "name": "constants", "type": "dataset", "description": "Table with columns name and value." },
+    { "name": "tables", "type": "dataset", "description": "Long table with columns table, x and y: the points of each lookup table." }
+  ],
+  "outputs": [
+    { "name": "population", "type": "dataset" },
+    { "name": "capital", "type": "dataset" },
+    { "name": "agriculture", "type": "dataset" },
+    { "name": "pollution", "type": "dataset" },
+    { "name": "resource", "type": "dataset" }
+  ],
+  "sectors": ["population", "capital", "agriculture", "pollution", "resource"],
+  "params": {
+    "type": "object",
+    "properties": {
+      "year_min": { "type": "number", "default": 1900, "description": "First year." },
+      "year_max": { "type": "number", "default": 2100, "description": "Last year." },
+      "dt": { "type": "number", "minimum": 0.015625, "maximum": 5, "default": 0.5, "description": "Time step in years." },
+      "pyear": { "type": "number", "default": 1975, "description": "Policy year: constants ending in 2 act after this year." },
+      "iphst": { "type": "number", "default": 1940, "description": "Year health services start to act." },
+      "constants": { "type": "object", "default": {}, "description": "Constants to change for this run, by name, e.g. {\"nruf2\": 0.5}. Names must exist in the constants table." }
+    },
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "world3_model" }
+}

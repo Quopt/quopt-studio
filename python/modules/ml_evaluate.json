@@ -1,0 +1,66 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "ml.evaluate",
+  "version": "1.0.0",
+  "title": "Evaluate model",
+  "description": "Measures a trained model on rows that hold the true target: R², MAE, RMSE and MAPE for regression; accuracy, precision, recall, F1, AUC and log loss for classification, with the confusion matrix, the ROC curve and a calibration table.",
+  "aliases": [
+    "model accuracy",
+    "confusion matrix",
+    "ROC",
+    "AUC",
+    "precision recall",
+    "validate model"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "model",
+      "type": "dataset",
+      "description": "The model output of Train prediction model."
+    },
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The rows to apply the model to; they need the model's feature columns."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "metrics",
+      "type": "dataset",
+      "description": "The metrics on these rows."
+    },
+    {
+      "name": "confusion",
+      "type": "dataset",
+      "description": "Classification: count of rows per actual and predicted class."
+    },
+    {
+      "name": "curve",
+      "type": "dataset",
+      "description": "Two classes: the ROC curve per threshold. Regression: actual, predicted and residual per row."
+    },
+    {
+      "name": "calibration",
+      "type": "dataset",
+      "description": "Two classes: per tenth of predicted probability, the mean prediction and the observed share."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "ml_evaluate",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

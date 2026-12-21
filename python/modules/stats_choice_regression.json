@@ -1,0 +1,124 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.choice_regression",
+  "version": "1.0.0",
+  "title": "Run ordinal or multinomial logit",
+  "description": "An outcome with more than two answers: ordinal logit or probit when the answers have an order (disagree ... agree), multinomial logit when they do not (which party). Gives the coefficients, the thresholds (ordinal), the fit and the predicted probability of each answer at the means of the predictors.",
+  "aliases": [
+    "ordinal logit",
+    "ordered logit",
+    "ordinal regression",
+    "multinomial logit",
+    "multinomial regression",
+    "plum"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "coefficients",
+      "type": "dataset",
+      "description": "Ordinal: one row per predictor and per threshold. Multinomial: per answer (against the reference) and predictor. Coefficient, standard error, z, p, odds ratio."
+    },
+    {
+      "name": "fit",
+      "type": "dataset",
+      "description": "n, log likelihood, likelihood ratio chi-square against the empty model with df and p, McFadden R², AIC."
+    },
+    {
+      "name": "predicted",
+      "type": "dataset",
+      "description": "The predicted probability of each answer, at the means of the predictors."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "outcome": {
+        "type": "string",
+        "format": "column",
+        "description": "The column with the answers."
+      },
+      "type": {
+        "type": "string",
+        "enum": [
+          "ordinal",
+          "multinomial"
+        ],
+        "default": "ordinal",
+        "description": "ordinal: the answers have an order. multinomial: they do not."
+      },
+      "order": {
+        "type": "array",
+        "items": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "default": [],
+        "description": "ordinal: the answers from low to high. Empty: sorted order (fine for numbers 1-5)."
+      },
+      "reference": {
+        "type": [
+          "string",
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "multinomial: the answer the others are compared with. Empty: the first in sorted order."
+      },
+      "predictors": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The columns that explain the answer."
+      },
+      "categorical": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Predictors to treat as groups (dummy variables against their first value). Text columns are always treated so."
+      },
+      "link": {
+        "type": "string",
+        "enum": [
+          "logit",
+          "probit"
+        ],
+        "default": "logit",
+        "description": "ordinal: logit (proportional odds) or probit."
+      },
+      "weight": {
+        "type": "string",
+        "format": "column",
+        "description": "Optional: a whole-number frequency weight per row.",
+        "default": ""
+      }
+    },
+    "required": [
+      "outcome",
+      "predictors"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_choice_regression",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.validate",
+  "version": "1.0.0",
+  "title": "Check data quality",
+  "description": "Checks rules per column: not empty, in a range, unique, one of a list, matching a pattern, a number. Gives the table unchanged and an issues table with every row that breaks a rule. With on failure stop, the pipeline stops with a red ! that names the first broken rule.",
+  "aliases": [
+    "validate",
+    "data quality",
+    "check data",
+    "validation rules",
+    "data checks"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The table, unchanged."
+    },
+    {
+      "name": "issues",
+      "type": "dataset",
+      "description": "One row per broken rule and row: rule, column, row number, value and what is wrong."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Per rule: how many rows were checked and how many break it."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "rules": {
+        "type": "array",
+        "default": [],
+        "description": "The rules, one per row: a column, a rule and its value (range: 0-120; in_list: a, b, c; pattern: a regular expression).",
+        "items": {
+          "type": "object",
+          "properties": {
+            "column": {
+              "type": "string",
+              "format": "column",
+              "description": "The column to check."
+            },
+            "rule": {
+              "type": "string",
+              "enum": [
+                "not_empty",
+                "range",
+                "unique",
+                "in_list",
+                "pattern",
+                "number"
+              ],
+              "description": "What must hold."
+            },
+            "value": {
+              "type": [
+                "string",
+                "number",
+                "null"
+              ],
+              "description": "range: min-max (empty side = open); in_list: values with commas; pattern: a regular expression."
+            }
+          },
+          "required": [
+            "column",
+            "rule"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "on_failure": {
+        "type": "string",
+        "enum": [
+          "warn",
+          "stop"
+        ],
+        "default": "warn",
+        "description": "warn: carry on and list the issues. stop: stop the pipeline at the first broken rule."
+      }
+    },
+    "required": [
+      "rules"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_validate"
+  }
+}

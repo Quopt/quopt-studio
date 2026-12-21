@@ -1,0 +1,110 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "ts.forecast",
+  "version": "1.0.0",
+  "title": "Forecast time series",
+  "description": "Forecasts a series with prediction intervals, per group: exponential smoothing (ETS, chosen automatically by AICc), Holt, Holt-Winters, ARIMA, or the benchmarks naive, seasonal naive, drift and mean. The past values and the forecast come out in one table, ready for a chart.",
+  "aliases": [
+    "forecast",
+    "predict future values",
+    "exponential smoothing",
+    "ETS",
+    "ARIMA",
+    "Holt-Winters"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The series: one row per period (per group)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "forecast",
+      "type": "dataset",
+      "description": "Per period: actual or forecast, the value, and the lower and upper end of the prediction interval."
+    },
+    {
+      "name": "fit",
+      "type": "dataset",
+      "description": "Per group: the model used, the number of values, AICc and the standard deviation of its errors."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "The time column: a number (year) or text such as 2024, 2024Q1, 2024-03 or 2024-03-15."
+      },
+      "value": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column with the values of the series."
+      },
+      "group_by": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Forecast each group separately, for example per region."
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "simple",
+          "holt",
+          "holt_winters",
+          "arima",
+          "naive",
+          "seasonal_naive",
+          "drift",
+          "mean"
+        ],
+        "default": "auto",
+        "description": "auto: the exponential smoothing model with the lowest AICc. simple, holt (damped trend), holt_winters (damped trend and season), arima (1,1,1), or a benchmark."
+      },
+      "horizon": {
+        "type": "integer",
+        "description": "How many periods ahead.",
+        "default": 12,
+        "minimum": 1,
+        "maximum": 1000
+      },
+      "season": {
+        "type": "integer",
+        "description": "Season length in periods: 12 for months, 4 for quarters, 7 for days in a week. 0: 12 for months, 4 for quarters, none otherwise.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 366
+      },
+      "confidence": {
+        "type": "number",
+        "description": "Confidence level of the prediction interval.",
+        "default": 0.95,
+        "minimum": 0.5,
+        "maximum": 0.999
+      }
+    },
+    "required": [
+      "time",
+      "value"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "ts_forecast",
+    "packages": [
+      "statsmodels"
+    ]
+  }
+}

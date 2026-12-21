@@ -1,0 +1,22 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.distinct",
+  "version": "1.0.0",
+  "title": "Remove duplicates",
+  "description": "Keeps one row per combination of the key columns (all columns by default), the first or the last; the kept rows keep their order. Missing values count as equal. Reads the table whole, up to 1,000,000 rows.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [{ "name": "data", "type": "dataset" }],
+  "outputs": [{ "name": "data", "type": "dataset" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "keys": { "type": "array", "items": { "type": "string" }, "description": "The columns that make a row unique. Empty: all columns, so only exact duplicates go." },
+      "keep": { "type": "string", "enum": ["first", "last"], "default": "first", "description": "Which row of a duplicate group stays." }
+    },
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "data_distinct" }
+}

@@ -1,0 +1,78 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.top_n",
+  "version": "1.0.0",
+  "title": "Keep top rows per group",
+  "description": "Keeps the n rows with the largest (or smallest) value of a column, per group if you like: the three largest municipalities per province. Ties at the edge can all be kept.",
+  "aliases": [
+    "top n",
+    "top 10",
+    "largest",
+    "smallest",
+    "best",
+    "highest per group"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The kept rows, ordered per group from first to last place, with their place."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "order_by": {
+        "type": "string",
+        "format": "column",
+        "description": "The column to rank by."
+      },
+      "n": {
+        "type": "integer",
+        "description": "How many rows to keep per group.",
+        "default": 5,
+        "minimum": 1
+      },
+      "group_by": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Optional: do it per group, for each combination of these columns."
+      },
+      "largest": {
+        "type": "boolean",
+        "default": true,
+        "description": "Keep the largest values (off: the smallest)."
+      },
+      "ties": {
+        "type": "string",
+        "enum": [
+          "first",
+          "keep_all"
+        ],
+        "default": "first",
+        "description": "first: exactly n rows, ties broken by row order. keep_all: rows tied with the last place are kept too."
+      }
+    },
+    "required": [
+      "order_by"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_top_n"
+  }
+}

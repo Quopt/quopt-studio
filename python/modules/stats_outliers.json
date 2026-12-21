@@ -1,0 +1,92 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.outliers",
+  "version": "1.0.0",
+  "title": "Find outliers",
+  "description": "Flags values far from the rest, per group if you like, by the IQR rule (beyond 1.5 × the interquartile range from the quartiles), z-scores or the robust MAD rule. Then flag them in a new column, drop the rows, or cap them at the limit (winsorise).",
+  "aliases": [
+    "outliers",
+    "outlier",
+    "iqr rule",
+    "z-score",
+    "winsorise",
+    "winsorize",
+    "extreme values"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The table with a flag column (or without the outlier rows, or with capped values)."
+    },
+    {
+      "name": "outliers",
+      "type": "dataset",
+      "description": "Every outlier: row number, column, group, value, the limits and how far out it is."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "columns": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "The number columns to check."
+      },
+      "group_by": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Optional: do it per group, for each combination of these columns."
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "iqr",
+          "zscore",
+          "mad"
+        ],
+        "default": "iqr",
+        "description": "iqr: below Q1 - k·IQR or above Q3 + k·IQR (Tukey's fences, k = 1.5). zscore: more than k standard deviations from the mean (k = 3). mad: more than k robust z-scores from the median, using the median absolute deviation (k = 3.5)."
+      },
+      "threshold": {
+        "type": "number",
+        "description": "k. Empty: 1.5 (iqr), 3 (zscore) or 3.5 (mad).",
+        "minimum": 0
+      },
+      "action": {
+        "type": "string",
+        "enum": [
+          "flag",
+          "drop",
+          "cap"
+        ],
+        "default": "flag",
+        "description": "flag: add a column outlier (1 or 0). drop: leave the rows out. cap: set the value to the nearest limit."
+      }
+    },
+    "required": [
+      "columns"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_outliers"
+  }
+}

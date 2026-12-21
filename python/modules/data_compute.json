@@ -1,0 +1,24 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.compute",
+  "version": "1.0.0",
+  "title": "Compute column",
+  "description": "Adds a column, or replaces one with the same name, from an expression over the other columns: arithmetic, comparisons, conditions (a if c else b) and functions such as round, min, max, upper and concat. A calculation with a missing value gives a missing value.",
+  "kind": "transform",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [{ "name": "data", "type": "dataset" }],
+  "outputs": [{ "name": "data", "type": "dataset" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "name": { "type": "string", "description": "Name of the new column. An existing name replaces that column." },
+      "expr": { "type": "string", "format": "expression", "description": "For example: income / 1000, or \"high\" if income > 50 else \"low\". Column names with spaces go in backticks: `Mean income`." },
+      "type": { "type": "string", "enum": ["auto", "number", "text"], "default": "auto", "description": "What the column must hold. Auto takes what the expression gives; a condition becomes 1 or 0." }
+    },
+    "required": ["name", "expr"],
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "data_compute" }
+}

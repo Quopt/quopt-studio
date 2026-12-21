@@ -1,0 +1,115 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "harm.frequency",
+  "version": "1.0.0",
+  "title": "Change frequency for comparison",
+  "description": "A visible frequency correction for comparing sources, both ways: months or quarters to quarters or years (sum, mean, last, first; only complete periods), or years or quarters to quarters or months by the Denton method, following an indicator series and keeping the coarse figures exactly.",
+  "aliases": [
+    "frequency conversion",
+    "temporal disaggregation",
+    "Denton",
+    "Chow-Lin",
+    "monthly to yearly",
+    "annual to quarterly",
+    "benchmarking",
+    "harmonise frequency"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The series to convert."
+    },
+    {
+      "name": "indicator",
+      "type": "dataset",
+      "description": "Optional, to a finer frequency: a related series at the new frequency.",
+      "optional": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "One row per new period (per group) with the value, the number of parts and a note."
+    },
+    {
+      "name": "log",
+      "type": "dataset",
+      "description": "What was done, and periods left out because they were incomplete."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "The period column (2024, 2024Q1 or 2024-03)."
+      },
+      "value": {
+        "type": "string",
+        "format": "column",
+        "description": "The value column."
+      },
+      "to": {
+        "type": "string",
+        "enum": [
+          "month",
+          "quarter",
+          "year"
+        ],
+        "default": "year",
+        "description": "The new frequency."
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "mean",
+          "sum",
+          "last",
+          "first"
+        ],
+        "default": "mean",
+        "description": "Sum for flows, mean for rates and averages, last or first for stocks; to a finer frequency only sum or mean."
+      },
+      "group_by": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Optional: convert per group (country, sex)."
+      },
+      "allow_incomplete": {
+        "type": "boolean",
+        "default": false,
+        "description": "Also aggregate periods with missing parts (flagged as incomplete)."
+      },
+      "indicator": {
+        "type": "string",
+        "format": "column",
+        "description": "To a finer frequency: the indicator column in the indicator input (a related series at the new frequency)."
+      },
+      "indicator_time": {
+        "type": "string",
+        "format": "column",
+        "description": "The indicator's period column; empty: the same name as time."
+      }
+    },
+    "required": [
+      "time",
+      "value",
+      "to"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "harm_frequency"
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.t_test",
+  "version": "1.0.0",
+  "title": "Test difference in means",
+  "description": "One-sample, independent-samples or paired t-test, as SPSS shows it: the means, the difference with its confidence interval, t, degrees of freedom, the p-value and Cohen's d. Independent samples give both rows, equal variances assumed and not assumed (Welch), with Levene's test to choose.",
+  "aliases": [
+    "t-test",
+    "t test",
+    "student's t",
+    "welch",
+    "difference in means",
+    "compare two means",
+    "cohen's d"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "result",
+      "type": "dataset",
+      "description": "One row per test (two for independent samples): t, df, p, difference, confidence interval, Cohen's d."
+    },
+    {
+      "name": "groups",
+      "type": "dataset",
+      "description": "Per group or column: n, mean, standard deviation and standard error of the mean."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "type": {
+        "type": "string",
+        "enum": [
+          "one_sample",
+          "independent",
+          "paired"
+        ],
+        "default": "independent",
+        "description": "one_sample: is the mean of value different from test value? independent: do two groups differ? paired: do two measurements of the same people differ (value and second)?"
+      },
+      "value": {
+        "type": "string",
+        "format": "column",
+        "description": "The number column to test (for paired: the first measurement)."
+      },
+      "group": {
+        "type": "string",
+        "format": "column",
+        "description": "independent: the column with the two groups.",
+        "default": ""
+      },
+      "groups": {
+        "type": "array",
+        "items": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "default": [],
+        "description": "independent: the two values of group to compare. Empty: group must have exactly two values."
+      },
+      "second": {
+        "type": "string",
+        "format": "column",
+        "description": "paired: the second measurement of the same rows.",
+        "default": ""
+      },
+      "test_value": {
+        "type": "number",
+        "description": "one_sample: the mean to test against.",
+        "default": 0
+      },
+      "confidence": {
+        "type": "number",
+        "description": "Confidence level of the interval.",
+        "default": 0.95,
+        "minimum": 0.5,
+        "maximum": 0.999
+      }
+    },
+    "required": [
+      "value"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_t_test",
+    "packages": [
+      "scipy"
+    ]
+  }
+}

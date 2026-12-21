@@ -1,0 +1,27 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "io.excel_source",
+  "version": "1.0.0",
+  "title": "Read Excel",
+  "description": "Reads one sheet of an Excel workbook (.xlsx): the header row gives the column names, a column with only numbers is numeric, other columns are text, dates become ISO text. Values in missing_values and empty cells become missing.",
+  "kind": "source",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [],
+  "outputs": [{ "name": "data", "type": "dataset" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "path": { "type": "string", "description": "File path relative to the workspace root, e.g. data/excel/income.xlsx" },
+      "sheet": { "type": "string", "default": "", "description": "Sheet name. Empty = the first sheet." },
+      "header_row": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 1, "description": "Row with the column names (1 = the first row); rows above it are skipped." },
+      "columns": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Columns to read. Empty = all." },
+      "missing_values": { "type": "array", "items": { "type": "number" }, "default": [], "description": "Numeric codes that mean 'missing', e.g. [-99995, -99997] for CBS." },
+      "batch_rows": { "type": "integer", "minimum": 1000, "maximum": 1000000, "default": 50000, "description": "Rows per batch passed on to the next step." }
+    },
+    "required": ["path"],
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "io_excel_source" }
+}

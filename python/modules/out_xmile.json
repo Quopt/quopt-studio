@@ -1,0 +1,91 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "out.xmile",
+  "version": "1.0.0",
+  "title": "Export SD model",
+  "description": "Writes the tables of the System dynamics step (equations, constants, graphical functions) as an XMILE file that Stella, iThink, Vensim and others open, with start, stop and dt, and a report of what XMILE cannot hold.",
+  "aliases": [
+    "XMILE export",
+    "save as Stella",
+    "save as Vensim",
+    "export system dynamics model",
+    "xmile",
+    "stmx"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "equations",
+      "type": "dataset",
+      "description": "The variables, as the System dynamics step reads them: name, kind, equation, inflows, outflows, table, units, doc."
+    },
+    {
+      "name": "constants",
+      "type": "dataset",
+      "optional": true,
+      "description": "name and value; these win over constant rows in the equations."
+    },
+    {
+      "name": "tables",
+      "type": "dataset",
+      "optional": true,
+      "description": "The graphical functions: table, x and y."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "file",
+      "type": "dataset",
+      "description": "One row: name, mime, bytes, the number of variables (rows) and the XMILE file itself in base64."
+    },
+    {
+      "name": "report",
+      "type": "dataset",
+      "description": "What was renamed or not exported (groups, the diagram)."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "start": {
+        "type": "number",
+        "default": 0,
+        "description": "Start time, as on the System dynamics step."
+      },
+      "stop": {
+        "type": "number",
+        "default": 100,
+        "description": "Stop time."
+      },
+      "dt": {
+        "type": "number",
+        "default": 1,
+        "description": "Time step (Euler)."
+      },
+      "time_units": {
+        "type": "string",
+        "default": "",
+        "description": "The time unit, such as Year or Months."
+      },
+      "title": {
+        "type": "string",
+        "default": "",
+        "description": "The model's name in the file."
+      },
+      "filename": {
+        "type": "string",
+        "default": "",
+        "description": "File name without extension; empty: the title."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "out_xmile"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "io.parquet_source",
+  "version": "1.0.0",
+  "title": "Read Parquet (DuckDB)",
+  "description": "Reads a Parquet dataset in batches through DuckDB. Only the listed columns are read, and conditions in where are applied by DuckDB, which skips row groups whose statistics rule them out. Number columns become numbers, text and dates become text; null is missing.",
+  "kind": "source",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [],
+  "outputs": [{ "name": "data", "type": "dataset" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "path": { "type": "string", "description": "Parquet file relative to the workspace root, e.g. data/parquet/cbs_vk100_2025/data.parquet" },
+      "columns": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Columns to read. Empty = all. Fewer columns = less to read." },
+      "where": {
+        "type": "array",
+        "default": [],
+        "description": "Conditions, all must hold (AND); same form and meaning as in data.filter. Applied by DuckDB while reading.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "column": { "type": "string" },
+            "op": { "type": "string", "enum": ["==", "!=", "<", "<=", ">", ">=", "in", "not_in", "is_missing", "not_missing"] },
+            "value": { "type": ["number", "string", "array"] }
+          },
+          "required": ["column", "op"],
+          "additionalProperties": false
+        }
+      },
+      "batch_rows": { "type": "integer", "minimum": 1024, "maximum": 1048576, "default": 131072, "description": "At most this many rows per batch. A batch never spans more than the row groups needed for it." }
+    },
+    "required": ["path"],
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "io_parquet_source" }
+}

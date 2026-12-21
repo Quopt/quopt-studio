@@ -1,0 +1,1162 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "comment": "Python sources the compute Worker mounts into Pyodide. src is relative to the app folder, dest to /qstudio in the Worker. test_pipeline.py checks that python/qstudio and python/modules are complete.",
+  "path": [
+    "core",
+    "modules"
+  ],
+  "mounts": [
+    {
+      "dest": "core/qstudio/__init__.py",
+      "src": "python/qstudio/__init__.py"
+    },
+    {
+      "dest": "core/qstudio/table.py",
+      "src": "python/qstudio/table.py"
+    },
+    {
+      "dest": "core/qstudio/schema.py",
+      "src": "python/qstudio/schema.py"
+    },
+    {
+      "dest": "core/qstudio/registry.py",
+      "src": "python/qstudio/registry.py"
+    },
+    {
+      "dest": "core/qstudio/pipeline.py",
+      "src": "python/qstudio/pipeline.py"
+    },
+    {
+      "dest": "core/qstudio/worker_io.py",
+      "src": "python/qstudio/worker_io.py"
+    },
+    {
+      "dest": "core/qstudio/local_io.py",
+      "src": "python/qstudio/local_io.py"
+    },
+    {
+      "dest": "core/qstudio/profile.py",
+      "src": "python/qstudio/profile.py"
+    },
+    {
+      "dest": "core/qstudio/fingerprint.py",
+      "src": "python/qstudio/fingerprint.py"
+    },
+    {
+      "dest": "core/qstudio/scenarios.py",
+      "src": "python/qstudio/scenarios.py"
+    },
+    {
+      "dest": "core/qstudio/explain.py",
+      "src": "python/qstudio/explain.py"
+    },
+    {
+      "dest": "core/qstudio/dominance.py",
+      "src": "python/qstudio/dominance.py"
+    },
+    {
+      "dest": "modules/io_csv_source.py",
+      "src": "python/modules/io_csv_source.py"
+    },
+    {
+      "dest": "modules/io_csv_source.json",
+      "src": "python/modules/io_csv_source.json"
+    },
+    {
+      "dest": "modules/io_parquet_source.py",
+      "src": "python/modules/io_parquet_source.py"
+    },
+    {
+      "dest": "modules/io_parquet_source.json",
+      "src": "python/modules/io_parquet_source.json"
+    },
+    {
+      "dest": "modules/data_filter.py",
+      "src": "python/modules/data_filter.py"
+    },
+    {
+      "dest": "modules/data_filter.json",
+      "src": "python/modules/data_filter.json"
+    },
+    {
+      "dest": "modules/data_join.json",
+      "src": "python/modules/data_join.json"
+    },
+    {
+      "dest": "modules/data_join.py",
+      "src": "python/modules/data_join.py"
+    },
+    {
+      "dest": "modules/stats_describe.py",
+      "src": "python/modules/stats_describe.py"
+    },
+    {
+      "dest": "modules/stats_describe.json",
+      "src": "python/modules/stats_describe.json"
+    },
+    {
+      "dest": "modules/data_head.py",
+      "src": "python/modules/data_head.py"
+    },
+    {
+      "dest": "modules/data_head.json",
+      "src": "python/modules/data_head.json"
+    },
+    {
+      "dest": "modules/io_embedded_source.py",
+      "src": "python/modules/io_embedded_source.py"
+    },
+    {
+      "dest": "modules/io_embedded_source.json",
+      "src": "python/modules/io_embedded_source.json"
+    },
+    {
+      "dest": "modules/world3_model.py",
+      "src": "python/modules/world3_model.py"
+    },
+    {
+      "dest": "modules/world3_model.json",
+      "src": "python/modules/world3_model.json"
+    },
+    {
+      "dest": "modules/world3_sector.py",
+      "src": "python/modules/world3_sector.py"
+    },
+    {
+      "dest": "modules/world3_sector.json",
+      "src": "python/modules/world3_sector.json"
+    },
+    {
+      "dest": "modules/world3_solve.py",
+      "src": "python/modules/world3_solve.py"
+    },
+    {
+      "dest": "modules/world3_solve.json",
+      "src": "python/modules/world3_solve.json"
+    },
+    {
+      "dest": "modules/world3_explain.py",
+      "src": "python/modules/world3_explain.py"
+    },
+    {
+      "dest": "modules/world3_explain.json",
+      "src": "python/modules/world3_explain.json"
+    },
+    {
+      "dest": "modules/viz_chart.py",
+      "src": "python/modules/viz_chart.py"
+    },
+    {
+      "dest": "modules/viz_chart.json",
+      "src": "python/modules/viz_chart.json"
+    },
+    {
+      "dest": "modules/io_sdmx_source.py",
+      "src": "python/modules/io_sdmx_source.py"
+    },
+    {
+      "dest": "modules/io_sdmx_source.json",
+      "src": "python/modules/io_sdmx_source.json"
+    },
+    {
+      "dest": "modules/sim_system_dynamics.py",
+      "src": "python/modules/sim_system_dynamics.py"
+    },
+    {
+      "dest": "modules/sim_system_dynamics.json",
+      "src": "python/modules/sim_system_dynamics.json"
+    },
+    {
+      "dest": "modules/sim_discrete_event.py",
+      "src": "python/modules/sim_discrete_event.py"
+    },
+    {
+      "dest": "modules/sim_discrete_event.json",
+      "src": "python/modules/sim_discrete_event.json"
+    },
+    {
+      "dest": "modules/data_select.json",
+      "src": "python/modules/data_select.json"
+    },
+    {
+      "dest": "modules/data_select.py",
+      "src": "python/modules/data_select.py"
+    },
+    {
+      "dest": "modules/data_sort.json",
+      "src": "python/modules/data_sort.json"
+    },
+    {
+      "dest": "modules/data_sort.py",
+      "src": "python/modules/data_sort.py"
+    },
+    {
+      "dest": "modules/data_compute.json",
+      "src": "python/modules/data_compute.json"
+    },
+    {
+      "dest": "modules/data_compute.py",
+      "src": "python/modules/data_compute.py"
+    },
+    {
+      "dest": "modules/stats_aggregate.json",
+      "src": "python/modules/stats_aggregate.json"
+    },
+    {
+      "dest": "modules/stats_aggregate.py",
+      "src": "python/modules/stats_aggregate.py"
+    },
+    {
+      "dest": "core/qstudio/xlsx.py",
+      "src": "python/qstudio/xlsx.py"
+    },
+    {
+      "dest": "modules/io_excel_source.json",
+      "src": "python/modules/io_excel_source.json"
+    },
+    {
+      "dest": "modules/io_excel_source.py",
+      "src": "python/modules/io_excel_source.py"
+    },
+    {
+      "dest": "modules/out_export.json",
+      "src": "python/modules/out_export.json"
+    },
+    {
+      "dest": "modules/out_export.py",
+      "src": "python/modules/out_export.py"
+    },
+    {
+      "dest": "modules/data_recode.json",
+      "src": "python/modules/data_recode.json"
+    },
+    {
+      "dest": "modules/data_recode.py",
+      "src": "python/modules/data_recode.py"
+    },
+    {
+      "dest": "modules/data_missing.json",
+      "src": "python/modules/data_missing.json"
+    },
+    {
+      "dest": "modules/data_missing.py",
+      "src": "python/modules/data_missing.py"
+    },
+    {
+      "dest": "modules/data_cast.json",
+      "src": "python/modules/data_cast.json"
+    },
+    {
+      "dest": "modules/data_cast.py",
+      "src": "python/modules/data_cast.py"
+    },
+    {
+      "dest": "modules/data_distinct.json",
+      "src": "python/modules/data_distinct.json"
+    },
+    {
+      "dest": "modules/data_distinct.py",
+      "src": "python/modules/data_distinct.py"
+    },
+    {
+      "dest": "modules/data_sample.json",
+      "src": "python/modules/data_sample.json"
+    },
+    {
+      "dest": "modules/data_sample.py",
+      "src": "python/modules/data_sample.py"
+    },
+    {
+      "dest": "modules/data_stack.json",
+      "src": "python/modules/data_stack.json"
+    },
+    {
+      "dest": "modules/data_stack.py",
+      "src": "python/modules/data_stack.py"
+    },
+    {
+      "dest": "modules/data_pivot.json",
+      "src": "python/modules/data_pivot.json"
+    },
+    {
+      "dest": "modules/data_pivot.py",
+      "src": "python/modules/data_pivot.py"
+    },
+    {
+      "dest": "modules/data_unpivot.json",
+      "src": "python/modules/data_unpivot.json"
+    },
+    {
+      "dest": "modules/data_unpivot.py",
+      "src": "python/modules/data_unpivot.py"
+    },
+    {
+      "dest": "modules/stats_frequencies.json",
+      "src": "python/modules/stats_frequencies.json"
+    },
+    {
+      "dest": "modules/stats_frequencies.py",
+      "src": "python/modules/stats_frequencies.py"
+    },
+    {
+      "dest": "modules/stats_crosstab.json",
+      "src": "python/modules/stats_crosstab.json"
+    },
+    {
+      "dest": "modules/stats_crosstab.py",
+      "src": "python/modules/stats_crosstab.py"
+    },
+    {
+      "dest": "modules/viz_table.json",
+      "src": "python/modules/viz_table.json"
+    },
+    {
+      "dest": "modules/viz_table.py",
+      "src": "python/modules/viz_table.py"
+    },
+    {
+      "dest": "modules/stats_anova.json",
+      "src": "python/modules/stats_anova.json"
+    },
+    {
+      "dest": "modules/stats_anova.py",
+      "src": "python/modules/stats_anova.py"
+    },
+    {
+      "dest": "modules/stats_choice_regression.json",
+      "src": "python/modules/stats_choice_regression.json"
+    },
+    {
+      "dest": "modules/stats_choice_regression.py",
+      "src": "python/modules/stats_choice_regression.py"
+    },
+    {
+      "dest": "modules/stats_common.py",
+      "src": "python/modules/stats_common.py"
+    },
+    {
+      "dest": "modules/stats_correlation.json",
+      "src": "python/modules/stats_correlation.json"
+    },
+    {
+      "dest": "modules/stats_correlation.py",
+      "src": "python/modules/stats_correlation.py"
+    },
+    {
+      "dest": "modules/stats_count_regression.json",
+      "src": "python/modules/stats_count_regression.json"
+    },
+    {
+      "dest": "modules/stats_count_regression.py",
+      "src": "python/modules/stats_count_regression.py"
+    },
+    {
+      "dest": "modules/stats_linear_regression.json",
+      "src": "python/modules/stats_linear_regression.json"
+    },
+    {
+      "dest": "modules/stats_linear_regression.py",
+      "src": "python/modules/stats_linear_regression.py"
+    },
+    {
+      "dest": "modules/stats_logistic_regression.json",
+      "src": "python/modules/stats_logistic_regression.json"
+    },
+    {
+      "dest": "modules/stats_logistic_regression.py",
+      "src": "python/modules/stats_logistic_regression.py"
+    },
+    {
+      "dest": "modules/stats_models.py",
+      "src": "python/modules/stats_models.py"
+    },
+    {
+      "dest": "modules/stats_nonparametric.json",
+      "src": "python/modules/stats_nonparametric.json"
+    },
+    {
+      "dest": "modules/stats_nonparametric.py",
+      "src": "python/modules/stats_nonparametric.py"
+    },
+    {
+      "dest": "modules/stats_normality.json",
+      "src": "python/modules/stats_normality.json"
+    },
+    {
+      "dest": "modules/stats_normality.py",
+      "src": "python/modules/stats_normality.py"
+    },
+    {
+      "dest": "modules/stats_reliability.json",
+      "src": "python/modules/stats_reliability.json"
+    },
+    {
+      "dest": "modules/stats_reliability.py",
+      "src": "python/modules/stats_reliability.py"
+    },
+    {
+      "dest": "modules/stats_t_test.json",
+      "src": "python/modules/stats_t_test.json"
+    },
+    {
+      "dest": "modules/stats_t_test.py",
+      "src": "python/modules/stats_t_test.py"
+    },
+    {
+      "dest": "modules/data_bin.json",
+      "src": "python/modules/data_bin.json"
+    },
+    {
+      "dest": "modules/data_bin.py",
+      "src": "python/modules/data_bin.py"
+    },
+    {
+      "dest": "modules/data_compare.json",
+      "src": "python/modules/data_compare.json"
+    },
+    {
+      "dest": "modules/data_compare.py",
+      "src": "python/modules/data_compare.py"
+    },
+    {
+      "dest": "modules/data_dates.json",
+      "src": "python/modules/data_dates.json"
+    },
+    {
+      "dest": "modules/data_dates.py",
+      "src": "python/modules/data_dates.py"
+    },
+    {
+      "dest": "modules/data_rank.json",
+      "src": "python/modules/data_rank.json"
+    },
+    {
+      "dest": "modules/data_rank.py",
+      "src": "python/modules/data_rank.py"
+    },
+    {
+      "dest": "modules/data_sql.json",
+      "src": "python/modules/data_sql.json"
+    },
+    {
+      "dest": "modules/data_sql.py",
+      "src": "python/modules/data_sql.py"
+    },
+    {
+      "dest": "modules/data_text.json",
+      "src": "python/modules/data_text.json"
+    },
+    {
+      "dest": "modules/data_text.py",
+      "src": "python/modules/data_text.py"
+    },
+    {
+      "dest": "modules/data_top_n.json",
+      "src": "python/modules/data_top_n.json"
+    },
+    {
+      "dest": "modules/data_top_n.py",
+      "src": "python/modules/data_top_n.py"
+    },
+    {
+      "dest": "modules/data_validate.json",
+      "src": "python/modules/data_validate.json"
+    },
+    {
+      "dest": "modules/data_validate.py",
+      "src": "python/modules/data_validate.py"
+    },
+    {
+      "dest": "modules/data_weight.json",
+      "src": "python/modules/data_weight.json"
+    },
+    {
+      "dest": "modules/data_weight.py",
+      "src": "python/modules/data_weight.py"
+    },
+    {
+      "dest": "modules/data_window.json",
+      "src": "python/modules/data_window.json"
+    },
+    {
+      "dest": "modules/data_window.py",
+      "src": "python/modules/data_window.py"
+    },
+    {
+      "dest": "modules/stats_index.json",
+      "src": "python/modules/stats_index.json"
+    },
+    {
+      "dest": "modules/stats_index.py",
+      "src": "python/modules/stats_index.py"
+    },
+    {
+      "dest": "modules/stats_outliers.json",
+      "src": "python/modules/stats_outliers.json"
+    },
+    {
+      "dest": "modules/stats_outliers.py",
+      "src": "python/modules/stats_outliers.py"
+    },
+    {
+      "dest": "modules/io_stat_file_source.json",
+      "src": "python/modules/io_stat_file_source.json"
+    },
+    {
+      "dest": "modules/io_stat_file_source.py",
+      "src": "python/modules/io_stat_file_source.py"
+    },
+    {
+      "dest": "modules/viz_distribution.json",
+      "src": "python/modules/viz_distribution.json"
+    },
+    {
+      "dest": "modules/viz_distribution.py",
+      "src": "python/modules/viz_distribution.py"
+    },
+    {
+      "dest": "modules/stats_survey_estimate.json",
+      "src": "python/modules/stats_survey_estimate.json"
+    },
+    {
+      "dest": "modules/stats_survey_estimate.py",
+      "src": "python/modules/stats_survey_estimate.py"
+    },
+    {
+      "dest": "modules/stats_seat_allocation.json",
+      "src": "python/modules/stats_seat_allocation.json"
+    },
+    {
+      "dest": "modules/stats_seat_allocation.py",
+      "src": "python/modules/stats_seat_allocation.py"
+    },
+    {
+      "dest": "modules/psy_item_analysis.json",
+      "src": "python/modules/psy_item_analysis.json"
+    },
+    {
+      "dest": "modules/psy_item_analysis.py",
+      "src": "python/modules/psy_item_analysis.py"
+    },
+    {
+      "dest": "modules/psy_norm_table.json",
+      "src": "python/modules/psy_norm_table.json"
+    },
+    {
+      "dest": "modules/psy_norm_table.py",
+      "src": "python/modules/psy_norm_table.py"
+    },
+    {
+      "dest": "modules/psy_score.json",
+      "src": "python/modules/psy_score.json"
+    },
+    {
+      "dest": "modules/psy_score.py",
+      "src": "python/modules/psy_score.py"
+    },
+    {
+      "dest": "modules/psy_score_interval.json",
+      "src": "python/modules/psy_score_interval.json"
+    },
+    {
+      "dest": "modules/psy_score_interval.py",
+      "src": "python/modules/psy_score_interval.py"
+    },
+    {
+      "dest": "modules/viz_map.json",
+      "src": "python/modules/viz_map.json"
+    },
+    {
+      "dest": "modules/viz_map.py",
+      "src": "python/modules/viz_map.py"
+    },
+    {
+      "dest": "modules/out_report.json",
+      "src": "python/modules/out_report.json"
+    },
+    {
+      "dest": "modules/out_report.py",
+      "src": "python/modules/out_report.py"
+    },
+    {
+      "dest": "modules/sim_cohort.json",
+      "src": "python/modules/sim_cohort.json"
+    },
+    {
+      "dest": "modules/sim_cohort.py",
+      "src": "python/modules/sim_cohort.py"
+    },
+    {
+      "dest": "modules/sim_common.py",
+      "src": "python/modules/sim_common.py"
+    },
+    {
+      "dest": "modules/sim_markov.json",
+      "src": "python/modules/sim_markov.json"
+    },
+    {
+      "dest": "modules/sim_markov.py",
+      "src": "python/modules/sim_markov.py"
+    },
+    {
+      "dest": "modules/sim_monte_carlo.json",
+      "src": "python/modules/sim_monte_carlo.json"
+    },
+    {
+      "dest": "modules/sim_monte_carlo.py",
+      "src": "python/modules/sim_monte_carlo.py"
+    },
+    {
+      "dest": "modules/sim_replications.json",
+      "src": "python/modules/sim_replications.json"
+    },
+    {
+      "dest": "modules/sim_replications.py",
+      "src": "python/modules/sim_replications.py"
+    },
+    {
+      "dest": "modules/sim_sd_structures.json",
+      "src": "python/modules/sim_sd_structures.json"
+    },
+    {
+      "dest": "modules/sim_sd_structures.py",
+      "src": "python/modules/sim_sd_structures.py"
+    },
+    {
+      "dest": "modules/stats_scenario_compare.json",
+      "src": "python/modules/stats_scenario_compare.json"
+    },
+    {
+      "dest": "modules/stats_scenario_compare.py",
+      "src": "python/modules/stats_scenario_compare.py"
+    },
+    {
+      "dest": "modules/stats_correlation_large.json",
+      "src": "python/modules/stats_correlation_large.json"
+    },
+    {
+      "dest": "modules/stats_correlation_large.py",
+      "src": "python/modules/stats_correlation_large.py"
+    },
+    {
+      "dest": "modules/ts_autocorrelation.json",
+      "src": "python/modules/ts_autocorrelation.json"
+    },
+    {
+      "dest": "modules/ts_autocorrelation.py",
+      "src": "python/modules/ts_autocorrelation.py"
+    },
+    {
+      "dest": "modules/ts_backtest.json",
+      "src": "python/modules/ts_backtest.json"
+    },
+    {
+      "dest": "modules/ts_backtest.py",
+      "src": "python/modules/ts_backtest.py"
+    },
+    {
+      "dest": "modules/ts_common.py",
+      "src": "python/modules/ts_common.py"
+    },
+    {
+      "dest": "modules/ts_decompose.json",
+      "src": "python/modules/ts_decompose.json"
+    },
+    {
+      "dest": "modules/ts_decompose.py",
+      "src": "python/modules/ts_decompose.py"
+    },
+    {
+      "dest": "modules/ts_forecast.json",
+      "src": "python/modules/ts_forecast.json"
+    },
+    {
+      "dest": "modules/ts_forecast.py",
+      "src": "python/modules/ts_forecast.py"
+    },
+    {
+      "dest": "modules/ts_resample.json",
+      "src": "python/modules/ts_resample.json"
+    },
+    {
+      "dest": "modules/ts_resample.py",
+      "src": "python/modules/ts_resample.py"
+    },
+    {
+      "dest": "modules/data_split.json",
+      "src": "python/modules/data_split.json"
+    },
+    {
+      "dest": "modules/data_split.py",
+      "src": "python/modules/data_split.py"
+    },
+    {
+      "dest": "modules/ml_anomaly.json",
+      "src": "python/modules/ml_anomaly.json"
+    },
+    {
+      "dest": "modules/ml_anomaly.py",
+      "src": "python/modules/ml_anomaly.py"
+    },
+    {
+      "dest": "modules/ml_cluster.json",
+      "src": "python/modules/ml_cluster.json"
+    },
+    {
+      "dest": "modules/ml_cluster.py",
+      "src": "python/modules/ml_cluster.py"
+    },
+    {
+      "dest": "modules/ml_common.py",
+      "src": "python/modules/ml_common.py"
+    },
+    {
+      "dest": "modules/ml_evaluate.json",
+      "src": "python/modules/ml_evaluate.json"
+    },
+    {
+      "dest": "modules/ml_evaluate.py",
+      "src": "python/modules/ml_evaluate.py"
+    },
+    {
+      "dest": "modules/ml_explain.json",
+      "src": "python/modules/ml_explain.json"
+    },
+    {
+      "dest": "modules/ml_explain.py",
+      "src": "python/modules/ml_explain.py"
+    },
+    {
+      "dest": "modules/ml_features.json",
+      "src": "python/modules/ml_features.json"
+    },
+    {
+      "dest": "modules/ml_features.py",
+      "src": "python/modules/ml_features.py"
+    },
+    {
+      "dest": "modules/ml_score.json",
+      "src": "python/modules/ml_score.json"
+    },
+    {
+      "dest": "modules/ml_score.py",
+      "src": "python/modules/ml_score.py"
+    },
+    {
+      "dest": "modules/ml_train.json",
+      "src": "python/modules/ml_train.json"
+    },
+    {
+      "dest": "modules/ml_train.py",
+      "src": "python/modules/ml_train.py"
+    },
+    {
+      "dest": "modules/ml_tune.json",
+      "src": "python/modules/ml_tune.json"
+    },
+    {
+      "dest": "modules/ml_tune.py",
+      "src": "python/modules/ml_tune.py"
+    },
+    {
+      "dest": "modules/stats_pca.json",
+      "src": "python/modules/stats_pca.json"
+    },
+    {
+      "dest": "modules/stats_pca.py",
+      "src": "python/modules/stats_pca.py"
+    },
+    {
+      "dest": "modules/code_python.json",
+      "src": "python/modules/code_python.json"
+    },
+    {
+      "dest": "modules/code_python.py",
+      "src": "python/modules/code_python.py"
+    },
+    {
+      "dest": "modules/io_json_source.json",
+      "src": "python/modules/io_json_source.json"
+    },
+    {
+      "dest": "modules/io_json_source.py",
+      "src": "python/modules/io_json_source.py"
+    },
+    {
+      "dest": "modules/io_odata_source.json",
+      "src": "python/modules/io_odata_source.json"
+    },
+    {
+      "dest": "modules/io_odata_source.py",
+      "src": "python/modules/io_odata_source.py"
+    },
+    {
+      "dest": "modules/json_common.py",
+      "src": "python/modules/json_common.py"
+    },
+    {
+      "dest": "modules/data_fuzzy_join.json",
+      "src": "python/modules/data_fuzzy_join.json"
+    },
+    {
+      "dest": "modules/data_fuzzy_join.py",
+      "src": "python/modules/data_fuzzy_join.py"
+    },
+    {
+      "dest": "modules/stats_panel_regression.json",
+      "src": "python/modules/stats_panel_regression.json"
+    },
+    {
+      "dest": "modules/stats_panel_regression.py",
+      "src": "python/modules/stats_panel_regression.py"
+    },
+    {
+      "dest": "modules/text_terms.json",
+      "src": "python/modules/text_terms.json"
+    },
+    {
+      "dest": "modules/text_terms.py",
+      "src": "python/modules/text_terms.py"
+    },
+    {
+      "dest": "modules/viz_dashboard.json",
+      "src": "python/modules/viz_dashboard.json"
+    },
+    {
+      "dest": "modules/viz_dashboard.py",
+      "src": "python/modules/viz_dashboard.py"
+    },
+    {
+      "dest": "modules/sim_sensitivity.json",
+      "src": "python/modules/sim_sensitivity.json"
+    },
+    {
+      "dest": "modules/sim_sensitivity.py",
+      "src": "python/modules/sim_sensitivity.py"
+    },
+    {
+      "dest": "modules/sim_agent_based.json",
+      "src": "python/modules/sim_agent_based.json"
+    },
+    {
+      "dest": "modules/sim_agent_based.py",
+      "src": "python/modules/sim_agent_based.py"
+    },
+    {
+      "dest": "modules/sim_experiment_design.json",
+      "src": "python/modules/sim_experiment_design.json"
+    },
+    {
+      "dest": "modules/sim_experiment_design.py",
+      "src": "python/modules/sim_experiment_design.py"
+    },
+    {
+      "dest": "modules/sim_supply_chain.json",
+      "src": "python/modules/sim_supply_chain.json"
+    },
+    {
+      "dest": "modules/sim_supply_chain.py",
+      "src": "python/modules/sim_supply_chain.py"
+    },
+    {
+      "dest": "modules/code_generated.json",
+      "src": "python/modules/code_generated.json"
+    },
+    {
+      "dest": "modules/code_generated.py",
+      "src": "python/modules/code_generated.py"
+    },
+    {
+      "dest": "modules/geo_common.py",
+      "src": "python/modules/geo_common.py"
+    },
+    {
+      "dest": "modules/geo_distance.json",
+      "src": "python/modules/geo_distance.json"
+    },
+    {
+      "dest": "modules/geo_distance.py",
+      "src": "python/modules/geo_distance.py"
+    },
+    {
+      "dest": "modules/geo_locate.json",
+      "src": "python/modules/geo_locate.json"
+    },
+    {
+      "dest": "modules/geo_locate.py",
+      "src": "python/modules/geo_locate.py"
+    },
+    {
+      "dest": "modules/net_analyse.json",
+      "src": "python/modules/net_analyse.json"
+    },
+    {
+      "dest": "modules/net_analyse.py",
+      "src": "python/modules/net_analyse.py"
+    },
+    {
+      "dest": "modules/out_publish.json",
+      "src": "python/modules/out_publish.json"
+    },
+    {
+      "dest": "modules/out_publish.py",
+      "src": "python/modules/out_publish.py"
+    },
+    {
+      "dest": "modules/stats_causal_effect.json",
+      "src": "python/modules/stats_causal_effect.json"
+    },
+    {
+      "dest": "modules/stats_causal_effect.py",
+      "src": "python/modules/stats_causal_effect.py"
+    },
+    {
+      "dest": "modules/stats_composite_index.json",
+      "src": "python/modules/stats_composite_index.json"
+    },
+    {
+      "dest": "modules/stats_composite_index.py",
+      "src": "python/modules/stats_composite_index.py"
+    },
+    {
+      "dest": "modules/stats_mixed_model.json",
+      "src": "python/modules/stats_mixed_model.json"
+    },
+    {
+      "dest": "modules/stats_mixed_model.py",
+      "src": "python/modules/stats_mixed_model.py"
+    },
+    {
+      "dest": "modules/stats_small_area.json",
+      "src": "python/modules/stats_small_area.json"
+    },
+    {
+      "dest": "modules/stats_small_area.py",
+      "src": "python/modules/stats_small_area.py"
+    },
+    {
+      "dest": "modules/stats_survival.json",
+      "src": "python/modules/stats_survival.json"
+    },
+    {
+      "dest": "modules/stats_survival.py",
+      "src": "python/modules/stats_survival.py"
+    },
+    {
+      "dest": "modules/ts_granger.json",
+      "src": "python/modules/ts_granger.json"
+    },
+    {
+      "dest": "modules/ts_granger.py",
+      "src": "python/modules/ts_granger.py"
+    },
+    {
+      "dest": "modules/io_xmile_source.json",
+      "src": "python/modules/io_xmile_source.json"
+    },
+    {
+      "dest": "modules/io_xmile_source.py",
+      "src": "python/modules/io_xmile_source.py"
+    },
+    {
+      "dest": "modules/opt_linear.json",
+      "src": "python/modules/opt_linear.json"
+    },
+    {
+      "dest": "modules/opt_linear.py",
+      "src": "python/modules/opt_linear.py"
+    },
+    {
+      "dest": "modules/sim_calibrate.json",
+      "src": "python/modules/sim_calibrate.json"
+    },
+    {
+      "dest": "modules/sim_calibrate.py",
+      "src": "python/modules/sim_calibrate.py"
+    },
+    {
+      "dest": "modules/sim_optimise.json",
+      "src": "python/modules/sim_optimise.json"
+    },
+    {
+      "dest": "modules/sim_optimise.py",
+      "src": "python/modules/sim_optimise.py"
+    },
+    {
+      "dest": "modules/econ_common.py",
+      "src": "python/modules/econ_common.py"
+    },
+    {
+      "dest": "modules/stats_heckman.json",
+      "src": "python/modules/stats_heckman.json"
+    },
+    {
+      "dest": "modules/stats_heckman.py",
+      "src": "python/modules/stats_heckman.py"
+    },
+    {
+      "dest": "modules/stats_iv_regression.json",
+      "src": "python/modules/stats_iv_regression.json"
+    },
+    {
+      "dest": "modules/stats_iv_regression.py",
+      "src": "python/modules/stats_iv_regression.py"
+    },
+    {
+      "dest": "modules/stats_quantile_regression.json",
+      "src": "python/modules/stats_quantile_regression.json"
+    },
+    {
+      "dest": "modules/stats_quantile_regression.py",
+      "src": "python/modules/stats_quantile_regression.py"
+    },
+    {
+      "dest": "modules/stats_regression_discontinuity.json",
+      "src": "python/modules/stats_regression_discontinuity.json"
+    },
+    {
+      "dest": "modules/stats_regression_discontinuity.py",
+      "src": "python/modules/stats_regression_discontinuity.py"
+    },
+    {
+      "dest": "modules/ts_var.json",
+      "src": "python/modules/ts_var.json"
+    },
+    {
+      "dest": "modules/ts_var.py",
+      "src": "python/modules/ts_var.py"
+    },
+    {
+      "dest": "modules/stats_coalitions.json",
+      "src": "python/modules/stats_coalitions.json"
+    },
+    {
+      "dest": "modules/stats_coalitions.py",
+      "src": "python/modules/stats_coalitions.py"
+    },
+    {
+      "dest": "modules/stats_conjoint.json",
+      "src": "python/modules/stats_conjoint.json"
+    },
+    {
+      "dest": "modules/stats_conjoint.py",
+      "src": "python/modules/stats_conjoint.py"
+    },
+    {
+      "dest": "modules/stats_event_history.json",
+      "src": "python/modules/stats_event_history.json"
+    },
+    {
+      "dest": "modules/stats_event_history.py",
+      "src": "python/modules/stats_event_history.py"
+    },
+    {
+      "dest": "modules/stats_ideal_points.json",
+      "src": "python/modules/stats_ideal_points.json"
+    },
+    {
+      "dest": "modules/stats_ideal_points.py",
+      "src": "python/modules/stats_ideal_points.py"
+    },
+    {
+      "dest": "modules/cfa_common.py",
+      "src": "python/modules/cfa_common.py"
+    },
+    {
+      "dest": "modules/psy_cfa.json",
+      "src": "python/modules/psy_cfa.json"
+    },
+    {
+      "dest": "modules/psy_cfa.py",
+      "src": "python/modules/psy_cfa.py"
+    },
+    {
+      "dest": "modules/psy_continuous_norms.json",
+      "src": "python/modules/psy_continuous_norms.json"
+    },
+    {
+      "dest": "modules/psy_continuous_norms.py",
+      "src": "python/modules/psy_continuous_norms.py"
+    },
+    {
+      "dest": "modules/psy_invariance.json",
+      "src": "python/modules/psy_invariance.json"
+    },
+    {
+      "dest": "modules/psy_invariance.py",
+      "src": "python/modules/psy_invariance.py"
+    },
+    {
+      "dest": "modules/psy_irt.json",
+      "src": "python/modules/psy_irt.json"
+    },
+    {
+      "dest": "modules/psy_irt.py",
+      "src": "python/modules/psy_irt.py"
+    },
+    {
+      "dest": "modules/psy_norm_compare.json",
+      "src": "python/modules/psy_norm_compare.json"
+    },
+    {
+      "dest": "modules/psy_norm_compare.py",
+      "src": "python/modules/psy_norm_compare.py"
+    },
+    {
+      "dest": "modules/psy_thurstonian_irt.json",
+      "src": "python/modules/psy_thurstonian_irt.json"
+    },
+    {
+      "dest": "modules/psy_thurstonian_irt.py",
+      "src": "python/modules/psy_thurstonian_irt.py"
+    },
+    {
+      "dest": "modules/harm_age_group.json",
+      "src": "python/modules/harm_age_group.json"
+    },
+    {
+      "dest": "modules/harm_age_group.py",
+      "src": "python/modules/harm_age_group.py"
+    },
+    {
+      "dest": "modules/harm_frequency.json",
+      "src": "python/modules/harm_frequency.json"
+    },
+    {
+      "dest": "modules/harm_frequency.py",
+      "src": "python/modules/harm_frequency.py"
+    },
+    {
+      "dest": "modules/harm_reference_period.json",
+      "src": "python/modules/harm_reference_period.json"
+    },
+    {
+      "dest": "modules/harm_reference_period.py",
+      "src": "python/modules/harm_reference_period.py"
+    },
+    {
+      "dest": "modules/harm_seasonal_adjust.json",
+      "src": "python/modules/harm_seasonal_adjust.json"
+    },
+    {
+      "dest": "modules/harm_seasonal_adjust.py",
+      "src": "python/modules/harm_seasonal_adjust.py"
+    },
+    {
+      "dest": "modules/harm_unit.json",
+      "src": "python/modules/harm_unit.json"
+    },
+    {
+      "dest": "modules/harm_unit.py",
+      "src": "python/modules/harm_unit.py"
+    },
+    {
+      "dest": "modules/out_xmile.json",
+      "src": "python/modules/out_xmile.json"
+    },
+    {
+      "dest": "modules/out_xmile.py",
+      "src": "python/modules/out_xmile.py"
+    }
+  ]
+}

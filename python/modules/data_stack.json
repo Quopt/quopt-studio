@@ -1,0 +1,79 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.stack",
+  "version": "1.0.0",
+  "title": "Stack tables",
+  "description": "Appends the rows of two to five tables, lining up columns by name (a column a table lacks gets missing values) or by position. A column that is a number in one table and text in another becomes text. Optionally adds a column saying where each row came from.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The first table."
+    },
+    {
+      "name": "data2",
+      "type": "dataset",
+      "description": "The second table."
+    },
+    {
+      "name": "data3",
+      "type": "dataset",
+      "optional": true,
+      "description": "A third table (optional)."
+    },
+    {
+      "name": "data4",
+      "type": "dataset",
+      "optional": true,
+      "description": "A fourth table (optional)."
+    },
+    {
+      "name": "data5",
+      "type": "dataset",
+      "optional": true,
+      "description": "A fifth table (optional)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "match": {
+        "type": "string",
+        "description": "name: columns with the same name go together; position: the first with the first (all tables need as many columns).",
+        "enum": [
+          "name",
+          "position"
+        ],
+        "default": "name"
+      },
+      "source_column": {
+        "type": "string",
+        "description": "Name of a new column that says which table each row came from. Empty: no such column.",
+        "default": ""
+      },
+      "sources": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The label of each table in the source column, in input order. Empty: data, data2, …"
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_stack"
+  }
+}

@@ -1,0 +1,134 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.supply_chain",
+  "version": "1.0.0",
+  "title": "Simulate supply chain",
+  "description": "A network of suppliers, factories, warehouses and shops with lead times; each node holds stock and orders by a policy (base stock, (s, S) or order-up-to with a moving-average forecast). Gives stock, backlog and orders per node and period, service levels and the bullwhip effect.",
+  "aliases": [
+    "supply chain",
+    "bullwhip effect",
+    "beer game",
+    "inventory simulation",
+    "base stock policy",
+    "(s, S) policy",
+    "safety stock"
+  ],
+  "kind": "simulation",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "nodes",
+      "type": "dataset",
+      "description": "node, and optionally initial_stock, policy, target, reorder_point, production_time, holding_cost, backlog_cost."
+    },
+    {
+      "name": "links",
+      "type": "dataset",
+      "optional": true,
+      "description": "from (supplier), to (customer) and lead_time in periods."
+    },
+    {
+      "name": "demand",
+      "type": "dataset",
+      "optional": true,
+      "description": "node, period and demand for the shops; without it demand is random (demand_mean, demand_sd)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "Per period and node: demand (orders in), order placed, received, shipped, stock, backlog and on order."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "Per node: supplier, lead time, mean demand and order, order sd, fill rate, mean stock and backlog, order variance ratio (own orders against own demand), bullwhip (against the shops' demand) and cost."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "policy": {
+        "type": "string",
+        "enum": [
+          "order_up_to",
+          "base_stock",
+          "s_S"
+        ],
+        "default": "order_up_to",
+        "description": "Ordering policy for nodes that do not name one."
+      },
+      "periods": {
+        "type": "integer",
+        "description": "Periods to simulate.",
+        "default": 52,
+        "minimum": 2,
+        "maximum": 20000
+      },
+      "demand_mean": {
+        "type": "number",
+        "description": "Without a demand table: mean demand per shop per period.",
+        "default": 100,
+        "minimum": 0
+      },
+      "demand_sd": {
+        "type": "number",
+        "description": "Without a demand table: standard deviation of the demand.",
+        "default": 10,
+        "minimum": 0
+      },
+      "window": {
+        "type": "integer",
+        "description": "order_up_to: periods in the moving-average forecast.",
+        "default": 5,
+        "minimum": 1,
+        "maximum": 200
+      },
+      "safety_factor": {
+        "type": "number",
+        "description": "order_up_to: safety stock in standard deviations (1.65 ≈ 95 %).",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 5
+      },
+      "share_demand": {
+        "type": "boolean",
+        "default": false,
+        "description": "order_up_to: forecast from the shops' demand instead of the orders coming in (information sharing)."
+      },
+      "allow_negative_orders": {
+        "type": "boolean",
+        "default": false,
+        "description": "Allow negative orders (returns); for checks against theory."
+      },
+      "initial_stock": {
+        "type": "number",
+        "description": "Starting stock of nodes without initial_stock.",
+        "default": 0,
+        "minimum": 0
+      },
+      "warm_up": {
+        "type": "integer",
+        "description": "Periods left out of the summary.",
+        "default": 10,
+        "minimum": 0,
+        "maximum": 1000
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Random seed of the demand.",
+        "default": 1,
+        "minimum": 0
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "sim_supply_chain"
+  }
+}

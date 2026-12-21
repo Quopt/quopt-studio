@@ -1,0 +1,39 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.aggregate",
+  "version": "1.0.0",
+  "title": "Group and aggregate",
+  "description": "Groups the rows by one or more columns and computes count, missing, sum, mean, median, min, max, standard deviation or share per group, optionally weighted, with an optional total row. Missing values are left out of each statistic. The table is read whole, up to 1,000,000 rows.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [{ "name": "data", "type": "dataset" }],
+  "outputs": [{ "name": "data", "type": "dataset" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "group_by": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Columns whose combinations form the groups. Empty = one row for the whole table." },
+      "aggregates": {
+        "type": "array",
+        "default": [],
+        "description": "What to compute per group. Empty = count the rows.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "fn": { "type": "string", "enum": ["count", "missing", "sum", "mean", "median", "min", "max", "std", "share"] },
+            "column": { "type": "string", "default": "", "description": "The column to summarise. count and share work without one." },
+            "name": { "type": "string", "default": "", "description": "Name of the result column. Empty = fn_column, like mean_income." }
+          },
+          "required": ["fn"],
+          "additionalProperties": false
+        }
+      },
+      "weight": { "type": ["string", "null"], "default": null, "description": "Optional column with a weight per row (for survey data: how many people a row stands for)." },
+      "totals": { "type": "boolean", "default": false, "description": "Add a last row over all rows." }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": { "language": "python", "entry": "stats_aggregate" }
+}

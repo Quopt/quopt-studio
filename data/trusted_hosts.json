@@ -1,0 +1,16 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "comment": "Trusted hosts for referenced datasets (ADR-0022). A model may name an https:// data source on any host; the workspace shows a warning sign on a source step whose host is not listed here. Host names only, no scheme or path.",
+  "hosts": [
+    "api.statbank.dk",
+    "data-api.ecb.europa.eu",
+    "data.api.abs.gov.au",
+    "data.ssb.no",
+    "datasets.cbs.nl",
+    "ec.europa.eu",
+    "sdmx.ilo.org",
+    "sdmx.oecd.org",
+    "statistikdatabasen.scb.se",
+    "ws.cso.ie"
+  ]
+}

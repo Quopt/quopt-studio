@@ -1,0 +1,117 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "psy.score",
+  "version": "1.0.0",
+  "title": "Score a test",
+  "description": "Turns item answers into scale scores: sums or means, reversed items, a rule for missing answers (prorating), and ipsative scoring for forced-choice tests, where each choice scores a point for one scale.",
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The input with one score column per scale and, per scale, the number of missing answers."
+    },
+    {
+      "name": "scales",
+      "type": "dataset",
+      "description": "One row per scale: items, persons scored, mean, sd, minimum, maximum and Cronbach's alpha (not for ipsative scales)."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "default": [],
+        "description": "One row per item: the answer column, its scale, whether it is reversed, and for ipsative tests the answer that counts.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "item": {
+              "type": "string",
+              "format": "column",
+              "description": "The answer column."
+            },
+            "scale": {
+              "type": "string",
+              "description": "The scale it counts for."
+            },
+            "reversed": {
+              "type": "boolean",
+              "description": "Score it the other way round (min + max - answer)."
+            },
+            "option": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Ipsative only: the answer that scores a point for this scale, e.g. A."
+            }
+          },
+          "required": [
+            "item",
+            "scale"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "sum",
+          "mean",
+          "ipsative"
+        ],
+        "default": "sum",
+        "description": "sum or mean of the items of a scale; ipsative: count the choices for each scale."
+      },
+      "scale_min": {
+        "type": "number",
+        "description": "Lowest possible answer, for reversing. Empty: the lowest answer in the data."
+      },
+      "scale_max": {
+        "type": "number",
+        "description": "Highest possible answer, for reversing. Empty: the highest answer in the data."
+      },
+      "max_missing": {
+        "type": "integer",
+        "description": "Most missing answers on a scale that still give a score (a sum is then prorated: the mean times the number of items).",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 100
+      },
+      "consistency": {
+        "type": "boolean",
+        "default": false,
+        "description": "Add a check per person: for ipsative tests whether the scale scores add up to the answered items, otherwise whether all answers are the same (straight-lining)."
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "psy_score"
+  },
+  "aliases": [
+    "score test",
+    "scale scores",
+    "sum score",
+    "reverse items",
+    "ipsative",
+    "forced choice",
+    "test scoring",
+    "questionnaire scores"
+  ]
+}

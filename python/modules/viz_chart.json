@@ -1,0 +1,134 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "viz.chart",
+  "version": "1.0.0",
+  "title": "Draw charts",
+  "description": "Charts of a table over one x column (time by default). Small multiples, one chart per column: line (default), step, area, bar (horizontal, x may be text) and scatter. One combined chart of the shown columns: lines (with a legend, y2 for a second axis), column (vertical bars, grouped), stacked_bar, stacked_area, floating_bar (low to high), band (a line with its uncertainty band or fan), bubble (size), combo (bars and lines), radar, pie, doughnut, polar, heatmap, pyramid (two sides) and waterfall (changes and a total). The columns in `primary` are shown right away; every other numeric column of the table can be shown on demand. The step passes on the table, thinned to at most max_points rows, so the page can draw any column without another run. An optional labels table gives each column a readable title.",
+  "kind": "simulation",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "A small table with an x column and numeric columns, e.g. the result of a simulation."
+    },
+    {
+      "name": "labels",
+      "type": "dataset",
+      "optional": true,
+      "description": "Optional table with columns name and title (and optionally group): a readable title per column, used as chart titles."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "series",
+      "type": "dataset",
+      "description": "The x column and every numeric column, at most max_points rows."
+    },
+    {
+      "name": "labels",
+      "type": "dataset",
+      "description": "name, title and group of every charted column (title = name without a labels input)."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "x": {
+        "type": "string",
+        "default": "time",
+        "description": "Column on the x axis."
+      },
+      "primary": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "Columns shown right away, in this order."
+      },
+      "max_points": {
+        "type": "integer",
+        "minimum": 10,
+        "maximum": 5000,
+        "default": 500,
+        "description": "At most this many points per line (rows are thinned evenly; first and last are kept)."
+      },
+      "title": {
+        "type": "string",
+        "default": "",
+        "description": "Title above the charts."
+      },
+      "type": {
+        "type": "string",
+        "enum": [
+          "line",
+          "step",
+          "area",
+          "bar",
+          "scatter",
+          "lines",
+          "column",
+          "stacked_bar",
+          "stacked_area",
+          "floating_bar",
+          "band",
+          "bubble",
+          "combo",
+          "radar",
+          "pie",
+          "doughnut",
+          "polar",
+          "heatmap",
+          "pyramid",
+          "waterfall"
+        ],
+        "default": "line",
+        "description": "Small multiples (one chart per column): line = a line over x (time); step = a stepped line (stocks, queues, prices that jump); area = a filled line; bar = one horizontal bar per row, x may be text; scatter = one dot per row. One chart of all shown columns: lines = several lines with a legend; column = vertical bars, side by side per x; stacked_bar = vertical bars stacked (parts of a total); stacked_area = areas stacked over x (composition over time); floating_bar = a bar from low to high per x; band = each shown line with its uncertainty band (low and high, or the columns <name>_p5/_p95 and _p25/_p75 of a Monte Carlo step: a fan chart); bubble = dots of the first column against x, sized by `size`; combo = the columns in `bars` as bars, the others as lines; radar = x values are the spokes, one shape per column; pie, doughnut, polar = parts of a whole: x names the parts, the first column holds the values; heatmap = a grid of x rows by the shown columns, coloured by value (correlations, region by year); pyramid = two columns back to back per x (men and women by age); waterfall = the first column as changes per x, with the running total and a total bar."
+      },
+      "y2": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "lines and combo: columns read on a second y axis at the right (another unit)."
+      },
+      "bars": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "combo: columns drawn as bars; the other shown columns are lines. Empty: the first column."
+      },
+      "low": {
+        "type": "string",
+        "default": "",
+        "description": "floating_bar and band: the column with the lower value (band: empty finds <name>_p5)."
+      },
+      "high": {
+        "type": "string",
+        "default": "",
+        "description": "floating_bar and band: the column with the upper value (band: empty finds <name>_p95)."
+      },
+      "size": {
+        "type": "string",
+        "default": "",
+        "description": "bubble: the column that sets the size of each dot (its area)."
+      },
+      "total": {
+        "type": "boolean",
+        "default": true,
+        "description": "waterfall: end with a bar for the total."
+      }
+    },
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "viz_chart"
+  }
+}

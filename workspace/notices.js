@@ -1,0 +1,319 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// This file is part of Quopt Studio. It is dual licensed. You may use it
+// under the terms of:
+//   - the GNU Affero General Public License, version 3, as published by the
+//     Free Software Foundation (see the LICENSE file), or
+//   - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+//
+// Generated from app/licenses/third_party.json by python/tools/check_licenses.py
+// --write-notices; the licence check fails when it is out of date. The parts
+// shipped with the app, for the licence overview in Help (A35).
+export const NOTICES = [
+ {
+  "name": "Pyodide",
+  "version": "314.0.8",
+  "kind": "js",
+  "license": "MPL-2.0",
+  "source": "https://github.com/pyodide/pyodide"
+ },
+ {
+  "name": "WebLLM",
+  "version": "0.2.89",
+  "kind": "js",
+  "license": "Apache-2.0",
+  "source": "https://github.com/mlc-ai/web-llm"
+ },
+ {
+  "name": "ABS Data API",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://www.abs.gov.au"
+ },
+ {
+  "name": "CBS Gebiedsindelingen (generalised boundaries)",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://api.pdok.nl/cbs/gebiedsindelingen/ogc/v1"
+ },
+ {
+  "name": "CBS open data",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://www.cbs.nl"
+ },
+ {
+  "name": "CSO Ireland PxStat",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://www.cso.ie"
+ },
+ {
+  "name": "ECB Data Portal",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-ECB-reuse-with-attribution",
+  "source": "https://data.ecb.europa.eu"
+ },
+ {
+  "name": "Eurostat",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://ec.europa.eu/eurostat"
+ },
+ {
+  "name": "ILOSTAT",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://ilostat.ilo.org"
+ },
+ {
+  "name": "NASA GISS GISTEMP v4",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-PublicDomain",
+  "source": "https://data.giss.nasa.gov/gistemp/"
+ },
+ {
+  "name": "Natural Earth Admin 0 countries",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-PublicDomain",
+  "source": "https://www.naturalearthdata.com"
+ },
+ {
+  "name": "NOAA GML Mauna Loa CO2 annual means",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://gml.noaa.gov/ccgg/trends/"
+ },
+ {
+  "name": "OECD Data Explorer",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://data-explorer.oecd.org"
+ },
+ {
+  "name": "palmerpenguins",
+  "version": "",
+  "kind": "data",
+  "license": "CC0-1.0",
+  "source": "https://allisonhorst.github.io/palmerpenguins/"
+ },
+ {
+  "name": "Statistics Denmark StatBank",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://www.dst.dk"
+ },
+ {
+  "name": "Statistics Norway StatBank",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://www.ssb.no"
+ },
+ {
+  "name": "Statistics Sweden Statistical Database",
+  "version": "",
+  "kind": "data",
+  "license": "CC0-1.0",
+  "source": "https://www.scb.se"
+ },
+ {
+  "name": "UCI Machine Learning Repository data sets",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://archive.ics.uci.edu/"
+ },
+ {
+  "name": "World3 model data",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-Facts",
+  "source": ""
+ },
+ {
+  "name": "Fira Sans",
+  "version": "fontsource 5.3.1",
+  "kind": "font",
+  "license": "OFL-1.1",
+  "source": "https://github.com/mozilla/Fira"
+ },
+ {
+  "name": "Literata",
+  "version": "fontsource 5.3.1",
+  "kind": "font",
+  "license": "OFL-1.1",
+  "source": "https://github.com/googlefonts/literata"
+ },
+ {
+  "name": "Ministral 3 14B Instruct",
+  "version": "",
+  "kind": "model",
+  "license": "Apache-2.0",
+  "source": "https://huggingface.co/mistralai"
+ },
+ {
+  "name": "Ministral 3 8B Instruct",
+  "version": "",
+  "kind": "model",
+  "license": "Apache-2.0",
+  "source": "https://huggingface.co/mistralai"
+ },
+ {
+  "name": "Mistral Small 3.2 24B Instruct",
+  "version": "",
+  "kind": "model",
+  "license": "Apache-2.0",
+  "source": "https://huggingface.co/mistralai"
+ },
+ {
+  "name": "Qwen3 1.7B",
+  "version": "",
+  "kind": "model",
+  "license": "Apache-2.0",
+  "source": "https://huggingface.co/mlc-ai"
+ },
+ {
+  "name": "Qwen3 4B",
+  "version": "",
+  "kind": "model",
+  "license": "Apache-2.0",
+  "source": "https://huggingface.co/mlc-ai"
+ },
+ {
+  "name": "Qwen3 8B",
+  "version": "",
+  "kind": "model",
+  "license": "Apache-2.0",
+  "source": "https://huggingface.co/mlc-ai"
+ },
+ {
+  "name": "Qwen3.5 2B, 4B and 9B",
+  "version": "",
+  "kind": "model",
+  "license": "Apache-2.0",
+  "source": "https://huggingface.co/mlc-ai"
+ },
+ {
+  "name": "CPython standard library (in Pyodide)",
+  "version": "3.14",
+  "kind": "python",
+  "license": "PSF-2.0",
+  "source": "https://www.python.org"
+ },
+ {
+  "name": "DuckDB",
+  "version": "1.5.1",
+  "kind": "python-wheel",
+  "license": "MIT",
+  "source": "https://duckdb.org"
+ },
+ {
+  "name": "joblib",
+  "version": "1.5.3",
+  "kind": "python-wheel",
+  "license": "BSD-3-Clause",
+  "source": "https://github.com/joblib/joblib"
+ },
+ {
+  "name": "NumPy",
+  "version": "2.4.6",
+  "kind": "python-wheel",
+  "license": "BSD-3-Clause",
+  "source": "https://numpy.org"
+ },
+ {
+  "name": "packaging",
+  "version": "26.1",
+  "kind": "python-wheel",
+  "license": "BSD-2-Clause",
+  "source": "https://github.com/pypa/packaging"
+ },
+ {
+  "name": "pandas",
+  "version": "3.0.2",
+  "kind": "python-wheel",
+  "license": "BSD-3-Clause",
+  "source": "https://pandas.pydata.org"
+ },
+ {
+  "name": "patsy",
+  "version": "1.0.2",
+  "kind": "python-wheel",
+  "license": "BSD-2-Clause",
+  "source": "https://github.com/pydata/patsy"
+ },
+ {
+  "name": "python-dateutil",
+  "version": "2.9.0.post0",
+  "kind": "python-wheel",
+  "license": "Apache-2.0",
+  "source": "https://github.com/dateutil/dateutil"
+ },
+ {
+  "name": "pytz",
+  "version": "2026.1.post1",
+  "kind": "python-wheel",
+  "license": "MIT",
+  "source": "https://pythonhosted.org/pytz"
+ },
+ {
+  "name": "scikit-learn",
+  "version": "1.8.0",
+  "kind": "python-wheel",
+  "license": "BSD-3-Clause",
+  "source": "https://scikit-learn.org"
+ },
+ {
+  "name": "SciPy",
+  "version": "1.18.0",
+  "kind": "python-wheel",
+  "license": "BSD-3-Clause",
+  "source": "https://scipy.org"
+ },
+ {
+  "name": "six",
+  "version": "1.17.0",
+  "kind": "python-wheel",
+  "license": "MIT",
+  "source": "https://github.com/benjaminp/six"
+ },
+ {
+  "name": "statsmodels",
+  "version": "0.14.6",
+  "kind": "python-wheel",
+  "license": "BSD-3-Clause",
+  "source": "https://www.statsmodels.org"
+ },
+ {
+  "name": "threadpoolctl",
+  "version": "3.6.0",
+  "kind": "python-wheel",
+  "license": "BSD-3-Clause",
+  "source": "https://github.com/joblib/threadpoolctl"
+ },
+ {
+  "name": "MLC compiled model libraries",
+  "version": "",
+  "kind": "wasm",
+  "license": "Apache-2.0",
+  "source": "https://github.com/mlc-ai/binary-mlc-llm-libs"
+ }
+];
