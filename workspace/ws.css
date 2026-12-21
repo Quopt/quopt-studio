@@ -897,6 +897,8 @@ body.dark .card2 .cout.bad{color:#ff9a9a}body.dark .card2 .cout.wait{color:#f3cf
 .cell .ch .celldel { margin-left:auto; background:none; border:0; cursor:pointer; opacity:.55; min-width:24px; min-height:24px; font-size:13px; }
 .cell .ch .celldel:hover, .cell .ch .celldel:focus-visible { opacity:1; }
 .celltrash { display:flex; gap:8px; align-items:center; padding:6px 10px; margin:0 0 8px; border:1px dashed currentColor; border-radius:6px; }
+.celltrash.fading { opacity:0; transform:translateY(-4px); transition:opacity .5s ease, transform .5s ease; }
+@media (prefers-reduced-motion: reduce) { .celltrash.fading { transform:none; transition:opacity .5s linear; } }
 /* A6: bar and scatter charts */
 .minisvg .dotm{fill:var(--series);fill-opacity:.75;stroke:var(--panel);stroke-width:1}
 .barsvg .bm{fill:var(--series)}

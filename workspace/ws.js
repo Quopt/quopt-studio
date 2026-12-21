@@ -3252,7 +3252,7 @@ document.addEventListener("click", (ev) => {
   // A question that was asked stays in the list, marked (owner, 2026-12-19: close them, never let them vanish).
   if (sg) { ev.preventDefault(); const it = S.suggest?.items?.[Number(sg.dataset.suggest)]; if (it) { it.asked = true; renderSuggest(); ask(it.q, it.obj); } return; }
   const sx = ev.target.closest?.("[data-suggest-toggle]");
-  if (sx && S.suggest) { ev.preventDefault(); S.suggest.closed = !S.suggest.closed; renderSuggest(); }
+  if (sx && S.suggest) { ev.preventDefault(); S.suggest.closed = true; renderSuggest(); }
 });
 
 // ------------------------------------------------------------ thinking along after a run
@@ -3305,13 +3305,12 @@ async function thinkAlong(cell) {
       if (S.suggest === sg) renderSuggest();
     });
 }
-// The suggestions stay until a new run brings others; × folds them to one line that opens them again.
+// The suggestions stay until a new run brings others; × closes them altogether (owner, 2026-12-21).
 function renderSuggest() {
   const sg = S.suggest;
-  const head = (btn) => `<div class="sghead small muted"><span>✦ Worth asking about run [${sg.cell}]${sg.closed ? ` · ${sg.items.length} question${sg.items.length === 1 ? "" : "s"}` : sg.state === "thinking" ? " · the language model is rewording…" : sg.state === "stopped" ? " · stopped, the app's own questions" : ""}</span>${btn}</div>`;
-  const html = !sg?.items?.length ? "" : sg.closed
-    ? head(`<button class="sgtoggle" data-suggest-toggle aria-expanded="false" title="Show the suggested questions">Show</button>`)
-    : `${head(`<button class="sgtoggle sgclose" data-suggest-toggle aria-expanded="true" title="Fold the suggestions away (they stay here)" aria-label="Fold the suggestions">×</button>`)}
+  const head = (btn) => `<div class="sghead small muted"><span>✦ Worth asking about run [${sg.cell}]${sg.state === "thinking" ? " · the language model is rewording…" : sg.state === "stopped" ? " · stopped, the app's own questions" : ""}</span>${btn}</div>`;
+  const html = !sg?.items?.length || sg.closed ? ""
+    : `${head(`<button class="sgtoggle sgclose" data-suggest-toggle title="Close the suggestions (a new run brings new ones)" aria-label="Close the suggestions">×</button>`)}
     ${sg.state === "thinking" ? `<div class="sgprog"><i></i></div>` : ""}
     <div class="chips">${sg.items.map((it, i) => `<button class="sgchip${it.asked ? " asked" : ""}" data-suggest="${i}" title="${it.asked ? "Asked; ask it again" : "Ask this; the answer lands in the notebook"}">${it.asked ? "✓ " : ""}${esc(it.q)}</button>`).join("")}</div>`;
   for (const id of ["ov-suggest", "nbs-suggest", "home-suggest", "full-suggest"]) { const el = $(id); if (el && el.innerHTML !== html) el.innerHTML = html; }
@@ -4179,13 +4178,23 @@ function deleteCells(ns) {
   if (!gone.length) return 0;
   S.cells = S.cells.filter((c) => !gone.includes(c));
   S.cellTrash = gone;
+  clearTimeout(S.cellTrashTimer); // the notice fades out after 30 s (owner, 2026-12-21)
+  S.cellTrashTimer = setTimeout(fadeCellTrash, 30000);
   log("INFO", "notebook", `deleted cell(s) ${gone.map((c) => `[${c.n}]`).join(", ")}`);
   saveNotebook(); renderNotebooks(); if (current() === "home") renderHome();
   announce(`${gone.length === 1 ? `Cell ${gone[0].n}` : `${gone.length} cells`} deleted. Restore is above the notebook.`);
   return gone.length;
 }
+function fadeCellTrash() {
+  document.querySelectorAll(".celltrash").forEach((el) => el.classList.add("fading"));
+  S.cellTrashTimer = setTimeout(() => {
+    S.cellTrash = null; S.cellTrashTimer = null;
+    renderNotebooks(); if (current() === "home") renderHome();
+  }, 600);
+}
 function restoreCells() {
   if (!S.cellTrash?.length) return 0;
+  clearTimeout(S.cellTrashTimer); S.cellTrashTimer = null;
   const k = S.cellTrash.length;
   S.cells = [...S.cells, ...S.cellTrash].sort((a, b) => b.n - a.n);
   S.cellTrash = null;
