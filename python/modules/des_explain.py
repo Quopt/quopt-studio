@@ -18,7 +18,7 @@ app computes the causes, the language model only tells them. A queueing model
 has no equations to walk back, so the causes are found by experiment: the
 model runs a few times (replications, seeds seed .. seed + n − 1) and then once
 more per change, one change at a time: one more unit of each resource, arrivals
-10 % more and 10 % less often, every service time 10 % longer and shorter.
+more and less often, every service time longer and shorter by step_pct (10 %).
 Every arrival stream and every hold step draws from its own random stream, so
 a change meets the same patients with the same service times (common random
 numbers) and the difference is the change, not chance. Each change gets its
@@ -35,9 +35,20 @@ from sim_discrete_event import Model, Run
 
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
 
-STEP = 0.10  # the size of a rate change: ±10 %
-NO_LOOPS = ("A discrete event model has no feedback loops computed: its causes come from experiments "
-            "(one more unit of a resource, arrivals and service times 10 % faster or slower). Use causes for them.")
+STEP_PCT = 10.0  # the size of a rate change, ±%, when the step names none (step_pct)
+
+
+def step_pct(params):
+    v = params.get("step_pct")
+    v = STEP_PCT if v is None or v == "" else float(v)
+    if not 1 <= v <= 50:
+        raise ValueError("step_pct must be between 1 and 50")
+    return v
+
+
+def no_loops(pct):
+    return ("A discrete event model has no feedback loops computed: its causes come from experiments "
+            f"(one more unit of a resource, arrivals and service times {pct:g}% faster or slower). Use causes for them.")
 
 
 def _lines(lines):
@@ -146,6 +157,7 @@ class Experiment:
         self.reps = int(params.get("replications", 5))
         if not 1 <= self.reps <= 50:
             raise ValueError("replications must be between 1 and 50")
+        self.step = step_pct(params)
         self.unit = str(params.get("time_unit") or "minute")
         self.units = self.unit if self.unit.endswith("s") else f"{self.unit}s"
         self.entity = str(params.get("entity") or "entities")
@@ -183,19 +195,19 @@ class Experiment:
 
     def changes(self, m):
         """The one-at-a-time changes: (label, input, function on a model)."""
-        out = []
+        out, step, pct = [], self.step / 100, f"{self.step:g}%"
         for r, v in m.resources.items():
             out.append((f"one more {r} ({v['capacity'] + 1} instead of {v['capacity']})", f"capacity of {r}",
                         lambda mm, r=r: mm.resources[r].__setitem__("capacity", mm.resources[r]["capacity"] + 1)))
         for i, s in enumerate(m.sources):
             for sign, word in ((1, "more"), (-1, "less")):
-                f = 1 / (1 + sign * STEP)  # arrivals 10 % more often: the time between them / 1.1
-                out.append((f"arrivals of {s['process']} {STEP:.0%} {word} often", f"arrival rate of {s['process']}",
+                f = 1 / (1 + sign * step)  # arrivals 10 % more often: the time between them / 1.1
+                out.append((f"arrivals of {s['process']} {pct} {word} often", f"arrival rate of {s['process']}",
                             lambda mm, i=i, f=f: mm.sources[i].__setitem__("_scale", f)))
         for i, (p, label, _) in enumerate(holds(m)):
             for sign, word in ((1, "longer"), (-1, "shorter")):
-                out.append((f"service time {label} ({p}) {STEP:.0%} {word}", f"service time {label}",
-                            lambda mm, i=i, f=1 + sign * STEP: holds(mm)[i][2].__setitem__("_scale", f)))
+                out.append((f"service time {label} ({p}) {pct} {word}", f"service time {label}",
+                            lambda mm, i=i, f=1 + sign * step: holds(mm)[i][2].__setitem__("_scale", f)))
         return out
 
 
@@ -273,24 +285,42 @@ def compare(ex, a, b):
     return lines
 
 
+def explained(params, inputs):
+    """The experiment, and a line when the outcome asked cannot be measured: a wait or a time in the
+    system is known when an entity leaves, and in a closed model (machines that break down again and
+    again) none does. Then the queue of the busiest resource is explained."""
+    ex = Experiment(params, inputs)
+    if ex.target not in ("wait", "time_in_system"):
+        return ex, None
+    base, stats = ex.runs()
+    if not math.isnan(base) or not stats:
+        return ex, None
+    busiest = max(stats, key=lambda r: stats[r]["utilisation"])
+    other = Experiment(dict(params, target=f"{busiest}_queue"), inputs)
+    return other, (f"{ex.title} [{ex.target}] cannot be measured: none of the {ex.entity} left the system in "
+                   f"{ex.warmup:g}–{ex.stop:g} {ex.units}. Explained instead: {other.title}, the queue of the busiest resource.")
+
+
 def simulate(params, ctx, inputs=None):
     inputs = inputs or {}
     tool = params.get("tool") or "chain"
     if tool in ("loops", "loop_score", "dominance"):
         ctx.note(tool=tool, lines=1)
-        return {"text": _lines([NO_LOOPS])}
-    ex = Experiment(params, inputs)
+        return {"text": _lines([no_loops(step_pct(params))])}
+    ex, note = explained(params, inputs)
     if tool == "compare":
-        lines = compare(ex, _num(params, "from"), _num(params, "to"))
+        lines = compare(ex, _num(params, "from"), _num(params, "to")) + ([note] if note else [])
         ctx.note(tool=tool, lines=len(lines))
         return {"text": _lines(lines)}
     if tool not in ("chain", "causes"):
         raise ValueError(f"unknown tool {tool!r}")
     base, stats, rows, lines = chain(ex)
+    if note:
+        lines.insert(1, note)  # after the "Why:" line, which names what is explained
     if tool == "causes":
         ctx.note(tool=tool, lines=len(lines))
         return {"text": _lines(lines)}
-    ctx.note(target=ex.target, value=base, changes=len(rows), replications=ex.reps)
+    ctx.note(target=ex.target, value=base if math.isfinite(base) else None, changes=len(rows), replications=ex.reps)
     eff = Batch(Schema([Field("change", STRING), Field("input", STRING), Field("base", NUMBER), Field("value", NUMBER),
                         Field("effect", NUMBER), Field("effect_pct", NUMBER), Field("share_pct", NUMBER)]),
                 {"change": np.array([r["change"] for r in rows], dtype=object), "input": np.array([r["input"] for r in rows], dtype=object),

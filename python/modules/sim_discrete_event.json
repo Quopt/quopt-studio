@@ -29,7 +29,8 @@
       "save_every": { "type": "number", "exclusiveMinimum": 0, "default": 1, "description": "Time between the rows of the timeline." },
       "entity": { "type": "string", "default": "entities", "description": "What the entities are called in titles, for example patients." },
       "time_unit": { "type": "string", "default": "minute", "description": "The time unit, for texts." },
-      "max_entities": { "type": "integer", "minimum": 1, "default": 200000, "description": "Stop with an error beyond this many entities." }
+      "max_entities": { "type": "integer", "minimum": 1, "default": 200000, "description": "Stop with an error beyond this many entities." },
+      "step_pct": { "type": "number", "minimum": 1, "maximum": 50, "default": 10, "description": "Only for why-questions, the run itself does not use it: the size of the trial change in %. The why-analysis tries arrivals this much more and less often and service times this much longer and shorter." }
     },
     "required": ["stop"],
     "additionalProperties": false

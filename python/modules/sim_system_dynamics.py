@@ -510,13 +510,16 @@ class Explained:
                 rd = names_in(parse(r["equation"])) if r["equation"] != "" else []
             except ValueError:
                 rd = []
-            self._reads[n] = [x for x in dict.fromkeys(rd) if x in m.rows]
+            self._reads[n] = sorted(x for x in set(rd) if x in m.rows)  # sorted: the same causes in every run
 
     def names(self):
         return [self.disp[n] for n in self.col]
 
     def series(self, name):
-        return self.out[:, self.col[self.key[name]]]
+        j = self.col.get(self.key[name])
+        if j is None:  # a constant among the equations is no column of the run
+            return np.full(len(self.time), float(self.run.value(self.key[name], float(self.time[0]), {}, [])))
+        return self.out[:, j]
 
     def kind(self, name):
         k = self.mm.rows[self.key[name]]["kind"]

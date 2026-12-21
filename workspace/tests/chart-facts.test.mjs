@@ -16,7 +16,7 @@
 // why-analysis, such as the walk-in clinic (discrete event). Run:
 // node app/workspace/tests/chart-facts.test.mjs
 import assert from "node:assert/strict";
-import { seriesShape, seriesFacts } from "../chart-facts.js";
+import { seriesShape, seriesFacts, categoryFacts, pointFacts, distributionFacts } from "../chart-facts.js";
 
 const xs = [0, 60, 120, 180, 240, 300, 360, 420, 480];
 const base = [0, 1, 0, 2, 1, 0, 1, 0, 0];
@@ -52,5 +52,22 @@ assert.match(y.text, /at year 2011 .*at year 2024/);
 assert.doesNotMatch(y.text, /2,0/);
 assert.match(seriesFacts({ title: "Flat", xs: [0, 1], ys: [2, 2] }).text, /stays at 2/);
 assert.match(seriesFacts({ title: "Empty", xs: [0], ys: [null] }).text, /no values/);
+
+// A chart without a time axis answers from its categories (owner, 2026-12-21).
+const cat = categoryFacts({ title: "error", xName: "method", xs: ["a", "b", "c"], ys: [2.766, 0.4239, null] }, [{ title: "other", xs: ["b", "a"], ys: [0.5, 2.766] }]);
+assert.match(cat.text, /highest for a \(2\.77\), lowest for b \(0\.424\)/);
+assert.doesNotMatch(cat.text, /starts|\?/);
+assert.match(cat.notes[0], /b 0\.5 against 0\.424/, "scenario rows are matched on the category, not on their place");
+assert.equal(cat.tables.categories.num_rows, 2);
+assert.match(categoryFacts({ title: "share", xs: ["x", "y"], ys: [3, 1], share: true }).text, /highest for x \(3, 75%\).*x 3 \(75%\), y 1 \(25%\)/);
+assert.match(categoryFacts({ title: "same", xs: ["x", "y"], ys: [1, 1] }).text, /is 1 for all 2/);
+assert.match(categoryFacts({ title: "none", xs: ["x"], ys: [null] }).text, /no values/);
+const pt = pointFacts({ title: "y", xName: "x", xs: [1, 2, 3, 4], ys: [2, 4, 6, 8] });
+assert.match(pt.text, /4 points, x from 1 to 4; highest 8 at x 4, lowest 2 at x 1, on average 5/);
+assert.match(pt.notes[0], /: 1 \(a strong relation: a higher x goes with a higher y/);
+const box = [{ group: "m", n: 4, min: 1, max: 9, median: 2, q1: 1, q3: 4, mean: 3.5, sd: 3, outliers: 1 }, { group: "f", n: 4, min: 1, max: 3, median: 2, q1: 1, q3: 3, mean: 2, sd: 1, outliers: 0 }];
+const dis = distributionFacts({ title: "age · m", column: "age", group: "m" }, box);
+assert.match(dis.text, /median 2.*mean 3\.5.*above the median.*1 outlier\./);
+assert.match(dis.notes[0], /f median 2, mean 2/);
 
 console.log("chart-facts tests passed");

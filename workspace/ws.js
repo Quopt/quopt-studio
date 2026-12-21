@@ -61,7 +61,7 @@ import { canonicalLoop } from "./loops.js";
 import { describeModel } from "./sd.js";
 import { CATEGORIES, categoryOf, searchSteps, grouped } from "./catalog.js";
 import { describeProcesses, summaryFacts } from "./des.js";
-import { seriesFacts } from "./chart-facts.js";
+import { seriesFacts, categoryFacts, pointFacts, distributionFacts } from "./chart-facts.js";
 import * as Charts from "./charts.js";
 import { detectEnv, detectEnvAsync, supportReport, supportLine } from "./support.js";
 import { PROFILES, sdmxEntry, catalogueUrl, structureUrl, dimensionsOf, definitionDiffs } from "./sdmx.js";
@@ -1119,12 +1119,17 @@ function whyPlan(q, forced = null) {
   const year = whyYear(q);
   return { target, year, labels, pipeline: whyPipeline(S.model.pipeline, S.defs, target, year, q, { loop_names: S.model.assistant?.loop_names ?? {} }) };
 }
+// A why-analysis or explain step runs beside the analysis; it reads its sources as a run does (files, web tables).
+async function runBeside(run, label) {
+  const pool = await ensurePool(), prep = await prepareRun(run, { quiet: true });
+  return pool.runWorkflow(JSON.stringify(run), { label, files: prep.files });
+}
 // One tool of the explain step, run in a Worker without touching the analysis.
 async function runWhyTool(plan, params) {
   const wf = whyPipeline(S.model.pipeline, S.defs, plan.target, null, "", { ...params, loop_names: S.model.assistant?.loop_names ?? {} });
   const run = runnable(wf, S.model, S.baseDir);
   delete run.__defs;
-  const reply = await (await ensurePool()).runWorkflow(JSON.stringify(run), { label: `assistant ${params.tool}` });
+  const reply = await runBeside(run, `assistant ${params.tool}`);
   if (reply.errors) throw new Error(reply.errors[0]);
   return (reply.tables?.["why.text"]?.rows ?? []).map((r) => String(r[0]));
 }
@@ -1381,41 +1386,116 @@ function explainToolFor(module) {
   if (/^(stats\.aggregate|data\.compute|data\.|io\.)/.test(module)) return "explain_contribution";
   return null;
 }
-// The computed why-network behind a charted variable (owner, 2026-12-21: the network
-// that explains the numbers was gone again): the why-question on a chart of a
-// model without a why-analysis of its own gets the explain tool of the step that made
-// the figures: walking back from the chart, the first step with a prediction, spread or
-// why tool; else a step of the model that models this variable (a forecast of passengers
-// for the chart of its decomposition); else the nearest computed or aggregated step.
-function chartWhySource(obj) {
-  const steps = S.model.pipeline?.steps ?? [], byId = new Map(steps.map((s) => [s.id, s]));
-  const v = obj.variable, cn = Number(String(obj.id ?? "").match(/^cell(\d+):/)?.[1]);
-  const run = S.cells.find((c) => c.kind === "run" && c.n === cn && c.charts?.some((ch) => ch.cols.includes(v)))
-    ?? [...S.cells].find((c) => c.kind === "run" && !c.errors && c.charts?.some((ch) => ch.cols.includes(v)));
-  const chartStep = byId.get(run?.charts.find((ch) => ch.cols.includes(v))?.step)
-    ?? steps.find((s) => s.module === "viz.chart" && [].concat(s.params?.primary ?? []).includes(v));
+// The computed why-network behind what ✦ points at (owner, 2026-12-21: every object with
+// a ✦ in the run explains why it shows what it shows, through a computed network where
+// there is one). The steps to explain, best first: for a chart, walking back from it, a
+// step with a prediction or spread tool; else a step of the model that models this
+// variable (a forecast of passengers for the chart of its decomposition); else the
+// simulation, the computed and the aggregated steps. Any other step explains itself.
+function whySources(obj) {
+  const kind = obj.kind === "analysis" ? "analysis" : "model", steps = wfOf(kind)?.steps ?? [], byId = new Map(steps.map((s) => [s.id, s]));
   const reads = (s) => Object.values(s?.inputs ?? {}).map((r) => byId.get(String(r).split(".")[0])).filter(Boolean);
-  const chain = [], seen = new Set(), queue = reads(chartStep);
+  const self = byId.get(obj.type === "chart" ? obj.step ?? chartSeries(obj)?.step : obj.id)
+    ?? (obj.type === "chart" ? steps.find((s) => s.module === "viz.chart" && [].concat(s.params?.primary ?? []).includes(obj.variable)) : null);
+  if (!self) return { kind, chain: [], list: [] };
+  const shows = /^(viz|out)\./.test(self.module);
+  if (!shows) return { kind, self, chain: [self], origin: self, list: explainToolFor(self.module) && (explainToolFor(self.module) !== "explain_contribution" || splits(self)) ? [self] : [] };
+  const chain = [], seen = new Set(), queue = reads(self);
   while (queue.length) { const s = queue.shift(); if (seen.has(s.id)) continue; seen.add(s.id); chain.push(s); queue.push(...reads(s)); }
-  const strong = (s) => ["explain_prediction", "explain_spread"].includes(explainToolFor(s.module));
-  const models = (s) => Object.values(s.params ?? {}).some((x) => x === v || (Array.isArray(x) && x.includes(v)));
-  return chain.find(strong) ?? steps.find((s) => strong(s) && models(s))
-    ?? chain.find((s) => explainToolFor(s.module) === "explain_contribution" && !s.module.startsWith("io.")) ?? null;
+  const v = obj.variable, tool = (s) => explainToolFor(s.module);
+  // the step that made the variable: the furthest back that has it (steps in between only pass it on)
+  const origin = (v && chain.filter((s) => resultColumns(kind, s).includes(v)).at(-1)) || chain[0];
+  const strong = (s) => ["explain_prediction", "explain_spread"].includes(tool(s));
+  const models = (s) => !!v && Object.values(s.params ?? {}).some((x) => x === v || (Array.isArray(x) && x.includes(v)));
+  const list = [...chain.filter(strong), ...steps.filter((s) => strong(s) && models(s)), ...chain.filter((s) => tool(s) === "why_chain"),
+    ...chain.filter((s) => splits(s) && (!v || s.params?.name === v || (s.module === "stats.aggregate" && resultColumns(kind, s).includes(v))))];
+  return { kind, self, chain, origin, list: [...new Set(list)].slice(0, 4) };
+}
+const resultColumns = (kind, st) => S.results[kind]?.tables?.[`${st.id}.${outputsOf(st)[0] || "data"}`]?.schema?.map((x) => x.name) ?? S.results[kind]?.samples?.[st.id]?.columns ?? [];
+// The steps explain_contribution can split without being told how: a computed column into its
+// inputs, a sum or a count into its groups (a mean of groups is no total of parts).
+const splits = (s) => s.module === "data.compute" || (s.module === "stats.aggregate" && (s.params?.group_by ?? []).length > 0 && (s.params?.aggregates ?? []).every((a) => ["sum", "count"].includes(a.fn)));
+// The two rows a computed column is compared between: over time the first and the last,
+// else the lowest and the highest; named by the chart's x or the first column that tells the rows apart.
+function contrastRows(kind, st, obj) {
+  const t = S.results[kind]?.tables?.[`${st.id}.${outputsOf(st)[0] || "data"}`] ?? S.results[kind]?.samples?.[st.id], cols = resultColumns(kind, st), vi = cols.indexOf(st.params?.name);
+  if (!t || vi < 0) return null;
+  const rows = t.rows.filter((r) => Number.isFinite(r[vi]) && r[vi] !== null), x = obj.type === "chart" ? chartSeries(obj)?.x : null;
+  const tells = (i) => i >= 0 && i !== vi && rows.every((r) => r[i] !== null) && new Set(rows.map((r) => r[i])).size === rows.length;
+  const by = [cols.indexOf(x), ...cols.keys()].find(tells);
+  if (rows.length < 2 || by === undefined) return null;
+  const low = rows.reduce((a, r) => (r[vi] < a[vi] ? r : a)), high = rows.reduce((a, r) => (r[vi] > a[vi] ? r : a)), first = rows[0], last = rows.at(-1);
+  if (low[vi] === high[vi]) return null;
+  const [a, b] = !obj.still && Number.isFinite(first[by]) && first[vi] !== last[vi] ? [first, last] : [low, high];
+  return { by: cols[by], from: String(a[by]), to: String(b[by]) };
+}
+// The lines of the explain tool of one step, about variable v where the step has it.
+async function whyLines(kind, st, obj) {
+  const v = obj.variable, tool = explainToolFor(st.module), at = { step: st.id, pipeline: kind };
+  let out;
+  if (tool === "why_chain") {
+    const labels = whyLabels(), main = S.model.assistant?.main_variable;
+    const hit = labels.find((l) => l.name === v) ?? labels.find((l) => l.name === main) ?? labels[0];
+    if (!hit) return null;
+    out = await AGENT_HANDLERS.why_chain({ variable: hit.name });
+  } else if (tool === "explain_spread") out = await AGENT_HANDLERS.explain_spread({ step: st.id });
+  else if (tool === "explain_prediction") out = await AGENT_HANDLERS.explain_prediction(/_regression$/.test(st.module) ? { ...at, row: 1 } : at); // a regression: its first row as the example
+  else {
+    const pair = st.module === "data.compute" ? contrastRows(kind, st, obj) : {};
+    if (!pair) return null;
+    out = await AGENT_HANDLERS.explain_contribution({ ...at, ...pair, ...(v && st.module !== "data.compute" && resultColumns(kind, st).includes(v) ? { value: v } : {}) });
+  }
+  const lines = String(out?.text ?? "").split("\n").filter((x) => x.trim());
+  return lines.length ? { tool, lines, tables: out.tables ?? {} } : null;
+}
+// What the ⓘ page of a step says about a column it makes ("**MASE**: MAE divided by …") and how to read its output.
+function readingNotes(st, v) {
+  const md = S.pages[st.module], out = [];
+  if (!md || /^(data|io)\./.test(st.module)) return out; // a data step's page is about the step, not about the figures
+  const plain = (t) => t.replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
+  const def = v && [...md.matchAll(/^- \*\*(.+?)\*\*:? *(.+)$/gm)].find((m) => lc(m[1]) === lc(v));
+  if (def) out.push(`${def[1]}: ${plain(def[2])}`);
+  const how = pageSection(st.module, /^how to read/i);
+  if (how) out.push(`How to read it: ${plain(how.text).slice(0, 500)}`);
+  return out;
 }
 async function addWhyFacts(c, facts, obj) {
-  const st = chartWhySource(obj);
-  const tool = st && explainToolFor(st.module);
-  if (!tool || !AGENT_HANDLERS[tool]) return;
-  cellStatus(c, `Computing why ${obj.label ?? obj.variable} changes (${tool} on step ${stepLabel(st)})…`);
-  try {
-    const out = await AGENT_HANDLERS[tool](tool === "explain_spread" ? { step: st.id, variable: obj.variable } : { step: st.id });
-    const lines = String(out?.text ?? "").split("\n").filter((x) => x.trim());
-    if (!lines.length) return;
-    facts.notes = [...(facts.notes ?? []), `Computed why-analysis (${tool} on step ${stepLabel(st)}: ${WHY_TOOL_TEXT[tool]}):`, ...lines.slice(0, 24)];
-    for (const [k, t] of Object.entries(out.tables ?? {})) if (t?.columns && t.rows) facts.tables = { ...(facts.tables ?? {}), [`why_${k}`]: t };
-    log("INFO", "assistant", `why-analysis for the chart ${obj.variable}: ${tool} on ${st.id}`);
-  } catch (e) {
-    log("WARN", "assistant", `why-analysis for the chart ${obj.variable} (${tool} on ${st.id}) failed: ${String(e?.message ?? e).split("\n")[0]}`);
+  const { kind, self, chain, origin, list } = whySources(obj);
+  if (!self || !S.results[kind]?.report) return;
+  const notes = [];
+  for (const st of list) {
+    const tool = explainToolFor(st.module);
+    cellStatus(c, `Computing why ${obj.label ?? obj.variable} is what it is (${tool} on step ${stepLabel(st)})…`);
+    try {
+      // the same step asked again after the same run (its card, its result, its chart) is computed once
+      if (S.whyDone?.results !== S.results[kind]) S.whyDone = { results: S.results[kind], lines: new Map() };
+      const key = `${kind}:${st.id}:${obj.variable ?? ""}:${obj.type === "chart" ? obj.step ?? "" : ""}`;
+      if (!S.whyDone.lines.has(key)) S.whyDone.lines.set(key, await whyLines(kind, st, obj));
+      const w = S.whyDone.lines.get(key);
+      if (!w) continue;
+      notes.push(`Computed why-analysis (${w.tool} on step ${stepLabel(st)}: ${WHY_TOOL_TEXT[w.tool]}):`, ...w.lines.slice(0, 24));
+      for (const [k, t] of Object.entries(w.tables)) if (t?.columns && t.rows) facts.tables = { ...(facts.tables ?? {}), [`why_${k}`]: t };
+      log("INFO", "assistant", `why-analysis for ${obj.type} ${obj.label ?? obj.variable}: ${w.tool} on ${st.id}`);
+      break;
+    } catch (e) {
+      log("INFO", "assistant", `no why-analysis for ${obj.type} ${obj.label ?? obj.variable} from ${tool} on ${st.id}: ${String(e?.message ?? e).split("\n")[0]}`);
+    }
+  }
+  // Without a computed network: how the step behind it came about, back to the data.
+  if (self !== chain[0] && chain.length) {
+    if (!notes.length) { const r = stepResultFacts(kind, origin.id); notes.push(`How it came about: ${r.text}`, ...r.notes.filter((n) => /^(Input|Settings|It goes back)/.test(n)), ...readingNotes(origin, obj.variable)); facts.tables = { ...(facts.tables ?? {}), how_it_was_made: r.tables.how_it_was_made }; }
+    else notes.push(`Made by the steps: ${[...chain].reverse().map((x) => stepLabel(x)).join(" → ")}.`);
+  } else if (!notes.length) notes.push(...readingNotes(self, obj.variable));
+  facts.notes = [...notes, ...(facts.notes ?? [])];
+}
+// Why the scenarios differ: which scenario moves the main result most, with what it changes.
+function addScenarioWhy(facts, cell) {
+  const rows = scenarioTable(cell).rows, big = [...rows].filter((r) => r[5]).sort((a, b) => Math.abs(b[5]) - Math.abs(a[5]))[0];
+  for (const v of [mainVariable()?.name, big?.[0]].filter(Boolean)) {
+    const out = scenarioSpread(rows, v, cell.scenarios, S.model.variants ?? {});
+    if (!out) continue;
+    facts.notes = [`Computed why-analysis (explain_spread on the scenarios: ${WHY_TOOL_TEXT.explain_spread}):`, ...String(out.text).split("\n").filter((x) => x.trim()), ...(facts.notes ?? [])];
+    return;
   }
 }
 // How the pipeline uses a dataset (owner, 2026-12-20): the step that reads it and what the
@@ -1461,26 +1541,59 @@ function stepTables(kind, id) {
   return { ...f, tables: { step: { columns: PIPE_COLS, rows: row, num_rows: row.length }, ...sdTables, ...desTables, ...(sm ? { sample: { columns: sm.columns, rows: sm.rows.slice(0, 20), num_rows: sm.num_rows } } : {}) } };
 }
 
+// The data of a chart ✦ or a tool asks about: from the run cell it is in, the Run page or
+// the last run, by its chart step when that is known (a variable can be in two charts).
+function chartSeries(obj) {
+  const v = obj.variable, kind = obj.kind === "analysis" ? "analysis" : "model", where = String(obj.id ?? "").split(":")[0];
+  const cn = obj.cell ?? Number(where.match(/^cell(\d+)$/)?.[1]);
+  const has = (ch) => (!obj.step || ch.step === obj.step) && (!v || ch.cols.includes(v));
+  const fromCell = () => {
+    const runs = S.cells.filter((c) => (c.kind === "run" || c.n === cn) && !c.errors && c.charts?.some(has));
+    const cell = runs.find((c) => c.n === cn) ?? runs.at(-1);
+    if (!cell) return null;
+    const ch = cell.charts.find(has);
+    return { ...ch, scenarios: (cell.scenarios ?? []).filter((s) => !s.errors).map((s) => ({ title: s.title, rows: s.charts.find((x) => x.step === ch.step)?.rows ?? [] })) };
+  };
+  const fromTables = (tables) => {
+    const hit = Object.entries(tables ?? {}).find(([key, t]) => key.endsWith(".series") && (!obj.step || key === `${obj.step}.series`) && (!v || t.schema.some((c) => c.name === v)));
+    if (!hit) return null;
+    const id = hit[0].split(".")[0], p = wfOf(kind)?.steps.find((x) => x.id === id)?.params ?? {}, names = hit[1].schema.map((c) => c.name);
+    const cols = names.slice(1).filter((n) => (p.primary ?? []).includes(n) || n === v);
+    return { step: id, title: p.title ?? "", type: p.type ?? "line", x: names[0], cols: cols.length ? cols : names.slice(1, 2), aux: names.slice(1).filter((n) => !cols.includes(n)), params: comboParams(p),
+      rows: hit[1].rows.map((r) => [0, ...cols.map((n) => names.indexOf(n)), ...names.map((_, i) => i).filter((i) => i && !cols.includes(names[i]))].map((i) => r[i])), labels: tables[`${id}.labels`]?.rows ?? [], scenarios: [] };
+  };
+  if (where === "run") return fromTables(R.reply?.tables) ?? fromCell() ?? fromTables(S.results.model?.tables);
+  if (where === "model" || where === "analysis") return fromTables(S.results[kind]?.tables) ?? fromCell();
+  return fromCell() ?? fromTables(S.results[kind]?.tables);
+}
 // Assistant tool: a charted variable from the run output (chart-facts.js), with
-// its scenarios and the results of the simulation step that computed it.
+// its scenarios and the results of the simulation step that computed it. A chart
+// without a time axis answers from its categories or points; a distribution or a
+// sector chart from the tables of its step.
 function chartRunFacts(obj) {
-  const v = obj.variable, cn = Number(String(obj.id ?? "").match(/^cell(\d+):/)?.[1]);
-  const runs = S.cells.filter((c) => c.kind === "run" && !c.errors && c.charts?.some((ch) => ch.cols.includes(v)));
-  const cell = runs.find((c) => c.n === cn) ?? runs.at(-1);
-  let f;
-  if (cell) {
-    const ci = cell.charts.findIndex((ch) => ch.cols.includes(v)), ch = cell.charts[ci], k = ch.cols.indexOf(v) + 1;
-    const cd = chartData({ columns: [ch.x, ...ch.cols], rows: ch.rows }, { rows: ch.labels });
-    const scen = (cell.scenarios ?? []).filter((s) => !s.errors).map((s) => ({ title: s.title, ys: (s.charts.find((x) => x.step === ch.step)?.rows ?? []).map((r) => r[k]) }));
-    f = seriesFacts({ title: obj.label || cd.title(v), xName: ch.x, xs: ch.rows.map((r) => r[0]), ys: ch.rows.map((r) => r[k]) }, scen);
-  } else {
-    const t = Object.entries(S.results.model?.tables ?? {}).find(([key, x]) => key.endsWith(".series") && x.schema.some((c) => c.name === v))?.[1];
-    if (!t) return { text: `There is no run with ${obj.label} yet. Run the model first.`, notes: [], tables: {} };
-    const i = t.schema.findIndex((c) => c.name === v);
-    f = seriesFacts({ title: obj.label, xName: t.schema[0].name, xs: t.rows.map((r) => r[0]), ys: t.rows.map((r) => r[i]) });
+  const m = modelRunFacts(), done = (f) => ({ text: f.text, notes: [...(f.notes ?? []), ...(m.notes ?? [])], tables: { ...(f.tables ?? {}), ...m.tables } });
+  if (obj.view === "distribution") {
+    const t = S.cells.find((c) => c.n === obj.cell)?.dists?.find((d) => d.step === obj.step)?.tables.box ?? S.results[obj.kind ?? "model"]?.tables?.[`${obj.step}.box`] ?? R.reply?.tables?.[`${obj.step}.box`];
+    const cols = t?.schema.map((x) => x.name) ?? [], rows = (t?.rows ?? []).map((r) => Object.fromEntries(cols.map((n, i) => [n, r[i]])));
+    return done(distributionFacts({ title: obj.label, column: obj.variable, group: obj.group ?? "" }, rows));
   }
-  const m = modelRunFacts();
-  return { text: f.text, notes: [...f.notes, ...(m.notes ?? [])], tables: { ...f.tables, ...m.tables } };
+  if (obj.view === "sector") {
+    const t = R.reply?.tables?.[`${obj.step}.${obj.sector}`] ?? S.results.model?.tables?.[`${obj.step}.${obj.sector}`], cols = t?.schema.map((x) => x.name) ?? [];
+    const ti = cols.indexOf("time"), vi = cols.indexOf(obj.variable);
+    return done(seriesFacts({ title: obj.label, xs: (t?.rows ?? []).map((r) => r[ti]), ys: (t?.rows ?? []).map((r) => r[vi]) }));
+  }
+  const ch = chartSeries(obj);
+  if (!ch) return { text: `There is no run with ${obj.label} yet. Run the model first.`, notes: [], tables: {} };
+  const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels });
+  const names = obj.variables?.length ? obj.variables.filter((n) => cd.names.includes(n)) : [obj.variable ?? ch.cols[0]];
+  const about = ch.title ? [`The chart “${ch.title}” shows ${names.map((n) => cd.title(n)).join(", ")} against ${ch.x}.`] : [];
+  const one = names.length === 1, titleOf = (n) => (one ? obj.label || cd.title(n) : cd.title(n));
+  const f = ch.type === "scatter" || ch.type === "bubble" ? names.map((n) => pointFacts({ title: titleOf(n), xName: ch.x, xs: cd.xs, ys: cd.col(n) }))
+    : Charts.TEXT_X.has(ch.type) || !cd.xs.every((x) => Number.isFinite(x)) ? names.map((n) => categoryFacts({ title: titleOf(n), xName: ch.x, xs: cd.xs, ys: cd.col(n), share: ["pie", "doughnut", "polar"].includes(ch.type) },
+      ch.scenarios.map((s) => ({ title: s.title, xs: s.rows.map((r) => r[0]), ys: s.rows.map((r) => r[ch.cols.indexOf(n) + 1]) }))))
+    : names.map((n) => seriesFacts({ title: titleOf(n), xName: ch.x, xs: cd.xs, ys: cd.col(n) }, ch.scenarios.map((s) => ({ title: s.title, ys: s.rows.map((r) => r[ch.cols.indexOf(n) + 1]) }))));
+  return done({ text: f.map((x) => x.text).join(" "), notes: [...about, ...f.flatMap((x) => x.notes)],
+    tables: Object.assign({}, ...f.map((x, i) => Object.fromEntries(Object.entries(x.tables).map(([k, t]) => [one ? k : `${k}_${names[i]}`, t])))) });
 }
 // Assistant tool: what the last model run computed, from its simulation steps
 // (processes, resources, waits) and the scenarios; for questions without a chart.
@@ -1700,7 +1813,7 @@ function logFacts(text, step) {
 
 // Ask: one notebook cell per question. obj is what the question is about
 // ({type: step|dataset|chart|log|error, id, label, kind, variable}).
-const ASK_DEFAULT = { model: () => "What does this model do?", result: () => "Which group is highest and lowest?", step: () => "What does this step do?", stepresult: (o) => `How did ${o.label} come about?`, dataset: () => "Summarize this dataset and how the pipeline uses it", chart: (o) => `Why does ${o.label} change like this?`, log: () => "What does this message mean?", error: () => "What does this error mean?", pipeline: () => "Explain this pipeline", run: () => "Explain how this run went", scenarios: () => "Compare the scenarios with the base", sources: () => "How do these sources differ?", dominance: () => "Which feedback loops dominate when?" };
+const ASK_DEFAULT = { model: () => "What does this model do?", result: () => "Which group is highest and lowest?", step: () => "What does this step do?", stepresult: (o) => `How did ${o.label} come about?`, dataset: () => "Summarize this dataset and how the pipeline uses it", chart: (o) => `Why does ${o.label} ${o.still ? "look" : "change"} like this?`, log: () => "What does this message mean?", error: () => "What does this error mean?", pipeline: () => "Explain this pipeline", run: () => "Explain how this run went", scenarios: () => "Compare the scenarios with the base", sources: () => "How do these sources differ?", dominance: () => "Which feedback loops dominate when?" };
 async function ask(q, obj = null) {
   q = String(q ?? "").trim() || (obj ? ASK_DEFAULT[obj.type]?.(obj) ?? "" : "");
   if (S.asking || !q) return;
@@ -1755,6 +1868,7 @@ async function ask(q, obj = null) {
     }
     if (obj?.type === "stepresult") {
       const facts = stepResultFacts(obj.kind ?? "model", obj.id, obj.output);
+      if (isDefault || WHY_RE.test(q)) await addWhyFacts(c, facts, obj);
       if (!assistant.modelId) { Object.assign(c, facts); return; }
       await askTables(c, q, `How the result ${obj.label} was made`, facts);
       return;
@@ -1762,8 +1876,13 @@ async function ask(q, obj = null) {
     // ✦ on a step: with a loaded language model it words the answer from the facts (owner,
     // 2026-12-20: "these ✦ clicks are not answered by the LLM"); without one the app answers.
     // A step that has run also says how its result came about.
-    if (obj?.type === "step" && isDefault && !assistant.modelId) { Object.assign(c, stepWithResult(obj.kind ?? "model", obj.id)); return; }
-    if (obj?.type === "step") { await askTables(c, q, `Step ${obj.label}`, stepTables(obj.kind ?? "model", obj.id)); return; }
+    if (obj?.type === "step") {
+      const plain = isDefault && !assistant.modelId, facts = plain ? stepWithResult(obj.kind ?? "model", obj.id) : stepTables(obj.kind ?? "model", obj.id);
+      if (isDefault || WHY_RE.test(q)) await addWhyFacts(c, facts, obj);
+      if (plain) { Object.assign(c, facts); return; }
+      await askTables(c, q, `Step ${obj.label}`, facts);
+      return;
+    }
     if (obj?.type === "catalogue") {
       const facts = catalogueFacts(q, obj.module);
       if (!assistant.modelId) { Object.assign(c, facts); return; }
@@ -1792,6 +1911,7 @@ async function ask(q, obj = null) {
     if (obj?.type === "scenarios") {
       const sc = S.cells.find((x) => x.n === obj.cell && x.scenarios?.length) ?? S.cells.find((x) => x.scenarios?.length);
       const facts = sc ? scenarioFacts(sc) : { text: "There are no scenario results yet. Define a scenario on the Model page and run the model.", tables: {} };
+      if (sc) addScenarioWhy(facts, sc);
       if (isDefault && !assistant.modelId) { Object.assign(c, facts); return; }
       await askTables(c, q, "Scenarios compared with the base", facts);
       return;
@@ -1804,21 +1924,30 @@ async function ask(q, obj = null) {
     }
     if (obj?.type === "pipeline" || obj?.type === "run") {
       const facts = obj.type === "run" ? runFacts() : pipelineFacts(obj.kind ?? "model");
+      // why a run gives what it gives: its main result, explained as its chart is
+      const mv = !isDefault && WHY_RE.test(q) && obj.kind !== "analysis" ? mainVariable() : null, mo = mv && { type: "chart", id: `chart:${mv.name}`, variable: mv.name, label: mv.title };
+      if (mo && chartSeries(mo)) { const f = chartRunFacts(mo); await addWhyFacts(c, f, mo); facts.text = `${f.text} ${facts.text}`; facts.notes = [...f.notes, ...(facts.notes ?? [])]; facts.tables = { ...f.tables, ...(facts.tables ?? {}) }; }
       if (isDefault && !assistant.modelId) { Object.assign(c, facts); return; } // never load a model for the default question
       await askTables(c, q, obj.label, facts);
       return;
     }
-    if ((obj?.type === "log" || obj?.type === "error") && isDefault) { Object.assign(c, logFacts(obj.label, obj.step)); return; }
+    if ((obj?.type === "log" || obj?.type === "error") && (isDefault || !assistant.modelId)) { Object.assign(c, logFacts(obj.label, obj.step)); return; }
     if (obj?.type === "dataset" && isDefault) { const f = datasetFacts(obj); if (!assistant.modelId) { Object.assign(c, f); return; } await askTables(c, q, `The dataset ${obj.label} and how the pipeline uses it`, f); return; }
     const dsObj = obj?.type === "dataset" ? datasetsOfModel().find((x) => x.id === obj.id) : null;
+    // why its figures are what they are: where the data come from and what the pipeline does with them, not its rows
+    if (obj?.type === "dataset" && WHY_RE.test(q)) { await askTables(c, q, `The dataset ${obj.label} and how the pipeline uses it`, datasetFacts(obj)); return; }
     if (dsObj?.embedded || (obj?.type === "dataset" && !promptDatasets(S.model, S.datasets).some((d) => d.id === obj.id || d.name === obj.name))) { await askDataset(c, q, dsObj, obj); return; }
     for (const d of S.datasets.filter((x) => !x.columns?.length)) {
       cellStatus(c, `Looking at the columns of '${d.name}'…`);
       await profileSource(d).catch((e) => log("WARN", "data", `Could not read the columns of '${d.name}': ${e.message}`));
     }
-    const chartWhy = obj?.type === "chart" && obj.variable && canExplain() && ((isDefault && !sdWhy()) || WHY_RE.test(q)) && whyLabels().some((l) => l.name === obj.variable);
-    const plan = chartWhy ? whyPlan(q, obj.variable) : obj ? null : whyPlan(q);
-    if (plan) { await askWhy(q, c, plan); return; }
+    const whyVar = obj?.type === "chart" && canExplain() && ((isDefault && !sdWhy()) || WHY_RE.test(q)) ? [obj.variable, ...(obj.variables ?? [])].find((v) => v && whyLabels().some((l) => l.name === v)) : null;
+    const plan = whyVar ? whyPlan(q, whyVar) : obj ? null : whyPlan(q);
+    if (plan) {
+      await askWhy(q, c, plan);
+      if (c.chain || plan.none || obj?.type !== "chart") return;
+      Object.assign(c, { errors: null, text: null }); // no causes computed (the log says why): the chart still answers from its own figures
+    }
     // M and L: a free question goes to the tool loop over the whole registry
     // (ADR-0035 layer 3); the routes below stay for XS and S, and as the fallback.
     if (!obj && agentOn() && await askAgent(c, q)) return;
@@ -2302,7 +2431,7 @@ async function runWhyChain(target, year) {
   const wf = whyPipeline(S.model.pipeline, S.defs, target, year ?? null, "", { loop_names: S.model.assistant?.loop_names ?? {} });
   const run = runnable(wf, S.model, S.baseDir);
   delete run.__defs;
-  const reply = await (await ensurePool()).runWorkflow(JSON.stringify(run), { label: `assistant why ${target.name}` });
+  const reply = await runBeside(run, `assistant why ${target.name}`);
   if (reply.errors) throw new Error(reply.errors[0]);
   return (reply.tables?.["why.text"]?.rows ?? []).map((r) => String(r[0]));
 }
@@ -2320,7 +2449,7 @@ async function runExplainStep(kind, xs) {
   const wf = explainPipeline(wfOf(kind), { ...xs, version: def.version });
   const run = runnable(wf, S.model, S.baseDir);
   delete run.__defs;
-  const reply = await (await ensurePool()).runWorkflow(JSON.stringify(run), { label: `assistant ${xs.module}` });
+  const reply = await runBeside(run, `assistant ${xs.module}`);
   if (reply.errors) throw new Error(reply.errors[0]);
   return reply.tables ?? {};
 }
@@ -3172,11 +3301,7 @@ function objectOf(el) {
   if (el.dataset.ask === "dominance") return { type: "dominance", id: `cell${el.dataset.cell}`, cell: Number(el.dataset.cell), label: "Loop dominance" };
   if (el.dataset.ask === "run") return { type: "run", id: "run", kind: "model", label: "Last model run" };
   if (el.matches("#r-steps li[data-i]")) { const st = R.stops[Number(el.dataset.i)], s = st && S.model.pipeline.steps[st.index]; return s ? { type: "step", id: s.id, kind: "model", label: stepLabel(s) } : null; }
-  const chart = el.matches(".secchart") ? el.querySelector("svg.chartsvg[data-chart]") : el.matches("svg.chartsvg") ? el : null;
-  if (chart) {
-    const key = chart.dataset.chart, c = CHARTS.get(key);
-    return { type: "chart", id: key, label: c?.title ?? key.split(":").at(-1), variable: key.split(":").at(-1) };
-  }
+  if (el.matches(".secchart, svg.chartsvg")) return chartObject(el);
   if (el.matches(".lr, .logline")) {
     const i = [...el.parentNode.children].indexOf(el), list = el.matches(".lr") ? null : S.log.slice(0, 6);
     const l = list?.[i];
@@ -3198,6 +3323,25 @@ function objectOf(el) {
     return d ? { type: "dataset", id: d.id, name: d.name, label: shortTitle(d) } : null;
   }
   return null;
+}
+// The chart under ✦: every kind of chart has one (owner, 2026-12-21: ✦ on a bar chart did
+// nothing, because only line charts named themselves). A chart's key is
+// "<where>:<chart step>:<variable, or the type of a chart of several columns>".
+function chartObject(el) {
+  const box = el.closest(".secchart") ?? el;
+  const key = String(el.dataset.chart ?? box.querySelector("svg.chartsvg[data-chart]")?.dataset.chart ?? box.dataset.ckey ?? "").replace(/^zoom:/, "");
+  if (!key) return null;
+  const [where, step, ...rest] = key.split(":"), last = rest.join(":"), cn = Number(where.match(/^cell(\d+)$/)?.[1] ?? el.closest(".cell[data-n]")?.dataset.n) || undefined;
+  const label = CHARTS.get(key)?.title ?? (box.querySelector(".mt span") ?? box.querySelector(".mt"))?.textContent?.trim() ?? last;
+  if (!last) return { type: "chart", id: key, label, variable: step }; // "chart:<variable>", the main chart
+  const kind = where === "analysis" || S.cells.find((c) => c.n === cn)?.pipeline === "analysis" || (where === "distribution" && el.closest("#v-analysis")) ? "analysis" : "model";
+  const o = { type: "chart", id: key, label, variable: last, step, kind, ...(cn ? { cell: cn } : {}) };
+  if (where === "distribution") return { ...o, view: "distribution", still: true, variable: wfOf(kind)?.steps.find((x) => x.id === step)?.params?.column ?? "", group: box.dataset.group ?? "" };
+  if (where === "sector") return { ...o, view: "sector", sector: box.dataset.sector };
+  const ch = chartSeries({ ...o, variable: null });
+  if (ch && isCombo(ch.type) && last === ch.type) Object.assign(o, { variable: ch.cols[0], variables: ch.cols });
+  if (ch && (ch.type === "scatter" || ch.type === "bubble" || Charts.TEXT_X.has(ch.type))) o.still = true;
+  return o;
 }
 let sparkEl = null, sparkHide = 0;
 document.addEventListener("mouseover", (ev) => {
@@ -5609,7 +5753,7 @@ async function runScenarios(base) {
 function compareChart(key, title, xs, series) {
   const W = 240, H = 92, P = { l: 6, r: 6, t: 20, b: 14 };
   const all = series.flatMap((s) => s.ys.filter((v) => v !== null && Number.isFinite(v)));
-  if (!all.length) return `<div class="secchart"><div class="mt">${esc(title)}</div><div class="small muted">no values</div></div>`;
+  if (!all.length) return `<div class="secchart" data-ckey="${esc(key)}"><div class="mt">${esc(title)}</div><div class="small muted">no values</div></div>`;
   const x0 = xs[0], x1 = xs.at(-1) === x0 ? x0 + 1 : xs.at(-1);
   let lo = Math.min(0, ...all), hi = Math.max(...all);
   if (hi === lo) hi = lo + 1;
@@ -6324,7 +6468,7 @@ function runResultHTML(st, s, reply) {
   if (FILE_STEPS.has(s.module)) return exportPanel("run", s, reply);
   if (sectorsOf(s)) {
     const y1 = st.to, y0 = st.from;
-    return `<div class="sparks">${sectorsOf(s).map((sec) => miniChart(sec, reply.tables?.[`${s.id}.${sec}`], y0, y1)).join("")}</div><div class="small muted">Up to ${st.year}. The axes span the whole run, ${y0}–${y1}, so the lines grow from stop to stop.</div>`;
+    return `<div class="sparks">${sectorsOf(s).map((sec) => miniChart(sec, reply.tables?.[`${s.id}.${sec}`], y0, y1, s.id)).join("")}</div><div class="small muted">Up to ${st.year}. The axes span the whole run, ${y0}–${y1}, so the lines grow from stop to stop.</div>`;
   }
   const sm = reply.samples?.[s.id];
   const t = outs.length ? reply.tables?.[`${s.id}.${outs[0]}`] : null;
@@ -6500,6 +6644,7 @@ function distPanel(s, tables) {
   const axis = (x0, x1, x) => `<line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/><text class="ax" x="${P.l}" y="${H - 3}">${esc(fmtX(x0))}</text><text class="ax" x="${W - P.r}" y="${H - 3}" text-anchor="end">${esc(fmtX(x1))}</text>${x ? "" : ""}`;
   const one = (b) => {
     const g = b.group, name = g ? `${col} · ${g}` : col, mine = (t) => rowsOf(T(t)).filter((r) => (r.group ?? "") === (g ?? ""));
+    const self = `data-ckey="${esc(`distribution:${s.id}:${name}`)}" data-group="${esc(g ?? "")}"`;
     let marks = "", lead = "";
     if (type === "box") {
       const x0 = lo, x1 = hi === lo ? lo + 1 : hi, x = (u) => P.l + ((u - x0) / (x1 - x0)) * (W - P.l - P.r), y = 46;
@@ -6510,7 +6655,7 @@ function distPanel(s, tables) {
       lead = "Box plot";
     } else if (type === "qq") {
       const pts = mine("qq");
-      if (!pts.length) return `<div class="secchart"><div class="mt">${esc(name)}</div><div class="small muted">too few values for a Q-Q plot</div></div>`;
+      if (!pts.length) return `<div class="secchart" ${self}><div class="mt">${esc(name)}</div><div class="small muted">too few values for a Q-Q plot</div></div>`;
       const all = pts.flatMap((p) => [p.expected, p.observed]), lo = Math.min(...all), hi0 = Math.max(...all), hi = hi0 === lo ? lo + 1 : hi0;
       const x = (u) => P.l + ((u - lo) / (hi - lo)) * (W - P.l - P.r), y = (u) => H - P.b - ((u - lo) / (hi - lo)) * (H - P.t - P.b);
       marks = `<line class="ref" x1="${x(lo)}" y1="${y(lo)}" x2="${x(hi)}" y2="${y(hi)}"/>${pts.map((p) => `<circle class="dotm" cx="${x(p.expected).toFixed(1)}" cy="${y(p.observed).toFixed(1)}" r="2"/>`).join("")}` + axis(lo, hi);
@@ -6530,7 +6675,7 @@ function distPanel(s, tables) {
     }
     const text = `${name}. ${lead}. ${describe(b)}`;
     const zk = `dist:${type}:${name}`;
-    return `<div class="secchart"><div class="mt"><span>${esc(name)}</span>${ZOOM(zk, name)}</div><div class="chtxt"><p>${esc(text)}</p></div>
+    return `<div class="secchart" ${self}><div class="mt"><span>${esc(name)}</span>${ZOOM(zk, name)}</div><div class="chtxt"><p>${esc(text)}</p></div>
       <svg viewBox="0 0 ${W} ${H}" class="minisvg distsvg" data-zoomsrc="${esc(zk)}" role="img" aria-label="${esc(text)}">${marks}</svg>
       <div class="small muted">n ${b.n} · median ${esc(v(b.median))} · mean ${esc(v(b.mean))} · sd ${esc(v(b.sd))}</div></div>`;
   };
@@ -6594,7 +6739,7 @@ function lineChart(key, title, xs, ys, { tools = "", type = "line", xName = "" }
   if (type === "bar") return barChart(key, title, xs, ys, { tools });
   const W = 240, H = 84, P = { l: 6, r: 6, t: 20, b: 14 };
   const pts = xs.map((x, i) => [x, ys[i]]).filter((p) => p[1] !== null && Number.isFinite(p[1]));
-  if (!pts.length) return `<div class="secchart"><div class="mt">${esc(title)}${tools}</div><div class="small muted">no values</div></div>`;
+  if (!pts.length) return `<div class="secchart" data-ckey="${esc(key)}"><div class="mt">${esc(title)}${tools}</div><div class="small muted">no values</div></div>`;
   const scatter = type === "scatter";
   const xv = pts.map((p) => p[0]).filter(Number.isFinite);
   const x0 = scatter ? Math.min(...xv) : xs[0], x1raw = scatter ? Math.max(...xv) : xs.at(-1), x1 = x1raw === x0 ? x0 + 1 : x1raw;
@@ -6627,9 +6772,9 @@ function comboChart(key, title, cd, names, type, params = {}, { tools = "" } = {
   const series = shown.map((n) => ({ name: n, title: cd.title(n), ys: cd.col(n) }));
   const r = Charts.render(type, { xs: cd.xs, series, params, col: (n) => cd.col(n), has: (n) => cd.names.includes(n) });
   const head = `<div class="mt"><span>${esc(title)}</span>${tools}${r.svg ? ZOOM(key, title) : ""}</div>`;
-  if (!r.svg) return `<div class="secchart wide">${head}<div class="small muted">${esc(r.text)}</div></div>`;
+  if (!r.svg) return `<div class="secchart wide" data-ckey="${esc(key)}">${head}<div class="small muted">${esc(r.text)}</div></div>`;
   const svg = r.svg.replace('<svg ', `<svg data-zoomsrc="${esc(key)}" aria-label="${esc(r.text)}" `);
-  return `<div class="secchart wide" data-type="${esc(type)}">${head}${r.legend}<div class="chtxt"><p>${esc(r.text)}</p></div>${series.length ? chartTextBlock(title, cd.xs, series.map((s) => ({ name: s.title, ys: s.ys }))).replace('<div class="chtxt">', '<div class="chtxt tbl">') : ""}${svg}</div>`;
+  return `<div class="secchart wide" data-type="${esc(type)}" data-ckey="${esc(key)}">${head}${r.legend}<div class="chtxt"><p>${esc(r.text)}</p></div>${series.length ? chartTextBlock(title, cd.xs, series.map((s) => ({ name: s.title, ys: s.ys }))).replace('<div class="chtxt">', '<div class="chtxt tbl">') : ""}${svg}</div>`;
 }
 // The params of a chart step that a combined chart reads.
 const comboParams = (p = {}) => Object.fromEntries(["y2", "bars", "low", "high", "size", "total"].filter((k) => p[k] !== undefined && p[k] !== "").map((k) => [k, p[k]]));
@@ -6729,7 +6874,7 @@ const barVal = (v) => (Math.abs(v) >= 1e4 ? compact(v) : String(Number(v.toPreci
 function barChart(key, title, xs, ys, { tools = "" } = {}) {
   const MAX = 30;
   const all = xs.map((x, i) => [x, ys[i]]).filter((p) => p[1] !== null && Number.isFinite(p[1]));
-  if (!all.length) return `<div class="secchart"><div class="mt">${esc(title)}${tools}</div><div class="small muted">no values</div></div>`;
+  if (!all.length) return `<div class="secchart" data-ckey="${esc(key)}"><div class="mt">${esc(title)}${tools}</div><div class="small muted">no values</div></div>`;
   const pts = all.slice(0, MAX), row = 15, W = 240, L = 78, R = 44, T = 4, H = T + pts.length * row + 4;
   const lo = Math.min(0, ...pts.map((p) => p[1])), hi0 = Math.max(0, ...pts.map((p) => p[1])), hi = hi0 === lo ? lo + 1 : hi0;
   const x = (v) => L + ((v - lo) / (hi - lo)) * (W - L - R);
@@ -6742,7 +6887,7 @@ function barChart(key, title, xs, ys, { tools = "" } = {}) {
       <text class="val" x="${(b + 3).toFixed(1)}" y="${y0 + 11}">${esc(barVal(p[1]))}</text></g>`;
   }).join("");
   const more = all.length > MAX ? `<div class="small muted">first ${MAX} of ${all.length} rows</div>` : "";
-  return `<div class="secchart"><div class="mt"><span>${esc(title)}</span>${tools}</div>${chartTextBlock(title, xs, [{ name: title, ys }])}
+  return `<div class="secchart" data-ckey="${esc(key)}"><div class="mt"><span>${esc(title)}</span>${tools}</div>${chartTextBlock(title, xs, [{ name: title, ys }])}
     <svg viewBox="0 0 ${W} ${H}" class="minisvg barsvg" data-zoomsrc="${esc(key)}" role="img" aria-label="${esc(`${title}: ${pts.map((p) => `${fmtX(p[0])} ${barVal(p[1])}`).join(", ")}`)}">
       <line class="base" x1="${x(0).toFixed(1)}" x2="${x(0).toFixed(1)}" y1="${T}" y2="${H - 4}"/>${bars}</svg>${more}</div>`;
 }
@@ -6830,7 +6975,7 @@ const cellDists = (c) => (c.dists ?? []).map((d) => distPanel({ id: d.step, para
 
 // One small chart per sector: one series each, so no legend; the name is the title
 // and the last value is written at the end of the line (dataviz: one hue, thin line).
-function miniChart(sector, t, y0, y1) {
+function miniChart(sector, t, y0, y1, step = "") {
   const W = 240, H = 76, P = { l: 6, r: 6, t: 18, b: 14 };
   if (!t) return `<div class="secchart"><div class="mt">${esc(cap(sector))}</div><div class="small muted">not run yet</div></div>`;
   const cols = t.schema.map((f) => f.name), ti = cols.indexOf("time");
@@ -6842,7 +6987,7 @@ function miniChart(sector, t, y0, y1) {
     const x = (yr) => P.l + ((yr - y0) / (y1 - y0)) * (W - P.l - P.r), y = (val) => H - P.b - (val / ymax) * (H - P.t - P.b);
     const d = pts.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
     const last = pts.at(-1);
-    return `<div class="secchart" data-sector="${esc(sector)}"><div class="mt">${esc(cap(sector))} <span class="muted">· ${esc(LINE_NAMES[v] ?? v)}</span></div>
+    return `<div class="secchart" data-sector="${esc(sector)}" data-ckey="${esc(`sector:${step}:${v}`)}"><div class="mt">${esc(cap(sector))} <span class="muted">· ${esc(LINE_NAMES[v] ?? v)}</span></div>
       <svg viewBox="0 0 ${W} ${H}" class="minisvg" role="img" aria-label="${esc(LINE_NAMES[v] ?? v)} from ${y0} to ${last[0]}, last value ${fmtNum(last[1])}">
         <line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>
         <path class="ln" d="${d}"/><circle class="end" cx="${x(last[0]).toFixed(1)}" cy="${y(last[1]).toFixed(1)}" r="3"/>
@@ -7048,6 +7193,9 @@ const QS_API = window.QuoptStudio = {
   run: () => runPipeline("model"),
   model: () => JSON.parse(serializeModel(S.model)),
   ran: () => !!S.results.model && !S.results.model.errors,
+  // Every ✦ on screen now, with the object it passes (null: a ✦ that would do nothing).
+  sparks: () => [...document.querySelectorAll(SPARK_SEL)].filter((el) => el.getClientRects().length && !el.closest("#spark, .topbar, .askq"))
+    .map((el) => ({ on: `${el.tagName.toLowerCase()}${el.getAttribute("class") ? `.${el.getAttribute("class").split(" ")[0]}` : ""}`, text: (el.textContent ?? "").trim().slice(0, 60), object: objectOf(el) })),
   // The objects a person can ask about, as the ✦ buttons pass them (coverage, A6b).
   objects: () => ({
     model: { type: "model", id: "model", label: S.model.title ?? "" },
