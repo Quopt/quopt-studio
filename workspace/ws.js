@@ -1381,6 +1381,43 @@ function explainToolFor(module) {
   if (/^(stats\.aggregate|data\.compute|data\.|io\.)/.test(module)) return "explain_contribution";
   return null;
 }
+// The computed why-network behind a charted variable (owner, 2026-12-21: the network
+// that explains the numbers was gone again): the why-question on a chart of a
+// model without a why-analysis of its own gets the explain tool of the step that made
+// the figures: walking back from the chart, the first step with a prediction, spread or
+// why tool; else a step of the model that models this variable (a forecast of passengers
+// for the chart of its decomposition); else the nearest computed or aggregated step.
+function chartWhySource(obj) {
+  const steps = S.model.pipeline?.steps ?? [], byId = new Map(steps.map((s) => [s.id, s]));
+  const v = obj.variable, cn = Number(String(obj.id ?? "").match(/^cell(\d+):/)?.[1]);
+  const run = S.cells.find((c) => c.kind === "run" && c.n === cn && c.charts?.some((ch) => ch.cols.includes(v)))
+    ?? [...S.cells].find((c) => c.kind === "run" && !c.errors && c.charts?.some((ch) => ch.cols.includes(v)));
+  const chartStep = byId.get(run?.charts.find((ch) => ch.cols.includes(v))?.step)
+    ?? steps.find((s) => s.module === "viz.chart" && [].concat(s.params?.primary ?? []).includes(v));
+  const reads = (s) => Object.values(s?.inputs ?? {}).map((r) => byId.get(String(r).split(".")[0])).filter(Boolean);
+  const chain = [], seen = new Set(), queue = reads(chartStep);
+  while (queue.length) { const s = queue.shift(); if (seen.has(s.id)) continue; seen.add(s.id); chain.push(s); queue.push(...reads(s)); }
+  const strong = (s) => ["explain_prediction", "explain_spread"].includes(explainToolFor(s.module));
+  const models = (s) => Object.values(s.params ?? {}).some((x) => x === v || (Array.isArray(x) && x.includes(v)));
+  return chain.find(strong) ?? steps.find((s) => strong(s) && models(s))
+    ?? chain.find((s) => explainToolFor(s.module) === "explain_contribution" && !s.module.startsWith("io.")) ?? null;
+}
+async function addWhyFacts(c, facts, obj) {
+  const st = chartWhySource(obj);
+  const tool = st && explainToolFor(st.module);
+  if (!tool || !AGENT_HANDLERS[tool]) return;
+  cellStatus(c, `Computing why ${obj.label ?? obj.variable} changes (${tool} on step ${stepLabel(st)})…`);
+  try {
+    const out = await AGENT_HANDLERS[tool](tool === "explain_spread" ? { step: st.id, variable: obj.variable } : { step: st.id });
+    const lines = String(out?.text ?? "").split("\n").filter((x) => x.trim());
+    if (!lines.length) return;
+    facts.notes = [...(facts.notes ?? []), `Computed why-analysis (${tool} on step ${stepLabel(st)}: ${WHY_TOOL_TEXT[tool]}):`, ...lines.slice(0, 24)];
+    for (const [k, t] of Object.entries(out.tables ?? {})) if (t?.columns && t.rows) facts.tables = { ...(facts.tables ?? {}), [`why_${k}`]: t };
+    log("INFO", "assistant", `why-analysis for the chart ${obj.variable}: ${tool} on ${st.id}`);
+  } catch (e) {
+    log("WARN", "assistant", `why-analysis for the chart ${obj.variable} (${tool} on ${st.id}) failed: ${String(e?.message ?? e).split("\n")[0]}`);
+  }
+}
 // How the pipeline uses a dataset (owner, 2026-12-20): the step that reads it and what the
 // steps after it do with it, with the meaning of the input it goes into.
 function datasetUseFacts(d) {
@@ -1790,6 +1827,7 @@ async function ask(q, obj = null) {
     if (obj?.type === "chart") {
       const facts = chartRunFacts(obj);
       if (!isSimulation()) facts.notes = [...dataOriginNotes(), ...(facts.notes ?? [])]; // a table model: say where the figures come from
+      if (isDefault || WHY_RE.test(q)) await addWhyFacts(c, facts, obj);
       await askTables(c, q, `Chart ${obj.label}`, facts, { simulation: isSimulation() });
       return;
     }
@@ -1802,6 +1840,7 @@ async function ask(q, obj = null) {
         if (v) {
           const facts = chartRunFacts({ type: "chart", variable: v, label: v, id: `cell${run.n}:${v}` });
           facts.notes = [...dataOriginNotes(), ...(facts.notes ?? [])];
+          await addWhyFacts(c, facts, { type: "chart", variable: v, label: v, id: `cell${run.n}:${v}` });
           await askTables(c, q, `Chart ${v}`, facts, { simulation: false }); return;
         }
         await askTables(c, q, "The main result of the model", resultFacts(), { simulation: false }); return;
