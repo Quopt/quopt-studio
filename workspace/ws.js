@@ -420,12 +420,23 @@ async function takeOverEditing() {
   return { editing: "here", text: "Editing moved to this tab, with the latest changes; the other tab is read-only now." };
 }
 async function useAssistantHere() {
-  if (assistant.where() !== "other tab") { S.aiElsewhere = false; renderTabNote(); return { assistant: assistant.where(), text: assistant.where() === "here" ? "The assistant is already in this tab." : "No tab holds the assistant: the next question loads it here." }; }
+  if (assistant.where() !== "other tab") { S.aiElsewhere = false; renderTabNote(); askFailedAgain(); return { assistant: assistant.where(), text: assistant.where() === "here" ? "The assistant is already in this tab." : "No tab holds the assistant: the next question loads it here." }; }
   const ok = await assistant.takeOver();
   S.aiElsewhere = !ok; renderTabNote();
   if (!ok) throw new Error("the other tab did not let go of the assistant; close it, or try again");
-  log("INFO", "assistant", "The assistant moved to this tab: the other tab unloaded its language model. Ask your question again.");
-  return { assistant: "here", text: "The other tab let go of the assistant: the next question loads it in this tab." };
+  log("INFO", "assistant", "The assistant moved to this tab: the other tab unloaded its language model.");
+  const again = askFailedAgain();
+  return { assistant: "here", text: `The other tab let go of the assistant: ${again ? "your question runs again in this tab" : "the next question loads it in this tab"}.` };
+}
+// The question that failed because another tab held the assistant runs again by itself
+// (owner, 2026-12-21), unless its cell is gone (deleted, or another model is open).
+function askFailedAgain() {
+  const f = S.failedAsk;
+  if (!f || S.asking) return false;
+  S.failedAsk = null;
+  if (!S.cells.includes(f.cell)) return false;
+  ask(f.q, f.obj);
+  return true;
 }
 function tabStatus() {
   return { model: S.model?.title ?? null, editing: S.readOnly ? "another tab (read-only here)" : "this tab", read_only: !!S.readOnly,
@@ -1248,7 +1259,7 @@ async function smallerOnNoRoom(c, fn) {
       return r;
     }
     catch (e) {
-      if (e?.cause === "other_tab") { S.aiElsewhere = true; renderTabNote(); throw e; } // one tab holds the assistant: "Use it here"
+      if (e?.cause === "other_tab") { S.aiElsewhere = true; S.failedAsk = { q: c.question, obj: c.object, cell: c }; renderTabNote(); throw e; } // one tab holds the assistant: "Use it here"
       if (gpuMemoryError(e) && e?.cause !== "gpu_memory") e = Object.assign(new Error(String(e?.message ?? e)), { cause: "gpu_memory" });
       if (!["storage", "too_long", "gpu_memory"].includes(e?.cause) || i <= 0) throw e;
       const next = SIZES[i - 1];
@@ -1286,6 +1297,7 @@ async function askAgent(c, q) {
   } catch (e) {
     const msg = String(e?.message ?? e).split("\n")[0];
     log("WARN", "assistant", `tool loop gave no answer (${msg}); the app's own route answers`);
+    if (e?.cause === "other_tab") { S.aiElsewhere = true; S.failedAsk = { q, obj: null, cell: c }; renderTabNote(); }
     if (assistant.llm.broken) await assistant.unload().catch(() => {});
     return false;
   }
@@ -1835,6 +1847,7 @@ async function ask(q, obj = null) {
     }
   } catch (e) {
     const msg = String(e?.message ?? e);
+    if (e?.cause === "other_tab") { S.aiElsewhere = true; S.failedAsk = { q, obj, cell: c }; renderTabNote(); }
     c.text = /device (was )?lost|DEVICE_HUNG/i.test(msg)
       ? "The GPU dropped the language model (usually not enough GPU memory). Ask again, or choose a smaller size and close other GPU-heavy tabs."
       : `The assistant failed: ${msg}`;
@@ -1843,6 +1856,7 @@ async function ask(q, obj = null) {
   } finally {
     c.status = "";
     S.asking = false;
+    if (assistant.modelId) S.failedAsk = null; // the assistant answers here again
     const dw = definitionWarning();
     if (dw && !(c.notes ?? []).includes(dw) && c.object?.type !== "sources") c.notes = [dw, ...(c.notes ?? [])];
     announce(`Answer ready: ${c.answer?.before ?? c.text ?? ""}`);
