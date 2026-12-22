@@ -108,6 +108,10 @@ Many models have a guided tour: type \`/tour\`.` },
 
 **The assistant does not answer free questions.** The language model needs WebGPU and enough GPU memory. Without it the assistant still answers fixed questions and commands. *Settings › Assistant size* shows what this computer can run.
 
+**Which size is best for this computer?** The app starts carefully: XS on a built-in GPU, S on a graphics card with 4 GB, M with 6 GB, L with 8 GB. When a size runs smoothly it offers the next one; it never goes up by itself. You can try any size.
+
+**The assistant went to a smaller size by itself.** The larger size did not fit in the GPU's memory, was too slow, or made the GPU stop (the screen may go black for a moment). A size you chose yourself is tried three times first. The size menu shows the reason.
+
 **Can I trust the numbers?** ${EXPERIMENTAL}
 
 **Something went wrong.** Open *Settings › Diagnostics* (or ask "read diagnostics"), copy the report and send it to support. Nothing is sent automatically.` },

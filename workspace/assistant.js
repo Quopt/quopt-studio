@@ -29,6 +29,7 @@ import { llmConfig } from "../config.js";
 import { checkWebGPU, LanguageModel } from "../llm/llm-client.js";
 import { GpuBudget, memoryCheck } from "../llm/gpu-budget.js";
 import { gpuMemoryError } from "../llm/size-gate.js";
+import { GpuTry } from "../llm/gpu-try.js";
 import { pruneWeights } from "../llm/weights-cache.js";
 import * as P from "../llm/workflow-prompt.js";
 import { TokenCounter, fitMessages, promptLimit, ANSWER_RESERVE, digest } from "../llm/context-budget.js";
@@ -312,11 +313,34 @@ export class Assistant {
     this.contextOverride = null; // ?ctx=N: another context window for this page (measuring)
     this.gpuInfo = null;
     this.creep = null;
+    // The GPU stopped (llm-client.js) while a model loaded or wrote, or while it was idle.
+    // ws.js sets onGpuLost({size, busy, reason, message}) and goes one size lower.
+    this.gpuTry = new GpuTry(); // notes the size at work, for when the whole page goes down
+    this.gpuLostAt = null;
+    this.llm.onLost = (x) => {
+      this.gpuLostAt = performance.now();
+      this.onGpuLost?.({ size: this.#sizeOf(x.modelId), busy: x.busy, reason: x.reason, message: x.message });
+    };
   }
 
   async gpu() {
     this.gpuInfo ??= await this.gpuCheck();
     return this.gpuInfo;
+  }
+
+  #sizeOf(modelId) {
+    const tier = llmConfig.models.find((m) => m.id === modelId)?.tier;
+    return Object.keys(TIER).find((z) => TIER[z] === tier) ?? null;
+  }
+
+  // After the GPU stopped, the browser needs a moment to start it again, and Chrome gives no
+  // GPU to a site that lost it twice until the page is reloaded.
+  async #gpuBack(size) {
+    if (this.gpuLostAt === null) return;
+    await sleep(Math.max(0, 3000 - (performance.now() - this.gpuLostAt)));
+    const g = await this.gpuCheck();
+    if (!g.ok) throw Object.assign(new Error(`the GPU stopped and the browser does not give it back yet. Reload the page; ${size} is then used`), { cause: "gpu_blocked" });
+    this.gpuLostAt = null;
   }
 
   get modelId() { return this.llm.loaded ? this.llm.modelId : null; }
@@ -354,6 +378,7 @@ export class Assistant {
     if (fit.trimmed) this.log("INFO", `the prompt was shortened to fit the context (${fit.tokens} of ${promptLimit(task, this.contextTokens)} tokens)`);
     msgs = fit.msgs;
     opts = { ...opts, maxTokens: opts.maxTokens ?? ANSWER_RESERVE[task] ?? llmConfig.maxTokens };
+    this.gpuTry.begin(this.#sizeOf(this.llm.modelId), "writing");
     const learn = (res) => { if (res?.usage?.prompt_tokens) counter.calibrate(msgs.reduce((n, x) => n + String(x.content ?? "").length, 0), res.usage.prompt_tokens); this.#speed(res?.usage?.extra?.decode_tokens_per_s, res?.usage?.completion_tokens); return res; };
     try {
       return learn(await this.llm.complete(msgs, schema, opts));
@@ -368,14 +393,16 @@ export class Assistant {
         const id = this.llm.modelId;
         await this.llm.unload().catch(() => {});
         await this.budget.release();
-        throw Object.assign(new Error(`${id} ran out of GPU memory while writing: ${String(e?.message ?? e).slice(0, 160)}`), { cause: "gpu_memory" });
+        throw Object.assign(new Error(`${id} ${e?.gpuLost ? "made the GPU stop" : "ran out of GPU memory"} while writing: ${String(e?.message ?? e).slice(0, 160)}`), { cause: "gpu_memory", gpuLost: !!e?.gpuLost });
       }
       if (!this.llm.broken || !this.llm.modelId) throw e;
       const id = this.llm.modelId;
       this.log("WARN", `the language model lost its state (${String(e?.message ?? e).slice(0, 80)}): reloading ${id} and asking again`);
       await this.llm.unload();
-      await this.llm.load(id, { onProgress: () => {}, contextTokens: this.#contextFor(id) });
+      await this.llm.load(id, { onProgress: () => {}, contextTokens: this.#contextFor(id), gentle: this.gentle });
       return learn(await this.llm.complete(msgs, schema, opts));
+    } finally {
+      this.gpuTry.end();
     }
   }
 
@@ -406,18 +433,22 @@ export class Assistant {
     if (pick.note) this.log("WARN", pick.note);
     if (this.llm.loaded && this.llm.modelId === m.id && !this.llm.broken) return pick;
     const mem = memoryCheck(m);
-    if (!mem.ok) throw new Error(mem.reason);
+    if (!mem.ok) this.log("WARN", mem.reason); // a person may try any size (owner, 2026-12-22)
     if (this.llm.loaded || this.llm.broken) {
       await this.llm.unload();
       await this.budget.release();
       await sleep(2000); // the GPU frees the previous model's memory shortly after (ADR-0015, addendum 4)
     }
+    await this.#gpuBack(size);
     const room = await this.budget.reserve(m);
     if (!room.ok && room.otherTab) throw Object.assign(new Error(`The assistant is in use in another Quopt Studio tab (${room.others[0]?.model ?? "a language model"}). One tab holds it at a time, so two models never share the GPU. Choose “Use it here” to move it to this tab.`), { cause: "other_tab" });
     if (!room.ok) throw new Error(`Not enough GPU memory left for ${size} (${m.gpuGB} GB): other Quopt Studio tabs use ${room.usedGB.toFixed(1)} of ${this.budget.budgetGB} GB. Close one of those tabs or choose a smaller size.`);
     const t0 = performance.now();
     this.#bar("load", `Loading ${size} · ${m.id}`, 0);
-    const load = () => this.llm.load(m.id, { onProgress: (r) => this.#bar("load", `Loading ${size} · ${r.text ?? ""}`, r.progress ?? 0), contextTokens: this.#contextFor(m.id) });
+    const load = () => this.llm.load(m.id, { onProgress: (r) => {
+      if (/^Loading (model from cache|GPU shader)/.test(r.text ?? "")) this.gpuTry.begin(size, "loading"); // on the GPU now, no longer downloading
+      this.#bar("load", `Loading ${size} · ${r.text ?? ""}`, r.progress ?? 0);
+    }, contextTokens: this.#contextFor(m.id), gentle: this.gentle });
     const storageFull = (e) => /\bCache\b|quota/i.test(String(e?.message ?? e));
     try {
       try {
@@ -445,8 +476,10 @@ export class Assistant {
       await this.budget.release();
       // Too large for the GPU memory (out of memory, or the device lost on Linux and some
       // drivers): the caller falls back to a smaller size (size-gate.js, owner 2026-12-20).
-      if (gpuMemoryError(e)) throw Object.assign(new Error(`${size} does not fit in this computer's GPU memory (${m.gpuGB} GB needed): ${String(e?.message ?? e).slice(0, 160)}`), { cause: "gpu_memory" });
+      if (gpuMemoryError(e)) throw Object.assign(new Error(`${size} ${e?.gpuLost ? "made the GPU stop while loading" : "does not fit in this computer's GPU memory"} (${m.gpuGB} GB needed): ${String(e?.message ?? e).slice(0, 160)}`), { cause: "gpu_memory", gpuLost: !!e?.gpuLost });
       throw e?.message ? e : new Error(String(e));
+    } finally {
+      this.gpuTry.end();
     }
     this.#barDone();
     this.conv = { key: null, turns: [] };
@@ -461,12 +494,14 @@ export class Assistant {
     if (this.llm.isWarm(fmt.schema)) return;
     const testQ = ds.form?.simple?.examples?.[0]?.question ?? ds.form?.examples?.[0]?.question ?? ds.examples?.[0]?.question ?? `Average of ${ds.columns.find((c) => c.type === "number")?.name ?? "the first column"}`;
     this.#bar("prepare", `Preparing for ${ds.title}`, null, PREP_SECONDS[tier] ?? 15);
+    this.gpuTry.begin(this.#sizeOf(this.llm.modelId), "writing");
     try {
       const pr = await this.llm.prepare(fmt.msgs(testQ, []), fmt.schema);
       this.log("INFO", `prepared ${this.llm.modelId} for ${ds.name} (${fmt.name}) in ${pr.seconds.toFixed(1)} s`);
       this.#speed(pr.decodePerSecond, pr.answerTokensSeen);
       if (pr.finishReason === "stop" && pr.text) this.conv = { key: `${this.llm.modelId}|${ds.name}|${fmt.name}`, turns: [{ role: "user", content: testQ }, { role: "assistant", content: pr.text }] };
     } finally {
+      this.gpuTry.end();
       this.#barDone();
     }
   }
