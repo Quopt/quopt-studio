@@ -25,6 +25,10 @@ A density curve is a smoothed histogram: every value gets a small bell curve (a 
 
 A normal Q-Q plot puts the sorted values against the values a normal distribution with the same mean and sd would give at those positions. On the dashed line: normal. A curve bending up at the right end: a long right tail (skew). An S-shape: heavier or lighter tails than normal. With few values the points wander even when the data are normal; see *Test normality* for a test.
 
+### Size on the page
+
+*chart size* sets how large the charts are drawn: **small** (side by side), **medium** (two on a row) or **full** (one per row, over the full width). Left on *automatic*, they are small. The size changes only how the page draws the charts, not the figures, so no new run is needed. In the command bar, "make it bigger" and "make the charts full width" set it too; ⤢ on a chart shows it large once.
+
 ## Worked example
 
 The ten values 2, 4, 4, 5, 6, 7, 7, 8, 9 and 30: Q1 = 4.25, median 6.5, Q3 = 7.75, IQR = 3.5. The upper fence is 7.75 + 5.25 = 13, so the whisker stops at 9 and 30 is an outlier. The mean, 8.2, is pulled above the median by that one value; the sd is 7.9. The histogram shows a heap from 2 to 9 and one lone bar at 30; the Q-Q plot bends up at the right end.

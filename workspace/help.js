@@ -89,6 +89,23 @@ Many models have a guided tour: type \`/tour\`.` },
 - **Edit this tour**, at the bottom of the tour panel: what the step you see does (only explains, shows a page, asks a question about the model, a step or a chart, or runs the model), a new step after it, ↑ ↓ to move it, and 🗑 to remove it. *Model › Guided tour* starts a tour for a model without one.
 - **Main chart** on the *Model* page: the variable of the main chart (★), or *Chosen by the app*.
 - **/review** (*Review concepts and relations*) lists the other names, loop names, the main chart and the relations between sources: confirm, change or delete each, or add another name.` },
+  { id: "charts", title: "Charts and their size", words: ["chart size", "size of a chart", "size of the chart", "full-size chart"],
+    md: () => `**See one chart large.** Click **⤢** on the chart, or type "full size". Esc closes it. This changes nothing in the model.
+
+**Change the size on the page.** The size is a setting of the chart step: open *Pipeline*, select the step and choose **chart size**. It is saved with the model, and the charts change at once, without a new run.
+
+| Chart size | What you see |
+|---|---|
+| automatic | The chart type decides (see below) |
+| small | Charts side by side, several on a row |
+| medium | Two on a row |
+| full | One chart per row, over the full width |
+
+You can also type it: "make it bigger", "make this chart smaller", "make the charts full width". It works on the chart you asked about last, the selected chart step, or else the chart in view; "make all charts bigger" changes every chart step. A message says which charts changed, with **Undo**.
+
+**Why some charts are big and others small.** Without a chosen size, the types line, step, area, bar and scatter draw one small chart per column, side by side. The types that put all columns in one chart (lines, column, stacked bar, pie, heatmap, combo and so on) use the full width.
+
+**On a dashboard** the *Make dashboard* step sets the number of columns, and how many columns an item spans.` },
   { id: "keys", title: "Keyboard shortcuts", words: ["keyboard", "shortcut", "hotkey", "screen reader"],
     md: () => `| Keys | What it does |
 |---|---|

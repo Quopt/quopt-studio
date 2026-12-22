@@ -20,7 +20,7 @@ import { SITE, APP_VERSION } from "../../config.js";
 import { WEB_HOSTS } from "../web-search.js";
 
 const site = { ...SITE, version: APP_VERSION };
-const want = ["about", "start", "edit", "keys", "faq", "requirements", "privacy", "terms", "imprint", "source", "licences", "changes", "support"];
+const want = ["about", "start", "edit", "charts", "keys", "faq", "requirements", "privacy", "terms", "imprint", "source", "licences", "changes", "support"];
 assert.deepEqual(TOPICS.map((t) => t.id), want);
 for (const t of TOPICS) assert.ok(helpText(t.id, site, { notices: [{ name: "Pyodide", version: "1", license: "MPL-2.0", source: "https://pyodide.org" }], changelog: "## 0.1.0\n\n- the first public version, with models, statistics, data, a notebook, reports, Help and an assistant" }).length > 120, t.id);
 assert.ok(helpText("about", site).includes(EXPERIMENTAL) && helpText("terms", site).includes(EXPERIMENTAL), "the experimental notice is in About and the terms");

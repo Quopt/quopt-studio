@@ -123,6 +123,15 @@
         "type": "boolean",
         "default": true,
         "description": "waterfall: end with a bar for the total."
+      },
+      "chart_size": {
+        "type": "string",
+        "enum": [
+          "small",
+          "medium",
+          "full"
+        ],
+        "description": "Size of the charts on the page: small = side by side, medium = two on a row, full = one chart per row over the full width. Empty: small for one chart per column, full for one chart of all columns."
       }
     },
     "additionalProperties": false

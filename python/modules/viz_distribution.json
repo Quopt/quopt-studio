@@ -66,6 +66,15 @@
         "description": "Number of bars. Empty: the Freedman-Diaconis rule (Sturges when the IQR is 0).",
         "minimum": 1,
         "maximum": 200
+      },
+      "chart_size": {
+        "type": "string",
+        "enum": [
+          "small",
+          "medium",
+          "full"
+        ],
+        "description": "Size of the charts on the page: small = side by side, medium = two on a row, full = one chart per row over the full width. Empty: small."
       }
     },
     "required": [

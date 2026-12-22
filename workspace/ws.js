@@ -2054,7 +2054,8 @@ async function ask(q, obj = null) {
   const termsQ = (!obj || ["dataset", "chart", "result", "stepresult", "sources"].includes(obj.type)) && pattern("data_terms").test(q) && Object.keys(S.model?.data ?? {}).length > 0;
   const isDefault = obj && q === ASK_DEFAULT[obj.type]?.(obj);
   const term = !obj ? explainTerm(q) : null;
-  const helpT = !obj && !term ? helpTopicFor(q) : null; // "what are the system requirements?": answered from Help (A35)
+  const aboutSize = (!obj || ["chart", "step", "stepresult", "result", "run", "pipeline"].includes(obj.type)) && pattern("chart_size_help").test(q); // "how do I make this chart bigger?" (owner, 2026-12-22)
+  const helpT = aboutSize ? topicOf("charts") : !obj && !term ? helpTopicFor(q) : null; // "what are the system requirements?": answered from Help (A35)
   try {
     if (termsQ) {
       const named = obj?.type === "dataset" ? datasetsOfModel().find((x) => x.id === obj.id)?.name : Object.keys(S.model.data).find((n) => lc(q).includes(lc(n)));
@@ -2445,12 +2446,15 @@ const HANDLERS = {
   remember_alias: ({ word, variable }) => editModelText(`alias.${word}`, variable ?? "", { label: `the other name “${word}”` }),
   show_chart_full_size: ({ variable = "" } = {}) => {
     if (!variable) { $("chartzoom")?.close(); return { closed: true }; }
-    const v = String(variable).toLowerCase();
-    const keys = [...document.querySelectorAll("svg.chartsvg[data-chart]")].map((x) => x.dataset.chart).filter((k) => !k.startsWith("zoom:"));
-    const key = keys.filter((k) => k.split(":").at(-1).toLowerCase() === v || String(CHARTS.get(k)?.title ?? "").replace(/^★ /, "").toLowerCase() === v).at(-1);
-    if (!key) return { error: `no chart of ${variable} on screen; charts: ${[...new Set(keys.map((k) => k.split(":").at(-1)))].slice(0, 20).join(", ")}` };
-    return openChartZoom(key);
+    const v = String(variable).toLowerCase(), all = chartsOnPage(), short = (t) => t.replace(/^★ /, "");
+    if (!all.length) { const none = "There is no chart on this page. Run the model, or open a page with charts first."; toast(none); announce(none); return { error: none }; }
+    // "this": the chart of the last ✦, else the one in view. A name: a variable, a title, or a step that draws one chart.
+    const hit = v === "this" ? chartInView(all)
+      : all.filter((x) => x.key.split(":").at(-1).toLowerCase() === v || short(x.title).toLowerCase() === v).at(-1) ?? all.filter((x) => x.step?.toLowerCase() === v).at(-1);
+    if (!hit) return { error: `no chart of ${variable} on screen; charts: ${[...new Set(all.map((x) => short(x.title)))].slice(0, 20).join(", ")}` };
+    return openChartZoom(hit.key);
   },
+  set_chart_size: ({ size, step = null, pipeline = null } = {}) => setChartSize(size, step, pipeline),
   read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, recommended: recommended(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: S.gate?.why ?? null,
     // Per size one line: may it be chosen here, and if not why; a warning; measured speed.
     sizes: Object.fromEntries(SIZES.map((z) => { const x = S.gate?.sizes?.[z] ?? {}, off = sizeOff(z);
@@ -4762,7 +4766,7 @@ function addCell(kind, wf, reply, secs, into = null) {
       const cols = isCombo(type) ? Charts.columnsFor(type, names.slice(1), (st.params?.primary ?? []).filter((n) => names.includes(n))) : (st.params?.primary ?? []).filter((n) => names.includes(n));
       const aux = isCombo(type) ? Charts.auxColumns(type, st.params ?? {}, names, cols) : [];
       const idx = [0, ...cols.map((n) => names.indexOf(n)), ...aux.map((n) => names.indexOf(n))];
-      return { step: id, title: st.params?.title ?? "", type, x: names[0], cols, aux, params: comboParams(st.params),  sources: sourcesFor(wfOf(kind) ?? wf, S.model, id).filter((x) => x.licence || x.attribution), rows: t.rows.map((r) => idx.map((i) => r[i])), labels: (lab?.rows ?? []).filter((r) => cols.includes(r[0])) };
+      return { step: id, title: st.params?.title ?? "", type, ...(st.params?.chart_size ? { size: st.params.chart_size } : {}), x: names[0], cols, aux, params: comboParams(st.params),  sources: sourcesFor(wfOf(kind) ?? wf, S.model, id).filter((x) => x.licence || x.attribution), rows: t.rows.map((r) => idx.map((i) => r[i])), labels: (lab?.rows ?? []).filter((r) => cols.includes(r[0])) };
     }).filter(Boolean),
     // A distribution step (viz.distribution) is a chart too: its small tables go with the cell, so the
     // notebook draws it as the step panel does (release suite, 2026-12-20).
@@ -5269,7 +5273,7 @@ function fieldHTML(f, i, pre = "") {
   if (f.kind === "data") {
     ctl = `<select id="${id}" data-pf="${esc(f.key)}"${f.missing ? ` class="bad" aria-invalid="true"` : ""}>${f.missing ? `<option value="${esc(f.value)}" selected>${esc(f.value)} (missing)</option>` : ""}${f.value ? "" : `<option value="" selected>—</option>`}${f.options.map((o) => `<option${o === f.value ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
   } else if (f.kind === "enum") {
-    ctl = `<select id="${id}" data-pf="${esc(f.key)}">${f.options.map((o) => `<option${String(o) === String(f.value) ? " selected" : ""}>${esc(String(o))}</option>`).join("")}</select>`;
+    ctl = `<select id="${id}" data-pf="${esc(f.key)}">${f.options.map((o) => `<option${o === "" ? ` value=""` : ""}${String(o) === String(f.value) ? " selected" : ""}>${o === "" ? "automatic" : esc(String(o))}</option>`).join("")}</select>`;
   } else if (f.kind === "bool") {
     return `<div class="pfield pbool"><label><input type="checkbox" id="${id}" data-pf="${esc(f.key)}"${f.value ? " checked" : ""}> ${esc(f.label)}</label>${help}<div class="perr small" data-err="${esc(f.key)}"></div></div>`;
   } else if (f.kind === "number") {
@@ -5488,7 +5492,10 @@ function drawInspector(kind) {
     }
     const t = $b("in-title").value.trim();
     if (JSON.stringify(p) === JSON.stringify(s.params ?? {}) && (t || undefined) === s.title) { if (!auto) { msg.textContent = "No changes."; msg.className = "small muted"; } return; }
+    // Only the size of its charts: nothing to compute again, so the result stays on screen.
+    const rest = (x) => withoutSize(findDef(S.defs, s.module, s.version), x), sizeOnly = p.chart_size !== s.params?.chart_size && (t || undefined) === s.title && rest(p) === rest(s.params ?? {});
     snapshot(kind);
+    if (sizeOnly) { s.params = p; applyChartSize(kind, [s], p.chart_size); return; }
     s.params = p;
     if (t) s.title = t; else delete s.title;
     if (kind === "model") S.dirty = true;
@@ -6626,9 +6633,98 @@ async function runScenarios(base) {
   $("run-state").textContent = `${names.length} scenario(s) done`;
   saveNotebook(); renderNotebooks(); renderMode(current());
 }
+// ------------------------------------------------------------ the size of charts (owner, 2026-12-22)
+// The parameter chart_size of a chart step: small (side by side, as small multiples are),
+// medium (two on a row) or full (one per row). Without it the type decides: small
+// multiples are small, one chart of several columns is full. Only the page reads it: a
+// change draws the charts again, without a run.
+const CHART_SIZES = ["small", "medium", "full"], SIZE_TEXT = { small: "small", medium: "medium", full: "full width" };
+const SIZED = ["viz.chart", "viz.distribution"];
+const chartsClass = (size) => `charts${CHART_SIZES.includes(size) ? ` sz-${size}` : ""}`;
+// A narrow place (the step pane, the overview) draws a full chart as a medium one, so its text stays readable.
+const narrower = (size, narrow) => (narrow && size === "full" ? "medium" : size);
+// The drawing area of a small multiple: larger charts get room for values on the y axis.
+function chartDims(size, small) {
+  const W = { medium: 480, full: 960 }[size];
+  return W ? { W, H: W === 480 ? 200 : 300, P: { l: 48, r: 10, t: 20, b: 16 }, big: true } : { W: 240, H: small, P: { l: 6, r: 6, t: 20, b: 14 }, big: false };
+}
+const yGrid = (lo, hi, y, W, P) => niceTicks(lo, hi, 4).map((v) => `<line class="ygrid" x1="${P.l}" x2="${W - P.r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="ax" x="${P.l - 5}" y="${(y(v) + 3).toFixed(1)}" text-anchor="end">${esc(v === 0 ? "0" : compactVal(v))}</text>`).join("");
+// A run in the notebook follows the step as it is now, so a new size shows on the charts that
+// are there; an older answer's pipeline, or a step that is gone, keeps the size of its run.
+function cellChartSize(c, step, kept) {
+  const kind = c.pipeline === "analysis" ? "analysis" : "model";
+  if (kind === "analysis" && S.cells.find((x) => x.pipeline === "analysis" && x.kind === "run")?.n !== c.n) return kept;
+  const s = wfOf(kind)?.steps?.find((x) => x.id === step && SIZED.includes(x.module));
+  return s ? s.params?.chart_size : kept;
+}
+// Every chart on screen now, in page order: {key, title, step, kind, el}.
+function chartsOnPage() {
+  return [...document.querySelectorAll(".zoombtn[data-zoom]")].filter((b) => b.getClientRects().length && !b.closest("#chartzoom")).map((b) => {
+    const el = b.closest(".secchart"), o = chartObject(el);
+    return { key: b.dataset.zoom, title: el.querySelector(".mt span")?.textContent.trim() ?? "", step: o?.step ?? null, kind: o?.kind ?? "model", el };
+  });
+}
+// The chart a person means with "this chart": the one of the last ✦, else the one closest to the middle of the window.
+function chartInView(all = chartsOnPage()) {
+  const o = S.cmdCtx?.type === "chart" ? S.cmdCtx : null;
+  const asked = o && (all.find((x) => x.key === o.id) ?? all.find((x) => x.step && x.step === o.step && x.key.endsWith(`:${o.variable}`)));
+  if (asked) return asked;
+  const mid = window.innerHeight / 2, off = (x) => { const r = x.el.getBoundingClientRect(); return r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid)); };
+  return all.reduce((a, x) => (!a || off(x) < off(a) ? x : a), null);
+}
+// The settings of a step without its chart size, defaults filled in: two that are equal draw the same data.
+function withoutSize(def, params) {
+  const props = def?.params?.properties ?? {}, all = { ...Object.fromEntries(Object.entries(props).filter(([, x]) => x.default !== undefined).map(([k, x]) => [k, x.default])), ...(params ?? {}) };
+  return JSON.stringify(Object.keys(all).filter((k) => k !== "chart_size").sort().map((k) => [k, all[k]]));
+}
+// Set the size of these steps and draw their charts again; the results stay.
+function applyChartSize(kind, steps, size) {
+  for (const s of steps) { s.params = { ...(s.params ?? {}) }; if (size) s.params.chart_size = size; else delete s.params.chart_size; }
+  if (kind === "model") S.dirty = true;
+  remember();
+  redrawCharts();
+}
+function redrawCharts() {
+  renderNotebooks();
+  renderMode(current());
+}
+// size: small, medium, full, auto (as the chart type does), larger or smaller; step: a chart
+// step, "all", or empty for the chart the person means (the ✦, the selected step, the one in view).
+function setChartSize(size, step = null, pipeline = null) {
+  const no = (msg) => { log("INFO", "chart", msg); toast(msg); announce(msg); return { ok: false, error: msg }; };
+  const of = (k) => (wfOf(k)?.steps ?? []).filter((x) => SIZED.includes(x.module));
+  if (![...CHART_SIZES, "auto", "larger", "smaller"].includes(size)) return { ok: false, error: `size must be one of ${CHART_SIZES.join(", ")}, auto, larger, smaller` };
+  if (S.readOnly) { refuseEdit(); return { ok: false, error: READ_ONLY_MSG }; }
+  const ctx = cmdContext(), seen = chartInView();
+  let kind = pipeline === "analysis" || pipeline === "model" ? pipeline : ctx?.type === "step" || (ctx?.type === "chart" && ctx.kind) ? ctx.kind ?? "model" : current() === "analysis" ? "analysis" : seen?.kind ?? "model";
+  if (!pipeline && step && step !== "all" && !of(kind).some((x) => x.id === step)) kind = kind === "model" ? "analysis" : "model";
+  const all = of(kind);
+  if (step && step !== "all" && !all.some((x) => x.id === step)) return { ok: false, error: `no chart step “${step}”; chart steps: ${[...of("model"), ...of("analysis")].map((x) => x.id).join(", ") || "none"}` };
+  if (!all.length) return no("This model has no chart step; add one with + in the pipeline.");
+  const pick = (id) => all.find((x) => x.id === id);
+  const steps = step === "all" ? all : [pick(step) ?? pick(ctx?.type === "chart" ? ctx.step : ctx?.type === "step" ? ctx.id : null) ?? pick(seen?.kind === kind ? seen.step : null) ?? pick(kind === "model" ? mainVariable()?.chart : null) ?? all[0]];
+  const now = (s) => s.params?.chart_size ?? (s.module === "viz.chart" && isCombo(s.params?.type) ? "full" : "small");
+  const next = (s) => (size === "auto" ? undefined : size === "larger" || size === "smaller" ? CHART_SIZES[Math.min(2, Math.max(0, CHART_SIZES.indexOf(now(s)) + (size === "larger" ? 1 : -1)))] : size);
+  const plan = steps.map((s) => ({ s, before: s.params?.chart_size, to: next(s), same: size === "auto" ? s.params?.chart_size === undefined : now(s) === next(s) }));
+  const names = steps.length === 1 ? `The charts of “${stepLabel(steps[0])}”` : `The charts of ${steps.length} steps`;
+  const sizeOf = (p) => (p.to ? SIZE_TEXT[p.to] : `automatic (${SIZE_TEXT[now({ ...p.s, params: { ...p.s.params, chart_size: undefined } })]})`);
+  const done = () => ({ step: steps.map((s) => s.id).join(", "), pipeline: kind, size: [...new Set(steps.map(now))].join(", "), sizes: CHART_SIZES });
+  if (plan.every((p) => p.same)) {
+    const top = size === "larger" ? " Click ⤢ on a chart, or say “full size”, to see it on the whole screen." : "";
+    no(`${names} are already ${[...new Set(plan.map(sizeOf))].join(" and ")}.${top}`);
+    return { ok: true, changed: false, ...done() };
+  }
+  snapshot(kind);
+  for (const p of plan) applyChartSize(kind, [p.s], p.to);
+  const msg = `${names} are now ${[...new Set(plan.map(sizeOf))].join(" and ")}.`;
+  log("INFO", "chart", msg, steps[0].id);
+  toast(msg, () => { undoDrop(kind); for (const p of plan) applyChartSize(kind, [p.s], p.before); });
+  announce(msg);
+  return { ok: true, changed: true, ...done() };
+}
 // Several series on one small chart, one axis. The base series is registered for hover and ✦.
-function compareChart(key, title, xs, series) {
-  const W = 240, H = 92, P = { l: 6, r: 6, t: 20, b: 14 };
+function compareChart(key, title, xs, series, size = "") {
+  const { W, H, P, big } = chartDims(size, 92);
   const all = series.flatMap((s) => s.ys.filter((v) => v !== null && Number.isFinite(v)));
   if (!all.length) return `<div class="secchart" data-ckey="${esc(key)}"><div class="mt">${esc(title)}</div><div class="small muted">no values</div></div>`;
   const x0 = xs[0], x1 = xs.at(-1) === x0 ? x0 + 1 : xs.at(-1);
@@ -6646,7 +6742,7 @@ function compareChart(key, title, xs, series) {
   const lastText = `${compactVal(last[1])} in ${fmtX(last[0])}`;
   return `<div class="secchart"><div class="mt"><span>${esc(title)}</span>${ZOOM(key, title)}</div>${chartTextBlock(title, xs, series)}
     <svg viewBox="0 0 ${W} ${H}" class="minisvg chartsvg cmp" data-chart="${esc(key)}" role="img" aria-label="${esc(title)} from ${fmtX(x0)} to ${fmtX(last[0])}; last values: ${esc(ends)}">
-      <line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>${paths}
+      ${big ? yGrid(lo, hi, y, W, P) : ""}<line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>${paths}
       <line class="cross hidden" x1="0" x2="0" y1="${P.t - 4}" y2="${H - P.b}"/><circle class="hov hidden" r="3.5"/>
       <text class="ax" x="${P.l}" y="${H - 2}">${fmtX(x0)}</text><text class="ax" x="${W - P.r}" y="${H - 2}" text-anchor="end">${fmtX(x1)}</text>
       <text class="val" x="${W - P.r}" y="12" text-anchor="end" data-last="${esc(lastText)}">${esc(lastText)}</text></svg></div>`;
@@ -6658,9 +6754,10 @@ function scenarioCharts(c, compactView) {
   return legend + (c.charts ?? []).map((ch) => {
     const cd = chartData({ columns: [ch.x, ...ch.cols], rows: ch.rows }, { rows: ch.labels });
     const list = compactView ? ch.cols.slice(0, 6) : ch.cols;
-    return `<div class="charts">${list.map((n, j) => {
+    const size = cellChartSize(c, ch.step, ch.size);
+    return `<div class="${chartsClass(size)}">${list.map((n, j) => {
       const series = [{ name: "Base", ys: cd.col(n) }, ...scs.map((s) => { const sc = s.charts.find((x) => x.step === ch.step); return { name: s.title, ys: cd.xs.map((xv) => { const r = sc?.rows.find((q) => q[0] === xv); return r ? r[j + 1] : null; }) }; })];
-      return compareChart(`cell${c.n}:${ch.step}:${n}`, cd.title(n), cd.xs, series);
+      return compareChart(`cell${c.n}:${ch.step}:${n}`, cd.title(n), cd.xs, series, narrower(size, compactView));
     }).join("")}</div>`;
   }).join("") + `${!compactView ? tableHTML(scenarioTable(c), 200) : ""}`;
 }
@@ -7341,7 +7438,7 @@ function runResultHTML(st, s, reply) {
   const outs = outputsOf(s);
   if (s.module === "viz.chart" && reply.tables?.[`${s.id}.series`]) {
     const t = reply.tables[`${s.id}.series`], cd = chartData({ columns: t.schema.map((f) => f.name), rows: t.rows }, reply.tables[`${s.id}.labels`]);
-    return `${relationNote(s)}<div class="charts">${isCombo(s.params?.type) ? comboChart(`run:${s.id}:${s.params.type}`, s.params?.title || Charts.TYPE_NAMES[s.params.type], cd, s.params?.primary ?? [], s.params.type, comboParams(s.params)) : (s.params?.primary ?? []).filter((n) => cd.names.includes(n)).map((n) => lineChart(`run:${s.id}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: s.params?.type })).join("")}</div><div class="small muted">Open the Charts step in the pipeline to show any of the ${cd.names.length} variables.</div>`;
+    return `${relationNote(s)}<div class="${chartsClass(s.params?.chart_size)}">${isCombo(s.params?.type) ? comboChart(`run:${s.id}:${s.params.type}`, s.params?.title || Charts.TYPE_NAMES[s.params.type], cd, s.params?.primary ?? [], s.params.type, comboParams(s.params)) : (s.params?.primary ?? []).filter((n) => cd.names.includes(n)).map((n) => lineChart(`run:${s.id}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: s.params?.type, size: narrower(s.params?.chart_size, true) })).join("")}</div><div class="small muted">Open the Charts step in the pipeline to show any of the ${cd.names.length} variables.</div>`;
   }
   if (s.module === "viz.distribution" && reply.tables?.[`${s.id}.box`]) return distPanel(s, reply.tables);
   if (s.module === "viz.map" && reply.tables?.[`${s.id}.map`]) return mapPanel(s, reply.tables);
@@ -7512,12 +7609,12 @@ document.addEventListener("click", async (e) => {
 // ------------------------------------------------------------ distribution step (viz.distribution, A17)
 // One small chart per group, drawn from the step's tables: histogram, box
 // plot, density curve or normal Q-Q plot. Each has a text line for screen readers.
-function distPanel(s, tables) {
+function distPanel(s, tables, narrow = true) {
   const T = (o) => tables?.[`${s.id}.${o}`];
   const box = T("box");
   if (!box) return `<div class="msg-empty">Run the pipeline to see the distribution.</div>`;
   const rowsOf = (t) => { const c = t?.schema.map((f) => f.name) ?? []; return (t?.rows ?? []).map((r) => Object.fromEntries(c.map((n, i) => [n, r[i]]))); };
-  const type = s.params?.type ?? "histogram", col = s.params?.column ?? "", W = 240, H = 104, P = { l: 6, r: 6, t: 8, b: 16 };
+  const type = s.params?.type ?? "histogram", col = s.params?.column ?? "", W = chartDims(narrower(s.params?.chart_size, narrow), 104).W, H = { 240: 104, 480: 180, 960: 300 }[W], P = { l: 6, r: 6, t: 8, b: 16 };
   const boxes = rowsOf(box), v = (x) => compactVal(x);
   // One scale for all groups, so the charts compare.
   const lo = Math.min(...boxes.map((b) => b.min)), hi = Math.max(...boxes.map((b) => b.max)), dx = rowsOf(T("density")).map((d) => d.x);
@@ -7528,7 +7625,7 @@ function distPanel(s, tables) {
     const self = `data-ckey="${esc(`distribution:${s.id}:${name}`)}" data-group="${esc(g ?? "")}"`;
     let marks = "", lead = "";
     if (type === "box") {
-      const x0 = lo, x1 = hi === lo ? lo + 1 : hi, x = (u) => P.l + ((u - x0) / (x1 - x0)) * (W - P.l - P.r), y = 46;
+      const x0 = lo, x1 = hi === lo ? lo + 1 : hi, x = (u) => P.l + ((u - x0) / (x1 - x0)) * (W - P.l - P.r), y = H === 104 ? 46 : H / 2 - 4;
       marks = `<line class="ln" x1="${x(b.lower_whisker)}" x2="${x(b.q1)}" y1="${y}" y2="${y}"/><line class="ln" x1="${x(b.q3)}" x2="${x(b.upper_whisker)}" y1="${y}" y2="${y}"/>
         <rect class="bm" x="${x(b.q1).toFixed(1)}" y="${y - 14}" width="${Math.max(1, x(b.q3) - x(b.q1)).toFixed(1)}" height="28" rx="2"/><line class="med" x1="${x(b.median)}" x2="${x(b.median)}" y1="${y - 14}" y2="${y + 14}"/>
         ${[b.lower_whisker, b.upper_whisker].map((w) => `<line class="ln" x1="${x(w)}" x2="${x(w)}" y1="${y - 7}" y2="${y + 7}"/>`).join("")}
@@ -7560,7 +7657,7 @@ function distPanel(s, tables) {
       <svg viewBox="0 0 ${W} ${H}" class="minisvg distsvg" data-zoomsrc="${esc(zk)}" role="img" aria-label="${esc(text)}">${marks}</svg>
       <div class="small muted">n ${b.n} · median ${esc(v(b.median))} · mean ${esc(v(b.mean))} · sd ${esc(v(b.sd))}</div></div>`;
   };
-  return `<div class="charts">${boxes.map(one).join("")}</div><div class="small muted">The tables behind it (histogram, box, density, qq) are outputs of this step.</div>`;
+  return `<div class="${chartsClass(s.params?.chart_size)}">${boxes.map(one).join("")}</div><div class="small muted">The tables behind it (histogram, box, density, qq) are outputs of this step.</div>`;
 }
 // ------------------------------------------------------------ map step (viz.map, A17)
 // A choropleth on the CBS boundaries in app/geo (CC BY 4.0), loaded once per
@@ -7614,11 +7711,11 @@ function mapSvg(s, geo, rows, classes) {
 // last value is written at the end. Hover shows the value at that x (crosshair).
 const CHARTS = new Map(); // chart key -> {xs, ys, title}
 const ZOOM = (key, title) => `<button class="zoombtn" data-zoom="${esc(key)}" title="Show full size (Esc closes)" aria-label="Show ${esc(String(title).replace(/^★ /, ""))} full size">⤢</button>`;
-function lineChart(key, title, xs, ys, { tools = "", type = "line", xName = "" } = {}) {
+function lineChart(key, title, xs, ys, { tools = "", type = "line", xName = "", size = "" } = {}) {
   if (S.model && String(key).split(":").at(-1) === mainVariable()?.name && !String(title).startsWith("★")) title = `★ ${title}`; // the main chart (assistant.main_variable)
   tools = `${tools}${ZOOM(key, title)}`;
-  if (type === "bar") return barChart(key, title, xs, ys, { tools });
-  const W = 240, H = 84, P = { l: 6, r: 6, t: 20, b: 14 };
+  if (type === "bar") return barChart(key, title, xs, ys, { tools, size });
+  const { W, H, P, big } = chartDims(size, 84);
   const pts = xs.map((x, i) => [x, ys[i]]).filter((p) => p[1] !== null && Number.isFinite(p[1]));
   if (!pts.length) return `<div class="secchart" data-ckey="${esc(key)}"><div class="mt">${esc(title)}${tools}</div><div class="small muted">no values</div></div>`;
   const scatter = type === "scatter";
@@ -7638,7 +7735,7 @@ function lineChart(key, title, xs, ys, { tools = "", type = "line", xName = "" }
     : `${area ? `<path class="areafill" d="${d}V${y(Math.max(lo, 0)).toFixed(1)}H${x(pts[0][0]).toFixed(1)}Z"/>` : ""}<path class="ln" d="${d}"/><circle class="end" cx="${x(last[0]).toFixed(1)}" cy="${y(last[1]).toFixed(1)}" r="3"/>`;
   return `<div class="secchart"><div class="mt"><span>${esc(title)}</span>${tools}</div>${chartTextBlock(title, xs, [{ name: title, ys }])}
     <svg viewBox="0 0 ${W} ${H}" class="minisvg chartsvg" data-chart="${esc(key)}" role="img" aria-label="${esc(seriesText(title, pts))}">
-      <line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>
+      ${big ? yGrid(lo, hi, y, W, P) : ""}<line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>
       ${marks}
       <line class="cross hidden" x1="0" x2="0" y1="${P.t - 4}" y2="${H - P.b}"/><circle class="hov hidden" r="3.5"/>
       <text class="ax" x="${P.l}" y="${H - 2}">${fmtX(x0)}</text><text class="ax" x="${W - P.r}" y="${H - 2}" text-anchor="end">${fmtX(x1)}</text>
@@ -7752,14 +7849,14 @@ function chartHover(svg, e) {
 const barVal = (v) => (Math.abs(v) >= 1e4 ? compact(v) : String(Number(v.toPrecision(3))));
 // One bar per row (A6): horizontal, so names stay readable; the bars start at
 // zero, the value is written at the end of each bar, hover shows the row.
-function barChart(key, title, xs, ys, { tools = "" } = {}) {
+function barChart(key, title, xs, ys, { tools = "", size = "" } = {}) {
   const MAX = 30;
   const all = xs.map((x, i) => [x, ys[i]]).filter((p) => p[1] !== null && Number.isFinite(p[1]));
   if (!all.length) return `<div class="secchart" data-ckey="${esc(key)}"><div class="mt">${esc(title)}${tools}</div><div class="small muted">no values</div></div>`;
-  const pts = all.slice(0, MAX), row = 15, W = 240, L = 78, R = 44, T = 4, H = T + pts.length * row + 4;
+  const pts = all.slice(0, MAX), row = 15, W = chartDims(size, 84).W, L = W === 240 ? 78 : 160, R = 44, T = 4, H = T + pts.length * row + 4;
   const lo = Math.min(0, ...pts.map((p) => p[1])), hi0 = Math.max(0, ...pts.map((p) => p[1])), hi = hi0 === lo ? lo + 1 : hi0;
   const x = (v) => L + ((v - lo) / (hi - lo)) * (W - L - R);
-  const cut = (t) => { const s = fmtX(t); return s.length > 13 ? s.slice(0, 12) + "…" : s; };
+  const cut = (t) => { const s = fmtX(t); return s.length > (W === 240 ? 13 : 28) ? s.slice(0, W === 240 ? 12 : 27) + "…" : s; };
   const bars = pts.map((p, i) => {
     const y0 = T + i * row, a = x(Math.min(0, p[1])), b = x(Math.max(0, p[1])), w = Math.max(1, b - a);
     return `<g class="bar"><title>${esc(`${fmtX(p[0])}: ${barVal(p[1])}`)}</title><rect class="hit" x="0" y="${y0}" width="${W}" height="${row}"/>
@@ -7811,7 +7908,7 @@ function chartPanel(kind, s, res) {
   S.chartExtra ??= {};
   const extra = [...(S.chartExtra[s.id] ?? [])].filter((n) => cd.names.includes(n) && !primary.includes(n));
   const chart = (n, isPrimary) => lineChart(`${kind}:${s.id}:${n}`, cd.title(n), cd.xs, cd.col(n),
-    { type: s.params?.type, tools: isPrimary ? `<button class="mk" data-unstar="${esc(n)}" title="Remove from the charts shown right away">★</button>`
+    { type: s.params?.type, size: narrower(s.params?.chart_size, true), tools: isPrimary ? `<button class="mk" data-unstar="${esc(n)}" title="Remove from the charts shown right away">★</button>`
       : `<button class="mk" data-star="${esc(n)}" title="Show right away (saved in the step)">☆</button><button class="mk" data-hide="${esc(n)}" title="Hide">✕</button>` });
   const q = (S.chartQuery ?? "").toLowerCase();
   const rest = cd.names.filter((n) => !primary.includes(n) && (!q || n.includes(q) || cd.title(n).toLowerCase().includes(q)));
@@ -7819,7 +7916,7 @@ function chartPanel(kind, s, res) {
   const opts = rest.map((n) => { const g = cd.group(n); const h = g && g !== grp ? `<div class="grp">${esc(cap(g))}</div>` : ""; grp = g; return `${h}<label><input type="checkbox" data-pick="${esc(n)}"${extra.includes(n) ? " checked" : ""}> <span class="mono">${esc(n)}</span> ${esc(cd.title(n) === n ? "" : cd.title(n))}</label>`; }).join("");
   const one = isCombo(s.params?.type) ? comboChart(`${kind}:${s.id}:${s.params.type}`, s.params?.title || Charts.TYPE_NAMES[s.params.type], cd, [...primary, ...extra], s.params.type, comboParams(s.params)) : null;
   return `${s.params?.title && !one ? `<div class="small"><b>${esc(s.params.title)}</b></div>` : ""}${kind === "model" ? relationNote(s) : ""}
-    <div class="charts">${one ?? `${primary.map((n) => chart(n, true)).join("")}${extra.map((n) => chart(n, false)).join("")}`}</div>${one && primary.length ? `<div class="small muted">Shown: ${primary.map((n) => `<span class="mono">${esc(n)}</span> <button class="mk" data-unstar="${esc(n)}" title="Leave out of the chart (saved in the step)">✕</button>`).join(" ")}</div>` : ""}${sourceLine(sourcesFor(wfOf(kind), S.model, s.id))}
+    <div class="${chartsClass(s.params?.chart_size)}">${one ?? `${primary.map((n) => chart(n, true)).join("")}${extra.map((n) => chart(n, false)).join("")}`}</div>${one && primary.length ? `<div class="small muted">Shown: ${primary.map((n) => `<span class="mono">${esc(n)}</span> <button class="mk" data-unstar="${esc(n)}" title="Leave out of the chart (saved in the step)">✕</button>`).join(" ")}</div>` : ""}${sourceLine(sourcesFor(wfOf(kind), S.model, s.id))}
     <div class="small muted">${isCombo(s.params?.type) ? `One chart: ${esc(Charts.TYPE_NAMES[s.params.type])}. ` : ""}${primary.length} shown right away, ${extra.length} on demand, ${cd.names.length} available · ${fmt.format(series.num_rows)} points per line.</div>
     <div class="chartpick"><h3>More variables</h3><input id="chart-q" placeholder="search ${cd.names.length} variables" value="${esc(S.chartQuery ?? "")}"><div class="opts">${opts || `<span class="small muted">nothing found</span>`}</div></div>`;
 }
@@ -7842,17 +7939,18 @@ function sourceLine(src) {
 }
 // The charts of a run in a notebook cell: the primary ones (stored with the cell).
 function cellCharts(c, compactView) {
-  if (c.scenarios?.length) return scenarioCharts(c, compactView) + dominanceBar(c, compactView) + cellDists(c);
-  return dominanceBar(c, compactView) + cellDists(c) + (c.charts ?? []).map((ch) => {
+  if (c.scenarios?.length) return scenarioCharts(c, compactView) + dominanceBar(c, compactView) + cellDists(c, compactView);
+  return dominanceBar(c, compactView) + cellDists(c, compactView) + (c.charts ?? []).map((ch) => {
     const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels });
     const list = compactView ? ch.cols.slice(0, 6) : ch.cols;
-    if (isCombo(ch.type)) return `<div class="charts">${comboChart(`cell${c.n}:${ch.step}:${ch.type}`, ch.title || Charts.TYPE_NAMES[ch.type], cd, ch.cols, ch.type, ch.params ?? {})}</div>${sourceLine(ch.sources)}`;
-    return `${ch.title ? `<div class="small"><b>${esc(ch.title)}</b></div>` : ""}<div class="charts">${list.map((n) => lineChart(`cell${c.n}:${ch.step}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: ch.type, xName: ch.x })).join("")}</div>${sourceLine(ch.sources)}${compactView && ch.cols.length > 6 ? `<div class="repline">${ch.cols.length - 6} more charts in the notebook</div>` : ""}`;
+    const size = cellChartSize(c, ch.step, ch.size);
+    if (isCombo(ch.type)) return `<div class="${chartsClass(size)}">${comboChart(`cell${c.n}:${ch.step}:${ch.type}`, ch.title || Charts.TYPE_NAMES[ch.type], cd, ch.cols, ch.type, ch.params ?? {})}</div>${sourceLine(ch.sources)}`;
+    return `${ch.title ? `<div class="small"><b>${esc(ch.title)}</b></div>` : ""}<div class="${chartsClass(size)}">${list.map((n) => lineChart(`cell${c.n}:${ch.step}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: ch.type, xName: ch.x, size: narrower(size, compactView) })).join("")}</div>${sourceLine(ch.sources)}${compactView && ch.cols.length > 6 ? `<div class="repline">${ch.cols.length - 6} more charts in the notebook</div>` : ""}`;
   }).join("");
 }
 
 // The distribution steps of a run cell, drawn as in the step panel.
-const cellDists = (c) => (c.dists ?? []).map((d) => distPanel({ id: d.step, params: d.params }, Object.fromEntries(Object.entries(d.tables).map(([o, t]) => [`${d.step}.${o}`, t])))).join("");
+const cellDists = (c, compactView = true) => (c.dists ?? []).map((d) => distPanel({ id: d.step, params: { ...d.params, chart_size: cellChartSize(c, d.step, d.params?.chart_size) } }, Object.fromEntries(Object.entries(d.tables).map(([o, t]) => [`${d.step}.${o}`, t])), compactView)).join("");
 
 // One small chart per sector: one series each, so no legend; the name is the title
 // and the last value is written at the end of the line (dataviz: one hue, thin line).

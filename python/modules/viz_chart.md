@@ -36,6 +36,10 @@ Pick the chart by the question, not by taste.
 
 A screen is about a thousand pixels wide, so a line with a million points draws mostly on top of itself. Thinning evenly to 500 points keeps the shape and makes the chart fast. Sharp spikes narrower than the spacing can disappear; the full data are still in the table.
 
+### Size on the page
+
+*chart size* sets how large the charts are drawn: **small** (side by side), **medium** (two on a row) or **full** (one per row, over the full width). Left on *automatic*, the chart type decides: types with one chart per column (line, step, area, bar, scatter) are small, types with all columns in one chart use the full width. The size changes only how the page draws the charts, not the figures, so no new run is needed. In the command bar, "make it bigger" and "make the charts full width" set it too; ⤢ on a chart shows it large once.
+
 ### Honest charts
 
 Start the y axis at zero when the size of a value matters (bars, totals); a line chart may zoom in when the change matters, but say so. Label axes with units. Do not smooth away what does not fit.

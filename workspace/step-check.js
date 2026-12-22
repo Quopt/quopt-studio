@@ -100,7 +100,7 @@ export function paramFields(def, params = {}, ctx = {}) {
     if (p.readOnly) continue; // set by the page, never by a form (code.python's approval, A19)
     const t = typeOf(p), v = k in params ? params[k] : undefined;
     const base = { key: k, label: k.replace(/_/g, " "), help: p.description ?? "", required: req.has(k), nullable: nullable(p), default: p.default };
-    if (p.enum) fields.push({ ...base, kind: "enum", value: v ?? p.default ?? "", options: p.enum });
+    if (p.enum) fields.push({ ...base, kind: "enum", value: v ?? p.default ?? "", options: p.default === undefined && !base.required ? ["", ...p.enum] : p.enum });
     else if (t === "boolean") fields.push({ ...base, kind: "bool", value: v ?? p.default ?? false });
     else if (t === "number" || t === "integer") fields.push({ ...base, kind: "number", integer: t === "integer", value: v ?? null, min: p.minimum ?? (p.exclusiveMinimum !== undefined ? p.exclusiveMinimum : undefined), max: p.maximum });
     else if (t === "array" && (typeOf(p.items) === "string" || !p.items)) fields.push({ ...base, kind: "columns", value: Array.isArray(v) ? v : [], options: ctx.columns ?? [] });

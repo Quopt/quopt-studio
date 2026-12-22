@@ -50,6 +50,13 @@ assert.deepEqual(matchCommand("export the result to csv"), { id: "export_result"
 assert.deepEqual(matchCommand("exporteer naar excel"), { id: "export_result", params: { format: "xlsx" } });
 assert.deepEqual(matchCommand("toon als staafdiagram"), { id: "chart_type", params: { type: "bar" } });
 assert.deepEqual(matchCommand("make it a scatter plot"), { id: "chart_type", params: { type: "scatter" } });
+// The size of charts (owner, 2026-12-22: "asking the assistant in S mode how to make it bigger does not give an answer").
+for (const [q, params] of Object.entries({ "make it bigger": { size: "larger" }, "can you make this chart smaller?": { size: "smaller" }, "make the charts full width": { size: "full", step: "all" },
+  "make the chart normal size": { size: "auto" }, "maak de grafiek groter": { size: "larger" }, "vergroot de grafiek": { size: "larger" }, "maak alle grafieken middelgroot": { size: "medium", step: "all" } }))
+  assert.deepEqual(matchCommand(q), { id: "set_chart_size", params }, q);
+for (const q of ["show this chart full size", "full screen", "zoom in", "toon deze grafiek op volledige grootte"]) assert.deepEqual(matchCommand(q), { id: "show_chart_full_size", params: { variable: "this" } }, q);
+for (const q of ["how do I make this chart bigger", "How can I make it bigger?", "why are the charts so small?", "sometimes the graphs are big, sometimes small. How can I control that?", "hoe maak ik deze grafiek groter?", "waarom zijn de grafieken zo klein?"]) assert.equal(recognise(q)?.id, "chart_size_help", q);
+for (const q of ["why is the population larger in 2010?", "why does the graph rise so sharply?", "how did the deficit get bigger?", "waarom is het groter in 2010?", "Which charts show small firms?", "make it an area chart"]) assert.ok(!["chart_size_help", "set_chart_size", "show_chart_full_size"].includes(recognise(q)?.id), q);
 assert.deepEqual(matchCommand("verwijder cel 3"), { id: "delete_cell", params: { n: 3 } });
 assert.deepEqual(recognise("what is a standard deviation?"), { id: "explain_term", params: { term: "standard deviation" } });
 assert.equal(matchCommand("why does the population fall?"), null, "a question is no command");
