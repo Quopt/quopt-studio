@@ -19,8 +19,9 @@
 // CPython and finds what was planted. Without python3 with numpy the pipelines
 // are only built.
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import * as R from "../recipe.js";
 import { CASES } from "./recipe-cases.mjs";
 
@@ -72,11 +73,13 @@ async function test(c, k) {
   const f = new URL(`${name}.json`, dir);
   writeFileSync(f, JSON.stringify({ schema_version: "0.1", id: name, title: c.name ?? r.title, steps }, null, 1));
   const out = await new Promise((done) => {
-    const p = spawn("python3", [new URL("python/tools/run_workflow.py", ROOT).pathname, f.pathname, "--json"]);
+    const p = spawn("python3", [fileURLToPath(new URL("python/tools/run_workflow.py", ROOT)), fileURLToPath(f), "--json"]);
     let o = "", e = "";
     p.stdout.on("data", (d) => (o += d)); p.stderr.on("data", (d) => (e += d));
     p.on("close", (code) => done({ code, o, e }));
   });
+  const lacks = out.code !== 0 && out.e.match(/No module named '([\w.]+)'/)?.[1];
+  if (lacks && !/^(qstudio|numpy)/.test(lacks) && !existsSync(new URL(`python/modules/${lacks}.py`, APP))) return { name, top, lacks }; // the browser test runs these
   assert.equal(out.code, 0, out.e.slice(-1500));
   const res = JSON.parse(out.o);
   const get = (key) => {
@@ -92,14 +95,14 @@ async function test(c, k) {
 const python = spawnSync("python3", ["-c", "import numpy"]).status === 0;
 if (!python) console.log("recipe-cases: python3 with numpy not found; the pipelines are built but not run");
 const list = CASES.map((c, i) => [c, i]).filter(([c]) => !only.length || only.includes(c.recipe));
-const failed = [], notTop = [];
+const failed = [], notTop = [], notRun = [];
 const queue = [...list];
 await Promise.all(Array.from({ length: 4 }, async () => {
   for (let x; (x = queue.shift());) {
     const [c, i] = x, label = c.name ?? c.recipe;
-    try { const o = await test(c, i); if (!c.ambiguous && !o.top.includes(c.recipe)) notTop.push(`${label} (proposed: ${o.top.join(", ")})`); else console.log(`ok  ${label}`); } catch (e) { failed.push(`${label}: ${e.message}`); }
+    try { const o = await test(c, i); if (!c.ambiguous && !o.top.includes(c.recipe)) notTop.push(`${label} (proposed: ${o.top.join(", ")})`); else if (o.lacks) { notRun.push(label); console.log(`--  ${label}: built, not run (this python3 has no ${o.lacks})`); } else console.log(`ok  ${label}`); } catch (e) { failed.push(`${label}: ${e.message}`); }
   }
 }));
 if (notTop.length) failed.push(...notTop.map((x) => `not among the three proposals for its own data: ${x}`));
 if (failed.length) { console.log(`\nFAIL\n- ${failed.join("\n- ")}`); process.exit(1); }
-console.log(`recipe-cases.test: ok (${list.length} cases)`);
+console.log(`recipe-cases.test: ok (${list.length} cases${notRun.length ? `, ${notRun.length} built but not run: python3 lacks a package` : ""})`);

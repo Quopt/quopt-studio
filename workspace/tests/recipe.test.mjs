@@ -21,6 +21,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import * as R from "../recipe.js";
 
 const APP = new URL("../../", import.meta.url);
@@ -259,7 +260,7 @@ if (py.status !== 0) {
     const wf = { schema_version: "0.1", id: name, title: name, steps: steps.map((s) => (s.module === "io.csv_source" ? { ...s, params: { path: files[s.params.data] } } : s)) };
     const f = new URL(`${name}.json`, dir);
     writeFileSync(f, JSON.stringify(wf, null, 1));
-    const out = spawnSync("python3", [new URL("python/tools/run_workflow.py", ROOT).pathname, f.pathname, "--json"], { encoding: "utf8", maxBuffer: 1 << 28 });
+    const out = spawnSync("python3", [fileURLToPath(new URL("python/tools/run_workflow.py", ROOT)), fileURLToPath(f), "--json"], { encoding: "utf8", maxBuffer: 1 << 28 });
     assert.equal(out.status, 0, `${name}: ${out.stderr}${out.stdout.slice(0, 2000)}`);
     return JSON.parse(out.stdout);
   };
