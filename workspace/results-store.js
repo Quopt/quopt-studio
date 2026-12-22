@@ -23,7 +23,8 @@ async function root() {
   try { return await navigator.storage.getDirectory(); } catch { return null; }
 }
 
-// What is stored for a source: {source, savedAt, results, stepState}, or null.
+// What is stored for a source: {source, savedAt, results, stepState, pipelines, versions}, or null.
+// pipelines, versions: the pipelines and the versions of the data the results were made with.
 export async function loadResults(source) {
   const dir = await root();
   if (!dir) return null;
@@ -38,8 +39,8 @@ export async function loadResults(source) {
 
 let queued = null, writing = Promise.resolve();
 // Write after the current task; several saves in a row write once.
-export function saveResults(source, results, stepState) {
-  queued = { source, savedAt: new Date().toISOString(), results, stepState };
+export function saveResults(source, results, stepState, made = {}) {
+  queued = { source, savedAt: new Date().toISOString(), results, stepState, ...made };
   writing = writing.then(async () => {
     if (!queued) return;
     const v = queued; queued = null;

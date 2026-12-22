@@ -310,12 +310,17 @@ async function boot() {
   const q = new URLSearchParams(location.search);
   try {
     const last = JSON.parse(localStorage.getItem("qs.workspace.last") || "null");
+    S.ran = !!last?.ran && (!q.get("model") || last.source === `url ${modelPath(q.get("model"))}`);
     if (q.get("model") && last?.source === `url ${modelPath(q.get("model"))}` && last.edited) {
       // Same start link, and you changed the model since: keep your copy.
       openModelText(last.text, last.source, "", true, true);
       log("INFO", "model", "Your edited copy of this model was restored. Open the link from the Model page to start from the original again.");
     } else if (q.get("model")) await openFromURL(q.get("model"));
     else if (last?.edited) openModelText(last.text, last.source, "", true, true); // your own work
+    else if (last?.ran) { // only run: open it again, an example in its latest version
+      const url = /^url (.+)$/.exec(last.source)?.[1];
+      await (url ? openFromURL(url) : Promise.reject()).catch(() => openModelText(last.text, last.source, "", true, false));
+    }
     else openEmpty(true); // a new workspace has no tables (owner, 2026-12-17)
   } catch (e) {
     log("ERROR", "model", `Could not open the model: ${e.message}`);
@@ -355,12 +360,25 @@ async function restoreResults() {
     const ids = new Set(wf?.steps.map((s) => s.id) ?? []);
     const st = v.stepState?.[k] ?? {};
     if (!v.results?.[k] || !Object.keys(st).every((id) => ids.has(id))) continue; // the pipeline changed since
+    if (!S.edited && v.pipelines && v.pipelines[k] !== pipelineText(k)) continue; // the file was repaired since
     S.results[k] = v.results[k];
     S.stepState[k] = st;
   }
+  if (!S.edited && (S.results.model || S.results.analysis)) { // the versions of the data these results were made with
+    for (const [name, x] of Object.entries(v.versions ?? {})) {
+      const e = S.model.data?.[name];
+      if (e && e.source === x.source) Object.assign(e, x);
+    }
+    dataChanged();
+  }
   if (S.results.model || S.results.analysis) log("INFO", "run", `Results of ${new Date(v.savedAt).toLocaleString()} restored from this computer; open the model file again to start afresh.`);
 }
-function keepResults() { saveResults(S.source, S.results, S.stepState); }
+const pipelineText = (kind) => JSON.stringify(stripPriv(wfOf(kind) ?? null));
+function keepResults() {
+  const versions = Object.fromEntries(Object.entries(S.model.data ?? {}).filter(([, e]) => e.source && e.fingerprint)
+    .map(([name, { source, fingerprint, bytes }]) => [name, { source, fingerprint, ...(Number.isInteger(bytes) ? { bytes } : {}) }]));
+  saveResults(S.source, S.results, S.stepState, { pipelines: { model: pipelineText("model"), analysis: pipelineText("analysis") }, versions });
+}
 
 // Largest assistant size this computer can run (ADR-0017 budget, rough): the
 // real check happens when a model loads. No language model is loaded here.
@@ -372,7 +390,7 @@ function hardwareMaxSize() {
 // ------------------------------------------------------------ model: open / save (7b)
 function openModelText(text, source, baseDir = "", quiet = false, edited = false) {
   S.edited = edited;
-  S.unrecorded = false;
+  if (!S.booting) S.ran = false;
   rowReaders.clear(); // rows of the model before belong to its own datasets
   S.dirty = !!edited; // an edited copy (a restored draft) is unsaved work; a file just opened is not
   if (!S.booting) clearResults(); // opening a model file is the reset moment (owner, 2026-12-17)
@@ -517,10 +535,15 @@ function renderTabNote() {
 // Unsaved changes are kept as a draft per model in the browser (drafts.js);
 // saving the model as a file drops its draft. After a crash, a closed tab or
 // opening another model, Home offers the unsaved work back.
+// The open model, for the next start. ran: it was run here, so it comes back with its results, unchanged.
+function keepLast() {
+  if (S.readOnly || !S.model) return;
+  try { localStorage.setItem("qs.workspace.last", JSON.stringify({ text: serializeModel(S.model), source: S.source, edited: !!S.edited, ran: !!S.ran })); } catch { /* full: a draft still keeps changes */ }
+}
 async function keepDraft() {
   await S.claimReady?.catch(() => null);
   if (S.readOnly || !S.model) return; // the tab that edits this model keeps its draft, not this one
-  try { localStorage.setItem("qs.workspace.last", JSON.stringify({ text: serializeModel(S.model), source: S.source, edited: !!S.edited })); } catch { /* full: the draft below still keeps it */ }
+  keepLast();
   if (!S.drafts || S.booting) return;
   if (!S.dirty) { await S.drafts.drop(S.source); return refreshDrafts(); }
   const r = await S.drafts.save(S.source, { text: serializeModel(S.model), title: S.model.title ?? "", dirty: true });
@@ -4483,10 +4506,10 @@ function quietLimit(work, d) {
     work.then((v) => { end(); resolve(v); }, (e) => { end(); reject(e); });
   });
 }
-// look: the data are only shown (the Data page, read_data_rows), not run. The version found at the
-// source is then known in the open model, but the model does not count as changed (owner, 2026-12-22:
-// whoever only looked at an example kept that copy as unsaved work, also after the example was repaired).
-async function prepareRun(wf, { quiet = false, look = false } = {}) {
+// The version found at the source is noted in the open model, but looking at data or running is no
+// change of the model (owner, 2026-12-22: whoever had only run an example kept that copy as unsaved
+// work, also after the example was repaired). It goes into the file on a save or with a real change.
+async function prepareRun(wf, { quiet = false } = {}) {
   const files = {}, later = [];
   const fresh = httpDatasetResolver(WORKSPACE.href); // no memory: sees a re-made file
   const keep = new Set(S.datasets.filter((d) => d.url).map((d) => d.url));
@@ -4614,8 +4637,7 @@ async function prepareRun(wf, { quiet = false, look = false } = {}) {
     else later.push({ d, e });
   }
   if (changed) dataChanged();
-  if (look && !S.dirty) S.unrecorded ||= changed; // the next run records it
-  else if (changed || S.unrecorded) { S.unrecorded = false; S.dirty = true; remember(); }
+  if (changed && S.dirty) remember(); // unsaved work keeps the version with it
   return { files, later, keep };
 }
 // After a run that read big sets remotely: copy them in the background.
@@ -4914,6 +4936,8 @@ async function runPipeline(kind, { into = null } = {}) {
   }
   const cell = stopped ? null : addCell(kind, wf, reply, secs, into); // a stopped run leaves no cell
   if (cell) { cell.wf = srcWf; cell.pipeline ??= kind; }
+  S.ran = true;
+  if (!S.dirty) keepLast(); // a run is no change: no draft, but the next start finds the model
   keepResults();
   if (!into && kind === "model" && !reply.errors) { await runScenarios(cell); thinkAlong(cell); }
   refreshFlows();
@@ -6704,7 +6728,7 @@ async function readHead(d, n, step = null) {
   const head = n <= 1000 ? { id: "head", module: "data.head", version: "1.0.0", inputs: { data: "src.data" }, params: { n } }
     : { id: "head", module: "data.sample", version: defVersion("data.sample") ?? "1.0.0", inputs: { data: "src.data" }, params: { method: "first", n } };
   const wf = runnable({ schema_version: "1.0", id: "rows", title: "First rows", steps: [src, head] }, S.model, S.baseDir);
-  const prep = await prepareRun(wf, { quiet: true, look: true });
+  const prep = await prepareRun(wf, { quiet: true });
   if (n > 1000) wf.table_rows = n; // a reply holds at most 1000 rows of a table, unless the run asks for more
   const r = await (await ensurePool()).runWorkflow(JSON.stringify(wf), { label: "rows", files: prep.files });
   if (r.errors) throw new Error(r.errors.join("; "));
@@ -6746,7 +6770,7 @@ function rowsReader(d, variant = null) {
       const wf = runnable({ schema_version: "1.0", id: "rows", title: "Rows", steps: [src] }, S.model, S.baseDir);
       // The version names the source too: two models can have a dataset with the same name, and one
       // publication date holds for every selection of a table (owner, 2026-12-22).
-      const own = entry(), mine = { key: key(), prep: prepareRun(wf, { quiet: true, look: true }).then((p) => { mine.key = key(); return { wf, files: p.files, version: own ? refFingerprint(own) : "" }; }) };
+      const own = entry(), mine = { key: key(), prep: prepareRun(wf, { quiet: true }).then((p) => { mine.key = key(); return { wf, files: p.files, version: own ? refFingerprint(own) : "" }; }) };
       rowReaders.set(d.id, mine);
       mine.prep.catch(() => rowReaders.delete(d.id));
     }
