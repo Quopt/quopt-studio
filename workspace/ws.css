@@ -1028,6 +1028,7 @@ aside.tour .tour-edit input { flex: 1 1 160px; min-width: 0; }
 /* Browser support note at the start (A32) */
 .supportnote{margin:8px 12px;padding:8px 12px;border:1px solid var(--warn);border-left-width:4px;background:var(--notebg);border-radius:6px;font-size:13px}
 .supportnote.unsupported{border-color:var(--err);background:var(--errbg);font-size:15px}
+body.dark .supportnote{--notebg:var(--chg)}
 .supportnote p{margin:2px 0}
 .supportnote ul{margin:4px 0 4px 18px;padding:0}
 .supportnote button{margin-top:4px}
