@@ -63,11 +63,11 @@
           "params": {
             "min_score": 1,
             "rules": [
-              { "name": "amount_mismatch", "when": "{col:payments.amount@numbered} > {col:orders.amount@numbered} * (1 + {opt:margin})", "reason": "paid {{col:payments.amount@numbered}} for an order of {{col:orders.amount@numbered}}" },
-              { "name": "no_order", "when": "is_missing({col:orders.amount@numbered})", "reason": "order {{col:payments.order@numbered}} not found" },
+              { "name": "amount_mismatch", "when": "{expr:payments.amount@numbered} > {expr:orders.amount@numbered} * (1 + {opt:margin})", "reason": "paid {{col:payments.amount@numbered}} for an order of {{col:orders.amount@numbered}}" },
+              { "name": "no_order", "when": "is_missing({expr:orders.amount@numbered})", "reason": "order {{col:payments.order@numbered}} not found" },
               { "name": "paid_twice", "when": "payment_number > 1", "reason": "payment {payment_number} for the same order" },
               { "if": "has:payments.card and has:payments.customer", "name": "shared_card", "when": "customers_on_card >= {opt:shared_card}", "reason": "card used by {customers_on_card} customers" },
-              { "if": "has:payments.card_country and has:orders.country", "name": "foreign_card", "when": "{col:payments.card_country@numbered} != {col:orders.country@numbered}", "reason": "card from {{col:payments.card_country@numbered}}, delivery to {{col:orders.country@numbered}}" },
+              { "if": "has:payments.card_country and has:orders.country", "name": "foreign_card", "when": "{expr:payments.card_country@numbered} != {expr:orders.country@numbered}", "reason": "card from {{col:payments.card_country@numbered}}, delivery to {{col:orders.country@numbered}}" },
               { "if": "opt:anomaly", "name": "unusual_amount", "when": "anomaly == 1", "reason": "unusual amount {{col:payments.amount@numbered}}" },
               { "$rules": true }
             ]

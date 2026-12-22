@@ -405,6 +405,31 @@ export function suggest(recipes, profile, { text = "", hasPipeline = false } = {
   return { top, groups };
 }
 
+// What a recipe needs, one line per table, for a list of recipes: its columns,
+// the optional ones apart.
+export function needs(r) {
+  const names = (l) => l.map((c) => `${c.title}${c.type && c.type !== "any" ? ` (${c.type})` : ""}`).join(", ");
+  const tables = (r.tables ?? []).map((t) => {
+    const cols = t.columns ?? [], must = cols.filter((c) => !c.optional), may = cols.filter((c) => c.optional);
+    return `${t.title ?? t.role}${t.optional ? " (optional)" : ""}: ${[must.length ? names(must) : "", may.length ? `optional ${names(may)}` : ""].filter(Boolean).join("; ") || "any columns"}`;
+  });
+  return r.kind === "fragment" ? ["A pipeline that has run", ...tables] : tables;
+}
+
+// The recipes as a catalogue: all of them, or those that fit the words (a
+// search word also counts inside a title, goal or need), by group.
+export function catalogue(recipes, text = "") {
+  const q = words(text), all = recipes.filter((r) => r.kind !== "start");
+  const found = new Set(q.length ? findRecipes(recipes, text).map((x) => x.recipe.id) : all.map((r) => r.id));
+  if (q.length) for (const r of all) {
+    const hay = words([r.title, r.goal, r.group, ...(r.words ?? []), ...needs(r)].join(" ")).join(" ");
+    if (q.every((w) => hay.includes(w))) found.add(r.id);
+  }
+  const groups = new Map();
+  for (const r of all.filter((x) => found.has(x.id)).sort((a, b) => a.group.localeCompare(b.group) || a.title.localeCompare(b.title))) groups.set(r.group, [...(groups.get(r.group) ?? []), r]);
+  return [...groups].map(([group, items]) => ({ group, items }));
+}
+
 // Recipes ranked for a question without data ("find duplicate customers"):
 // for the assistant's find_recipes and the describe box.
 export function findRecipes(recipes, text) {
@@ -535,6 +560,9 @@ function fillValue(x, ctx) {
   return x;
 }
 
+// A column as an expression names it: in backticks when its name is not a
+// plain word ("Order amount").
+export const exprName = (c) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(c) && !RESERVED.has(c) ? c : `\`${c}\``);
 const RESERVED = new Set(["and", "or", "not", "in", "if", "else", "is", "True", "False", "None", "true", "false", "null"]);
 function lookup(k, ctx) {
   if (k === "item") { if (ctx.item === undefined) throw new Error("{item} is only known inside $each"); return ctx.item; }
@@ -547,9 +575,8 @@ function lookup(k, ctx) {
   // {expr:table.role@step}: the column as an expression names it, in backticks
   // when its name is not a plain word ("Order amount").
   if (kind === "expr") {
-    const q = (c) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(c) && !RESERVED.has(c) ? c : `\`${c}\``);
     const c = lookup(`col:${arg}`, ctx);
-    return Array.isArray(c) ? c.map(q) : q(c);
+    return Array.isArray(c) ? c.map(exprName) : exprName(c);
   }
   if (kind === "col") {
     const [role, at] = arg.split("@");
@@ -859,8 +886,8 @@ export const pickRecipeSchema = (recipes) => ({ type: "object", properties: { re
 
 export function ruleMessages(columns, text) {
   return [
-    { role: "system", content: "You turn a rule written in words into a condition over the columns of a table, in the expression language of Quopt Studio: column names, numbers, \"text\", + - * /, == != < <= > >=, and, or, not, is_missing(x), x in (\"a\", \"b\"), contains(text, part), lower(x), abs(x), round(x, d). Use only the listed columns. Write JSON only." },
-    { role: "user", content: `Columns: ${columns.join(", ")}\nRule: ${String(text).trim()}\n\nWrite {"name": "<short_name_with_underscores>", "when": "<condition>", "reason": "<what a reviewer reads, may name {column}>"}.` },
+    { role: "system", content: "You turn a rule written in words into a condition over the columns of a table, in the expression language of Quopt Studio: column names (as they are listed, with their backticks), numbers, \"text\", + - * /, == != < <= > >=, and, or, not, is_missing(x), x in (\"a\", \"b\"), contains(text, part), lower(x), abs(x), round(x, d). Use only the listed columns. Write JSON only." },
+    { role: "user", content: `Columns: ${columns.map(exprName).join(", ")}\nRule: ${String(text).trim()}\n\nWrite {"name": "<short_name_with_underscores>", "when": "<condition>", "reason": "<what a reviewer reads, may name {column}>"}.` },
   ];
 }
 export const ruleSchema = { type: "object", properties: { name: { type: "string" }, when: { type: "string" }, reason: { type: "string" } }, required: ["name", "when", "reason"] };

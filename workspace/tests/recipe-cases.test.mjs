@@ -23,15 +23,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as R from "../recipe.js";
-import { CASES } from "./recipe-cases.mjs";
+import { CASES, pipelineBefore } from "./recipe-cases.mjs";
 
 const APP = new URL("../../", import.meta.url), ROOT = new URL("../", APP);
 const recipes = JSON.parse(readFileSync(new URL("recipes/index.json", APP), "utf8")).recipes.map((f) => R.parseRecipe(readFileSync(new URL(`recipes/${f}`, APP), "utf8")));
 const meta = (id) => JSON.parse(readFileSync(new URL(`python/modules/${id.replace(/\./g, "_")}.json`, APP), "utf8"));
 const only = process.argv.slice(2);
 const TODAY = "2025-12-31";
-const OLD = ["start", "payment_screening", "join_report", "dedupe", "renorm", "pivot"]; // tested in recipe.test.mjs
-if (!only.length) for (const r of recipes) assert.ok(OLD.includes(r.id) || CASES.some((c) => c.recipe === r.id), `${r.id} has a case`);
+if (!only.length) for (const r of recipes) assert.ok(r.kind === "start" || CASES.some((c) => c.recipe === r.id), `${r.id} has a case`);
 
 const dir = new URL("test/out/recipe-cases/", ROOT);
 mkdirSync(dir, { recursive: true });
@@ -48,6 +47,7 @@ export function answerAll(r, profile, c, today = TODAY) {
     if (s.ask === "data") v = m.tables;
     else if (s.ask === "roles") { v = { ...m.roles, ...(c.roles ?? {}) }; }
     else if (s.ask === "options") v = Object.fromEntries((s.options ?? []).filter((id) => R.holds(r.options.find((o) => o.id === id).if, run.answers)).map((id) => [id, c.options?.[id] ?? run.answers.options[id]]));
+    else if (s.ask === "rule") v = [];
     run = R.fillDefaults(r, R.answer(r, run, v, { profile }), profile, today);
   }
   return run;
@@ -57,15 +57,16 @@ async function test(c, k) {
   const name = `${c.recipe}_${k}`, r = recipes.find((x) => x.id === c.recipe);
   assert.ok(r, `no recipe ${c.recipe}`);
   for (const text of c.ask) assert.equal(R.findRecipes(recipes, text)[0]?.recipe.id, r.id, `“${text}” finds ${r.id}, not ${R.findRecipes(recipes, text).slice(0, 3).map((x) => `${x.recipe.id} ${x.score}`)}`);
-  const data = c.data(), profile = R.profileData(data);
-  const top = R.suggest(recipes, profile, {}).top.map((x) => x.recipe.id);
-  assert.equal(R.suggest(recipes, profile, { text: c.ask[0] }).top[0].recipe.id, r.id, "first for these words and data");
+  const data = c.data(), profile = R.profileData(c.before ? { "step:summed.data": data[c.before.data] } : data), has = { hasPipeline: !!c.before };
+  const top = R.suggest(recipes, profile, has).top.map((x) => x.recipe.id);
+  assert.equal(R.suggest(recipes, profile, { ...has, text: c.ask[0] }).top[0].recipe.id, r.id, "first for these words and data");
   const run = answerAll(r, profile, c);
-  const built = R.materialise(r, run.answers, { sourceFor: () => ({ module: "io.csv_source", version: meta("io.csv_source").version, params: {} }), versionOf: (id) => meta(id).version, profile });
+  const before = pipelineBefore(c, "io.csv_source", (id) => meta(id).version);
+  const built = R.materialise(r, run.answers, { existing: before.map((s) => s.id), sourceFor: () => ({ module: "io.csv_source", version: meta("io.csv_source").version, params: {} }), versionOf: (id) => meta(id).version, profile });
   assert.ok(!JSON.stringify(built.steps).match(/\{(col|opt|data|expr|item):?/), `no placeholder left: ${JSON.stringify(built.steps).match(/.{40}\{(col|opt|data|expr|item):?.{40}/)?.[0]}`);
   assert.equal(R.currentStep(r, R.answer(r, run, built)).type, "run");
   if (!python) return { name, top };
-  const steps = built.steps.map((s) => {
+  const steps = [...before, ...built.steps].map((s) => {
     if (s.module !== "io.csv_source") return s;
     writeFileSync(new URL(`${name}_${s.params.data}.csv`, dir), csv(data[s.params.data]));
     return { ...s, params: { path: `test/out/recipe-cases/${name}_${s.params.data}.csv` } };

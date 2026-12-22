@@ -158,7 +158,7 @@ export function createRecipeUI(host) {
     if (s?.ask === "data") out.choices = st.r.any_tables ? { tables: dataNames() } : Object.fromEntries((st.r.tables ?? []).map((t) => [t.role, t.from_step ? stepTables().map((x) => x.name) : dataNames()]));
     if (s?.ask === "roles") out.choices = Object.fromEntries((st.r.tables ?? []).filter((t) => st.run.answers.tables[t.role]).flatMap((t) => (t.columns ?? []).map((c) => [`${t.role}.${c.role}`, `${c.title}${c.many ? " (several)" : ""}${c.optional ? " (optional)" : ""}; columns: ${columnsOf(t.role).join(", ")}`])));
     if (s?.ask === "options") out.choices = Object.fromEntries((s.options ?? []).map((id) => st.r.options.find((o) => o.id === id)).filter((o) => R.holds(o.if, st.run.answers)).map((o) => [o.id, `${o.title} (${o.type}${o.choices ? `: ${o.choices.map((c) => c.value ?? c).join(", ")}` : ""}${o.type === "value" ? valueHint(o) : o.type === "date" ? ", as 2025-12-31" : ""}${o.min !== undefined ? `, ${o.min}–${o.max}` : ""}); now ${JSON.stringify(st.run.answers.options[o.id])}`]));
-    if (s?.ask === "rule") out.columns = ruleCols();
+    if (s?.ask === "rule") out.columns = ruleCols().map(R.exprName);
     if (s?.ask === "pick" && st.sug) out.proposals = { best: st.sug.top.map((x) => ({ recipe: x.recipe.id, title: x.recipe.title, preview: x.preview })), others: st.sug.groups.flatMap((g) => g.items).filter((x) => !st.sug.top.includes(x)).map((x) => ({ recipe: x.recipe.id, title: x.recipe.title, fits: x.fits, why_not: x.why })) };
     if (s?.type === "build") out.adds = R.materialise(st.r, st.run.answers, { existing: existingIds(), sourceFor: host.sourceFor, versionOf: host.versionOf, profile: st.profile }).steps.map((x) => `${x.id}: ${x.title} (${x.module})`);
     if (st.built) out.added = st.built.steps.map((x) => x.id);
@@ -207,6 +207,39 @@ export function createRecipeUI(host) {
     if (!dlg.open) dlg.showModal();
     return state();
   }
+  // All recipes at once, without choosing data first (owner, 2026-12-22): by
+  // group, with a search, what each does and needs, and a button to start it.
+  let cat = null;
+  async function openCatalogue(words = "") {
+    await load();
+    if (!cat) {
+      cat = document.createElement("dialog");
+      cat.id = "recipe-cat"; cat.className = "explain recipedlg";
+      cat.setAttribute("aria-labelledby", "recipe-cat-title");
+      document.body.append(cat);
+      cat.addEventListener("click", (e) => {
+        if (e.target === cat || e.target.closest("[data-close]")) return cat.close();
+        const b = e.target.closest("[data-start]");
+        if (b) { cat.close(); open(b.dataset.start); }
+      });
+    }
+    const n = st.recipes.filter((r) => r.kind !== "start").length;
+    cat.innerHTML = `<div class="explain-head"><span id="recipe-cat-title">All recipes</span><span class="grow"></span><button data-close aria-label="Close">✕</button></div>
+      <div class="explain-body rc-cat" tabindex="0"><p class="small muted">A recipe builds a pipeline for a goal, step by step, from your own data. ${n} recipes; not sure which? “Start your own pipeline” looks at your data and proposes one.</p>
+      <label class="rc-wide">Search the recipes<input type="search" value="${esc(words)}" placeholder="for example: invoices, duplicates, per month" autocomplete="off"></label>
+      <p class="small muted rc-count" role="status"></p><div class="rc-catlist"></div></div>`;
+    const input = cat.querySelector("input[type=search]");
+    const list = () => {
+      const groups = R.catalogue(st.recipes, input.value), k = groups.reduce((a, g) => a + g.items.length, 0);
+      cat.querySelector(".rc-count").textContent = k ? `${k} of ${n} recipes` : "No recipe has these words. Try another word, or clear the search.";
+      cat.querySelector(".rc-catlist").innerHTML = groups.map((g) => `<h3>${esc(g.group)}</h3><div class="rc-catgrid">${g.items.map((r) => `<section class="rc-item" data-recipe="${esc(r.id)}"><h4>${esc(r.title)}</h4><p>${esc(r.goal)}</p><p class="small"><b>Needs</b></p><ul class="small muted">${R.needs(r).map((x) => `<li>${esc(x)}</li>`).join("")}</ul><button type="button" data-start="${esc(r.id)}" aria-label="Start: ${esc(r.title)}">Start ▸</button></section>`).join("")}</div>`).join("");
+    };
+    input.addEventListener("input", list);
+    list();
+    if (!cat.open) cat.showModal();
+    input.focus();
+  }
+
   const refresh = () => { if (dlg?.open) paint(); };
 
   async function act(fn) {
@@ -289,7 +322,7 @@ export function createRecipeUI(host) {
       return `${list ? `<div class="rc-rules"><div class="rc-rule head"><span>Name</span><span>Condition</span><span>Reason</span><span></span></div>${list}</div>` : `<p class="small muted">No rules of your own: that is fine, the recipe has its own rules.</p>`}
         <p><button type="button" class="rc-newrule">＋ Add a rule</button></p>
         ${ai ? `<label class="rc-wide">Describe a rule <input name="words" placeholder="for example: a card payment above 500 from another country"></label><p><button type="button" class="rc-ai-rule">✦ Turn it into a condition</button></p>` : `<p class="small muted">A condition is a formula over the columns, such as <span class="mono">amount &gt; 500 and card_country != shipping_country</span>. With assistant size L or XL you can describe the rule in words.</p>`}
-        ${cols.length ? `<p class="small muted">Columns: <span class="mono">${esc(cols.join(", "))}</span></p>` : ""}${nav("Next ▸")}`;
+        ${cols.length ? `<p class="small muted">Columns: <span class="mono">${esc(cols.map(R.exprName).join(", "))}</span></p>` : ""}${nav("Next ▸")}`;
     }
     if (s.type === "ask" && s.ask === "confirm") return `<div class="rc-buttons"><button type="button" class="rc-no">No, stop</button><span class="grow"></span><button type="submit" class="primary">Yes</button></div>`;
     if (s.type === "ask" && s.ask === "pick") {
@@ -368,7 +401,15 @@ export function createRecipeUI(host) {
       await load();
       const list = words.trim() ? R.findRecipes(st.recipes, words).map((x) => x.recipe) : st.recipes.filter((r) => r.kind !== "start");
       if (!list.length) return { text: `No recipe matches “${words}”. Without words, find_recipes lists them all.` };
-      return { text: `${list.length} recipe(s); read_recipe shows one, start_recipe starts one (recipe start: choose the data first, then the app proposes).\n${list.map((r) => `- ${r.id}: ${r.title} (${r.group}${r.kind === "fragment" ? "; adds to an existing pipeline" : ""})`).join("\n")}` };
+      // All of them: first the ids by group, short enough for the tool loop
+      // (which cuts a long result), then what each does.
+      const byGroup = words.trim() ? "" : `${R.catalogue(st.recipes).map((g) => `${g.group}: ${g.items.map((r) => r.id).join(", ")}`).join("\n")}\nWhat each does (with words you get only the recipes that match):\n`;
+      return { text: `${list.length} recipe(s); read_recipe shows one, start_recipe starts one (recipe start: choose the data first, then the app proposes).\n${byGroup}${list.map((r) => `- ${r.id}: ${r.title} (${r.group}${r.kind === "fragment" ? "; adds to an existing pipeline" : ""}): ${r.goal}`).join("\n")}` };
+    },
+    open_recipe_catalogue: async ({ words = "" } = {}) => {
+      await openCatalogue(words);
+      const list = R.catalogue(st.recipes, words).flatMap((g) => g.items);
+      return { text: `The window “All recipes” is open${words.trim() ? `, searched for “${words}”` : ""}: ${list.length} recipe(s)${words.trim() ? ` (${list.map((r) => r.id).join(", ") || "none"})` : ""}. The person starts one with its Start button; start_recipe does the same.` };
     },
     read_recipe: async ({ recipe: id } = {}) => {
       await load();
@@ -409,5 +450,5 @@ export function createRecipeUI(host) {
     },
   };
 
-  return { open, load, handlers, state, refresh, recipeTitle: (id) => st.recipes?.find((r) => r.id === id)?.title ?? id };
+  return { open, openCatalogue, load, handlers, state, refresh, recipeTitle: (id) => st.recipes?.find((r) => r.id === id)?.title ?? id };
 }

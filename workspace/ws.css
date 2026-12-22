@@ -1146,4 +1146,10 @@ svg.combosvg .hitp{fill:transparent}svg.combosvg .hitp:hover{fill:var(--muted);f
 .rc-pick.big{border-width:2px;min-height:84px}
 .rc-pick.nofit{opacity:.6}
 .rc-group,.rc-profile{margin:6px 0}
+.rc-catgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;margin:6px 0 14px}
+.rc-item{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--panel)}
+.rc-item h4{margin:0 0 4px}
+.rc-item p{margin:2px 0;font-size:13px}
+.rc-item ul{margin:2px 0 8px;padding-left:18px}
+.rc-item button{margin-top:auto;align-self:flex-start}
 @media (max-width:720px){.rc-wrap{flex-direction:column}.rc-steps{display:none}.rc-card{grid-template-columns:1fr}}

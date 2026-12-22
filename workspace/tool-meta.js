@@ -83,7 +83,8 @@ export const AGENT_INTENTS = [
   { id: "redo", kind: "tool", description: "Make the last undone change again" },
   // Build recipes, "Start your own pipeline" (owner, 2026-12-21; SPEC-006): a recipe asks which
   // data and columns play which part and a few options, then adds ordinary steps to the pipeline.
-  { id: "find_recipes", kind: "tool", description: "The build recipes (ready-made pipelines for a goal: clean, combine or compare files, a report per period or on a map, customers and invoices, fraud, groups and drivers, forecast, predict, surveys), optionally matching words", params: { words: S }, required: [] },
+  { id: "find_recipes", kind: "tool", description: "The build recipes (ready-made pipelines for a goal: clean, combine or compare files, a report per period or on a map, customers and invoices, fraud, groups and drivers, forecast, predict, surveys) with their purpose, optionally matching words", params: { words: S }, required: [] },
+  { id: "open_recipe_catalogue", kind: "tool", description: "Show the person all build recipes in a window, by group, with their purpose and needs, a search and a Start button; words: search for these", params: { words: S }, required: [] },
   { id: "read_recipe", kind: "tool", description: "One build recipe: the tables and columns it needs, its options, and per step what goes in, what happens and what comes out, with the pipeline steps it adds", params: { recipe: S }, required: ["recipe"] },
   { id: "start_recipe", kind: "tool", description: "Start a build recipe in the window “Start your own pipeline” (recipe start: choose data first and get proposals); data: the data names, as a list for start or {table role: name}; words: what the person wants", params: { recipe: S, data: { type: ["array", "object"] }, words: S }, required: [] },
   { id: "read_recipe_state", kind: "tool", description: "Where the running build recipe is: the current question with its card, the choices (data, columns, options, the columns a rule may use, the proposed recipes) and the answers so far" },
@@ -168,7 +169,7 @@ export const META = {
   create_variant: tool("Model", "W"), set_variant_value: tool("Model", "W"), delete_variant: tool("Model", "W"),
   create_scenario: tool("Model", "W"), edit_scenario: tool("Model", "W"), delete_scenario: tool("Model", "W"),
   save_model: tool("Model", "W"), export_notebook: tool("Notebook", "W"), undo: tool("App and help", "W"), redo: tool("App and help", "W"),
-  find_recipes: tool("Pipeline and steps", "L"), read_recipe: tool("Pipeline and steps", "L"), read_recipe_state: tool("Pipeline and steps", "L"),
+  find_recipes: tool("Pipeline and steps", "L"), open_recipe_catalogue: tool("Pipeline and steps", "U"), read_recipe: tool("Pipeline and steps", "L"), read_recipe_state: tool("Pipeline and steps", "L"),
   start_recipe: tool("Pipeline and steps", "U"), answer_recipe_question: tool("Pipeline and steps", "R"), build_recipe: tool("Pipeline and steps", "W"), rerun_recipe: tool("Pipeline and steps", "U"),
   search_news: tool("Web search", "L"), search_reference: tool("Web search", "L"), look_up_term: tool("Web search", "L"), check_fact: tool("Web search", "L"), check_paper: tool("Web search", "L"), web_search: tool("Web search", "L"), set_web_search: m("Web search", "U"),
 };

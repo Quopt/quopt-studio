@@ -6312,7 +6312,7 @@ function renderModel() {
     ${loopsCard(m)}
     ${aboutCard(m)}
    </div>
-   <aside class="pane w320 right" tabindex="0" aria-label="Open an example"><h3>Build my own</h3><div class="pad"><button class="primary" id="m-recipe">✦ Start your own pipeline</button><div class="small muted">Choose your data; the app looks at it, proposes what to do with it and builds the pipeline with you.${m.recipe?.id ? `<br>Built with “${esc(recipes.recipeTitle(m.recipe.id))}”. <button id="m-rerun">Run that recipe again</button>` : ""}</div></div>
+   <aside class="pane w320 right" tabindex="0" aria-label="Open an example"><h3>Build my own</h3><div class="pad"><button class="primary" id="m-recipe">✦ Start your own pipeline</button> <button id="m-recipes">Browse all recipes</button><div class="small muted">Choose your data; the app looks at it, proposes what to do with it and builds the pipeline with you.${m.recipe?.id ? `<br>Built with “${esc(recipes.recipeTitle(m.recipe.id))}”. <button id="m-rerun">Run that recipe again</button>` : ""}</div></div>
    <h3>Open an example</h3><div id="m-examples">${examplesHTML(m)}</div>
    <h3>Start link</h3><div class="pad small muted">Open the workspace with a model: <span class="mono">workspace.html?model=models/…qs</span>. Everyone who opens that link sees the same model.</div>
    <h3>Before it runs</h3><div class="pad small muted">Opening a model reads only the file and the statistics at rest. Nothing runs until you press Run.</div></aside></div></div>`;
@@ -6323,6 +6323,7 @@ function renderModel() {
   $("m-save").onclick = () => { if (S.dirty) S.model.version += 1; S.dirty = false; saveModel(); remember(); renderModel(); };
   $("m-check").onclick = checkSources;
   $("m-recipe").onclick = () => recipes.open();
+  $("m-recipes").onclick = () => recipes.openCatalogue().catch((e) => toast(e.message));
   $("m-rerun")?.addEventListener("click", () => recipes.handlers.rerun_recipe().then(() => recipes.open()).catch((e) => toast(e.message)));
   $("m-tour")?.addEventListener("click", () => { startTour(true); saveTour(); });
   $("m-tourstep")?.addEventListener("click", () => QS_API.do("add_tour_step", { title: "New step", text: "" }, { origin: "user" }).then(() => { renderModel(); $("tour")?.querySelector(".tour-edit")?.setAttribute("open", ""); }).catch((e) => toast(e.message)));

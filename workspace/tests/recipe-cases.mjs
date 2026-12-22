@@ -14,8 +14,9 @@
 // Test data for the build recipes (SPEC-006), one or more cases per recipe:
 // small tables with something planted in them, what a person would type to
 // find the recipe (ambiguous: other recipes fit the data as well, so only the
-// words decide), the answers that differ from the proposed ones, and a
-// check that the built pipeline finds what was planted. Used by
+// words decide), the answers that differ from the proposed ones (before:
+// the pipeline that is already there), and a check that
+// the built pipeline finds what was planted. Used by
 // tests/recipe-cases.test.mjs (Node and CPython) and by
 // test/browser/recipes_all.mjs (the page, with the assistant's tools).
 import assert from "node:assert/strict";
@@ -26,6 +27,12 @@ const day = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toI
 const two = (x) => Math.round(x * 100) / 100;
 const near = (a, b, eps = 1e-6, what = "") => assert.ok(Math.abs(a - b) <= eps, `${what} ${a} is not ${b}`);
 const table = (columns, rows) => ({ columns, rows });
+
+// The pipeline that is already there for an addition (c.before): it reads the
+// data and adds up; the recipe works on the result "summed.data".
+export const pipelineBefore = (c, source, versionOf) => (!c.before ? [] : [
+  { id: c.before.data, module: source, version: versionOf(source), title: "Read", params: { data: c.before.data } },
+  { id: "summed", module: "stats.aggregate", version: versionOf("stats.aggregate"), title: "Summed", inputs: { data: `${c.before.data}.data` }, params: c.before.params }]);
 
 export const CASES = [
   {
@@ -413,6 +420,74 @@ export const CASES = [
       assert.deepEqual(t.rows[0].slice(0, 5), ["checked", "approved", 30, 30, 300]);
       near(t.col("share_pct")[0], 1000 / 13);
       assert.deepEqual(get("gaps.paths").rows, [["received > checked > approved > paid", 30, 100, 13]]);
+    },
+  },
+  // The first five (2026-12-21), with column names that are not plain words
+  // where a rule or a formula reads them.
+  {
+    recipe: "payment_screening", ask: ["screen these payments for fraud", "fraude in betalingen"],
+    data: () => {
+      const orders = [], payments = [];
+      for (let i = 1; i <= 60; i++) { orders.push([`O${i}`, 50 + (i % 9), "NL"]); payments.push([`P${i}`, `O${i}`, 50 + (i % 9), `card ${i}`, `C${i}`, "NL"]); }
+      payments[9][2] = 900; // too much for its order, and unusual
+      payments[19][5] = "US"; // a card from another country
+      payments.push(["P61", "O5", 55, "card 5", "C5", "NL"], ["P62", "O99", 52, "card 99", "C99", "NL"]); // paid twice; no such order
+      return { payments: table(["Payment id", "Order number", "Amount paid", "Card id", "Customer id", "Card country"], payments), orders: table(["Order number", "Order amount", "Delivery country"], orders) };
+    },
+    check: (get) => {
+      const t = get("screened.flagged"), why = Object.fromEntries(t.rows.map((r) => [r[0], r[t.names.indexOf("rule_reasons")]]));
+      assert.deepEqual(Object.keys(why).sort(), ["P10", "P20", "P61", "P62"]);
+      assert.match(why.P10, /paid 900 for an order of 51; unusual amount 900/);
+      assert.equal(why.P20, "card from US, delivery to NL");
+      assert.equal(why.P61, "payment 2 for the same order");
+      assert.match(why.P62, /order O99 not found/);
+    },
+  },
+  {
+    recipe: "join_report", ask: ["combine two files into a report", "twee bestanden koppelen tot een rapport"],
+    data: () => ({
+      sales: table(["Sale", "Product code", "Region", "Net revenue"], [[1, "A1", "North", 10], [2, "A2", "South", 5], [3, "B1", "North", 7], [4, "A1", "North", 3], [5, "Z9", "South", 1]]),
+      products: table(["Product code", "Category"], [["A1", "Fruit"], ["A2", "Fruit"], ["B1", "Bread"]]),
+    }),
+    roles: { "main.key": "Product code", "main.group": "Region", "main.value": ["Net revenue"], "other.key": "Product code", "other.group": "Category" },
+    check: (get) => {
+      assert.equal(get("combined.data").n, 5, "the sale without a product stays");
+      const t = get("totals.data"), total = Object.fromEntries(t.rows.map((r) => [`${r[0]} ${r[1]}`, [r[2], r[3]]]));
+      assert.deepEqual(t.names, ["Region", "Category", "rows", "total_Net revenue"]);
+      assert.deepEqual([total["North Fruit"], total["North Bread"], total["South Fruit"]], [[2, 13], [1, 7], [1, 5]]);
+    },
+  },
+  {
+    recipe: "dedupe", ask: ["remove duplicate customers", "klanten ontdubbelen"],
+    data: () => ({ people: table(["name", "street", "postcode"], [["Jansen BV", "Dorpsstraat 1", "1234AB"], ["JANSEN bv", "Dorpsstraat 1", "1234AB"], ["Janssen BV", "Dorpstraat 1", "1234AB"],
+      ["Pietersen", "Kerkweg 4", "5678CD"], ["de Vries", "Laan 7", "1234AB"], ["De Vries", "Laan 7", "1234AB"], ["Bakker", "Markt 2", "9999ZZ"]]) }),
+    check: (get) => assert.deepEqual(get("deduped.data").col("name"), ["Jansen BV", "Pietersen", "de Vries", "Bakker"]),
+  },
+  {
+    recipe: "renorm", ask: ["make a new norm table for a test", "hernormeren van een test"],
+    data: () => {
+      const rows = []; // women score 1 to 50, men 51 to 100, everyone four times
+      for (let i = 0; i < 400; i++) rows.push([i + 1, i % 2 ? "m" : "f", (i % 2 ? 51 : 1) + ((i >> 1) % 50)]);
+      return { sample: table(["person", "gender", "raw_score"], rows) };
+    },
+    check: (get) => {
+      const g = get("norms.groups");
+      assert.deepEqual(g.rows.map((r) => [r[0], r[1], r[3]]), [["f", 200, 25.5], ["m", 200, 75.5]]);
+      const t = get("norms.norms"), at = (s, x) => t.rows.find((r) => r[0] === s && r[1] === x);
+      assert.equal(t.n, 100);
+      for (const [s, x] of [["f", 25], ["m", 75]]) { const r = at(s, x); near(r[t.names.indexOf("percentile")], 49, 1e-6); near(r[t.names.indexOf("T")], 49.749, 0.01); assert.equal(r[t.names.indexOf("stanine")], 5); }
+    },
+  },
+  {
+    // An addition to a pipeline that is already there and reads "sales".
+    recipe: "pivot", ask: ["make a pivot table", "draaitabel maken"],
+    before: { data: "sales", params: { group_by: ["Region", "Year"], aggregates: [{ fn: "sum", column: "Net revenue", name: "Net revenue" }] } },
+    data: () => ({ sales: table(["Region", "Year", "Net revenue"], [["North", "2024", 10], ["North", "2025", 12], ["South", "2024", 5], ["South", "2025", 4], ["North", "2025", 3]]) }),
+    roles: { "data.rows": ["Region"], "data.key": "Year", "data.values": ["Net revenue"] },
+    check: (get) => {
+      const t = get("pivot.data");
+      assert.deepEqual(t.names, ["Region", "2024", "2025", "Total"]);
+      assert.deepEqual(t.rows, [["North", 10, 15, 25], ["South", 5, 4, 9], ["Total", 15, 19, 34]]);
     },
   },
 ];
