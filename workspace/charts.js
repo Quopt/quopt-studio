@@ -341,7 +341,7 @@ export const EXPORT_CSS = [
   LIGHT.map((c, i) => `svg.combosvg .ks${i}{stroke:${c}}svg.combosvg .kf${i}{fill:${c}}.chlegend i.ks${i},.chlegend i.kf${i}{background:${c}}`).join(""),
   "svg.combosvg .grid{stroke:#eceef1;fill:none}svg.combosvg .ln{fill:none;stroke-width:2}svg.combosvg .ln.dash{stroke-dasharray:5 3}svg.combosvg .area{fill-opacity:.85;stroke:#fff;stroke-width:.5}",
   "svg.combosvg .band{stroke:none}svg.combosvg .band.b0{fill-opacity:.16}svg.combosvg .band.b1{fill-opacity:.26}svg.combosvg .band.b2{fill-opacity:.36}svg.combosvg .bub{fill-opacity:.5;stroke:#fff}",
-  "svg.combosvg .radar{fill-opacity:.14;stroke-width:2}svg.combosvg .slice{stroke:#fff;stroke-width:1.5}svg.combosvg .pt{stroke:#fff}svg.combosvg .up{fill:#2e9d5b}svg.combosvg .down{fill:#c23b3b}",
+  "svg.combosvg .radar{fill-opacity:.14;stroke-width:2}svg.combosvg .slice{stroke:#fff;stroke-width:1.5}svg.combosvg .pt{stroke:#fff}svg.combosvg .hitp{fill:transparent}svg.combosvg .up{fill:#2e9d5b}svg.combosvg .down{fill:#c23b3b}",
   "svg.combosvg .conn{stroke:#66707c;stroke-dasharray:2 2}.minisvg .areafill{fill:#00a080;fill-opacity:.18}.barsvg .hit{fill:transparent}.heatsvg .none{fill:#eceef1}.heatsvg text.hv{font-size:9px;fill:#1d232b}.heatsvg text.hv.inv{fill:#fff}",
   [...Array(9).keys()].map((i) => `.heatsvg .mc${i}{fill:hsl(212 ${Math.round(45 + (25 * i) / 8)}% ${Math.round(92 - (60 * i) / 8)}%)}`).join(""),
   DIV.map((c, i) => `.heatsvg .dv${i}{fill:${c}}.chlegend i.dv${i}{background:${c}}`).join(""),
