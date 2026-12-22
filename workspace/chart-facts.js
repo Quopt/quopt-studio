@@ -159,9 +159,16 @@ function pairOf(a, b, from, to, sameUnit) {
     ...(sameUnit ? { gap: r4(gaps.reduce((s, g) => s + g[1], 0) / gaps.length), most: big[1], mostAt: big[0] } : {}) };
 }
 
+// What a year on the axis of source figures means today (owner, 2026-12-22): the tiles and the
+// facts say it in the same words. "" for a year that is over.
+export function yearStatus(year, now, many = false) {
+  if (now === null || year < now) return "";
+  return year === now ? "year not over yet" : many ? "future years, not measurements" : "future year, not a measurement";
+}
+
 // year: the year the question names, or null. others: the other series of the chart
 // [{title, xs, ys, relation}]; peers: {by, name, rows: [{name, xs, ys}]}, the same series for
-// the other values of a column. now: values from this year on are not measured yet (null: x is no year).
+// the other values of a column. now: the current year; it and later years are named as such (null: x is no year).
 export function sourceSeriesFacts({ title, xName = "year", xs, ys, year = null, others = [], peers = null, now = null }) {
   const pts = pointsOf(xs, ys);
   if (pts.length < 2) return { text: "", notes: [], tables: {} };
@@ -172,6 +179,11 @@ export function sourceSeriesFacts({ title, xName = "year", xs, ys, year = null, 
   tables.periods = { columns: [`from ${xName}`, `to ${xName}`, "start", "end", "change", "direction"], rows: periods.map((p) => [p.from, p.to, p.start, p.end, p.change, p.direction]), num_rows: periods.length };
   const up = step.reduce((a, s) => (s[2] > a[2] ? s : a)), down = step.reduce((a, s) => (s[2] < a[2] ? s : a));
   notes.push(`Largest moves of ${title} in one step: ${[up[2] > 0 && `${signed(up[2])} from ${xnum(up[0])} to ${xnum(up[1])}`, down[2] < 0 && `${signed(down[2])} from ${xnum(down[0])} to ${xnum(down[1])}`].filter(Boolean).join("; ") || "none"}.`);
+  // Said early: a tool result for the language model is cut off at its end.
+  const future = now === null ? [] : pts.filter((p) => p[0] > now).map((p) => p[0]), ahead = [];
+  if (pts.some((p) => p[0] === now)) ahead.push(`${xnum(now)} (${yearStatus(now, now)})`);
+  if (future.length) ahead.push(`${xnum(future[0])}${future.length > 1 ? ` to ${xnum(future.at(-1))}` : ""} (${yearStatus(future[0], now, future.length > 1)})`);
+  if (ahead.length) text.push(`${title} has values for ${ahead.join(" and ")}.`);
   // Compare from the year asked for, else from the largest turn, else from the start.
   const turn = periods.length > 1 ? periods.slice(1).reduce((a, p) => (Math.abs(p.change) > Math.abs(a.change) ? p : a)).from : first;
   const from = year !== null && pts.some((p) => p[0] >= year && p[0] < last) ? pts.find((p) => p[0] >= year)[0] : turn;
@@ -200,8 +212,6 @@ export function sourceSeriesFacts({ title, xName = "year", xs, ys, year = null, 
     tables.other_groups = { columns: [peers.by, "from", "to", "start", "end", "change"], rows: [[peers.name, from, last, a[1], b[1], own], ...sorted.map((g) => [g.name, g.pair.from, g.pair.to, g.pair.start, g.pair.end, g.pair.change])].slice(0, 13), num_rows: groups.length + 1 };
   }
   if (text.length) paras.push(text.splice(0).join(" "));
-  const ahead = now === null ? [] : pts.filter((p) => p[0] >= now);
-  if (ahead.length) text.push(`${title} has values for ${xnum(ahead[0][0])}${ahead.length > 1 ? ` to ${xnum(ahead.at(-1)[0])}` : ""}, which ${ahead.length > 1 ? "are years" : "is a year"} not over yet: those are estimates of the source, not measurements.`);
   return { text: [...paras, ...text].join("\n\n"), notes, tables };
 }
 

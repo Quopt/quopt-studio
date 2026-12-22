@@ -67,7 +67,7 @@ import { canonicalLoop } from "./loops.js";
 import { describeModel } from "./sd.js";
 import { CATEGORIES, categoryOf, searchSteps, grouped } from "./catalog.js";
 import { describeProcesses, summaryFacts } from "./des.js";
-import { seriesFacts, categoryFacts, pointFacts, distributionFacts, sourceSeriesFacts, peersOf, isSourceData } from "./chart-facts.js";
+import { seriesFacts, categoryFacts, pointFacts, distributionFacts, sourceSeriesFacts, yearStatus, peersOf, isSourceData } from "./chart-facts.js";
 import * as Charts from "./charts.js";
 import { detectEnv, detectEnvAsync, supportReport, supportLine } from "./support.js";
 import { isWorldBank, refOf as wbRefOf, versionUrl as wbVersionUrl, versionOf as wbVersionOf, answerOf as wbAnswerOf, fetchCsv as wbFetchCsv, indicatorUrl as wbIndicatorUrl, countriesUrl as wbCountriesUrl, countriesOf as wbCountriesOf, rowsOf as wbRowsOf, searchIndicators, licenceOf as wbLicenceOf, worldBankEntry, databaseIn as wbDatabaseIn, COLUMNS as WB_COLUMNS } from "./worldbank.js";
@@ -1603,6 +1603,10 @@ function isSourceChart(obj) {
   if (S.results[kind]?.report) walk(origin); // before a run the columns are not known: only a computed column of this name counts
   return isSourceData(chain, made, obj.variable);
 }
+// The current year when the x of a source chart holds years, else null (chart-facts.js yearStatus).
+function yearNow(obj, x, xs) {
+  return rx("(?:^|_|\\s){time_col}$").test(x) && xs.every((v) => Number.isInteger(v) && v > 1500 && v < 2500) && isSourceChart(obj) ? new Date().getFullYear() : null;
+}
 // What the figures of a time chart themselves show (chart-facts.js): its turning points and
 // periods, against the other series of the chart, with how the model relates their sources, and
 // against the same series of the other groups (countries) of the table it comes from.
@@ -1629,8 +1633,7 @@ async function seriesStory(obj, q = "") {
       if (peers) { const name = (x) => countryOf(x)?.name ?? x; if ([peers.name, ...peers.rows.map((r) => r.name)].every(countryOf)) peers.by = "country"; peers.name = name(peers.name); peers.rows.forEach((r) => { r.name = name(r.name); }); }
     } catch (e) { log("INFO", "assistant", `no comparison with other groups for ${obj.label ?? v}: ${String(e?.message ?? e).split("\n")[0]}`); }
   }
-  const isYear = rx("(?:^|_|\\s){time_col}$").test(ch.x) && xs.every((x) => Number.isInteger(x) && x > 1500 && x < 2500);
-  const f = sourceSeriesFacts({ title: cd.title(v), xName: ch.x, xs, ys, year: whyYear(q), others, peers, now: isYear && isSourceChart(obj) ? new Date().getFullYear() : null });
+  const f = sourceSeriesFacts({ title: cd.title(v), xName: ch.x, xs, ys, year: whyYear(q), others, peers, now: yearNow({ ...obj, variable: v }, ch.x, xs) });
   // several lines in one chart: the periods of the others too, not only how they compare with the first
   const more = (obj.variables ?? []).filter((n) => n !== v && cd.names.includes(n)).slice(0, 7).map((n) => sourceSeriesFacts({ title: cd.title(n), xName: ch.x, xs, ys: cd.col(n) }).text).filter(Boolean);
   return more.length && f.text ? { ...f, text: `${more.join("\n\n")}\n\n${f.text}` } : f;
@@ -4868,7 +4871,8 @@ function kpiTiles(c) {
       return `<div class="kpi"><div class="kl">${esc(title)}, highest</div><div class="kv">${esc(kf(peak[1]))}</div><div class="kn">${esc(`${xf(peak[0])}; lowest ${kf(low[1])} (${xf(low[0])}), ${pts.length} rows`)}</div>${also}</div>`;
     }
     const note = peak[0] === lx ? "highest so far" : `${kf(last - peak[1])} since the peak of ${kf(peak[1])} at ${xf(peak[0])}`;
-    return `<div class="kpi"><div class="kl">${esc(title)}, ${esc(xf(lx))}</div><div class="kv">${esc(kf(last))}</div><div class="kn">${esc(note)}</div>${also}</div>`;
+    const status = yearStatus(lx, yearNow({ type: "chart", id: `cell${c.n}:${ch.step}:${col}`, step: ch.step, variable: col }, ch.x, pts.map((p) => p[0]))); // a year of a source that is not over
+    return `<div class="kpi"><div class="kl">${esc(title)}, ${esc(xf(lx))}</div><div class="kv">${esc(kf(last))}</div><div class="kn">${esc(`${status ? `${xf(lx)}: ${status}; ` : ""}${note}`)}</div>${also}</div>`;
   }).join("");
   return tiles ? `<div class="kpis">${tiles}</div>` : "";
 }

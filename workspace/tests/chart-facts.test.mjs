@@ -16,7 +16,7 @@
 // why-analysis, such as the walk-in clinic (discrete event). Run:
 // node app/workspace/tests/chart-facts.test.mjs
 import assert from "node:assert/strict";
-import { seriesShape, seriesFacts, categoryFacts, pointFacts, distributionFacts, seriesPeriods, sourceSeriesFacts, peersOf, isSourceData, passesOn } from "../chart-facts.js";
+import { seriesShape, seriesFacts, categoryFacts, pointFacts, distributionFacts, seriesPeriods, sourceSeriesFacts, yearStatus, peersOf, isSourceData, passesOn } from "../chart-facts.js";
 
 const xs = [0, 60, 120, 180, 240, 300, 360, 420, 480];
 const base = [0, 1, 0, 2, 1, 0, 1, 0, 0];
@@ -90,7 +90,11 @@ assert.match(src.text, /1 of 2 goes the same direction as Netherlands/);
 assert.doesNotMatch(src.text, /2020|2021/, "a year without a value is left out");
 assert.match(src.notes.join(" "), /same way in 9 of 9 steps\. The sources A and B: Approximate/);
 assert.equal(src.tables.other_groups.rows[0][0], "Netherlands");
-assert.match(sourceSeriesFacts({ title: "M", xs: yrs, ys: model, now: 2020 }).text, /2020 to 2021, which are years not over yet: those are estimates/);
+const aheadOf = (now) => sourceSeriesFacts({ title: "M", xs: yrs, ys: model, now }).text;
+assert.match(aheadOf(2020), /M has values for 2020 \(year not over yet\) and 2021 \(future year, not a measurement\)\./);
+assert.match(aheadOf(2019), /and 2020 to 2021 \(future years, not measurements\)\./);
+assert.doesNotMatch(aheadOf(2022), /M has values for/);
+assert.deepEqual([yearStatus(2029, 2026), yearStatus(2026, 2026), yearStatus(2025, 2026), yearStatus(2029, null)], ["future year, not a measurement", "year not over yet", "", ""]);
 const table = { columns: ["area", "year", "v", "note"], rows: [["NLD", 2010, 1, "x"], ["NLD", 2011, 2, "x"], ["DEU", 2010, 3, "x"], ["DEU", 2011, 4, "x"]] };
 assert.deepEqual(peersOf(table, "year", "v", [2010, 2011], [1, 2]), { by: "area", name: "NLD", rows: [{ name: "DEU", xs: [2010, 2011], ys: [3, 4] }] });
 assert.equal(peersOf(table, "year", "v", [2010, 2011], [1, 9]), null, "a charted series that is no group of the table");
