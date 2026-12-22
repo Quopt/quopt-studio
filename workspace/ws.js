@@ -37,6 +37,7 @@ import { createPool } from "../editor/pool.js";
 import { latestDefs, findDef, addStep, removeStep, moveStep, defaultParams, uniqueId, renameStep } from "../editor/model.js";
 import { explainPipeline, contributionStep, predictionStep, spreadStep, SPREAD_MODULES, scenarioSpread, toolTable, importanceText } from "./explain-tools.js";
 import { stepProblems, paramFields, readParams } from "./step-check.js";
+import { loadStepTypes, retrying, notLoadedText, ALL_TYPES } from "./step-types.js";
 import { mdToHTML, mdSections } from "./markdown.js";
 import { datasetOfStep, pipelineRows, groupedRows, rowIds, groupState, dataReads, workerCount, compact, stepLabel, readsFrom, MB_PER_WORKER, MAX_PER_ROW } from "./layout.js";
 import { planStops, stopWorkflow, maxGap } from "./run-plan.js";
@@ -232,21 +233,54 @@ document.addEventListener("click", (e) => {
   if (b) { e.preventDefault(); e.stopPropagation(); if (!$("settings").hidden) setSettings(false); openHelp(b.dataset.help); }
 }, true);
 
+// The step types: every definition file, tried a few times (step-types.js). What still did not
+// load is said on the page, in the log and to the assistant, with a way to try again.
+async function loadDefs() {
+  // The Python core is in the app folder: python/manifest.json lists it relative to app/.
+  const man = await retrying(() => fetchJSON("app/python/manifest.json"));
+  const files = man.mounts.map((m) => m.src).filter((s) => /^python\/modules\/[^/]+\.json$/.test(s)).map((s) => `app/${s}`);
+  const { byFile, failed } = await loadStepTypes(files, fetchJSON, S.defFiles);
+  S.defFiles = byFile;
+  // Each module's explanation page (ⓘ, ROADMAP 7r) is the .md next to its .json.
+  S.pageFile = Object.fromEntries([...byFile].filter(([, d]) => d.id).map(([f, d]) => [d.id, f.replace(/\.json$/, ".md")]));
+  // The same list object stays: every pipeline of the model points to it (__defs).
+  S.defs = Object.assign(S.defs ?? [], { failed });
+  S.defs.splice(0, S.defs.length, ...byFile.values());
+  loadPages();
+  S.latest = latestDefs(S.defs);
+  if (failed.length) log("ERROR", "app", `${notLoadedText(failed)} Choose Try again at the top of the page.`);
+  renderDefsNote();
+}
+function renderDefsNote() {
+  const failed = S.defs?.failed ?? [];
+  let box = document.getElementById("defsnote");
+  if (!failed.length) { box?.remove(); return; }
+  if (!box) { box = document.createElement("div"); box.id = "defsnote"; box.className = "supportnote"; box.setAttribute("role", "alert"); document.getElementById("main")?.prepend(box); }
+  box.innerHTML = `<p>${esc(notLoadedText(failed))} <button type="button">Try again</button></p>`;
+  box.querySelector("button").onclick = (e) => { e.target.disabled = true; e.target.textContent = "Trying again…"; reloadDefs().catch((x) => { log("ERROR", "app", `The step types could not be loaded: ${x.message}`); renderDefsNote(); }); };
+}
+async function reloadDefs() {
+  const before = (S.defs?.failed ?? []).map((f) => f.id);
+  if (!before.length) return { loaded: [], not_loaded: [], text: "Every step type is loaded." };
+  await loadDefs();
+  const left = S.defs.failed.map((f) => f.id), loaded = before.filter((id) => !left.includes(id));
+  const named = loaded.filter((id) => id !== ALL_TYPES).join(", ");
+  const text = left.length ? notLoadedText(S.defs.failed) : `${named ? `Loaded now: ${named}. ` : ""}Every step type is loaded.`;
+  if (loaded.length) { log("INFO", "app", named ? `Step types loaded now: ${named}.` : "The step types are loaded now."); render(); }
+  announce(text);
+  return { loaded, not_loaded: left, text };
+}
 async function boot() {
   applyTheme(localStorage.getItem("qs.theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
   await showSupport(); // A32: say at once what this browser cannot do
   if (S.support.level === "unsupported") return;
   try {
-    // The Python core is in the app folder: python/manifest.json lists it relative to app/.
-    const man = await fetchJSON("app/python/manifest.json");
-    const files = man.mounts.map((m) => m.src).filter((s) => /^python\/modules\/[^/]+\.json$/.test(s)).map((s) => `app/${s}`);
-    // Each module's explanation page (ⓘ, ROADMAP 7r) is the .md next to its .json.
-    S.pageFile = {};
-    S.defs = (await Promise.all(files.map((f) => fetchJSON(f).then((d) => { if (d?.id) S.pageFile[d.id] = f.replace(/\.json$/, ".md"); return d; }).catch(() => null)))).filter(Boolean);
-    loadPages();
-    S.latest = latestDefs(S.defs);
+    await loadDefs();
   } catch (e) {
     log("ERROR", "app", `Cannot load the module definitions (${e.message}). Start with python python/tools/serve.py.`);
+    S.defs = Object.assign([], { failed: [{ id: ALL_TYPES, file: "app/python/manifest.json", error: e.message }] });
+    S.latest = [];
+    renderDefsNote();
   }
   try { S.trusted = ((await fetchJSON("app/data/trusted_hosts.json")).hosts ?? []).map((h) => String(h).toLowerCase()); } catch { S.trusted = []; }
   // A9b: the browser fetches sources itself, from trusted hosts and hosts the person added.
@@ -2572,7 +2606,8 @@ const HANDLERS = {
     try { await openFromURL(path); location.hash = "#home"; return { opened: S.source, title: S.model.title }; }
     catch (e) { const x = reportError(e, "open model"); return { error: `${x.title}. ${x.fix}`, kind: x.kind }; }
   },
-  read_diagnostics: async () => ({ errors: S.errors.map(({ ms, ...e }) => e), online: navigator.onLine, text: await diagnostics() }),
+  read_diagnostics: async () => ({ errors: S.errors.map(({ ms, ...e }) => e), online: navigator.onLine, ...(S.defs?.failed?.length ? { step_types_not_loaded: S.defs.failed } : {}), text: await diagnostics() }),
+  reload_step_types: () => reloadDefs(),
   list_drafts: async () => { await S.draftKept?.catch(() => null); return refreshDrafts().then((l) => l.map((d) => ({ ...d, open: d.source === S.source }))); },
   open_draft: ({ source }) => openDraft(source),
   read_tabs: () => tabStatus(),
@@ -2752,6 +2787,7 @@ function workspaceCard() {
     `Variants: ${Object.keys(m.variants ?? {}).join(", ") || "none"}; scenarios: ${Object.keys(m.scenarios ?? {}).join(", ") || "none"}.`,
     last ? `Last run: cell [${last.n}] at ${last.at}${last.errors ? ", failed" : `, ${Number(last.seconds ?? 0).toFixed(1)} s`}${last.scenarios?.length ? `, with ${last.scenarios.length} scenario(s)` : ""}.` : "The model has not run in this session.",
     `Notebook: ${runs.length} run(s), ${asks.length} answer(s). Language model: ${assistant.modelId ? `${S.size} loaded` : "not loaded"}.`,
+    ...(S.defs?.failed?.length ? [`${notLoadedText(S.defs.failed)} reload_step_types tries again.`] : []),
   ].join("\n");
 }
 // Short text of the latest answers, for follow-up questions ("and for 2020?").
@@ -5469,7 +5505,7 @@ function drawInspector(kind) {
   const probs = problemsOf(kind)[s.id] ?? [];
   const fields = def ? paramFields(def, s.params ?? {}, { datasets: Object.keys(S.model?.data ?? {}), columns: columnsFor(kind, s), usesData: "data" in (s.params ?? {}) }) : [];
   box.innerHTML = `<div class="tabs"><a class="on">Step</a></div><div class="pad">
-    <h4>${probs.length ? `<span class="errsign">!</span>` : ""}${esc(stepLabel(s))}</h4><div class="small">${esc(def?.title || "Unknown module")}${S.pageFile?.[s.module] ? ` <button class="infobtn" data-explain="${esc(s.module)}" title="What this step does and the theory behind it" aria-label="Explanation of ${esc(def?.title || s.module)}">ⓘ</button>` : ""}</div><div class="mono muted small">${esc(s.module)} ${esc(s.version)}${def ? ` · ${esc(def.kind)}` : ""} · id ${esc(s.id)}</div>
+    <h4>${probs.length ? `<span class="errsign">!</span>` : ""}${esc(stepLabel(s))}</h4><div class="small">${esc(def?.title || (S.defs.failed?.some((f) => f.id === s.module) ? `${s.module}: not loaded` : "Unknown module"))}${S.pageFile?.[s.module] ? ` <button class="infobtn" data-explain="${esc(s.module)}" title="What this step does and the theory behind it" aria-label="Explanation of ${esc(def?.title || s.module)}">ⓘ</button>` : ""}</div><div class="mono muted small">${esc(s.module)} ${esc(s.version)}${def ? ` · ${esc(def.kind)}` : ""} · id ${esc(s.id)}</div>
     ${probs.length ? `<div class="probbox" role="alert"><b>What is wrong</b><ul>${probs.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></div>` : ""}
     <dl class="kv">
       <dt><label for="${pre}in-title">Name</label></dt><dd><input id="${pre}in-title" value="${esc(s.title ?? "")}" placeholder="${esc(stepLabel({ id: s.id }))}" title="Short name shown in the pipeline (2–3 words)"></dd>
@@ -5480,7 +5516,7 @@ function drawInspector(kind) {
       <dt>Fingerprint</dt><dd class="mono">${rep?.fingerprint ? esc(rep.fingerprint.slice(0, 20)) + "…" : "—"}</dd>
     </dl>
     ${dataPanel(s)}
-    <h3>Parameters</h3>${fields.length ? `<div class="pform" id="${pre}pform">${fields.map((f, i) => fieldHTML(f, i, pre)).join("")}</div>` : `<p class="small muted">${def ? "This step has no parameters." : "Unknown module: edit the parameters as JSON."}</p>`}
+    <h3>Parameters</h3>${fields.length ? `<div class="pform" id="${pre}pform">${fields.map((f, i) => fieldHTML(f, i, pre)).join("")}</div>` : `<p class="small muted">${def ? "This step has no parameters." : `${S.defs.failed?.some((f) => f.id === s.module) ? "This step type is not loaded" : "Unknown module"}: edit the parameters as JSON.`}</p>`}
     <details class="pjson"${def ? "" : " open"}><summary class="small">Edit as JSON</summary><textarea class="mono" id="${pre}in-params" spellcheck="false" aria-label="Parameters of this step (JSON)">${esc(JSON.stringify(s.params ?? {}, null, 2))}</textarea></details>
     <div class="row small"><button id="${pre}btn-apply">Apply</button><span id="${pre}apply-msg" class="small" role="status"></span></div>
     ${CODE_MODULES.has(s.module) ? codeApprovalHTML(s, pre) : ""}
@@ -7572,7 +7608,7 @@ async function reportParts(kind, s, res) {
     const caption = it.caption || (st ? `${stepLabel(st)} (${def?.title ?? st.module})` : it.step);
     if (!st) { parts.push({ caption, error: `There is no step '${it.step}' in this pipeline.` }); continue; }
     const tables = res?.tables ?? {};
-    const textOf = (html) => (/<div class="chtxt">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+    const textOf = (html) => (/<div class="chtxt">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "").replace(/<table[\s\S]*?<\/table>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
     const svgOf = (html) => [...html.matchAll(/<svg[\s\S]*?<\/svg>/g)].map((m) => m[0]).join("") + (/<div class="maplegend[\s\S]*?<\/div>/.exec(html)?.[0] ?? "") + (/Boundaries: CBS[^<]*/.exec(html) ? `<p class="m">${/Boundaries: CBS[^<]*/.exec(html)[0]}</p>` : "");
     const legendOf = (html) => { const l = /<div class="chlegend[\s\S]*?<\/div>/.exec(html)?.[0] ?? ""; return l.split('class="lg"').length > 2 ? l : ""; }; // one series needs no legend
     if (!it.output && ["viz.distribution", "viz.map", "viz.chart"].includes(st.module)) {
@@ -7759,7 +7795,7 @@ function mapSvg(s, geo, rows, classes) {
   const missing = geo.regions.length - val.size;
   const text = `Map of ${what} by ${lvl}, ${geo.level === "country" ? `${geo.area === "world" ? "the world" : "Europe"} (Natural Earth)` : `boundaries of ${geo.year}`}: ${n} classes, ${classes.map((k) => `${compactVal(k.lower)} to ${compactVal(k.upper)} (${k.n})`).join(", ")}. `
     + (matched.length ? `Highest: ${matched.slice(0, 3).map((r) => `${nameOf(r)} ${compactVal(r.value)}`).join(", ")}. Lowest: ${matched.slice(-3).reverse().map((r) => `${nameOf(r)} ${compactVal(r.value)}`).join(", ")}. ` : "")
-    + (missing ? `${missing} ${missing > 1 ? (lvl === "country" ? "countries" : `${lvl}s`) : lvl} without a value. ` : "") + (unknown.length ? `${unknown.length} region${unknown.length > 1 ? "s" : ""} in the data not on this map: ${unknown.slice(0, 5).join(", ")}${unknown.length > 5 ? "…" : ""}.` : "");
+    + (missing ? `${missing} ${missing > 1 ? `${lvl.replace(/y$/, "ie")}s` : lvl} without a value. ` : "") + (unknown.length ? `${unknown.length} region${unknown.length > 1 ? "s" : ""} in the data not on this map: ${unknown.slice(0, 5).join(", ")}${unknown.length > 5 ? "…" : ""}.` : "");
   const legend = classes.map((k, i) => `<span class="lg"><i class="${mapColour(i, n)}"></i>${esc(`${compactVal(k.lower)} – ${compactVal(k.upper)}`)} <span class="muted">(${k.n})</span></span>`).join("");
   return `${s.params?.title ? `<div class="small"><b>${esc(s.params.title)}</b></div>` : ""}<div class="chtxt"><p>${esc(text)}</p></div>
     <svg viewBox="0 0 ${geo.width} ${geo.height}" class="mapsvg" role="img" aria-label="${esc(text)}">${paths}</svg>

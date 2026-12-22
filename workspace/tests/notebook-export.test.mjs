@@ -88,5 +88,9 @@ console.log("notebook export tests passed");
   assert.match(md, /^# Income & age/);
   assert.match(md, /## Results\n\n\*\*1\. Coefficients\*\*\n\n\| term \| B \|\n\| --- \| --- \|\n\| age \| 8\.1 \|/);
   assert.match(md, /> No result 'x' yet/);
+  // the legend of a chart with several series, before the chart (owner, 2026-12-22)
+  const withLegend = [{ caption: "Lines", text: "Two lines.", legend: '<div class="chlegend"><span class="lg">a</span></div>', svg: "<svg></svg>" }];
+  const { toPublication } = await import("../notebook-export.js");
+  for (const f of [toReport, toPublication]) assert.match(f(spec, withLegend, meta), /<div class="chlegend"><span class="lg">a<\/span><\/div><svg>/);
   console.log("report ok");
 }

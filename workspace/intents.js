@@ -176,6 +176,7 @@ export const INTENTS = [
   { id: "open_draft", changes: true, kind: "tool", description: "Open the unsaved work kept for a model source", params: { source: { type: "string" } } },
   { id: "discard_draft", changes: true, kind: "tool", description: "Throw away the unsaved work kept for a model source", params: { source: { type: "string" } } },
   // One tab edits a model, one tab holds the assistant (owner, 2026-12-21).
+  { id: "reload_step_types", kind: "tool", description: "Try again to load the step types whose definition did not load when the app started (read_workspace and read_diagnostics name them), and say which are loaded now" },
   { id: "read_tabs", kind: "tool", description: "Whether this tab edits the open model or shows it read-only because another Quopt Studio tab edits it, and whether the assistant is loaded here, in another tab or nowhere" },
   { id: "take_over_editing", changes: true, kind: "tool", description: "Move editing of the open model to this tab, with the other tab's latest changes; the other tab becomes read-only" },
   { id: "use_assistant_here", changes: true, kind: "tool", description: "Ask the tab that holds the assistant to let go of its language model, so the next question loads it in this tab" },

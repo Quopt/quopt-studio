@@ -32,6 +32,8 @@ assert.ok(p.j.some((x) => /no step “nowhere” above/.test(x)));
 assert.ok(p.j.some((x) => /“how” must be one of/.test(x)));
 assert.ok(p.c.some((x) => /max_points/.test(x)));
 assert.match(p.m[0], /Unknown module no.such/);
+// a step type whose definition did not load at the start is not “unknown”
+assert.match(stepProblems(wf, Object.assign([...defs], { failed: [{ id: "no.such" }] }), model).m[0], /could not be loaded.*Try again/);
 // a step that reads a step below it is broken too
 assert.ok(stepProblems({ steps: [wf.steps[3], wf.steps[0]] }, defs, model).c.some((x) => /no step “src” above/.test(x)));
 

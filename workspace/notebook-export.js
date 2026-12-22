@@ -160,7 +160,7 @@ ${body}
 // A written-up analysis as one self-contained HTML file or as Markdown:
 // question, data (with licences and attribution), method, results (tables,
 // charts with their text lines), conclusions, caveats and how to reproduce it.
-// spec: the step's params; parts: [{caption, step, table?, svg?, text?}];
+// spec: the step's params; parts: [{caption, step, table?, svg?, legend?, text?}];
 // meta: {model, version, at, sources: [{name, title, source, licence, attribution}], steps: [{label, title}], fingerprint}.
 const REPORT_SVG_CSS = `svg{max-width:100%;height:auto}.minisvg,.mapsvg{width:100%;max-width:560px}.ln{fill:none;stroke:#00a080;stroke-width:2}.bm{fill:#00a080;opacity:.85}
 .base,.ax line{stroke:#dcdfe4}text.ax,svg text{font-size:10px;fill:#66707c}.dotm{fill:#00a080;fill-opacity:.75}.med{stroke:#fff;stroke-width:2}.ref{stroke:#66707c;stroke-dasharray:3 3}
@@ -190,7 +190,7 @@ export function toReport(spec = {}, parts = [], meta = {}) {
   const title = spec.title || "Report";
   const body = reportSections(spec, meta).map((s) => {
     if (s.id === "results") {
-      const items = parts.map((p, i) => `<figure>${p.caption ? `<figcaption><b>${i + 1}.</b> ${esc(p.caption)}</figcaption>` : ""}${p.text ? `<p class="m">${esc(p.text)}</p>` : ""}${p.svg ?? ""}${p.table ? htmlTable(p.table.columns, p.table.rows, p.table.num_rows) : ""}${p.error ? `<p class="e">${esc(p.error)}</p>` : ""}</figure>`).join("");
+      const items = parts.map((p, i) => `<figure>${p.caption ? `<figcaption><b>${i + 1}.</b> ${esc(p.caption)}</figcaption>` : ""}${p.text ? `<p class="m">${esc(p.text)}</p>` : ""}${p.legend ?? ""}${p.svg ?? ""}${p.table ? htmlTable(p.table.columns, p.table.rows, p.table.num_rows) : ""}${p.error ? `<p class="e">${esc(p.error)}</p>` : ""}</figure>`).join("");
       return `<section><h2 class="s">${esc(s.title)}</h2>${items || "<p class=\"m\">No results chosen.</p>"}</section>`;
     }
     return `<section><h2 class="s">${esc(s.title)}</h2>${s.text ? paras(s.text) : ""}${s.list ? (s.list.length ? `<ul>${s.list.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "<p class=\"m\">None.</p>") : ""}</section>`;
@@ -291,7 +291,7 @@ export const toCsv = (t) => [t.columns.map(csvCell).join(","), ...t.rows.map((r)
 // meta: {model, version, at, description, sources, steps, fingerprint, tour: [{title, text}]}.
 export function toPublication(spec = {}, parts = [], meta = {}) {
   const title = spec.title || meta.model || "Results", aud = spec.audience ?? "public";
-  const items = parts.map((p, i) => `<figure>${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}${p.svg ?? ""}${p.text ? `<p class="m">${esc(p.text)}</p>` : ""}${p.table ? htmlTable(p.table.columns, p.table.rows.slice(0, 20), p.table.num_rows) : ""}${p.error ? `<p class="e">${esc(p.error)}</p>` : ""}${spec.include_data && p.fullTable ? `<p class="m"><a download="${esc(`item-${i + 1}.csv`)}" href="data:text/csv;charset=utf-8,${encodeURIComponent(toCsv(p.fullTable))}">Download the data (CSV, ${p.fullTable.rows.length} rows)</a></p>` : ""}</figure>`).join("\n");
+  const items = parts.map((p, i) => `<figure>${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}${p.legend ?? ""}${p.svg ?? ""}${p.text ? `<p class="m">${esc(p.text)}</p>` : ""}${p.table ? htmlTable(p.table.columns, p.table.rows.slice(0, 20), p.table.num_rows) : ""}${p.error ? `<p class="e">${esc(p.error)}</p>` : ""}${spec.include_data && p.fullTable ? `<p class="m"><a download="${esc(`item-${i + 1}.csv`)}" href="data:text/csv;charset=utf-8,${encodeURIComponent(toCsv(p.fullTable))}">Download the data (CSV, ${p.fullTable.rows.length} rows)</a></p>` : ""}</figure>`).join("\n");
   const tour = spec.include_tour !== false && meta.tour?.length ? `<section><h2>A short tour</h2><ol>${meta.tour.map((s) => `<li><b>${esc(s.title)}</b> ${esc(s.text ?? "")}</li>`).join("")}</ol></section>` : "";
   const sources = (meta.sources ?? []).map((d) => `<li>${esc(d.title || d.name)}${d.source ? ` (${esc(d.source)})` : ""}${d.licence ? `. Licence: ${esc(d.licence)}` : ""}${d.attribution ? `. ${esc(d.attribution)}` : ""}${d.terms ? `. Terms: ${esc(d.terms)}` : ""}</li>`).join("");
   const method = aud !== "public" && meta.steps?.length ? `<section><h2>How this was computed</h2><ul>${meta.steps.map((s) => `<li>${esc(s.label)}: ${esc(s.title)}</li>`).join("")}</ul></section>` : "";

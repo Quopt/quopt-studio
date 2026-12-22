@@ -23,7 +23,8 @@ import { findDef } from "../editor/model.js";
 const typeOf = (p) => (Array.isArray(p?.type) ? p.type.find((t) => t !== "null") ?? p.type[0] : p?.type);
 const nullable = (p) => Array.isArray(p?.type) && p.type.includes("null");
 
-// { stepId: [problem, ...] } for every step with a problem.
+// { stepId: [problem, ...] } for every step with a problem. defs.failed: the step types whose
+// definition did not load at the start (step-types.js).
 export function stepProblems(wf, defs, model) {
   const out = {};
   const add = (id, msg) => (out[id] ??= []).push(msg);
@@ -32,7 +33,7 @@ export function stepProblems(wf, defs, model) {
     const def = findDef(defs, s.module, s.version);
     if (!def) {
       const other = defs.filter((d) => d.id === s.module).map((d) => d.version);
-      add(s.id, other.length ? `Module ${s.module} has no version ${s.version} here (available: ${other.join(", ")}).` : `Unknown module ${s.module}: this step cannot run.`);
+      add(s.id, defs.failed?.some((f) => f.id === s.module) ? `The step type ${s.module} could not be loaded, so this step cannot run. Choose Try again at the top of the page.` : other.length ? `Module ${s.module} has no version ${s.version} here (available: ${other.join(", ")}).` : `Unknown module ${s.module}: this step cannot run.`);
       before.set(s.id, null);
       continue;
     }

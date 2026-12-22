@@ -30,6 +30,12 @@ from stats_common import column, group_index, numbers, result, table, with_colum
 from ts_common import label_of, parse_time, times
 
 
+def base_text(kind, o0, o1):
+    """The base period in words: 2013, or 2010–2012 for a range."""
+    a, b = (f"{o:.15g}" if kind == "number" else label_of(kind, o) for o in (o0, o1))
+    return a if a == b else f"{a}–{b}"
+
+
 def combine(params, ctx, inputs=None):
     T = table(inputs, "Change reference period")
     tc = column(T, params.get("time"), "time")
@@ -58,7 +64,7 @@ def combine(params, ctx, inputs=None):
                 raise ValueError(f"group {', '.join(map(str, key)) or 'all'}: no values in the base period")
             base = float(np.mean(y[sel]))
             new[idx] = y[idx] / base * level
-            log.append([", ".join(map(str, key)) or "all", f"base {label_of(kind, o0)}–{label_of(kind, o1)} = {level:g}", base, len(sel), "" if len(sel) == want else f"base has {len(sel)} of {want} periods"])
+            log.append([", ".join(map(str, key)) or "all", f"base {base_text(kind, o0, o1)} = {level:g}", base, len(sel), "" if len(sel) == want else f"base has {len(sel)} of {want} periods"])
     elif mode == "average_adjacent":
         for key, idx in gi.items():
             look = {int(ords[i]): y[i] for i in idx}
