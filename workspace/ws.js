@@ -6764,11 +6764,13 @@ function rowsReader(d, variant = null) {
     const e = S.model.data[d.name].embedded, v = () => variant && S.model.variants?.[variant];
     return localReader(e.columns.map((c) => (typeof c === "string" ? { name: c } : c)), () => (v() ? applyVariant(e, v()) : e).rows);
   }
+  let asked = false; // each opening of the rows, and each tool call, asks the source once for newer figures
   return async (view) => {
     const entry = () => S.model.data?.[d.name], c = d.url && S.cache?.entry(d.url);
     const key = () => JSON.stringify([d.path, sourceStepFor(d), entry()?.source, entry()?.fingerprint, c?.stored, c?.fingerprint]);
-    if (rowReaders.get(d.id)?.key !== key()) rowReaders.delete(d.id);
-    if (!rowReaders.has(d.id)) { // once per version of the file: a check for newer figures at every block would be slow
+    if (!asked || rowReaders.get(d.id)?.key !== key()) rowReaders.delete(d.id);
+    asked = true;
+    if (!rowReaders.has(d.id)) { // not at every block: a check for newer figures each time would be slow
       const k = sourceStepFor(d), at = entry() ? { data: d.name } : { path: d.path };
       const src = { id: "src", module: k.module, version: defVersion(k.module) ?? "1.0.0", params: { ...at, ...k.params } };
       const wf = runnable({ schema_version: "1.0", id: "rows", title: "Rows", steps: [src] }, S.model, S.baseDir);
