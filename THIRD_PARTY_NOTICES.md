@@ -72,7 +72,6 @@ Licence text: [Apache-2.0.txt](licenses/Apache-2.0.txt). Models under a non-comm
 | data.gov.my (Malaysia) | CC BY 4.0 | Government of Malaysia, <https://data.gov.my> |
 | data.gov.sg (Singapore) | Singapore Open Data Licence 1.0 | Government of Singapore, <https://data.gov.sg> Terms: <https://data.gov.sg/open-data-licence> |
 | Israel Central Bureau of Statistics | Open licence of the Israel CBS | Israel Central Bureau of Statistics, <https://www.cbs.gov.il/en> Terms: <https://www.cbs.gov.il/en/Pages/Enduser-license.aspx> |
-| Hong Kong Monetary Authority API | HKMA API terms (also commercial, figures unchanged) | HKMA, <https://apidocs.hkma.gov.hk> Terms: <https://www.hkma.gov.hk/eng/other-information/terms-and-conditions-of-use/> |
 | UNHCR Refugee Data | CC BY 4.0 | UNHCR, <https://www.unhcr.org/refugee-statistics> Terms: <https://www.unhcr.org/terms-use-datasets> |
 | NASA POWER | Public domain (US government) | NASA Langley Research Center, <https://power.larc.nasa.gov> |
 | NOAA NCEI weather stations | Public domain (US government) | NOAA National Centers for Environmental Information, <https://www.ncei.noaa.gov> |

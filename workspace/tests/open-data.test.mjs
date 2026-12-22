@@ -78,7 +78,7 @@ await assert.rejects(O.fetchCsv(O.dataUrl({ source: "NASA", table: "monthly", fi
 await assert.rejects(O.fetchCsv(O.dataUrl({ source: "PSA", table: CASES.PSA.table, filter: { Sex: ["9"] } }), io), /Sex has no code 9/);
 await assert.rejects(O.fetchCsv(O.dataUrl({ source: "STATCAN", table: CASES.STATCAN.table, filter: { Colour: ["1"] } }), io), /no variable 'Colour'/);
 await assert.rejects(O.search("NOAA", "Nairobi", io), /latitude and longitude/);
-await assert.rejects(O.table("HKMA", "er-ir/none", io), /no table 'er-ir\/none'/);
+await assert.rejects(O.table("NYFED", "none", io), /no .*'none'/);
 await assert.rejects(O.fetchCsv(O.dataUrl({ source: "USGS", table: "earthquakes", filter: { min_magnitude: ["0"] } }), io), /at most 20,000/);
 assert.throws(() => O.dataUrl({ source: "PSA", table: "../x" }), /no table id/);
 assert.throws(() => O.dataUrl({ source: "XYZ", table: "a" }), /unknown source 'XYZ'/);

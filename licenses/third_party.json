@@ -707,21 +707,6 @@
    "notes": "Read over its own interface by open-data.js. Titles in app/data/source_index.json. Also commercial and derived works, with the source and the licence named; no misleading changes, no endorsement implied."
   },
   {
-   "name": "Hong Kong Monetary Authority API",
-   "kind": "data",
-   "scope": "shipped",
-   "license": "LicenseRef-HKMA-API-terms",
-   "source": "HKMA, https://apidocs.hkma.gov.hk",
-   "terms": "https://www.hkma.gov.hk/eng/other-information/terms-and-conditions-of-use/",
-   "providers": [
-    "HKMA"
-   ],
-   "hosts": [
-    "api.hkma.gov.hk"
-   ],
-   "notes": "Read over its own interface by open-data.js. Paragraph 17: its interfaces may be used in software and services, also commercially, with the source named and the figures unchanged; the HKMA can withdraw the permission. Its website outside the interfaces is for non-commercial use only and is not read. No figures are shipped with the app. Class C in the catalogue, with that restriction shown."
-  },
-  {
    "name": "UNHCR Refugee Data",
    "kind": "data",
    "scope": "shipped",

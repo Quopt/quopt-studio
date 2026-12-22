@@ -121,13 +121,6 @@ export const NOTICES = [
   "source": "https://www.geostat.ge"
  },
  {
-  "name": "Hong Kong Monetary Authority API",
-  "version": "",
-  "kind": "data",
-  "license": "LicenseRef-HKMA-API-terms",
-  "source": "https://apidocs.hkma.gov.hk"
- },
- {
   "name": "ILOSTAT",
   "version": "",
   "kind": "data",

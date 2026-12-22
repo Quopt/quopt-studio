@@ -44,6 +44,10 @@
   {
    "name": "BIS (Bank for International Settlements)",
    "why": "Statistics may go into a commercial product only when they add no charge for its users; that is a restriction on a commercial product."
+  },
+  {
+   "name": "Hong Kong Monetary Authority",
+   "why": "Commercial use only with unchanged figures, and the permission can be withdrawn (owner, 2026-12-22)."
   }
  ],
  "sources": [
@@ -551,26 +555,6 @@
    "home": "https://www.cbs.gov.il/en",
    "api": "https://apis.cbs.gov.il/series",
    "adapter": "opendata:ILCBS"
-  },
-  {
-   "id": "hkma",
-   "name": "Hong Kong Monetary Authority",
-   "maintainer": "HKMA",
-   "provider_type": "Central bank",
-   "themes": [
-    "Economy and finance"
-   ],
-   "protocol": "REST/JSON",
-   "licence": "HKMA API terms",
-   "licence_class": "C",
-   "flag": "May be used through its interface, also commercially, with the source named; the figures may not be changed, and the HKMA can withdraw the permission.",
-   "access": "direct",
-   "coverage": "Hong Kong: money, banks, interest and exchange rates",
-   "frequency": "daily to monthly",
-   "home": "https://apidocs.hkma.gov.hk",
-   "api": "https://api.hkma.gov.hk/public/market-data-and-statistics/monthly-statistical-bulletin",
-   "notes": "A table is read whole.",
-   "adapter": "opendata:HKMA"
   },
   {
    "id": "treasury",

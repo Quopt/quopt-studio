@@ -44,7 +44,6 @@ export const OPEN_SOURCES = {
   MALAYSIA: { name: "Malaysia (data.gov.my)", kind: "malaysia", search: "index", base: "https://api.data.gov.my/data-catalogue", licence: "CC BY 4.0", attribution: "Source: data.gov.my", example: "consumer price", whole: true },
   SINGAPORE: { name: "Singapore (data.gov.sg)", kind: "singapore", search: "index", base: "https://data.gov.sg/api/action/datastore_search", hosts: ["data.gov.sg", "api-production.data.gov.sg"], licence: "Singapore Open Data Licence", attribution: "Contains information from data.gov.sg, made available under the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence)", example: "household income" },
   ILCBS: { name: "Israel Central Bureau of Statistics", kind: "ilcbs", search: "index", base: "https://apis.cbs.gov.il/series", licence: "Open licence of the Israel CBS", attribution: "Source: Israel Central Bureau of Statistics, under its licence (https://www.cbs.gov.il/en/Pages/Enduser-license.aspx)", example: "population" },
-  HKMA: { name: "Hong Kong Monetary Authority", kind: "hkma", search: "list", base: "https://api.hkma.gov.hk/public/market-data-and-statistics/monthly-statistical-bulletin", licence: "HKMA API terms: also commercial, source named, figures unchanged", attribution: "Source: Hong Kong Monetary Authority", example: "interbank rates", whole: true },
   UNHCR: { name: "UNHCR Refugee Data", kind: "unhcr", search: "list", base: "https://api.unhcr.org/population/v1", licence: "CC BY 4.0", attribution: "Source: UNHCR Refugee Population Statistics Database", example: "asylum" },
   NASA: { ...US, name: "NASA POWER (weather and sunshine for any place)", kind: "nasa", search: "list", base: "https://power.larc.nasa.gov/api/temporal", attribution: "Source: NASA Langley Research Center (LaRC) POWER Project", example: "monthly" },
   NOAA: { ...US, name: "NOAA weather stations", kind: "noaa", search: "live", base: "https://www.ncei.noaa.gov/access/services", attribution: "Source: NOAA National Centers for Environmental Information", example: "latitude, longitude: 52.1, 5.2" },
@@ -170,22 +169,6 @@ const inIndex = async (source, io) => (await io.index()).filter((r) => r[0] === 
 const titleInIndex = async (source, id, io) => { try { return (await inIndex(source, io)).find((x) => x.id === id)?.label; } catch { return undefined; } };
 
 // ---- fixed lists
-const HKMA = {
-  "er-ir/er-eeri-daily": "Exchange rates of the Hong Kong dollar and effective exchange rate index, daily",
-  "er-ir/er-eeri-periodaverage": "Exchange rates of the Hong Kong dollar and effective exchange rate index, monthly average",
-  "er-ir/hk-interbank-ir-daily?segment=hibor.fixing": "Hong Kong interbank interest rates (HIBOR fixing), daily",
-  "er-ir/hk-interbank-ir-endperiod": "Hong Kong interbank interest rates, end of month",
-  "financial/economic-statistics": "Economic statistics of Hong Kong: GDP, prices, unemployment, trade",
-  "financial/monetary-statistics": "Monetary statistics of Hong Kong: money supply, notes and coins",
-  "financial/banking-statistics": "Banking statistics of Hong Kong: deposits, loans, number of institutions",
-  "financial/capital-market-statistics": "Capital market statistics of Hong Kong: debt market, shares",
-  "banking/balance-sheet-ais": "Balance sheet of all authorized institutions in Hong Kong",
-  "banking/customer-deposits-by-currency": "Customer deposits by currency",
-  "banking/customer-deposits-by-type-hkd-fc": "Customer deposits by type, Hong Kong dollar and foreign currency",
-  "banking/residential-mortgage-survey": "Residential mortgage survey: loans, arrears, interest rates",
-  "gov-bond/new-issuance-amt-gov-bonds": "New issues of government bonds",
-  "monetary-operation/market-operation-daily": "Market operations of the HKMA, daily",
-};
 const UNHCR = {
   population: "Refugees, asylum seekers, internally displaced and stateless people",
   demographics: "Displaced people by age and sex",
@@ -362,13 +345,6 @@ const KINDS = {
       return { columns: ["series", "series_title", "frequency", "unit", "period", "value"], rows, version: await this.version(o, ref, io).catch(() => null) };
     },
     async version(o, ref, io) { return (await this.ask(o, `${ref.filter?.series ? `list?id=${ref.filter.series.join(",")}` : `path?id=${ilPath(ref.table)}`}&last=1`, io)).map((x) => x.update ?? "").sort().at(-1) ?? null; },
-  },
-  hkma: {
-    list: HKMA,
-    page: async (o, id, n, offset, io) => { listed(HKMA, id, "table"); const r = await io.json(`${o.base}/${id}${id.includes("?") ? "&" : "?"}pagesize=${n}&offset=${offset}`); need(r?.header?.success, `the HKMA answered: ${r?.header?.err_msg ?? "nothing"}`); return r.result?.records ?? []; },
-    async table(o, id, io) { const r = await this.page(o, id, 1, 0, io); return { title: HKMA[id], vars: Object.keys(r[0] ?? {}).map((c) => ({ id: c, title: c, codes: [] })) }; },
-    async rows(o, ref, io) { const got = await pages(1000, async (at) => ({ items: await this.page(o, ref.table, 1000, at, io) })); return { ...fromRecords(got), version: String(Object.values(got[0] ?? {})[0] ?? "") || null }; },
-    async version(o, ref, io) { return String(Object.values((await this.page(o, ref.table, 1, 0, io))[0] ?? {})[0] ?? "") || null; },
   },
   unhcr: {
     list: UNHCR,
