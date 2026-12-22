@@ -447,6 +447,21 @@
    ]
   },
   {
+   "name": "World Bank Open Data",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "World Bank, https://data.worldbank.org",
+   "terms": "https://data.worldbank.org/summary-terms-of-use",
+   "providers": [
+    "World Bank"
+   ],
+   "hosts": [
+    "api.worldbank.org"
+   ],
+   "notes": "Indicators read over the Indicators API v2 (app/workspace/worldbank.js), and the titles of 2,596 indicators in app/data/source_index.json: only indicators whose own metadata states CC BY 4.0 or CC BY 3.0 IGO. Six SIPRI indicators in World Development Indicators have their own terms and are left out. Attribution: Source: World Bank."
+  },
+  {
    "name": "ECB Data Portal",
    "kind": "data",
    "scope": "shipped",

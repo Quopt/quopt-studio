@@ -65,6 +65,10 @@ export function matchesSource(url, fileName, firstLine = "", secondLine = "") {
     const cols = head.split(",").map((c) => c.replace(/"/g, ""));
     return cols.includes("MEASURE") && cols.includes("VALUE") ? { ok: true, why: "" } : { ok: false, why: "this is no CSV made from CBS (it has no Measure and Value columns)" };
   }
+  if (String(url).endsWith("#worldbank")) { // the CSV the app makes from the World Bank's answer (worldbank.js)
+    const cols = head.split(",").map((c) => c.replace(/"/g, ""));
+    return cols.includes("INDICATOR") && cols.includes("VALUE") ? { ok: true, why: "" } : { ok: false, why: "this is no CSV made from the World Bank (it has no indicator and value columns)" };
+  }
   const want = (/\.([a-z0-9]+)(?:$|[?#])/i.exec(new URL(url).pathname)?.[1] ?? "").toLowerCase();
   const got = (/\.([a-z0-9]+)$/i.exec(fileName ?? "")?.[1] ?? "").toLowerCase();
   if (want && got && want !== got) return { ok: false, why: `the source is a .${want} file, this is a .${got} file` };

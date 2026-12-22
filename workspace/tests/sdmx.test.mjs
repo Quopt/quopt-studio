@@ -73,3 +73,35 @@ console.log("sdmx tests passed");
   console.log("sdmx: ECB and ABS structures (structure: prefix) and ABS flow names");
 }
 assert.equal(structureUrl({ provider: "ESTAT", flow: "une_rt_a" }), "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/datastructure/ESTAT/UNE_RT_A");
+
+// Choosing codes (ECB, 2026-12-22): the structure with its code lists, keys, a preview and what to keep.
+{
+  const { tableOf, codesUrl, hasCodes, previewUrl, seriesOf, keepOf, THIRD_PARTY } = await import("../sdmx.js");
+  // As the ECB answers dataflow/ECB/EXR/latest?references=descendants (shortened).
+  const xml = `<str:Codelists><str:Codelist urn="x" agencyID="ECB" id="CL_CURRENCY" version="1.0"><com:Name xml:lang="en">Currency code list</com:Name><str:Code urn="u" id="USD"><com:Name xml:lang="en">US dollar</com:Name></str:Code><str:Code urn="u" id="GBP"><com:Name xml:lang="en">UK pound &amp; more</com:Name></str:Code></str:Codelist>
+    <str:Codelist id="CL_FREQ"><str:Code id="D"><com:Name xml:lang="en">Daily</com:Name></str:Code></str:Codelist></str:Codelists>
+    <str:Dataflows><str:Dataflow urn="d" id="EXR"><com:Name xml:lang="en">Exchange Rates</com:Name></str:Dataflow></str:Dataflows>
+    <str:DimensionList id="DimensionDescriptor"><str:Dimension id="CURRENCY" position="2"><str:ConceptIdentity><Ref id="CURRENCY" class="Concept"/></str:ConceptIdentity><str:LocalRepresentation><str:Enumeration><Ref package="codelist" agencyID="ECB" id="CL_CURRENCY" version="1.0" class="Codelist"/></str:Enumeration></str:LocalRepresentation></str:Dimension>
+    <str:Dimension id="FREQ" position="1"><str:LocalRepresentation><str:Enumeration><Ref package="codelist" id="CL_FREQ" class="Codelist"/></str:Enumeration></str:LocalRepresentation></str:Dimension><str:TimeDimension id="TIME_PERIOD" position="3"/></str:DimensionList>`;
+  const t = tableOf(xml);
+  assert.equal(t.title, "Exchange Rates");
+  assert.deepEqual(t.dims, [{ id: "FREQ", codes: [{ id: "D", title: "Daily" }] }, { id: "CURRENCY", codes: [{ id: "USD", title: "US dollar" }, { id: "GBP", title: "UK pound & more" }] }]);
+  assert.ok(hasCodes("ecb") && !hasCodes("OECD"));
+  assert.equal(codesUrl({ provider: "ECB", flow: "EXR" }), "https://data-api.ecb.europa.eu/service/dataflow/ECB/EXR/latest?references=descendants");
+  assert.throws(() => codesUrl({ provider: "ECB", flow: "../x" }), /no dataflow id/);
+  assert.equal(previewUrl({ provider: "ECB", flow: "EXR", key: "D.USD", start: 2020 }), "https://data-api.ecb.europa.eu/service/data/EXR/D.USD?format=csvdata&lastNObservations=1#sdmx-csv");
+  const csv = 'KEY,FREQ,CURRENCY,TIME_PERIOD,OBS_VALUE,TITLE,TITLE_COMPL,UNIT\r\nEXR.D.USD,D,USD,2026-12-18,1.07,US dollar/Euro,"ECB reference exchange rate, US dollar/Euro",USD\r\nEXR.D.USD,D,USD,2026-12-21,1.0707,US dollar/Euro,"ECB reference exchange rate, US dollar/Euro",USD\r\nEXR.D.GBP,D,GBP,2026-12-21,,Pound,,GBP\r\n';
+  assert.deepEqual(seriesOf(csv, ["FREQ", "CURRENCY"]), [
+    { key: "D.USD", title: "ECB reference exchange rate, US dollar/Euro", unit: "USD", period: "2026-12-21", value: 1.0707 },
+    { key: "D.GBP", title: "Pound", unit: "GBP", period: "2026-12-21", value: null }]);
+  const dims = ["FREQ", "REF_AREA", "ITEM"];
+  assert.deepEqual(keepOf(dims, "M.NL+DE.X"), [], "several areas need no extra column");
+  assert.deepEqual(keepOf(dims, "M.NL.X+Y"), ["ITEM"]);
+  assert.deepEqual(keepOf(dims, ".NL."), ["FREQ", "ITEM"]);
+  assert.deepEqual(keepOf(dims, "all"), ["FREQ", "ITEM"]);
+  // Third-party data at the ECB: only the key interest rates of FM are its own.
+  assert.equal(sdmxEntry({ provider: "ECB", flow: "FM", key: "D.U2.EUR.4F.KR.DFR.LEV" }).licence, PROFILES.ECB.licence);
+  assert.equal(sdmxEntry({ provider: "ECB", flow: "FM", key: "A.GB.EUR.4F.CY.EUCRBRDT.HSTA" }).licence, THIRD_PARTY);
+  assert.equal(sdmxEntry({ provider: "ECB", flow: "EXR", key: "D.USD.EUR.SP00.A" }).licence, PROFILES.ECB.licence);
+  console.log("sdmx: codes, preview, kept dimensions and third-party data of the ECB");
+}

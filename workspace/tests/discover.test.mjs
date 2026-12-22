@@ -39,6 +39,14 @@ for (const t of TOPICS) {
   }
   for (const id of t.want) if (!/^DF_UNE/.test(id)) assert.ok(providerOf(id), `${id} is not in the index any more: rebuild it or update the test`);
 }
+// The ECB and the World Bank (2026-12-22): the table to start with comes first of its provider.
+for (const [q, provider, id] of [["exchange rate of the euro and the dollar", "ECB", "EXR"], ["wisselkoers euro dollar", "ECB", "EXR"], ["money supply M3", "ECB", "BSI"],
+  ["levensverwachting wereldwijd", "WB", "SP.DYN.LE00.IN"], ["poverty in Africa", "WB", "SI.POV.DDAY"], ["GDP per country in the world", "WB", "NY.GDP.MKTP.CD"], ["hypotheekrente in Nederland", "ECB", null]]) {
+  const c = discover(idx, q, { limit: 12, perProvider: 4 }).candidates;
+  assert.equal(c[0]?.provider, provider, `"${q}": first is ${c[0]?.provider} ${c[0]?.id}`);
+  if (id) assert.equal(c[0].id, id, `"${q}": first is ${c[0].id}`);
+}
+assert.ok(discover(idx, "hypotheekrente in Nederland").candidates.slice(0, 3).some((c) => c.id === "MIR"));
 // Compounds and synonyms.
 assert.deepEqual(conceptsOf("loongroei").map((i) => CONCEPTS[i][0]).sort(), ["growth", "wages"]);
 assert.deepEqual(conceptsOf("unemployment").map((i) => CONCEPTS[i][0]), ["unemployment"]);

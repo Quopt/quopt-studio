@@ -56,6 +56,7 @@ Licence text: [Apache-2.0.txt](licenses/Apache-2.0.txt). Models under a non-comm
 | OECD Data Explorer (read over SDMX) | CC BY 4.0 | OECD. Source: OECD |
 | ILOSTAT (read over SDMX) | CC BY 4.0 | International Labour Organization. Source: ILOSTAT |
 | ECB Data Portal (read over SDMX) | reuse with attribution, also commercial | European Central Bank. Source: ECB |
+| World Bank Open Data (Indicators API, and indicator titles in the search index) | CC BY 4.0 (some indicators CC BY 3.0 IGO) | World Bank, <https://data.worldbank.org>. Source: World Bank |
 | ABS Data API (read over SDMX) | CC BY 4.0 | Australian Bureau of Statistics. Source: ABS |
 | Statistics Norway StatBank (read as JSON-stat) | CC BY 4.0 | Statistisk sentralbyrå. Source: Statistics Norway |
 | Statistics Denmark StatBank (read as JSON-stat) | CC BY 4.0 | Danmarks Statistik. Source: Statistics Denmark; processed figures: own calculations based on data from Statistics Denmark |

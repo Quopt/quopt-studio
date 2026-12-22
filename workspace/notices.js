@@ -142,6 +142,13 @@ export const NOTICES = [
   "source": "https://archive.ics.uci.edu/"
  },
  {
+  "name": "World Bank Open Data",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://data.worldbank.org"
+ },
+ {
   "name": "World3 model data",
   "version": "",
   "kind": "data",

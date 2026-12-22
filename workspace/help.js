@@ -20,6 +20,7 @@
 import { MINIMUM, WEBGPU_FROM } from "./support.js";
 import { CBS_BASE } from "./cbs.js";
 import { PROFILES } from "./sdmx.js";
+import { WB_BASE } from "./worldbank.js";
 import { JSONSTAT_OFFICES, canChoose } from "./jsonstat.js";
 import { GDELT_HOST, WIKIDATA_HOST, CROSSREF_HOST, DATACITE_HOST, DOAJ_HOST, EXPLAINED_HOST, wikiHost, customUrl, hostOf } from "./web-search.js";
 
@@ -38,6 +39,7 @@ export function outsideServices(site = {}) {
   return [
     { name: "Statistics Netherlands (CBS)", host: hostOf(CBS_BASE), sent: search },
     ...Object.values(PROFILES).map((o) => ({ name: o.name, host: hostOf(o.base), sent: data })),
+    { name: "World Bank", host: hostOf(WB_BASE), sent: "Indicator, countries and years" },
     ...Object.entries(JSONSTAT_OFFICES).map(([id, o]) => ({ name: o.name, host: hostOf(o.base), sent: canChoose(id) ? search : "Table" })),
     { name: "GDELT (news)", host: GDELT_HOST, sent: `${web}; country and period if used` },
     { name: "Wikipedia", host: `${wikiHost("en")}, ${wikiHost("nl")}`, sent: web },

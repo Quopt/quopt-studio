@@ -295,7 +295,8 @@
    "frequency": "yearly",
    "home": "https://data.worldbank.org",
    "api": "https://api.worldbank.org/v2",
-   "notes": "29,544 indicators from 71 sources."
+   "notes": "The guided form searches 2,596 indicators under CC BY: World Development Indicators, Governance, Health and Gender Statistics. Any other of the 29,544 indicators can be added by its id; check its licence.",
+   "adapter": "worldbank"
   },
   {
    "id": "owid",
@@ -335,7 +336,7 @@
    "frequency": "daily to yearly",
    "home": "https://data.ecb.europa.eu",
    "api": "https://data-api.ecb.europa.eu/service",
-   "notes": "Exchange rates, interest rates, money supply.",
+   "notes": "Exchange rates, interest rates, mortgages, inflation, money supply. Data of third parties (most of FM, all of DCM) needs the permission of its originator.",
    "adapter": "sdmx:ECB"
   },
   {

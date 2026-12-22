@@ -46,7 +46,26 @@ export const PROFILES = {
     query: { format: "csvdata" }, catalogue: "dataflow/ECB",
     flowRef: (flow) => flow, area: "varies per dataflow (currency, country)",
     licence: "ECB reuse with attribution", attribution: "Source: ECB", terms: "https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html",
-    notes: ["Quote the ECB as the source; say so when you changed the figures."],
+    notes: ["Quote the ECB as the source; say so when you changed the figures.", "Data of third parties needs the permission of its originator (usage policy, checked 2026-12-22)."],
+    // The whole structure with its code lists, for choosing codes (sdmx_table). An
+    // unknown key is answered with 404 without a CORS header, so the page sees "blocked".
+    codes: (flow) => `dataflow/ECB/${flow}/latest?references=descendants`,
+    // Free reuse leaves out third-party data. In FM (financial market data) only the key
+    // interest rates (instrument KR) are the ECB's own; the rest comes from Bloomberg,
+    // Refinitiv and others. DCM is Dealogic.
+    thirdParty: (flow, key) => flow === "DCM" || (flow === "FM" && String(key ?? "").split(".")[4] !== "KR"),
+    // Series to start with, per dataflow: [key, what it is].
+    main: {
+      EXR: [["D.USD.EUR.SP00.A", "US dollars per euro, daily"], ["M.USD.EUR.SP00.A", "US dollars per euro, monthly average"], ["D.GBP.EUR.SP00.A", "Pounds sterling per euro, daily"]],
+      FM: [["D.U2.EUR.4F.KR.DFR.LEV", "ECB deposit facility rate, daily"], ["D.U2.EUR.4F.KR.MRR_FR.LEV", "ECB main refinancing rate (fixed), daily"]],
+      EST: [["B.EU000A2X2A25.WT", "Euro short-term rate (€STR), business days"]],
+      YC: [["B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y", "Euro area AAA government bonds, 10-year spot rate, business days"]],
+      HICP: [["M.U2.N.000000.4D0.ANR", "Inflation (HICP) of the euro area, annual rate, monthly"]],
+      ICP: [["M.U2.N.000000.4.ANR", "Inflation (HICP) of the euro area, annual rate, monthly, up to December 2025 (dataflow HICP continues)"]],
+      BSI: [["M.U2.Y.V.M30.X.I.U2.2300.Z01.A", "Money supply M3 of the euro area, annual growth, monthly"]],
+      MIR: [["M.U2.B.A2C.A.R.A.2250.EUR.N", "Mortgage rate for households in the euro area, new loans, monthly"]],
+      IRS: [["M.NL.L.L40.CI.0000.EUR.N.Z", "10-year government bond yield, Netherlands, monthly"]],
+    },
   },
   ABS: {
     name: "Australian Bureau of Statistics", base: "https://data.api.abs.gov.au/rest", agency: "ABS",
@@ -112,12 +131,83 @@ export function buildKey(dims, filter = {}) {
   return dims.map((d) => [].concat(filter[d] ?? []).join("+")).join(".");
 }
 
+// Can the codes of this institute's dataflows be read and chosen (sdmx_table)?
+export const hasCodes = (provider) => !!profileOf(provider).codes;
+export function codesUrl(ref) {
+  const p = profileOf(ref.provider);
+  if (!/^[A-Za-z0-9_@-]+$/.test(String(ref.flow ?? ""))) throw new Error(`'${ref.flow}' is no dataflow id`);
+  return `${p.base}/${p.codes(ref.flow)}`;
+}
+const unxml = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&").trim();
+// {title, dims: [{id, codes: [{id, title}]}]} in key order, from a structure with its code lists.
+export function tableOf(xml) {
+  const ids = dimensionsOf(xml);
+  const lists = {};
+  for (const m of xml.matchAll(/<(?:\w+:)?Codelist\b([^>]*)>([\s\S]*?)<\/(?:\w+:)?Codelist>/g)) {
+    const id = /\bid="([^"]+)"/.exec(m[1])?.[1];
+    lists[id] = [...m[2].matchAll(/<(?:\w+:)?Code\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?Code>)/g)].map((c) => {
+      const code = /\bid="([^"]+)"/.exec(c[1])?.[1];
+      return { id: code, title: unxml(/<(?:\w+:)?Name\b[^>]*>([^<]*)</.exec(c[2] ?? "")?.[1] ?? code) };
+    });
+  }
+  const listOf = {};
+  for (const m of xml.matchAll(/<(?:\w+:)?Dimension\b([^>]*)>([\s\S]*?)<\/(?:\w+:)?Dimension>/g)) {
+    listOf[/\bid="([^"]+)"/.exec(m[1])?.[1]] = /<Ref\b[^>]*\bid="([^"]+)"[^>]*class="Codelist"|<Ref\b[^>]*class="Codelist"[^>]*\bid="([^"]+)"/.exec(m[2])?.slice(1).find(Boolean);
+  }
+  const flow = /<(?:\w+:)?Dataflow\b[^>]*>\s*<(?:\w+:)?Name\b[^>]*>([^<]*)</.exec(xml)?.[1];
+  return { title: flow ? unxml(flow) : "", dims: ids.map((id) => ({ id, codes: lists[listOf[id]] ?? [] })) };
+}
+
+// The last observations of every series of a key: what the choice holds, before it is added.
+export function previewUrl(ref, n = 1) {
+  const u = dataUrl({ ...ref, start: undefined, end: undefined }).slice(0, -SDMX_HINT.length);
+  return `${u}${u.includes("?") ? "&" : "?"}lastNObservations=${n}${SDMX_HINT}`;
+}
+// Cells of a CSV text, quotes included ("a, b").
+function csvRows(text) {
+  const out = [[]];
+  let cell = "", quoted = false;
+  const s = String(text).replace(/^\uFEFF/, "");
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quoted) { if (c !== '"') cell += c; else if (s[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+    else if (c === '"') quoted = true;
+    else if (c === ",") { out.at(-1).push(cell); cell = ""; }
+    else if (c === "\n") { out.at(-1).push(cell.replace(/\r$/, "")); cell = ""; out.push([]); }
+    else cell += c;
+  }
+  if (cell || out.at(-1).length) out.at(-1).push(cell);
+  return out.filter((r) => r.length > 1);
+}
+// The series of an SDMX-CSV answer: [{key, title, unit, period, value}], the last observation of each.
+export function seriesOf(csv, dims) {
+  const [head = [], ...rows] = csvRows(csv);
+  const at = Object.fromEntries(head.map((h, i) => [h.toUpperCase(), i]));
+  const by = new Map();
+  for (const r of rows) {
+    const key = dims.map((d) => r[at[d]]).join("."), v = r[at.OBS_VALUE], period = r[at.TIME_PERIOD] ?? "";
+    if (by.has(key) && by.get(key).period >= period) continue;
+    by.set(key, { key, title: r[at.TITLE_COMPL] || r[at.TITLE] || "", unit: r[at.UNIT] ?? r[at.UNIT_MEASURE] ?? "", period, value: v === "" || v == null || v === "NaN" ? null : Number(v) });
+  }
+  return [...by.values()];
+}
+// The dimensions that take several codes in a key, besides the area: io.sdmx_source
+// must keep them as columns, or the answer holds several series per area and period.
+export function keepOf(dims, key) {
+  const area = AREA_DIMS.find((d) => dims.includes(d)), parts = String(key).split(".");
+  const open = (d, i) => parts.length !== dims.length || parts[i] === "" || parts[i] === "*" || parts[i].includes("+");
+  return dims.filter((d, i) => d !== area && open(d, i));
+}
+const AREA_DIMS = ["REF_AREA", "GEO", "COUNTRY", "REGION"]; // as io_sdmx_source.py AREA_COLUMNS
+
 // A data entry for the model file (SPEC-004 §2e).
 export function sdmxEntry(ref, extra = {}) {
   const p = profileOf(ref.provider);
   return { title: extra.title ?? `${p.name}: ${ref.flow}`, sdmx: { ...ref, provider: ref.provider.toUpperCase() }, source: dataUrl(ref), read_only: true,
-    licence: p.licence, attribution: p.attribution, ...extra };
+    licence: p.thirdParty?.(String(ref.flow).toUpperCase(), ref.key) ? THIRD_PARTY : p.licence, attribution: p.attribution, ...extra };
 }
+
+export const THIRD_PARTY = "third-party data: needs the permission of its originator";
 
 // The fields a definition may carry, in the order they are compared.
 export const DEFINITION_FIELDS = ["measure", "unit", "age", "sex", "population", "method", "adjustment", "frequency", "coverage", "notes"];

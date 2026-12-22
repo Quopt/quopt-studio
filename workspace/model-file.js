@@ -15,6 +15,7 @@
 // Tested in Node: tests/model-file.test.mjs.
 import { PROFILES, dataUrl, SDMX_HINT } from "./sdmx.js";
 import { dataUrl as cbsDataUrl } from "./cbs.js";
+import { dataUrl as worldBankDataUrl } from "./worldbank.js";
 import { dataUrl as jsonstatDataUrl } from "./jsonstat.js";
 import { mappingProblems } from "./compare.js";
 
@@ -119,6 +120,11 @@ export function checkModel(m) {
         let want = null;
         try { want = cbsDataUrl(d.cbs); } catch (e) { errs.push(`data '${name}': ${e.message}`); }
         if (want && want !== s) errs.push(`data '${name}': source does not match its cbs reference (expected ${want})`);
+      }
+      if (d.worldbank !== undefined) { // a typed World Bank reference (worldbank.js): the source follows from it
+        let want = null;
+        try { want = worldBankDataUrl(d.worldbank); } catch (e) { errs.push(`data '${name}': ${e.message}`); }
+        if (want && want !== s) errs.push(`data '${name}': source does not match its worldbank reference (expected ${want})`);
       }
     } else {
       const e = d.embedded;
@@ -302,7 +308,8 @@ export function modelDatasets(model, baseDir = "") {
       columns: d.columns ?? [], notes: d.notes ?? [], delimiter: d.delimiter, missing_values: d.missing_values, sheet: d.sheet, header_row: d.header_row,
       ...(d.sdmx ? { sdmx: d.sdmx, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}),
       ...(d.cbs ? { cbs: d.cbs, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}),
-      ...(d.jsonstat ? { jsonstat: d.jsonstat, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}) });
+      ...(d.jsonstat ? { jsonstat: d.jsonstat, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}),
+      ...(d.worldbank ? { worldbank: d.worldbank, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}) });
   }
   return out;
 }

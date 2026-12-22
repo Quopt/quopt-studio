@@ -66,7 +66,8 @@ import { describeProcesses, summaryFacts } from "./des.js";
 import { seriesFacts, categoryFacts, pointFacts, distributionFacts } from "./chart-facts.js";
 import * as Charts from "./charts.js";
 import { detectEnv, detectEnvAsync, supportReport, supportLine } from "./support.js";
-import { PROFILES, sdmxEntry, catalogueUrl, structureUrl, dimensionsOf, definitionDiffs } from "./sdmx.js";
+import { isWorldBank, refOf as wbRefOf, versionUrl as wbVersionUrl, versionOf as wbVersionOf, answerOf as wbAnswerOf, fetchCsv as wbFetchCsv, indicatorUrl as wbIndicatorUrl, countriesUrl as wbCountriesUrl, countriesOf as wbCountriesOf, rowsOf as wbRowsOf, searchIndicators, licenceOf as wbLicenceOf, worldBankEntry, COLUMNS as WB_COLUMNS } from "./worldbank.js";
+import { PROFILES, sdmxEntry, catalogueUrl, structureUrl, dimensionsOf, definitionDiffs, hasCodes, codesUrl as sdmxCodesUrl, tableOf as sdmxTableOf, previewUrl as sdmxPreviewUrl, seriesOf as sdmxSeriesOf, keepOf, buildKey, profileOf } from "./sdmx.js";
 import { createRecipeUI } from "./recipe-ui.js";
 
 const WORKSPACE = new URL("../../", import.meta.url);
@@ -2151,7 +2152,7 @@ const HANDLERS = {
   read_public_source: ({ id }) => {
     const s = (S.sources?.sources ?? []).find((x) => x.id === id);
     if (!s) return { error: `no source '${id}' in the catalogue; find_public_sources lists them` };
-    return { ...s, how_to_add: s.adapter?.startsWith("sdmx:") ? `add_sdmx_data with provider ${s.adapter.slice(5)}` : s.adapter?.startsWith("jsonstat:") ? `office_search, office_table, then add_office_data with office ${s.adapter.slice(9)}` : s.adapter === "cbs" ? "cbs_search, cbs_table, cbs_preview, then add_cbs_data" : "no guided form: the person adds a file or address of it (add_data), after allowing its host", host_allowed: S.hosts.allows(s.api) };
+    return { ...s, how_to_add: s.adapter?.startsWith("sdmx:") ? `${hasCodes(s.adapter.slice(5)) ? "sdmx_search, sdmx_table (main series, codes, preview), then " : ""}add_sdmx_data with provider ${s.adapter.slice(5)}` : s.adapter?.startsWith("jsonstat:") ? `office_search, office_table, then add_office_data with office ${s.adapter.slice(9)}` : s.adapter === "cbs" ? "cbs_search, cbs_table, cbs_preview, then add_cbs_data" : s.adapter === "worldbank" ? "wb_search, wb_table, then add_wb_data" : "no guided form: the person adds a file or address of it (add_data), after allowing its host", host_allowed: S.hosts.allows(s.api) };
   },
   cbs_search: ({ words }) => cbsSearch(words),
   read_tour: () => { const tr = tourOf(); return tr ? { title: tr.title, open: !!S.tour, step: S.tour ? S.tour.i + 1 : null, steps: tr.steps.map((s, i) => ({ n: i + 1, title: s.title, action: s.action ?? null, ask: s.ask ?? null })) } : { text: "This model has no guided tour." }; },
@@ -2269,7 +2270,13 @@ const HANDLERS = {
   cbs_table: async ({ table }) => { const t = await cbsTable(table); return { ...t, dims: t.dims.map((d) => ({ ...d, codes: d.codes.slice(0, 150), ...(d.codes.length > 150 ? { more_codes: d.codes.length - 150 } : {}) })) }; },
   cbs_preview: ({ table, filter = {}, measures }) => cbsPreview({ table, filter, ...(measures?.length ? { measures } : {}) }),
   add_cbs_data: (p) => addCbsData(p).then(() => ({ ok: true, name: p.name })),
-  add_sdmx_data: ({ name, provider, flow, key = "all", start, title }) => addData(name, null, sdmxEntry({ provider: String(provider).toUpperCase(), flow, key, ...(start ? { start: String(start) } : {}) }, title ? { title } : {}), { lenient: true }).then(() => ({ ok: true, name })),
+  add_sdmx_data: (p) => addSdmxData(p),
+  sdmx_search: ({ provider = "ECB", words }) => sdmxSearch(provider, words),
+  sdmx_table: (p) => sdmxTableFacts(p),
+  sdmx_preview: (p) => sdmxPreview(p),
+  wb_search: ({ words }) => wbSearch(words),
+  wb_table: (p) => wbPreview(p),
+  add_wb_data: (p) => addWbData(p),
   add_data: ({ name, source }) => addData(name, source).then(() => ({ ok: true, name })),
   list_model_file_data: async ({ path }) => { const { model } = parseModel(await fetchText(path)); return Object.entries(model.data ?? {}).map(([n, e]) => ({ name: n, title: e.title ?? n, kind: e.embedded ? "embedded" : isRemote(e.source) ? "remote" : isUpload(e.source) ? "file from a computer" : "workspace file", licence: e.licence })); },
   copy_model_file_data: async ({ path, name }) => { const { model } = parseModel(await fetchText(path)); const e = model.data?.[name]; if (!e) return { error: `${path} has no data '${name}'` }; await addData(name, null, JSON.parse(JSON.stringify(e)), { lenient: true }); return { ok: true, name }; },
@@ -3898,6 +3905,16 @@ async function prepareRun(wf, { quiet = false } = {}) {
           if (err.kind === "not_allowed" || (!cached?.stored && err.kind === "offline")) throw new Error(`data '${d.name}': ${err.message}`);
           now = cached?.stored ? { fingerprint: cached.fingerprint } : {};
         }
+      } else if (isWorldBank(d.url)) {
+        // The World Bank states when the database of an indicator was last updated.
+        const { indicator } = wbRefOf(d.url);
+        try {
+          const v = wbVersionOf(indicator, wbAnswerOf(await getSourceJSON(wbVersionUrl(indicator)))[0]);
+          now = v ? { fingerprint: v } : cached?.stored ? { fingerprint: cached.fingerprint } : {};
+        } catch (err) {
+          if (err.kind === "not_allowed" || (!cached?.stored && err.kind === "offline")) throw new Error(`data '${d.name}': ${err.message}`);
+          now = cached?.stored ? { fingerprint: cached.fingerprint } : {};
+        }
       } else if (isJsonStat(d.url)) {
         // JSON-stat offices state when a table was updated (PxWebApi 2); CSO keeps its local copy.
         const ref = jsRefOf(d.url);
@@ -3940,22 +3957,22 @@ async function prepareRun(wf, { quiet = false } = {}) {
     if (!S.cache) continue;
     const entry = S.cache.entry(d.url);
     if (entry?.stored && entry.fingerprint !== (e.fingerprint ?? "")) await S.cache.drop(d.url); // old version
-    const madeHere = isCbs(d.url) || isJsonStat(d.url) || isPaged(d.url); // answers turned into one file in this page
+    const madeHere = isCbs(d.url) || isJsonStat(d.url) || isPaged(d.url) || isWorldBank(d.url); // answers turned into one file in this page
     // One copy at a time, and never a file that another read is still writing: a read
     // started while it is being made waits first (it read a half-written CSV, "no
     // complete header line", in the wizard test of 2026-12-19).
     if (madeHere && S.cbsBusy?.[d.url]) await S.cbsBusy[d.url].catch(() => {});
     let f = await S.cache.file(d.url);
     if (!f && madeHere && S.cbsBusy?.[d.url]) { await S.cbsBusy[d.url].catch(() => {}); f = await S.cache.file(d.url); }
-    if (!f && madeHere) { // CBS (cbs.js) or JSON-stat (jsonstat.js): turned into one long CSV here
+    if (!f && madeHere) { // CBS (cbs.js), JSON-stat (jsonstat.js) or the World Bank (worldbank.js): turned into one long CSV here
       let done; (S.cbsBusy ??= {})[d.url] = new Promise((r) => (done = r));
       try {
-      const js = isJsonStat(d.url) ? jsRefOf(d.url) : null, paged = isPaged(d.url), who = paged ? hostOf(d.url) : js ? JSONSTAT_OFFICES[js.office].name : "CBS";
+      const js = isJsonStat(d.url) ? jsRefOf(d.url) : null, paged = isPaged(d.url), wb = isWorldBank(d.url), who = wb ? "the World Bank" : paged ? hostOf(d.url) : js ? JSONSTAT_OFFICES[js.office].name : "CBS";
       log("INFO", "data", `Fetching '${d.name}' from ${who}…`);
       const got = await (paged ? fetchPages(d.url, getSourceJSON, { onPage: (n, rows) => { $("run-state").textContent = `fetching ${d.name}: page ${n}, ${rows.toLocaleString("en")} records`; } }).then((x) => ({ csv: x.json, rows: x.rows, version: null, file: `${d.name}.json`, type: "application/json" }))
-        : js ? getSourceJSON(d.url.split("#")[0]).then((x) => { const r = jsToCsv(x); return { ...r, version: r.version ? `jsonstat:${js.office}:${js.table}:${r.version}` : null }; }) : cbsFetchCsv(d.url, getSourceJSON))
+        : js ? getSourceJSON(d.url.split("#")[0]).then((x) => { const r = jsToCsv(x); return { ...r, version: r.version ? `jsonstat:${js.office}:${js.table}:${r.version}` : null }; }) : wb ? wbFetchCsv(d.url, getSourceJSON) : cbsFetchCsv(d.url, getSourceJSON))
         .catch((err) => { throw Object.assign(new Error(`data '${d.name}': ${err.message}`), { blocked: err.kind === "blocked" ? d.name : undefined }); });
-      const put = await S.cache.put(d.url, new File([got.csv], got.file ?? `${(js ?? cbsRefOf(d.url)).table}.csv`, { type: got.type ?? "text/csv" }), { fingerprint: e.fingerprint || got.version || "", keep });
+      const put = await S.cache.put(d.url, new File([got.csv], got.file ?? `${wb ? wbRefOf(d.url).indicator : (js ?? cbsRefOf(d.url)).table}.csv`, { type: got.type ?? "text/csv" }), { fingerprint: e.fingerprint || got.version || "", keep });
       if (!put.ok) throw new Error(`data '${d.name}': ${put.reason}`);
       if (!e.fingerprint && put.fingerprint) { e.fingerprint = put.fingerprint; changed = true; }
       log("INFO", "data", `'${d.name}': ${got.rows.toLocaleString("en")} ${paged ? "records" : "figures"} from ${who}, kept on this computer.`);
@@ -5176,17 +5193,17 @@ async function sourceIndex() {
 async function findSourcesForQuestion({ question, extra_words = [], providers = null, limit = 12 }) {
   const idx = await sourceIndex();
   const r = discover(idx, question, { extraWords: extra_words, providers, limit, perProvider: 4 });
-  const lic = (p) => (S.sources?.sources ?? []).find((s) => s.adapter === (p === "CBS" ? "cbs" : `sdmx:${p}`))?.licence ?? "see the catalogue";
+  const lic = (p) => (S.sources?.sources ?? []).find((s) => s.adapter === (p === "CBS" ? "cbs" : p === "WB" ? "worldbank" : `sdmx:${p}`))?.licence ?? "see the catalogue";
   return {
     concepts: r.concepts,
     index_built: idx.built,
     candidates: r.candidates.map((c) => ({ ...c, provider_name: DISCOVER_PROVIDERS[c.provider], licence: lic(c.provider),
-      add_with: c.provider === "CBS" ? { tool: "add_cbs_data", table: c.id } : { tool: "add_sdmx_data", provider: c.provider, flow: c.id, note: "choose a key: the dimensions come from the institute's structure" } })),
+      add_with: c.provider === "CBS" ? { tool: "add_cbs_data", table: c.id } : c.provider === "WB" ? { tool: "add_wb_data", indicator: c.id } : hasCodes(c.provider) ? { tool: "add_sdmx_data", provider: c.provider, flow: c.id, note: "sdmx_table gives its main series and codes" } : { tool: "add_sdmx_data", provider: c.provider, flow: c.id, note: "choose a key: the dimensions come from the institute's structure" } })),
   };
 }
 async function discoverFacts(q) {
   const r = await findSourcesForQuestion({ question: q });
-  if (!r.candidates.length) return { text: `I found no table for “${q}” in the index of Eurostat, the OECD, the ILO and CBS. Name the subject in other words (such as unemployment, wages, prices, emissions), or search the catalogue on the Data page.`, tables: {} };
+  if (!r.candidates.length) return { text: `I found no table for “${q}” in the index of Eurostat, the OECD, the ILO, CBS, the ECB and the World Bank. Name the subject in other words (such as unemployment, wages, prices, emissions), or search the catalogue on the Data page.`, tables: {} };
   const by = [...new Set(r.candidates.map((c) => c.provider_name))];
   return {
     text: `For “${q}” (${r.concepts.join(", ") || "plain words"}) these tables fit best, from ${by.join(", ")}. First per provider: ${by.map((p) => { const c = r.candidates.find((x) => x.provider_name === p); return `${p}: ${c.title} (${c.id})`; }).join("; ")}. The first of each provider is usually its main table. Add one with Add data on the Data page, or ask me to add it.`,
@@ -5217,7 +5234,7 @@ const LIC_TEXT = { A: "Open licence, works straight from the browser", B: "Licen
 // Search the catalogue: words in name, maintainer, themes, protocol and notes; filters as in ADR-0037.
 function findSources({ query = "", theme = "", provider_type = "", licence_class = "", access = "" } = {}) {
   const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
-  const used = new Set(Object.values(S.model?.data ?? {}).map((d) => (d?.sdmx ? `sdmx:${d.sdmx.provider}` : d?.cbs ? "cbs" : "")).filter(Boolean));
+  const used = new Set(Object.values(S.model?.data ?? {}).map((d) => (d?.sdmx ? `sdmx:${d.sdmx.provider}` : d?.cbs ? "cbs" : d?.worldbank ? "worldbank" : "")).filter(Boolean));
   return (S.sources?.sources ?? []).filter((s) => {
     const hay = [s.id, s.name, s.maintainer, s.protocol, s.coverage, s.notes, ...(s.themes ?? [])].join(" ").toLowerCase();
     return words.every((w) => hay.includes(w)) && (!theme || s.themes.includes(theme)) && (!provider_type || s.provider_type === provider_type)
@@ -5240,7 +5257,7 @@ function catalogPanel() {
 }
 function sourceDetail(s) {
   const allowed = S.hosts.allows(s.api);
-  const how = s.adapter?.startsWith("sdmx:") ? sdmxForm(s.adapter.slice(5)) : s.adapter === "cbs" ? cbsForm() : s.adapter?.startsWith("jsonstat:") ? jsonstatForm(s.adapter.slice(9))
+  const how = s.adapter?.startsWith("sdmx:") ? (hasCodes(s.adapter.slice(5)) ? sdmxTableForm(s.adapter.slice(5)) : sdmxForm(s.adapter.slice(5))) : s.adapter === "cbs" ? cbsForm() : s.adapter === "worldbank" ? wbForm() : s.adapter?.startsWith("jsonstat:") ? jsonstatForm(s.adapter.slice(9))
     : `<p class="small">No guided form for this source yet. Take a file or API address from its site and add it under <b>Your own web address</b>.${s.access === "key" ? " It needs a key of your own: do not put a key in a model file that you share." : s.access === "relay" ? " Its host does not let a web page read it: download the file and add it as a file from your computer." : ""}</p>
        <button data-useurl="${esc(s.api)}">Use its address</button>${allowed || s.access !== "direct" ? "" : ` <button data-allowhost="${esc(hostOfURL(s.api))}">Allow ${esc(hostOfURL(s.api))} as a data host</button>`}`;
   return `<h3>${esc(s.name)}</h3><dl class="kv">
@@ -5284,7 +5301,7 @@ async function embedData({ name } = {}) {
   const t = await readHead(d, MAX_TABLE_ROWS + 1, own);
   if (t.rows.length > MAX_TABLE_ROWS) throw new Error(`'${name}' has more than ${MAX_TABLE_ROWS} rows: too large to store in the model file. Filter it in the pipeline instead.`);
   const plain = (v) => (typeof v === "bigint" ? Number(v) : v === undefined ? null : v);
-  const { source, fingerprint, bytes, read_only, columns: _stats, sdmx, cbs, jsonstat, ...keep } = e; // the licence, title and attribution stay
+  const { source, fingerprint, bytes, read_only, columns: _stats, sdmx, cbs, jsonstat, worldbank, ...keep } = e; // the licence, title and attribution stay
   S.model.data[name] = { ...keep, embedded: { columns: t.schema.map((f) => f.name), rows: t.rows.map((r) => r.map(plain)) }, embedded_from: source };
   // The steps that read the file now read the stored table.
   for (const x of readers) { x.module = "io.embedded_source"; x.version = defVersion("io.embedded_source") ?? "1.0.0"; x.params = { data: name }; }
@@ -5326,6 +5343,10 @@ function wireAddWizard() {
       if (c.provider === "CBS") {
         S.catPick = "cbs";
         try { S.cbsForm = { q: c.id, found: [], table: await cbsTable(c.id), sel: {} }; } catch (e) { wizMsg(e.message, true); }
+      } else if (c.provider === "WB") { S.catPick = "worldbank"; S.wbForm = { q: c.id, found: [{ indicator: c.id, title: c.title }], pick: { indicator: c.id, title: c.title } }; }
+      else if (hasCodes(c.provider)) {
+        S.catPick = c.provider.toLowerCase();
+        try { wizMsg("Reading the codes of the dataflow; this can take a minute…"); await openSdmxTable(c.provider, c.id); wizMsg(""); } catch (e) { wizMsg(e.message, true); }
       } else { S.catPick = c.provider.toLowerCase() === "estat" ? "estat" : c.provider.toLowerCase(); S.sdmxPrefill = { provider: c.provider, flow: c.id, name: c.id.split(/[,@]/).filter(Boolean).slice(-2, -1)[0]?.toLowerCase() ?? "" }; }
       renderData();
       $("cat-detail")?.scrollIntoView({ block: "nearest" });
@@ -5333,6 +5354,8 @@ function wireAddWizard() {
     if ($("sx-prov")) wireSdmxForm();
     if ($("cbs-q")) wireCbsForm();
     if ($("js-go")) wireJsonstatForm();
+    if ($("wb-q")) wireWbForm();
+    if ($("st-q")) wireSdmxTableForm();
   }
   $("add-go")?.addEventListener("click", () => addData($("add-name").value.trim(), $("add-src").value.trim()).then(() => { S.dataView.add = false; renderData(); }).catch((e) => { $("add-msg").textContent = e.message; $("add-msg").className = "small status-bad"; }));
   $("from-go")?.addEventListener("click", () => listFromQs($("from-qs").value.trim()));
@@ -5481,6 +5504,203 @@ async function addCbsData({ name, table, filter = {}, measures, title }) {
   const ref = { table, filter, ...(measures?.length ? { measures } : {}) };
   return addData(name, null, cbsEntry(ref, { title: title || `CBS ${table}` }), { lenient: true });
 }
+// --- World Bank: search an indicator in the index, choose countries and years, preview, add.
+async function wbSearch(words) {
+  const idx = await sourceIndex(), found = searchIndicators(idx, words);
+  if (found.length) return found;
+  return discover(idx, String(words ?? ""), { providers: ["WB"], perProvider: 15, limit: 15 }).candidates.map((c) => ({ indicator: c.id, title: c.title }));
+}
+async function wbCountries() {
+  S.wbCountries ??= getSourceJSON(wbCountriesUrl()).then(wbCountriesOf).catch((e) => { S.wbCountries = null; throw e; });
+  return S.wbCountries;
+}
+// ISO codes from codes or English names ("NLD", "nl", "Netherlands", "World"); an unknown one is said, not skipped.
+async function wbCodes(countries) {
+  const want = [].concat(countries ?? []).flatMap((c) => String(c).split(/[;]/)).map((c) => c.trim()).filter(Boolean);
+  if (!want.length || want.some((c) => /^all$/i.test(c))) return [];
+  const list = await wbCountries();
+  return want.map((w) => {
+    const u = w.toUpperCase(), hit = list.find((c) => c.code === u || c.code2 === u) ?? list.find((c) => c.name.toUpperCase() === u);
+    if (!hit) throw new Error(`'${w}' is no country or region of the World Bank; give an ISO code such as NLD, or WLD for the world`);
+    return hit.code;
+  });
+}
+async function wbIndicator(id) {
+  const rec = wbAnswerOf(await getSourceJSON(wbIndicatorUrl(id)))[1][0] ?? {};
+  return { indicator: rec.id ?? id, title: String(rec.name ?? id).trim(), database: rec.source?.value ?? "", definition: String(rec.sourceNote ?? "").trim(), origin: String(rec.sourceOrganization ?? "").trim() };
+}
+async function wbPreview({ indicator, countries, start, end } = {}) {
+  const info = await wbIndicator(indicator), codes = await wbCodes(countries);
+  const lic = wbLicenceOf(await sourceIndex(), info.indicator);
+  const url = worldBankEntry({ indicator: info.indicator, countries: codes, start, end }).source.split("#")[0].replace(/per_page=\d+/, "per_page=100");
+  const [head, recs] = wbAnswerOf(await getSourceJSON(url));
+  const rows = wbRowsOf(recs, await wbCountries()), cols = ["ref_area", "country", "year", "value"].map((c) => WB_COLUMNS.indexOf(c));
+  const short = (t, n) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  return { indicator: info.indicator, title: info.title, database: info.database, updated: head.lastupdated, licence: lic.licence, ...(lic.restricted ? { warning: "Restricted licence: it may forbid commercial use." } : {}), definition: short(info.definition, 220), origin: short(info.origin, 100),
+    figures: Number(head.total), rows: { columns: ["ref_area", "country", "year", "value"], rows: rows.slice(0, 10).map((r) => cols.map((i) => r[i])), num_rows: rows.length } };
+}
+async function addWbData({ name, indicator, countries, start, end, title } = {}) {
+  const info = await wbIndicator(indicator), codes = await wbCodes(countries);
+  const lic = wbLicenceOf(await sourceIndex(), info.indicator);
+  await addData(name, null, worldBankEntry({ indicator: info.indicator, countries: codes, start, end }, { title: title || info.title, licence: lic.licence, definition: { measure: info.title, ...(info.definition ? { notes: info.definition.slice(0, 400) } : {}) } }), { lenient: true });
+  if (lic.restricted || !lic.checked) log("WARN", "data", `'${name}': licence ${lic.licence}. Check it before you publish or sell anything made with these figures.`);
+  return { ok: true, name, title: title || info.title, licence: lic.licence };
+}
+function wbForm() {
+  const f = S.wbForm ??= { q: "", found: [], pick: null };
+  return `<h3>A World Bank indicator</h3><div class="addform"><input id="wb-q" type="search" placeholder="words in the title (English), such as life expectancy, or an id such as SP.POP.TOTL" aria-label="Search World Bank indicators" value="${esc(f.q)}"><button id="wb-find">Search</button></div>
+    ${f.found.length ? `<ul class="catlist">${f.found.map((x) => `<li><button data-wb="${esc(x.indicator)}" aria-pressed="${x.indicator === f.pick?.indicator}"><b>${esc(x.title)}</b><small>${esc(x.indicator)}</small></button></li>`).join("")}</ul>` : ""}
+    ${f.pick ? `<h4>${esc(f.pick.title)} <span class="mono small">${esc(f.pick.indicator)}</span></h4>
+      <div class="addform"><input id="wb-countries" placeholder="countries: NLD; DEU; World (empty = all)" aria-label="Countries, separated by ;" value="${esc(f.countries ?? "")}"><input id="wb-start" placeholder="from year" aria-label="From year" size="8" value="${esc(f.start ?? "")}"><input id="wb-end" placeholder="to year" aria-label="To year" size="8" value="${esc(f.end ?? "")}">
+      <input id="wb-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(f.name ?? `wb_${f.pick.indicator.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`)}"><button id="wb-preview">Preview</button><button id="wb-add">Add</button></div>
+      <div id="wb-prev">${f.preview ?? ""}</div><p class="small">Licence: ${esc(f.licence ?? "CC BY 4.0")}, Source: World Bank. Regions and income groups are rows too; the column is_aggregate tells them apart.</p>` : ""}`;
+}
+function wireWbForm() {
+  const f = S.wbForm;
+  const keep = () => { for (const k of ["countries", "start", "end", "name"]) f[k] = $(`wb-${k}`).value.trim(); return { indicator: f.pick.indicator, countries: f.countries, start: f.start, end: f.end }; };
+  $("wb-find").onclick = async () => {
+    f.q = $("wb-q").value.trim();
+    try { wizMsg("Searching the indicators…"); f.found = await wbSearch(f.q); f.pick = null; f.preview = ""; wizMsg(`${f.found.length} indicator(s) found.`); renderData(); } catch (e) { wizMsg(e.message, true); }
+  };
+  document.querySelectorAll("[data-wb]").forEach((b) => (b.onclick = async () => {
+    f.pick = f.found.find((x) => x.indicator === b.dataset.wb); f.name = undefined; f.preview = "";
+    f.licence = wbLicenceOf(await sourceIndex(), f.pick.indicator).licence;
+    renderData();
+  }));
+  $("wb-preview")?.addEventListener("click", async () => {
+    const ref = keep();
+    try {
+      wizMsg("Asking the World Bank…");
+      const r = await wbPreview(ref);
+      f.licence = r.licence;
+      f.preview = `<p class="small">${esc(r.definition)} <span class="muted">${esc(r.database)}, updated ${esc(r.updated ?? "")}.</span></p>${r.rows.rows.length ? `<table class="grid"><tr>${r.rows.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>${r.rows.rows.map((x) => `<tr>${x.map((v, i) => `<td${i === 3 ? " class=\"n\"" : ""}>${esc(v)}</td>`).join("")}</tr>`).join("")}</table>` : `<p class="small muted">No figures for this choice.</p>`}`;
+      wizMsg(""); renderData();
+    } catch (e) { wizMsg(e.message, true); }
+  });
+  $("wb-add")?.addEventListener("click", () => {
+    const ref = keep();
+    addWbData({ ...ref, name: f.name }).then(() => { S.dataView.add = false; renderData(); }).catch((e) => wizMsg(e.message, true));
+  });
+}
+// --- An SDMX institute whose codes can be read (the ECB): search a dataflow, choose codes, preview, add.
+async function sdmxSearch(provider, words) {
+  const p = String(provider).toUpperCase(), idx = await sourceIndex();
+  profileOf(p);
+  if (!(idx.items ?? []).some((r) => r[0] === p)) throw new Error(`the dataflows of ${p} are not in the search index; use find_sources_for_question for the institutes that are`);
+  const ws = String(words ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const all = idx.items.filter((r) => r[0] === p && ws.every((w) => `${r[1]} ${r[2]}`.toLowerCase().includes(w))).map((r) => ({ flow: r[1], title: r[2] }));
+  if (all.length) return all.slice(0, 25);
+  return discover(idx, String(words ?? ""), { providers: [p], perProvider: 15, limit: 15 }).candidates.map((c) => ({ flow: c.id, title: c.title }));
+}
+async function sdmxText(url, what) {
+  let r;
+  try { r = await fetchSource(url); }
+  catch (e) { if (e.kind === "blocked") throw Object.assign(new Error(`${what}: no answer. The institute has nothing under this dataflow or key, or it did not answer this time.`), { kind: "blocked" }); throw e; }
+  if (!r.ok) throw new Error(`${what}: ${explainFetch(null, { url, status: r.status }).message}`);
+  return r.text();
+}
+async function sdmxTable(provider, flow) {
+  const p = String(provider).toUpperCase(), f = String(flow ?? "").trim(), k = `${p}:${f}`;
+  if (!hasCodes(p)) return { flow: f, title: f, dims: dimensionsOf(await sdmxText(structureUrl({ provider: p, flow: f }), `${p} ${f}`)).map((id) => ({ id, codes: [] })) };
+  S.sdmxTables ??= {};
+  S.sdmxTables[k] ??= sdmxText(sdmxCodesUrl({ provider: p, flow: f }), `${p} ${f}`).then((x) => ({ flow: f, ...sdmxTableOf(x) })).catch((e) => { delete S.sdmxTables[k]; throw e; });
+  return S.sdmxTables[k];
+}
+// For the assistant: the main series, and per dimension a few codes; with dim (and words) the codes of one dimension.
+async function sdmxTableFacts({ provider = "ECB", flow, dim, words, key, filter } = {}) {
+  if (!dim && (key || Object.keys(filter ?? {}).length)) return sdmxPreview({ provider, flow, key, filter });
+  const p = String(provider).toUpperCase(), t = await sdmxTable(p, flow);
+  if (dim) {
+    const d = t.dims.find((x) => x.id === String(dim).toUpperCase());
+    if (!d) throw new Error(`${t.flow} has no dimension ${dim}; dimensions: ${t.dims.map((x) => x.id).join(", ")}`);
+    const ws = String(words ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    const hit = d.codes.filter((c) => ws.every((w) => `${c.id} ${c.title}`.toLowerCase().includes(w)));
+    return { dimension: d.id, found: hit.length, codes: hit.slice(0, 12).map((c) => `${c.id} = ${c.title}`) };
+  }
+  const main = profileOf(p).main?.[t.flow] ?? [];
+  return { flow: t.flow, title: t.title, key_order: t.dims.map((d) => d.id).join("."), ...(main.length ? { main_series: main.map(([k, x]) => `${k} = ${x}`) } : {}),
+    dimensions: t.dims.map((d) => `${d.id} (${d.codes.length} codes)${d.codes.length ? `: ${d.codes.slice(0, 3).map((c) => `${c.id} ${c.title}`.slice(0, 40)).join("; ")}` : ""}`) };
+}
+// {provider, flow, key} from a key, or from a filter {dimension: [codes]}.
+async function sdmxRef({ provider = "ECB", flow, key, filter, start }) {
+  const p = String(provider).toUpperCase(), chosen = filter && Object.keys(filter).length > 0;
+  profileOf(p);
+  const t = chosen || (hasCodes(p) && key) ? await sdmxTable(p, flow) : null, dims = t?.dims.map((d) => d.id) ?? null;
+  if (chosen) {
+    filter = Object.fromEntries(Object.entries(filter).map(([d, c]) => [d.toUpperCase(), [].concat(c).map(String)]));
+    for (const d of t.dims) for (const c of filter[d.id] ?? []) if (d.codes.length && !d.codes.some((x) => x.id === c)) throw new Error(`${d.id} has no code '${c}'; sdmx_table with dim ${d.id} and words finds codes`);
+  }
+  const k = chosen ? buildKey(dims, filter) : key || "all";
+  if (dims && k !== "all" && k.split(".").length !== dims.length) throw new Error(`the key '${k}' has ${k.split(".").length} part(s), ${t.flow} has ${dims.length} dimensions: ${dims.join(".")}`);
+  const keep = dims ? keepOf(dims, k) : [];
+  return { dims, ref: { provider: p, flow, key: k, ...(start ? { start: String(start) } : {}), ...(keep.length ? { keep } : {}) } };
+}
+async function sdmxPreview(p) {
+  const { ref } = await sdmxRef(p), dims = (await sdmxTable(ref.provider, ref.flow)).dims.map((d) => d.id);
+  if (ref.key === "all" || /^\.*$/.test(ref.key)) throw new Error(`choose codes for at least one dimension (${dims.join(", ")}); the whole dataflow is too much to ask for`);
+  const list = sdmxSeriesOf(await sdmxText(sdmxPreviewUrl(ref), `${ref.provider} ${ref.flow} ${ref.key}`), dims);
+  return { flow: ref.flow, key: ref.key, licence: sdmxEntry(ref).licence, series: list.length, rows: { columns: ["key", "title", "last_period", "last_value", "unit"], rows: list.slice(0, 10).map((x) => [x.key, x.title.slice(0, 110), x.period, x.value, x.unit]), num_rows: list.length } };
+}
+async function addSdmxData({ name, provider, flow, key, filter, start, title } = {}) {
+  const { ref } = await sdmxRef({ provider, flow, key, filter, start });
+  const main = profileOf(ref.provider).main?.[ref.flow]?.find(([k]) => k === ref.key)?.[1];
+  const entry = sdmxEntry(ref, title || main ? { title: title || `${profileOf(ref.provider).name}: ${main}` } : {});
+  await addData(name, null, entry, { lenient: true });
+  if (profileOf(ref.provider).thirdParty?.(ref.flow, ref.key)) log("WARN", "data", `'${name}': ${entry.licence}. Check it before you publish or sell anything made with these figures.`);
+  return { ok: true, name, licence: entry.licence };
+}
+async function openSdmxTable(provider, flow) {
+  const t = await sdmxTable(provider, flow);
+  S.stForm = { provider, q: flow, found: S.stForm?.provider === provider ? S.stForm.found : [], table: t, sel: {} };
+}
+function sdmxTableForm(provider) {
+  const p = PROFILES[provider], f = S.stForm?.provider === provider ? S.stForm : (S.stForm = { provider, q: "", found: [], table: null, sel: {} });
+  const main = f.table ? p.main?.[f.table.flow] ?? [] : [];
+  const dimSel = (d) => `<label class="small cbsdim">${esc(d.id)} <span class="muted">(${d.codes.length})</span><select multiple size="${Math.min(6, Math.max(2, d.codes.length))}" data-stdim="${esc(d.id)}" aria-label="${esc(d.id)}: codes to keep (none = all)">${d.codes.map((x) => `<option value="${esc(x.id)}"${(f.sel?.[d.id] ?? []).includes(x.id) ? " selected" : ""}>${esc(x.title)} [${esc(x.id)}]</option>`).join("")}</select></label>`;
+  return `<h3>A dataflow of the ${esc(p.name)}</h3><div class="addform"><input id="st-q" type="search" placeholder="subject (such as exchange rate, mortgage), or a dataflow id such as EXR" aria-label="Search dataflows" value="${esc(f.q)}"><button id="st-find">Search</button></div>
+    ${f.found.length ? `<ul class="catlist">${f.found.map((x) => `<li><button data-st="${esc(x.flow)}" aria-pressed="${x.flow === f.table?.flow}"><b>${esc(x.title)}</b><small>${esc(x.flow)}</small></button></li>`).join("")}</ul>` : ""}
+    ${f.table ? `<h4>${esc(f.table.title)} <span class="mono small">${esc(f.table.flow)}</span></h4>
+      ${main.length ? `<p class="small">Main series: ${main.map(([k, x]) => `<button data-stmain="${esc(k)}">${esc(x)}</button>`).join(" ")}</p>` : ""}
+      <p class="small muted">Choose codes per dimension. Not every combination exists: Preview shows the series that do. Hold Ctrl or Shift to choose more.</p>
+      <div class="cbsdims">${f.table.dims.map(dimSel).join("")}</div>
+      <div class="addform"><input id="st-start" placeholder="from year (optional)" aria-label="Start period" size="8" value="${esc(f.start ?? "")}"><input id="st-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(f.name ?? `${provider.toLowerCase()}_${f.table.flow.toLowerCase()}`)}"><button id="st-preview">Preview</button><button id="st-add">Add</button></div>
+      <div id="st-prev">${f.preview ?? ""}</div><p class="small">Licence: ${esc(p.licence)}, ${esc(p.attribution)}.</p>` : ""}`;
+}
+function wireSdmxTableForm() {
+  const f = S.stForm;
+  const keep = () => {
+    f.sel = {};
+    document.querySelectorAll("[data-stdim]").forEach((s) => { const v = [...s.selectedOptions].map((o) => o.value); if (v.length) f.sel[s.dataset.stdim] = v; });
+    f.name = $("st-name").value.trim(); f.start = $("st-start").value.trim();
+    return { provider: f.provider, flow: f.table.flow, filter: f.sel };
+  };
+  $("st-find").onclick = async () => {
+    f.q = $("st-q").value.trim();
+    try { wizMsg("Searching…"); f.found = await sdmxSearch(f.provider, f.q); f.table = null; wizMsg(`${f.found.length} dataflow(s) found.`); renderData(); } catch (e) { wizMsg(e.message, true); }
+  };
+  document.querySelectorAll("[data-st]").forEach((b) => (b.onclick = async () => {
+    try { wizMsg("Reading the codes of the dataflow; this can take a minute…"); await openSdmxTable(f.provider, b.dataset.st); wizMsg(""); renderData(); } catch (e) { wizMsg(e.message, true); }
+  }));
+  document.querySelectorAll("[data-stmain]").forEach((b) => (b.onclick = () => {
+    keep();
+    f.sel = Object.fromEntries(b.dataset.stmain.split(".").map((c, i) => [f.table.dims[i].id, [c]]));
+    f.preview = ""; renderData();
+  }));
+  $("st-preview")?.addEventListener("click", async () => {
+    const ref = keep();
+    try {
+      wizMsg(`Asking the ${PROFILES[f.provider].name}…`);
+      const r = await sdmxPreview(ref);
+      f.preview = `<p class="small">${r.series} series${r.series > 10 ? ", the first 10" : ""}. Licence: ${esc(r.licence)}.</p><table class="grid"><tr><th>Series</th><th>Key</th><th>Last period</th><th>Value</th></tr>${r.rows.rows.map(([k, t, pe, v, u]) => `<tr><td>${esc(t)}</td><td class="mono">${esc(k)}</td><td>${esc(pe)}</td><td class="n">${esc(v ?? "")} ${esc(u)}</td></tr>`).join("")}</table>`;
+      wizMsg(""); renderData();
+    } catch (e) { wizMsg(e.message, true); }
+  });
+  $("st-add")?.addEventListener("click", () => {
+    const ref = keep();
+    if (!Object.keys(ref.filter).length) { wizMsg("Choose codes for at least one dimension first.", true); return; }
+    addSdmxData({ ...ref, name: f.name, start: f.start }).then(() => { S.dataView.add = false; renderData(); }).catch((e) => wizMsg(e.message, true));
+  });
+}
 // Remove a dataset from the model (the original file stays). The last removed one
 // can be put back; steps that read it show a red ! until then.
 function removeData(name) {
@@ -5522,8 +5742,8 @@ function dataTools(d) {
 // (.xlsx, A6) or CSV. {module, params}: the params besides data/path.
 function sourceStepFor(d) {
   const p = String(d.path ?? d.source ?? "");
-  if (S.model?.data?.[d.name]?.sdmx || d.sdmx) return { module: "io.sdmx_source", params: {} };
-  if (isCbs(p) || isJsonStat(p)) return { module: "io.csv_source", params: {} }; // the long CSV made in this page
+  if (S.model?.data?.[d.name]?.sdmx || d.sdmx) { const keep = (S.model?.data?.[d.name]?.sdmx ?? d.sdmx).keep; return { module: "io.sdmx_source", params: keep?.length ? { keep } : {} }; }
+  if (isCbs(p) || isJsonStat(p) || isWorldBank(p)) return { module: "io.csv_source", params: {} }; // the long CSV made in this page
   if (isOData(p)) return { module: "io.odata_source", params: {} }; // all pages, stored as one JSON file (A19)
   if (isPaged(p) || /\.(json|jsonl|ndjson)$/i.test(p.split("?")[0])) return { module: "io.json_source", params: {} };
   if (/\.parquet$/i.test(p)) return { module: "io.parquet_source", params: {} };
@@ -5565,7 +5785,7 @@ async function addData(name, src, entry = null, { lenient = false } = {}) {
     const s = String(entry.source);
     if (!isRemote(s) && (/^[a-z]+:/i.test(s) || s.startsWith("/") || s.split(/[\\/]/).includes(".."))) throw new Error("Give a path relative to the workspace root (without ..) or an https:// address.");
     let r, why = "";
-    try { r = isRemote(s) ? (isSdmx(s) || isCbs(s) || isJsonStat(s) || isPaged(s) ? { ok: true, headers: new Headers() } : await fetchSource(s, { method: "HEAD" })) : await fetch(new URL(s, WORKSPACE), { method: "HEAD", cache: "no-store" }); }
+    try { r = isRemote(s) ? (isSdmx(s) || isCbs(s) || isJsonStat(s) || isPaged(s) || isWorldBank(s) ? { ok: true, headers: new Headers() } : await fetchSource(s, { method: "HEAD" })) : await fetch(new URL(s, WORKSPACE), { method: "HEAD", cache: "no-store" }); }
     catch (err) { if (err.kind === "not_allowed" || !lenient) throw err; r = { ok: false, status: 0, headers: new Headers() }; why = `${s}: ${err.message}`; }
     why ||= r.ok ? "" : `${s}: ${isRemote(s) ? explainFetch(null, { url: s, status: r.status }).message : `HTTP ${r.status}${r.status === 404 ? " (not found)" : ""}`}`;
     if (why && !lenient) throw new Error(why);
@@ -5960,6 +6180,7 @@ function sourceLabel(n) {
   if (!d) return n;
   if (d.sdmx) return PROFILES[d.sdmx.provider]?.name?.replace(/ \(.*\)$/, "") ?? d.sdmx.provider;
   if (d.cbs) return "CBS";
+  if (d.worldbank) return "World Bank";
   if (d.jsonstat) return JSONSTAT_OFFICES[d.jsonstat.office]?.name ?? d.jsonstat.office;
   return d.title?.split(",")[0] || n;
 }
