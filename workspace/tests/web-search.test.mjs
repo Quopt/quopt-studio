@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import { gdeltTime, gdeltUrl, gdeltResults, wikiUrl, wikiResults, customUrl, customResults, WEB_HOSTS,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataDate, wikidataFacts, wikidataLabelIds, wikidataResult,
-  doiOf, crossrefDoiUrl, crossrefSearchUrl, crossrefWork, crossrefResults } from "../web-search.js";
+  doiOf, crossrefDoiUrl, crossrefSearchUrl, crossrefWork, crossrefResults, dataciteDoiUrl, dataciteWork, doajSearchUrl, doajResults } from "../web-search.js";
 
 assert.equal(gdeltTime("2020"), "20200101000000");
 assert.equal(gdeltTime("2020", true), "20201231235959");
@@ -42,7 +42,7 @@ assert.equal(customUrl("https://search.example.org/search?format=json&q={q}", "a
 assert.equal(customUrl("http://insecure.example/{q}", "x"), null, "only https");
 assert.equal(customUrl("", "x"), null);
 assert.equal(customResults({ results: [{ title: "T", url: "https://x.example", content: "c" }] }, "q").results[0].excerpt, "c");
-assert.deepEqual(WEB_HOSTS, ["api.gdeltproject.org", "en.wikipedia.org", "nl.wikipedia.org", "www.wikidata.org", "api.crossref.org", "ec.europa.eu"]);
+assert.deepEqual(WEB_HOSTS, ["api.gdeltproject.org", "en.wikipedia.org", "nl.wikipedia.org", "www.wikidata.org", "api.crossref.org", "api.datacite.org", "doaj.org", "ec.europa.eu"]);
 
 // Eurostat Statistics Explained (answers as seen on 2026-12-22).
 assert.equal(new URL(explainedSearchUrl("unemployment rate")).searchParams.get("srnamespace"), "0|100", "the glossary is namespace 100");
@@ -84,4 +84,17 @@ assert.match(crossrefWork({ message: work }, work.DOI).text, /exists.*“Molecul
 assert.equal(crossrefWork(null, "10.1/x").found, false);
 assert.match(crossrefResults({ message: { items: [work] } }, "dna").text, /not by quality/);
 assert.match(crossrefResults({}, "dna").text, /No article/);
-console.log("web-search: addresses and cited results for GDELT, Wikipedia, Statistics Explained, Wikidata, Crossref and an own search engine ok");
+assert.match(crossrefWork({ message: work }, work.DOI).text, /not that its content is right/);
+
+// DataCite: the DOI of a dataset or program; DOAJ: open access articles.
+assert.equal(dataciteDoiUrl("10.5281/zenodo.3509134"), "https://api.datacite.org/dois/10.5281%2Fzenodo.3509134");
+const dw = dataciteWork({ data: { attributes: { doi: "10.5281/zenodo.3509134", titles: [{ title: "pandas-dev/pandas: Pandas" }], creators: [{ name: "The pandas development team" }], publisher: "Zenodo", publicationYear: 2026, types: { resourceTypeGeneral: "Software" } } } }, "10.5281/zenodo.3509134");
+assert.match(dw.text, /exists \(DataCite, software\).*Zenodo, 2026.*not that its content is right/);
+assert.match(dataciteWork(null, "10.1/x").text, /Neither Crossref nor DataCite/);
+assert.equal(doajSearchUrl("COVID-19: effect (review) a/b?", 50), "https://doaj.org/api/search/articles/covid%20AND%2019%20AND%20effect%20AND%20review%20AND%20a%20AND%20b?pageSize=5", "no signs its query language refuses");
+assert.equal(doajSearchUrl("?!"), "");
+const dr = doajResults({ results: [{ bibjson: { title: "Can the Phillips curve be applied?", author: [{ name: "A. Jansen" }], year: "2023", journal: { title: "J" }, identifier: [{ type: "doi", id: "10.1/abc" }], abstract: "Secret text" } }] }, "Phillips curve");
+assert.match(dr.text, /DOAJ.*paywall.*prove nothing yet.*Phillips curve be applied.*10\.1\/abc/);
+assert.ok(!dr.text.includes("Secret text"), "abstracts can be copyrighted: not used");
+assert.match(doajResults({}, "x").text, /No article/);
+console.log("web-search: addresses and cited results for GDELT, Wikipedia, Statistics Explained, Wikidata, Crossref, DataCite, DOAJ and an own search engine ok");

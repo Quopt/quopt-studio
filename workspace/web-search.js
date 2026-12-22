@@ -24,8 +24,9 @@
 //                     official definition of a statistical term (CC BY 4.0)
 //   check_fact      Wikidata (origin=*): one property of one subject, with the date and
 //                     the source of the value (CC0)
-//   check_paper  Crossref: does a DOI exist, or articles on a subject (public
-//                     metadata; abstracts are not asked for, they keep their copyright)
+//   check_paper  does a DOI exist: Crossref, then DataCite (datasets, software); or
+//                     articles on a subject: DOAJ (open access journals), Crossref for all
+//                     journals (public metadata; abstracts are not used, they can be copyrighted)
 //   web_search        a search engine the installation configures (SITE.webSearch,
 //                     a URL with {q}, e.g. a SearXNG with format=json)
 
@@ -33,8 +34,10 @@ export const GDELT_HOST = "api.gdeltproject.org";
 export const wikiHost = (lang) => `${/^[a-z]{2,3}$/.test(lang) ? lang : "en"}.wikipedia.org`;
 export const WIKIDATA_HOST = "www.wikidata.org";
 export const CROSSREF_HOST = "api.crossref.org";
+export const DATACITE_HOST = "api.datacite.org";
+export const DOAJ_HOST = "doaj.org";
 export const EXPLAINED_HOST = "ec.europa.eu"; // Eurostat's host: a trusted data host already
-export const WEB_HOSTS = [GDELT_HOST, wikiHost("en"), wikiHost("nl"), WIKIDATA_HOST, CROSSREF_HOST, EXPLAINED_HOST];
+export const WEB_HOSTS = [GDELT_HOST, wikiHost("en"), wikiHost("nl"), WIKIDATA_HOST, CROSSREF_HOST, DATACITE_HOST, DOAJ_HOST, EXPLAINED_HOST];
 
 const clip = (s, n) => { const t = String(s ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 // "2020", "2020-03" or "2020-03-15" -> GDELT's YYYYMMDDHHMMSS (start or end of that period).
@@ -134,7 +137,8 @@ export function wikidataResult({ subject, property, facts, labels }) {
     results: [{ title: `${property.label} of ${subject.label}`, excerpt: lines[0], date: facts[0]?.date ?? "", url }] };
 }
 
-// ---- Crossref: publications
+// ---- Crossref, DataCite and DOAJ: publications. They say that a publication exists, not that it is right.
+const EXISTS_ONLY = "This says that it exists, not that its content is right.";
 // "https://doi.org/10.1038/171737a0" or "doi:10.1038/171737a0" -> "10.1038/171737a0"; null when it is no DOI.
 export function doiOf(s) {
   const m = /^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)?(10\.\d{4,9}\/\S+)$/i.exec(String(s ?? "").trim());
@@ -148,13 +152,37 @@ const publication = (w) => {
     date: String(w.issued?.["date-parts"]?.[0]?.[0] ?? ""), cited: w["is-referenced-by-count"] ?? 0, url: `https://doi.org/${w.DOI}` };
 };
 export function crossrefWork(json, doi) {
-  if (!json?.message) return { found: false, text: `Crossref has no publication with DOI ${doi}. The reference may be wrong; a few publishers register their DOIs elsewhere (such as DataCite).`, results: [] };
+  if (!json?.message) return { found: false, text: `Crossref has no publication with DOI ${doi}.`, results: [] };
   const p = publication(json.message);
-  return { found: true, text: `DOI ${doi} exists (Crossref): “${p.title}”${p.authors ? `, ${p.authors}` : ""}${p.journal ? `, ${p.journal}` : ""}${p.date ? `, ${p.date}` : ""}; cited ${p.cited} times. ${p.url}`, results: [p] };
+  return { found: true, text: `DOI ${doi} exists (Crossref): “${p.title}”${p.authors ? `, ${p.authors}` : ""}${p.journal ? `, ${p.journal}` : ""}${p.date ? `, ${p.date}` : ""}; cited ${p.cited} times. ${EXISTS_ONLY} ${p.url}`, results: [p] };
+}
+// DataCite registers the DOIs of datasets, software and reports (Zenodo, 4TU, DANS), without checking their content.
+export const dataciteDoiUrl = (doi) => `https://${DATACITE_HOST}/dois/${encodeURIComponent(doi)}`;
+export function dataciteWork(json, doi) {
+  const a = json?.data?.attributes;
+  if (!a) return { found: false, text: `Neither Crossref nor DataCite has DOI ${doi}, so the reference may be wrong. A few publishers register their DOIs elsewhere.`, results: [] };
+  const who = (a.creators ?? []).map((c) => c.familyName ?? c.name).filter(Boolean);
+  const p = { title: clip(plain(a.titles?.[0]?.title ?? "(no title)"), 140), authors: clip(who.length > 2 ? `${who[0]} et al.` : who.join(" and "), 80), journal: clip(typeof a.publisher === "string" ? a.publisher : a.publisher?.name, 60),
+    kind: String(a.types?.resourceTypeGeneral ?? "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(), date: String(a.publicationYear ?? ""), url: `https://doi.org/${a.doi ?? doi}` };
+  return { found: true, text: `DOI ${doi} exists (DataCite${p.kind ? `, ${p.kind}` : ""}): “${p.title}”${p.authors ? `, ${p.authors}` : ""}${p.journal ? `, ${p.journal}` : ""}${p.date ? `, ${p.date}` : ""}. ${EXISTS_ONLY} ${p.url}`, results: [p] };
 }
 export function crossrefResults(json, words) {
   const results = (json?.message?.items ?? []).map(publication);
   return { text: results.length ? `${results.length} article(s) for “${words}” (Crossref; the order is by matching words, not by quality, and only the titles were read): ${results.map((p) => `“${p.title}”${p.authors ? `, ${p.authors}` : ""}${p.date ? `, ${p.date}` : ""}, cited ${p.cited} times, ${p.url}`).join("; ")}` : `No article found for “${words}” in Crossref.`, results };
+}
+// DOAJ: articles of open access journals that it checked. Every word must occur; its query
+// language refuses signs such as "/" and "?", so only letters and digits go in ("" without any).
+export function doajSearchUrl(words, max = 4) {
+  const terms = String(words ?? "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return terms.length ? `https://${DOAJ_HOST}/api/search/articles/${encodeURIComponent(terms.join(" AND "))}?pageSize=${Math.min(5, Math.max(1, Number(max) || 4))}` : "";
+}
+export function doajResults(json, words) {
+  const results = (json?.results ?? []).map(({ bibjson: b = {} }) => {
+    const who = (b.author ?? []).map((a) => a.name).filter(Boolean), doi = (b.identifier ?? []).find((i) => /^doi$/i.test(i.type))?.id;
+    return { title: clip(plain(b.title ?? "(no title)"), 140), authors: clip(who.length > 2 ? `${who[0]} et al.` : who.join(" and "), 80), journal: clip(b.journal?.title, 60), date: String(b.year ?? ""),
+      url: doi ? `https://doi.org/${doi}` : b.link?.find((l) => /^https?:/.test(l.url))?.url ?? "" };
+  });
+  return { text: results.length ? `${results.length} article(s) for “${words}” in open access journals checked by DOAJ (journals behind a paywall are missing; the order is by matching words, and only the titles were read, so they prove nothing yet): ${results.map((p) => `“${p.title}”${p.authors ? `, ${p.authors}` : ""}${p.date ? `, ${p.date}` : ""}${p.url ? `, ${p.url}` : ""}`).join("; ")}` : `No article found for “${words}” in DOAJ.`, results };
 }
 // The installation's own search engine: a URL with {q}; SearXNG's JSON or any {results: [{title, url, content}]}.
 export function customUrl(template, query) {

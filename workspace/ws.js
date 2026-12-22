@@ -28,7 +28,7 @@ import { toolText } from "../llm/context-budget.js";
 import { estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { WEB_HOSTS, GDELT_HOST, gdeltUrl, gdeltResults, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
-  doiOf, crossrefDoiUrl, crossrefSearchUrl, crossrefWork, crossrefResults, WIKIDATA_HOST } from "./web-search.js";
+  doiOf, crossrefDoiUrl, crossrefSearchUrl, crossrefWork, crossrefResults, dataciteDoiUrl, dataciteWork, doajSearchUrl, doajResults, WIKIDATA_HOST } from "./web-search.js";
 import { TERM_PAGES, termMatcher, linkTerms, termExplanation } from "./terms.js";
 import { normCell } from "../llm/legacy-0.1.js";
 import { createPool } from "../editor/pool.js";
@@ -2823,12 +2823,17 @@ const AGENT_HANDLERS = {
     }
     return { results: [], text: props.length ? `Wikidata has no ${props.map((p) => p.label).join(", ")} for ${s.label}${s.description ? ` (${s.description})` : ""}.` : `Wikidata has no property “${property}”. Try a common English name, such as population, area or inception.` };
   },
-  check_paper: async ({ doi = "", words = "", max = 4 } = {}) => {
+  check_paper: async ({ doi = "", words = "", max = 4, all = false } = {}) => {
     if (!webCheck(doi || words)) return WEB_OFF;
+    if (!doi && !all && doajSearchUrl(words)) {
+      const r = doajResults(await webFetch(doajSearchUrl(words, max), "DOAJ"), words);
+      if (r.results.length) return webNote(r, "DOAJ");
+    }
     if (!doi) return webNote(crossrefResults(await webFetch(crossrefSearchUrl(words, max), "Crossref"), words), "Crossref");
     const id = doiOf(doi);
     if (!id) throw new Error(`“${doi}” is no DOI; a DOI looks like 10.1038/171737a0`);
-    return webNote(crossrefWork(await webFetch(crossrefDoiUrl(id), "Crossref", { missing: null }), id), "Crossref");
+    const r = crossrefWork(await webFetch(crossrefDoiUrl(id), "Crossref", { missing: null }), id);
+    return r.found ? webNote(r, "Crossref") : webNote(dataciteWork(await webFetch(dataciteDoiUrl(id), "DataCite", { missing: null }), id), "DataCite");
   },
   web_search: async ({ query } = {}) => {
     if (!webCheck(query)) return WEB_OFF;
@@ -2906,7 +2911,7 @@ function setWebSearch(on) {
   for (const h of webHosts()) { if (on) S.hosts.add(h); else if (S.hosts.added().includes(h)) S.hosts.remove(h); }
   if ($("set-websearch")) $("set-websearch").checked = on;
   log("INFO", "assistant", `web search ${on ? "on: the assistant may send search words to the web search services listed under Help › Privacy (after a reload of the page)" : "off"}`);
-  return { web_search: on, hosts: webHosts(), text: on ? "Web search is on. Reload the page once so the browser may reach GDELT, Wikipedia, Eurostat, Wikidata and Crossref (Help › Privacy lists what each receives)." : "Web search is off: the assistant sends no search words to the web search services." };
+  return { web_search: on, hosts: webHosts(), text: on ? "Web search is on. Reload the page once so the browser may reach GDELT, Wikipedia, Eurostat, Wikidata, Crossref, DataCite and DOAJ (Help › Privacy lists what each receives)." : "Web search is off: the assistant sends no search words to the web search services." };
 }
 // Off, the web tools stay in the loop's catalogue but search nothing: they say
 // so, so the assistant tells the person how to turn it on instead of saying the

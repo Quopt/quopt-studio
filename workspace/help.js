@@ -21,7 +21,7 @@ import { MINIMUM, WEBGPU_FROM } from "./support.js";
 import { CBS_BASE } from "./cbs.js";
 import { PROFILES } from "./sdmx.js";
 import { JSONSTAT_OFFICES, canChoose } from "./jsonstat.js";
-import { GDELT_HOST, WIKIDATA_HOST, CROSSREF_HOST, EXPLAINED_HOST, wikiHost, customUrl, hostOf } from "./web-search.js";
+import { GDELT_HOST, WIKIDATA_HOST, CROSSREF_HOST, DATACITE_HOST, DOAJ_HOST, EXPLAINED_HOST, wikiHost, customUrl, hostOf } from "./web-search.js";
 
 export const EXPERIMENTAL = "Quopt Studio is experimental software. Results can be wrong: check every number that matters against another source or method before you use it.";
 
@@ -44,6 +44,8 @@ export function outsideServices(site = {}) {
     { name: "Eurostat Statistics Explained (definitions)", host: EXPLAINED_HOST, sent: web },
     { name: "Wikidata (facts)", host: WIKIDATA_HOST, sent: web },
     { name: "Crossref (publications)", host: CROSSREF_HOST, sent: `${web}; the DOI you check` },
+    { name: "DataCite (datasets and software)", host: DATACITE_HOST, sent: "The DOI you check, when Crossref does not know it" },
+    { name: "DOAJ (open access articles)", host: DOAJ_HOST, sent: web },
     ...(engine ? [{ name: "The search engine of this website", host: engine, sent: web }] : []),
   ];
 }
