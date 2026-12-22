@@ -2906,7 +2906,7 @@ function setWebSearch(on) {
   for (const h of webHosts()) { if (on) S.hosts.add(h); else if (S.hosts.added().includes(h)) S.hosts.remove(h); }
   if ($("set-websearch")) $("set-websearch").checked = on;
   log("INFO", "assistant", `web search ${on ? "on: the assistant may send search words to the web search services listed under Help › Privacy (after a reload of the page)" : "off"}`);
-  return { web_search: on, hosts: webHosts(), text: on ? "Web search is on. Reload the page once so the browser may reach the web search services (Help › Privacy lists them)." : "Web search is off: the assistant sends no search words to the web search services." };
+  return { web_search: on, hosts: webHosts(), text: on ? "Web search is on. Reload the page once so the browser may reach GDELT, Wikipedia, Eurostat, Wikidata and Crossref (Help › Privacy lists what each receives)." : "Web search is off: the assistant sends no search words to the web search services." };
 }
 // Off, the web tools stay in the loop's catalogue but search nothing: they say
 // so, so the assistant tells the person how to turn it on instead of saying the
