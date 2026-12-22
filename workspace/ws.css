@@ -1105,6 +1105,10 @@ svg.combosvg .ks0{stroke:var(--k0)}svg.combosvg .kf0{fill:var(--k0)}.chlegend i.
 .charts.sz-medium{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(400px,calc(50% - 8px))),1fr))}
 .charts.sz-full{grid-template-columns:minmax(0,1fr)}
 .charts.sz-full svg.combosvg{max-height:560px}
+/* A map in the notebook fills its card; charts of steps that share their rows stand in a cell with their title and source. */
+.chcell{min-width:0}
+.mapcard .mapsvg{max-width:none;max-height:420px}
+.charts.sz-full .mapcard .mapsvg{max-height:640px}
 .minisvg .ygrid{stroke:var(--line2);stroke-width:1}
 svg.combosvg{max-height:420px}
 svg.combosvg .grid{stroke:var(--line2);stroke-width:1;fill:none}

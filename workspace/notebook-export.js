@@ -114,6 +114,16 @@ function htmlTable(columns, rows, total) {
   return `<table><tr>${columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>${shown.map((r) => `<tr>${r.map((v) => `<td${isNum(v) ? ' class="r"' : ""}>${esc(fmtNum(v))}</td>`).join("")}</tr>`).join("")}</table>${(total ?? rows.length) > shown.length ? `<p class="m">${shown.length} of ${total ?? rows.length} rows shown.</p>` : ""}`;
 }
 
+// A chart or map as the page drew it (meta.pictures: {cell number: [{title, size, legend, svg, note, source}]};
+// owner, 2026-12-22). legend and svg are markup of the page's own drawing code; the rest is text.
+const PIC_SIZES = ["small", "medium", "full"];
+const picture = (p) => `<figure class="p-${PIC_SIZES.includes(p.size) ? p.size : "medium"}"><figcaption>${esc(p.title)}</figcaption>${p.legend ?? ""}${p.svg ?? ""}${p.note ? `<p class="m">${esc(p.note)}</p>` : ""}${p.source ? `<p class="m">${esc(p.source)}</p>` : ""}</figure>`;
+const PIC_CSS = () => `${REPORT_SVG_CSS}
+.pics{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;margin:8px 0}.pics figure{margin:0;min-width:0;border:1px solid #eceef1;border-radius:8px;padding:8px;background:#fff;color:#1d232b}.pics figcaption{font-weight:600;font-size:12px;margin-bottom:4px}
+.p-small{grid-column:span 4}.p-medium{grid-column:span 6}.p-full{grid-column:span 12}@media (max-width:700px){.pics figure{grid-column:span 12}}
+.pics svg{width:100%;height:auto;max-width:none;max-height:460px}.pics text{stroke:none}.pics .base{stroke:#dcdfe4}.pics .combosvg .grid,.pics .ygrid{stroke:#eceef1}.pics text.val{font-size:10px;fill:#1d232b}
+.pics .cmp .sc0{stroke:#2457c5}.pics .cmp .sc1{stroke:#c2410c}.pics .cmp .sc2{stroke:#2e9d5b}.pics .cmp .sc3{stroke:#8a5cd1}.chlegend{margin:2px 0 4px}.pics .chlegend svg{width:26px;height:8px}`;
+
 export function toHTML(cells, meta = {}) {
   const title = meta.title || "Quopt Studio notebook";
   const body = [...cells].reverse().map((c) => {
@@ -125,7 +135,9 @@ export function toHTML(cells, meta = {}) {
     if (c.chain?.length) parts.push(`<details><summary>Causes computed from the model's equations</summary><pre>${esc(c.chain.join("\n"))}</pre></details>`);
     for (const s of c.answer?.steps ?? []) parts.push(`<details><summary>Step: ${esc(stepToolName(s))} ${esc(s.variable ?? "")}</summary><pre>${esc((s.lines ?? []).join("\n"))}</pre></details>`);
     if (c.errors) { parts.push(`<ul class="e">${c.errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>`); return `<section>${parts.join("")}</section>`; }
-    for (const ch of c.charts ?? []) {
+    const pics = meta.pictures?.[c.n];
+    if (pics?.length) parts.push(`<div class="pics">${pics.map(picture).join("")}</div>`);
+    else for (const ch of c.charts ?? []) {
       const xs = ch.rows.map((r) => r[0]);
       parts.push(`${ch.title ? `<p class="m">${esc(ch.title)}</p>` : ""}<div class="charts">${ch.cols.map((name, k) => {
         const lab = (ch.labels ?? []).find((l) => l[0] === name);
@@ -150,6 +162,7 @@ table{border-collapse:collapse;font-size:12px;margin:4px 0 8px}th,td{padding:3px
 pre{white-space:pre-wrap;font:12px/1.45 ui-monospace,monospace;background:#f6f8fd;border-radius:6px;padding:8px;margin:4px 0}
 .charts{display:flex;flex-wrap:wrap;gap:8px}svg .t{font-size:11px;fill:#1d232b}svg .n{font-size:9px;fill:#66707c}svg .ax{stroke:#dcdfe4}
 @media (prefers-color-scheme: dark){body{background:#16191e;color:#e6e8eb}section{background:#1f2329;border-color:#30353d}th,td{border-color:#30353d}svg .t{fill:#e6e8eb}svg .ax{stroke:#30353d}}
+${meta.pictures ? PIC_CSS() : ""}
 </style></head><body><main><h1>${esc(title)}</h1><p class="m">${meta.model ? `Model: ${esc(meta.model)}${meta.version ? ` (version ${esc(meta.version)})` : ""}. ` : ""}Exported ${esc(meta.at ?? new Date().toISOString().slice(0, 16).replace("T", " "))} from Quopt Studio. ${cells.length} cell(s), oldest first.</p>
 ${body}
 </main></body></html>

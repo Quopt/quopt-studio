@@ -29,6 +29,10 @@ Almost every year municipalities merge (herindeling). Data of 2023 does not fit 
 
 The boundaries are the generalised CBS gebiedsindelingen, via PDOK, under CC BY 4.0, for 2024–2026. They are simplified for a small screen map, not for measuring areas.
 
+### Size on the page
+
+*chart size* sets how large the map is drawn in the notebook: **small** (side by side), **medium** (two on a row) or **full** (over the full width). The size changes only how the page draws the map, not the figures, so no new run is needed.
+
 ## Worked example
 
 Twelve provinces with values from 49 to 72, plus one code that does not exist (PV99, value 1). With four natural-break classes the outlier 1 forms its own class, and the provinces split in 49–52, 56–63 and 65–72: Noord-Holland (72), Utrecht (70.4) and Zuid-Holland (66.3) are the highest. PV99 is named under the map as not on the 2025 map.

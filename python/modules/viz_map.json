@@ -90,6 +90,15 @@
         "type": "string",
         "default": "",
         "description": "Title above the map."
+      },
+      "chart_size": {
+        "type": "string",
+        "enum": [
+          "small",
+          "medium",
+          "full"
+        ],
+        "description": "Size of the map in the notebook: small = side by side, medium = two on a row, full = over the full width. Empty: medium, on its own row."
       }
     },
     "required": [

@@ -2901,6 +2901,12 @@ const AGENT_HANDLERS = {
     const c = S.cells.find((x) => x.n === Number(n));
     if (!c) throw new Error(`no cell ${n}; list_cells lists them`);
     return { n: c.n, kind: c.kind, at: c.at, question: c.question ?? null, title: c.title ?? null, text: cellPlain(c) || null, chain: c.chain?.slice(0, 8).join("\n") ?? null,
+      ...(c.charts?.length ? { charts: c.charts.map((ch) => ({ step: ch.step, type: ch.type, title: ch.title || null, columns: ch.cols, size: cellChartSize(c, ch.step, ch.size) ?? "auto" })) } : {}),
+      ...(c.maps?.length ? { maps: c.maps.map(mapFacts) } : {}),
+      // The language model reads text, notes and tables: the pictures stand in the notes.
+      ...(c.charts?.length || c.maps?.length ? { notes: [
+        ...(c.charts?.length ? [`Charts (${c.charts.length}): ${c.charts.slice(0, 8).map((ch) => `${ch.step} (${ch.type})`).join(", ")}${c.charts.length > 8 ? ", …" : ""}`] : []),
+        ...(c.maps ?? []).map(mapFacts).map((m) => `Map ${m.step} “${m.title}”: ${m.regions} regions; highest ${m.highest.slice(0, 3).map((r) => `${r.region} ${compactVal(r.value)}`).join(", ")}; lowest ${m.lowest.slice(0, 3).map((r) => `${r.region} ${compactVal(r.value)}`).join(", ")}`)] } : {}),
       tables: Object.fromEntries(Object.entries(c.tables ?? {}).slice(0, 2)), errors: c.errors ?? null };
   },
   read_variants: () => {
@@ -3198,10 +3204,14 @@ const AGENT_HANDLERS = {
     return { web_search: webOn(), sources: list, text: `Web search is ${webOn() ? "on" : "off, so none of these is asked now"}. ${list.map((s) => `${s.name} (${s.gives}): ${s.on ? "on" : "off"}`).join("; ")}. Change them in Settings › Web search.` };
   },
   save_model: () => { saveModel(); return { file: `${S.model.id || "model"}.qs`, text: "The model file was offered as a download." }; },
-  export_notebook: ({ format = "md" } = {}) => {
+  export_notebook: async ({ format = "md" } = {}) => {
     const meta = { title: `${S.model.title} · notebook`, model: S.model.title, version: S.model.version, at: new Date().toLocaleString() };
     const name = `${S.model.id}-notebook.${format}`;
-    if (format === "html") download(name, toHTML(S.cells, meta), "text/html");
+    if (format === "html") {
+      const pictures = await notebookPictures(S.cells);
+      download(name, toHTML(S.cells, { ...meta, pictures }), "text/html");
+      return { file: name, cells: S.cells.length, charts_and_maps: Object.values(pictures).flat().filter((x) => x.svg).length };
+    }
     else if (format === "json") download(name, JSON.stringify({ cells: S.cells }, null, 2) + "\n");
     else download(name, toMarkdown(S.cells, meta), "text/markdown");
     return { file: name, cells: S.cells.length };
@@ -3790,6 +3800,7 @@ function chartObject(el) {
   const o = { type: "chart", id: key, label, variable: last, step, kind, ...(cn ? { cell: cn } : {}) };
   if (where === "distribution") return { ...o, view: "distribution", still: true, variable: wfOf(kind)?.steps.find((x) => x.id === step)?.params?.column ?? "", group: box.dataset.group ?? "" };
   if (where === "sector") return { ...o, view: "sector", sector: box.dataset.sector };
+  if (box.matches(".mapcard")) return { type: "step", id: step, step, kind, label }; // ✦ on a map asks about its step
   const ch = chartSeries({ ...o, variable: null });
   if (ch && isCombo(ch.type) && last === ch.type) Object.assign(o, { variable: ch.cols[0], variables: ch.cols });
   if (ch && (ch.type === "scatter" || ch.type === "bubble" || Charts.TEXT_X.has(ch.type))) o.still = true;
@@ -4865,6 +4876,12 @@ function addCell(kind, wf, reply, secs, into = null) {
     // notebook draws it as the step panel does (release suite, 2026-12-20).
     dists: wf.steps.filter((st) => st.module === "viz.distribution" && reply.tables?.[`${st.id}.box`]).map((st) => ({ step: st.id, params: st.params ?? {},
       tables: Object.fromEntries(["histogram", "box", "density", "qq"].map((o) => [o, reply.tables[`${st.id}.${o}`]]).filter(([, t]) => t).map(([o, t]) => [o, { schema: t.schema, rows: t.rows.slice(0, 2000), num_rows: t.num_rows }])) })),
+    // A map step (viz.map) is a picture too (owner, 2026-12-22). after: how many of the charts above come before it in the pipeline.
+    maps: wf.steps.filter((st) => st.module === "viz.map" && reply.tables?.[`${st.id}.map`]).map((st) => ({ step: st.id, title: st.params?.title || stepLabel(st),
+      after: wf.steps.slice(0, wf.steps.indexOf(st)).filter((x) => x.module === "viz.chart" && reply.tables?.[`${x.id}.series`]).length,
+      params: Object.fromEntries(["region", "value", "level", "area", "year", "chart_size"].filter((k) => st.params?.[k] !== undefined).map((k) => [k, st.params[k]])),
+      sources: sourcesFor(wfOf(kind) ?? wf, S.model, st.id).filter((x) => x.licence || x.attribution),
+      map: reply.tables[`${st.id}.map`].rows, classes: reply.tables[`${st.id}.classes`]?.rows ?? [] })),
     dominance: domOf(reply),
     files: files.map(({ step, name, mime, bytes, rows }) => ({ step, name, mime, bytes, rows })), // the bytes stay in memory (FILES), not in the notebook
     runbook: wf.steps.filter((s) => s.show && s.show.what !== "off").map((s) => {
@@ -5018,7 +5035,7 @@ function renderCells(root, compactView) {
     if (c.kind === "text" || !c.tables) return `<div class="cell compact" data-n="${c.n}"><div class="ch"><span class="no">[${c.n}]</span><b>Note</b>${c.at ? `<span>· ${esc(c.at)}</span>` : ""}</div><div class="cb"><p>${esc(String(c.text ?? c.title ?? ""))}</p></div></div>`;
     const tables = Object.entries(c.tables);
     const body = compactView
-      ? `<div class="q">${esc(c.title)}</div>${cellQA(c)}${cellCharts(c, true)}${cellFiles(c)}${c.charts?.length ? "" : tables.slice(0, 1).map(([, t]) => tableHTML(t, 6)).join("")}${!c.charts?.length && tables[0] && tables[0][1].num_rows > 6 ? `<div class="repline">${fmt.format(tables[0][1].num_rows)} rows</div>` : ""}${c.runbook.length ? `<details class="rbcell"><summary>${c.runbook.length} step output${c.runbook.length > 1 ? "s" : ""} (runbook)</summary><div class="in small muted">${c.runbook.map((r) => `${esc(r.label)} · ${r.sample ? fmt.format(r.sample.num_rows) : "?"} rows`).join("<br>")}</div></details>` : ""}`
+      ? `<div class="q">${esc(c.title)}</div>${cellQA(c)}${cellCharts(c, true)}${cellFiles(c)}${c.charts?.length || c.maps?.length ? "" : tables.slice(0, 1).map(([, t]) => tableHTML(t, 6)).join("")}${!c.charts?.length && !c.maps?.length && tables[0] && tables[0][1].num_rows > 6 ? `<div class="repline">${fmt.format(tables[0][1].num_rows)} rows</div>` : ""}${c.runbook.length ? `<details class="rbcell"><summary>${c.runbook.length} step output${c.runbook.length > 1 ? "s" : ""} (runbook)</summary><div class="in small muted">${c.runbook.map((r) => `${esc(r.label)} · ${r.sample ? fmt.format(r.sample.num_rows) : "?"} rows`).join("<br>")}</div></details>` : ""}`
       : `<div class="q">${ed(`cell.${c.n}.title`, c.title, { label: `the title of cell ${c.n}` })}</div>${kpiTiles(c)}${cellQA(c)}${cellCharts(c, false)}${cellFiles(c)}${(c.runbook ?? []).map((r) => `<details class="rbcell"><summary>${r.what === "input" ? "before" : "after"} <b>${esc(r.label)}</b> · ${r.sample ? `${fmt.format(r.sample.num_rows)} rows · ${r.sample.rows.length}-row sample` : "no sample"}</summary><div class="in">${r.sample ? tableHTML(r.sample, 1000) : ""}</div></details>`).join("")}
          ${tables.map(([k, t]) => `<h4 class="small">${esc(k)} <span class="muted">· ${fmt.format(t.num_rows)} rows</span></h4>${tableHTML(t, 200)}`).join("")}
          <div class="repline mono">${c.fingerprint ? `result ${esc(String(c.fingerprint).slice(0, 18))}…` : ""}</div>`;
@@ -6735,7 +6752,7 @@ async function runScenarios(base) {
 // multiples are small, one chart of several columns is full. Only the page reads it: a
 // change draws the charts again, without a run.
 const CHART_SIZES = ["small", "medium", "full"], SIZE_TEXT = { small: "small", medium: "medium", full: "full width" };
-const SIZED = ["viz.chart", "viz.distribution"];
+const SIZED = ["viz.chart", "viz.distribution", "viz.map"];
 const chartsClass = (size) => `charts${CHART_SIZES.includes(size) ? ` sz-${size}` : ""}`;
 // A narrow place (the step pane, the overview) draws a full chart as a medium one, so its text stays readable.
 const narrower = (size, narrow) => (narrow && size === "full" ? "medium" : size);
@@ -6799,7 +6816,7 @@ function setChartSize(size, step = null, pipeline = null) {
   if (!all.length) return no("This model has no chart step; add one with + in the pipeline.");
   const pick = (id) => all.find((x) => x.id === id);
   const steps = step === "all" ? all : [pick(step) ?? pick(ctx?.type === "chart" ? ctx.step : ctx?.type === "step" ? ctx.id : null) ?? pick(seen?.kind === kind ? seen.step : null) ?? pick(kind === "model" ? mainVariable()?.chart : null) ?? all[0]];
-  const now = (s) => s.params?.chart_size ?? (s.module === "viz.chart" && isCombo(s.params?.type) ? "full" : "small");
+  const now = (s) => s.params?.chart_size ?? (s.module === "viz.map" ? "medium" : s.module === "viz.chart" && isCombo(s.params?.type) ? "full" : "small");
   const next = (s) => (size === "auto" ? undefined : size === "larger" || size === "smaller" ? CHART_SIZES[Math.min(2, Math.max(0, CHART_SIZES.indexOf(now(s)) + (size === "larger" ? 1 : -1)))] : size);
   const plan = steps.map((s) => ({ s, before: s.params?.chart_size, to: next(s), same: size === "auto" ? s.params?.chart_size === undefined : now(s) === next(s) }));
   const names = steps.length === 1 ? `The charts of “${stepLabel(steps[0])}”` : `The charts of ${steps.length} steps`;
@@ -6847,15 +6864,17 @@ function scenarioCharts(c, compactView) {
   const scs = (c.scenarios ?? []).filter((s) => s.charts.length).slice(0, SC_MAX);
   const legend = `<div class="sclegend small" data-ask="scenarios" data-cell="${c.n}"><b>Scenarios compared</b>${[{ title: "Base" }, ...scs].map((s, k) => `<span class="sckey"><svg width="26" height="8" aria-hidden="true"><line class="sc${k}" x1="1" x2="25" y1="4" y2="4" ${SC_DASH[k] ? `stroke-dasharray="${SC_DASH[k]}"` : ""}/></svg>${esc(s.title)}</span>`).join("")}${(c.scenarios ?? []).length > SC_MAX ? `<span class="muted">${c.scenarios.length - SC_MAX} more in the table</span>` : ""}${(c.scenarios ?? []).filter((s) => s.errors).map((s) => `<span class="status-bad">⚠ ${esc(s.title)} failed: ${esc(s.errors[0])}</span>`).join("")}</div>`;
   if (!scs.length) return legend;
-  return legend + (c.charts ?? []).map((ch) => {
-    const cd = chartData({ columns: [ch.x, ...ch.cols], rows: ch.rows }, { rows: ch.labels });
-    const list = compactView ? ch.cols.slice(0, 6) : ch.cols;
-    const size = cellChartSize(c, ch.step, ch.size);
-    return `<div class="${chartsClass(size)}">${list.map((n, j) => {
+  return legend + (c.charts ?? []).map((ch) => `<div class="${chartsClass(cellChartSize(c, ch.step, ch.size))}">${scenarioCards(c, ch, compactView).join("")}</div>`).join("") + `${!compactView ? tableHTML(scenarioTable(c), 200) : ""}`;
+}
+// One card per charted column of a chart step: the base run and the scenarios together.
+function scenarioCards(c, ch, compactView) {
+  const scs = (c.scenarios ?? []).filter((s) => s.charts.length).slice(0, SC_MAX);
+  const cd = chartData({ columns: [ch.x, ...ch.cols], rows: ch.rows }, { rows: ch.labels });
+  const size = cellChartSize(c, ch.step, ch.size);
+  return (compactView ? ch.cols.slice(0, 6) : ch.cols).map((n, j) => {
       const series = [{ name: "Base", ys: cd.col(n) }, ...scs.map((s) => { const sc = s.charts.find((x) => x.step === ch.step); return { name: s.title, ys: cd.xs.map((xv) => { const r = sc?.rows.find((q) => q[0] === xv); return r ? r[j + 1] : null; }) }; })];
       return compareChart(`cell${c.n}:${ch.step}:${n}`, cd.title(n), cd.xs, series, narrower(size, compactView));
-    }).join("")}</div>`;
-  }).join("") + `${!compactView ? tableHTML(scenarioTable(c), 200) : ""}`;
+  });
 }
 // ------------------------------------------------------------ loop dominance (ROADMAP 7l)
 // A step that computes loop dominance (sim.system_dynamics with the parameter
@@ -7080,7 +7099,7 @@ function renderOutput() {
   $("nb-export").onclick = () => download(`${S.model.id}-notebook.json`, JSON.stringify({ cells: S.cells }, null, 2) + "\n");
   const meta = () => ({ title: `${S.model.title} · notebook`, model: S.model.title, version: S.model.version, at: new Date().toLocaleString() });
   $("nb-md").onclick = () => download(`${S.model.id}-notebook.md`, toMarkdown(S.cells, meta()), "text/markdown");
-  $("nb-html").onclick = () => download(`${S.model.id}-notebook.html`, toHTML(S.cells, meta()), "text/html");
+  $("nb-html").onclick = async () => download(`${S.model.id}-notebook.html`, toHTML(S.cells, { ...meta(), pictures: await notebookPictures(S.cells) }), "text/html");
   $("nb-clear").onclick = () => { S.cells = []; S.suggest = null; saveNotebook(); renderOutput(); renderNotebooks(); };
 }
 
@@ -7770,15 +7789,25 @@ const loadGeo = (level, year) => {
 };
 // Nine shades in ws.css (.mc0–.mc8; no inline styles under the CSP); n classes spread over them.
 const mapColour = (i, n) => `mc${n < 2 ? 4 : Math.round((i * 8) / (n - 1))}`;
-function mapPanel(s, tables) {
+// A map of a run as facts for the assistant (read_cell).
+function mapFacts(m) {
+  const rows = mapRows(m.map).filter((r) => Number.isFinite(r.value)).sort((x, y) => y.value - x.value), few = (l) => l.map((r) => ({ region: r.region, value: r.value }));
+  return { step: m.step, title: m.title, value: m.params?.value ?? null, level: m.params?.level ?? "municipality", area: m.params?.level === "country" ? m.params?.area ?? "europe" : "netherlands",
+    regions: rows.length, classes: mapClasses(m.classes).map((k) => ({ from: k.lower, to: k.upper, regions: k.n })), highest: few(rows.slice(0, 5)), lowest: few(rows.slice(-5).reverse()) };
+}
+const mapRows = (rows) => rows.map((r) => ({ region: r[0], value: r[1], cls: Number(r[2]), label: r[3] }));
+const mapClasses = (rows) => (rows ?? []).map((r) => ({ cls: Number(r[0]), lower: r[1], upper: r[2], n: Number(r[3]) }));
+function mapPanel(s, tables, zoomKey = "") {
   const t = tables?.[`${s.id}.map`], c = tables?.[`${s.id}.classes`];
   if (!t) return `<div class="msg-empty">Run the pipeline to see the map.</div>`;
   const [level, year] = geoOf(s);
   const id = `map-${s.id}-${Math.random().toString(36).slice(2, 8)}`;
-  const rows = t.rows.map((r) => ({ region: r[0], value: r[1], cls: r[2], label: r[3] })), classes = (c?.rows ?? []).map((r) => ({ cls: r[0], lower: r[1], upper: r[2], n: r[3] }));
+  const rows = mapRows(t.rows), classes = mapClasses(c?.rows);
   loadGeo(level, year).then((geo) => {
     const box = document.getElementById(id);
-    if (box) box.innerHTML = mapSvg(s, geo, rows, classes);
+    if (!box) return;
+    box.innerHTML = mapSvg(s, geo, rows, classes);
+    if (zoomKey) box.querySelector(".mapsvg").dataset.zoomsrc = zoomKey; // ⤢ finds the map by this key
   }, (e) => { const box = document.getElementById(id); if (box) box.innerHTML = `<div class="errs">${esc(e.message)}</div>`; });
   return `<div class="mapbox" id="${id}"><div class="small muted">Loading the ${level === "country" ? `countries of ${esc(year === "world" ? "the world" : "Europe")}` : `${esc(level)} boundaries of ${esc(year)}`}…</div></div>`;
 }
@@ -7910,7 +7939,7 @@ function openChartZoom(key, from = null) {
     : `<div class="czlegend small"><span class="lg"><i class="${c?.scatter ? "dot" : "line"}"></i>${esc(title)}</span>${c?.xName ? `<span class="muted">against ${esc(c.xName)}</span>` : ""}</div>`;
   const big = c?.pts?.length ? bigChartSVG(key, c) : (() => { const k = src?.cloneNode(true); if (!k) return ""; k.classList.add("bigclone"); k.removeAttribute("data-chart"); k.classList.remove("chartsvg"); return k.outerHTML; })();
   const text = box?.querySelector(".chtxt")?.outerHTML ?? "";
-  const source = box?.parentElement?.parentElement?.querySelector(".chartsrc")?.outerHTML ?? "";
+  const source = (box?.closest(".chcell") ?? box?.parentElement?.parentElement)?.querySelector(".chartsrc")?.outerHTML ?? "";
   d.querySelector(".czb").innerHTML = `${legend}${big}${text}${source}`;
   zoomFrom = from ?? document.activeElement;
   if (!d.open) d.showModal();
@@ -8034,16 +8063,79 @@ function sourceLine(src) {
   const named = (src ?? []).filter((x) => x.licence || x.attribution);
   return named.length ? `<div class="small muted chartsrc">Source: ${named.map((x) => esc([x.attribution || x.title, licenceName(x.licence)].filter(Boolean).join(", "))).join("; ")}.${named.map((x) => termsBox(termsOf(x), false)).filter((x, i, a) => a.indexOf(x) === i).join("")}</div>` : "";
 }
-// The charts of a run in a notebook cell: the primary ones (stored with the cell).
+// The charts of a run in a notebook cell: the primary ones (stored with the cell), and its maps.
 function cellCharts(c, compactView) {
-  if (c.scenarios?.length) return scenarioCharts(c, compactView) + dominanceBar(c, compactView) + cellDists(c, compactView);
-  return dominanceBar(c, compactView) + cellDists(c, compactView) + (c.charts ?? []).map((ch) => {
-    const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels });
-    const list = compactView ? ch.cols.slice(0, 6) : ch.cols;
-    const size = cellChartSize(c, ch.step, ch.size);
-    if (isCombo(ch.type)) return `<div class="${chartsClass(size)}">${comboChart(`cell${c.n}:${ch.step}:${ch.type}`, ch.title || Charts.TYPE_NAMES[ch.type], cd, ch.cols, ch.type, ch.params ?? {})}</div>${sourceLine(ch.sources)}`;
-    return `${ch.title ? `<div class="small"><b>${esc(ch.title)}</b></div>` : ""}<div class="${chartsClass(size)}">${list.map((n) => lineChart(`cell${c.n}:${ch.step}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: ch.type, xName: ch.x, size: narrower(size, compactView) })).join("")}</div>${sourceLine(ch.sources)}${compactView && ch.cols.length > 6 ? `<div class="repline">${ch.cols.length - 6} more charts in the notebook</div>` : ""}`;
-  }).join("");
+  const rest = dominanceBar(c, compactView) + cellDists(c, compactView);
+  if (c.scenarios?.length) return scenarioCharts(c, compactView) + rest + layCharts((c.maps ?? []).map((m) => mapItem(c, m)));
+  return rest + layCharts(chartItems(c, compactView));
+}
+// Per chart step and map step, in the order of the pipeline: {step, title, size, cards, own, foot}.
+// own: the card shows the title itself; foot: the source line under the charts of the step.
+function chartItems(c, compactView) {
+  const maps = c.maps ?? [], at = (i) => maps.filter((m) => m.after === i).map((m) => mapItem(c, m));
+  return [...(c.charts ?? []).flatMap((ch, i) => [...at(i), chartItem(c, ch, compactView)]), ...maps.filter((m) => !(m.after < (c.charts?.length ?? 0))).map((m) => mapItem(c, m))];
+}
+function chartItem(c, ch, compactView) {
+  const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels });
+  const list = compactView ? ch.cols.slice(0, 6) : ch.cols;
+  const size = cellChartSize(c, ch.step, ch.size), foot = sourceLine(ch.sources);
+  if (isCombo(ch.type)) return { step: ch.step, title: ch.title || Charts.TYPE_NAMES[ch.type], size, own: true, foot, cards: [comboChart(`cell${c.n}:${ch.step}:${ch.type}`, ch.title || Charts.TYPE_NAMES[ch.type], cd, ch.cols, ch.type, ch.params ?? {})] };
+  return { step: ch.step, title: ch.title, size, cards: list.map((n) => lineChart(`cell${c.n}:${ch.step}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: ch.type, xName: ch.x, size: narrower(size, compactView) })),
+    foot: `${foot}${compactView && ch.cols.length > 6 ? `<div class="repline">${ch.cols.length - 6} more charts in the notebook</div>` : ""}` };
+}
+// inner: the drawn map, for the export; without it the map draws itself when its boundaries are there.
+function mapItem(c, m, inner = null) {
+  const key = `cell${c.n}:${m.step}:map`, s = { id: m.step, params: { ...m.params, title: "" } };
+  return { step: m.step, title: m.title, size: cellChartSize(c, m.step, m.params?.chart_size), own: true, foot: sourceLine(m.sources),
+    cards: [`<div class="secchart wide mapcard" data-ckey="${esc(key)}"><div class="mt"><span>${esc(m.title)}</span>${ZOOM(key, m.title)}</div>${inner ?? mapPanel(s, { [`${m.step}.map`]: { rows: m.map }, [`${m.step}.classes`]: { rows: m.classes } }, key)}</div>`] };
+}
+// Steps of size medium that follow each other share their rows, so two charts stand side by side
+// also when each step draws one (owner, 2026-12-22). Every other step has its own rows, as before.
+function layCharts(items) {
+  const title = (x) => (x.title && !x.own ? `<div class="small"><b>${esc(x.title)}</b></div>` : "");
+  const groups = [];
+  for (const x of items) { const g = groups.at(-1); if (g && x.size === "medium" && g[0].size === "medium") g.push(x); else groups.push([x]); }
+  return groups.map((g) => (g.length === 1 ? `${title(g[0])}<div class="${chartsClass(g[0].size)}">${g[0].cards.join("")}</div>${g[0].foot}`
+    : `<div class="${chartsClass("medium")}">${g.flatMap((x) => x.cards.map((card, i) => `<div class="chcell">${title(x)}${card}${i === x.cards.length - 1 ? x.foot : ""}</div>`)).join("")}</div>`)).join("");
+}
+// The pictures of every cell for the HTML export, drawn as the notebook draws them:
+// {cell number: [{title, size, legend, svg, note, source}]}.
+async function notebookPictures(cells) {
+  const out = {};
+  for (const c of cells) {
+    if (c.errors) continue;
+    const maps = {};
+    for (const m of c.maps ?? []) {
+      const s = { id: m.step, params: { ...m.params, title: "" } };
+      maps[m.step] = await loadGeo(...geoOf(s)).then((geo) => mapSvg(s, geo, mapRows(m.map), mapClasses(m.classes)), (e) => `<div class="small muted">The map could not be drawn: ${esc(e.message)}</div>`);
+    }
+    const sc = !!c.scenarios?.some((s) => s.charts?.length);
+    const items = [
+      ...(c.dists ?? []).map((d) => ({ title: "", size: cellChartSize(c, d.step, d.params?.chart_size), cards: [cellDists({ ...c, dists: [d] }, false)], foot: "" })),
+      ...chartItems(c, false).map((x) => (maps[x.step] !== undefined ? mapItem(c, c.maps.find((m) => m.step === x.step), maps[x.step])
+        : sc ? { ...x, own: false, cards: scenarioCards(c, c.charts.find((ch) => ch.step === x.step), false) } : x)),
+    ];
+    // Which line is which scenario, on every picture that compares them.
+    const key = sc ? `<div class="chlegend">${["Base", ...c.scenarios.filter((s) => s.charts.length).slice(0, SC_MAX).map((s) => s.title)].map((n, k) => `<span class="lg"><svg width="26" height="8" viewBox="0 0 26 8" class="cmp" aria-hidden="true"><line class="sc${k}" x1="1" x2="25" y1="4" y2="4" stroke-width="2.5" ${SC_DASH[k] ? `stroke-dasharray="${SC_DASH[k]}"` : ""}/></svg>${esc(n)}</span>`).join("")}</div>` : "";
+    const pics = items.flatMap((x) => {
+      const t = document.createElement("template");
+      t.innerHTML = x.cards.join("");
+      const f = document.createElement("template");
+      f.innerHTML = x.foot;
+      f.content.querySelectorAll("details").forEach((e) => e.remove());
+      return [...t.content.querySelectorAll(".secchart")].map((el, i, all) => {
+        const svg = el.querySelector("svg:not(.chlegend svg)"), name = (el.querySelector(".mt span") ?? el.querySelector(".mt"))?.textContent.trim().replace(/^★ /, "") ?? "";
+        svg?.querySelectorAll(".cross, .hov, .hit").forEach((e) => e.remove()); // parts for the mouse
+        for (const k of ["data-chart", "data-zoomsrc"]) svg?.removeAttribute(k);
+        return { title: x.own || !x.title ? name : `${x.title} · ${name}`, size: x.size ?? (el.matches(".mapcard") ? "medium" : el.matches(".wide") ? "full" : "small"),
+          legend: el.querySelector(".chlegend, .maplegend")?.outerHTML ?? (svg?.matches(".cmp") ? key : ""), svg: svg?.outerHTML ?? "",
+          note: [...el.querySelectorAll(".small.muted, .small.warn")].filter((e) => !e.closest(".chlegend, .maplegend, .chtxt")).map((e) => e.textContent.trim()).join(" "),
+          source: i === all.length - 1 ? f.content.textContent.trim() : "" };
+      });
+    });
+    if (pics.length) out[c.n] = pics;
+  }
+  return out;
 }
 
 // The distribution steps of a run cell, drawn as in the step panel.

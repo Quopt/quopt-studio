@@ -49,7 +49,7 @@ export const AGENT_INTENTS = [
   { id: "list_runs", kind: "tool", description: "The runs in the notebook: cell number, time, seconds, scenarios and whether it failed" },
   { id: "read_log", kind: "tool", description: "Log lines, newest first: filter by level (ERROR, WARN, INFO) and step, the last n", params: { level: S, step: S, last: I }, required: [] },
   { id: "list_cells", kind: "tool", description: "The notebook cells, newest first: number, kind, question and a short outcome", params: { offset: I, limit: I }, required: [] },
-  { id: "read_cell", kind: "tool", description: "One notebook cell by its number: the question or run, the answer, its notes and its tables", params: { n: I }, required: ["n"] },
+  { id: "read_cell", kind: "tool", description: "One notebook cell by its number: the question or run, the answer, its notes, its charts and maps, and its tables", params: { n: I }, required: ["n"] },
   { id: "read_variants", kind: "tool", description: "The variants of the model's tables: what each changes (row, column, old and new value)" },
   { id: "read_scenarios", kind: "tool", description: "The scenarios: which variants each uses, and the comparison with the base after a run" },
   // Computing: the app computes, the language model never does.
@@ -79,7 +79,7 @@ export const AGENT_INTENTS = [
   { id: "edit_scenario", changes: true, kind: "tool", description: "Change the title or the variants of a scenario", params: { name: S, variants: { type: "array", items: S }, title: S }, required: ["name"] },
   { id: "delete_scenario", changes: true, kind: "tool", description: "Delete a scenario", params: { name: S }, required: ["name"] },
   { id: "save_model", changes: true, kind: "tool", description: "Save the model as a .qs file (a download); unsaved changes are kept in this browser until then" },
-  { id: "export_notebook", changes: true, kind: "tool", description: "Download the notebook as Markdown, HTML or JSON", params: { format: { enum: ["md", "html", "json"] } }, required: [] },
+  { id: "export_notebook", changes: true, kind: "tool", description: "Download the notebook as Markdown, HTML (with its charts and maps) or JSON", params: { format: { enum: ["md", "html", "json"] } }, required: [] },
   { id: "undo", kind: "tool", description: "Undo the last change the assistant or a tool made (pipeline, variants, scenarios, texts)" },
   { id: "redo", kind: "tool", description: "Make the last undone change again" },
   // Build recipes, "Start your own pipeline" (owner, 2026-12-21; SPEC-006): a recipe asks which

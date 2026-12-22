@@ -44,6 +44,13 @@ assert.ok(html.startsWith("<!DOCTYPE html>"));
 assert.ok(!/<script/i.test(html), "no scripts");
 assert.ok(html.includes("World3 &lt;standard&gt;"), "escaped");
 assert.equal((html.match(/<svg /g) ?? []).length, 2, "one chart per variable");
+{ // the pictures the page drew take the place of the plain lines; titles, notes and sources are escaped
+  const n = cells.find((c) => c.charts?.length).n;
+  const h = toHTML(cells, { ...meta, pictures: { [n]: [{ title: "Map <b>", size: "full", legend: '<div class="maplegend">L</div>', svg: '<svg class="mapsvg"></svg>', note: "a < b", source: "Source: X" }, { title: "T", size: '"><i>', svg: "<svg></svg>" }] } });
+  assert.equal((h.match(/<figure /g) ?? []).length, 2);
+  assert.ok(h.includes('<figure class="p-full"><figcaption>Map &lt;b&gt;</figcaption><div class="maplegend">L</div><svg class="mapsvg">'), "legend and drawing under the title");
+  assert.ok(h.includes("a &lt; b") && h.includes("Source: X") && h.includes('class="p-medium"'), "notes, source and an unknown size");
+}
 assert.ok(html.includes("pop · Population"));
 assert.ok(html.includes('<td class="r">65.1</td>'));
 assert.ok(html.includes("step &#39;x&#39;: boom"));
