@@ -16,8 +16,8 @@ import assert from "node:assert/strict";
 import { PROFILES, dataUrl, catalogueUrl, structureUrl, dimensionsOf, buildKey, sdmxEntry, definitionDiffs, SDMX_HINT } from "../sdmx.js";
 import { checkModel, newModel, runnable } from "../model-file.js";
 
-assert.deepEqual(Object.keys(PROFILES), ["ESTAT", "OECD", "ECB", "ABS", "ILO"]);
-for (const [k, p] of Object.entries(PROFILES)) assert.equal(p.licence, k === "ECB" ? "ECB reuse with attribution" : "CC BY 4.0"); // licences checked 2026-12-18
+assert.deepEqual(Object.keys(PROFILES), ["ESTAT", "OECD", "ECB", "ABS", "ILO", "UNICEF", "UAE"]);
+for (const [k, p] of Object.entries(PROFILES)) assert.equal(p.licence, k === "ECB" ? "ECB reuse with attribution" : k === "UNICEF" ? "CC BY 3.0 IGO" : "CC BY 4.0"); // licences checked 2026-12-18; UNICEF and the UAE 2026-12-22
 
 assert.equal(dataUrl({ provider: "ESTAT", flow: "une_rt_a", key: "A.Y15-74.PC_ACT.T.NL", start: 2010 }),
   "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/une_rt_a/A.Y15-74.PC_ACT.T.NL?format=SDMX-CSV&startPeriod=2010#sdmx-csv");

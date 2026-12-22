@@ -100,6 +100,8 @@ export const AGENT_INTENTS = [
   { id: "web_search", kind: "tool", description: "Search the web with the search engine this installation set up: title, short text and link; only when web search is on and the installation has one", params: { query: S }, required: ["query"] },
   { id: "set_web_search", kind: "tool", description: "Turn web search for the assistant on or off (Settings): on, the search words of a question may go to Wikipedia, Eurostat, Wikidata, Crossref, DataCite, DOAJ and the installation's search engine; works after a reload", params: { on: B } },
   { id: "set_web_source", kind: "tool", description: "Switch one source of web search on or off (Settings): Wikipedia, Statistics Explained (Eurostat), Wikidata, Crossref, DataCite, DOAJ or the installation's search engine; a source that is off is never asked", params: { source: S, on: B }, required: ["source"] },
+  { id: "set_data_source", kind: "tool", description: "Switch one connected data source on or off (Settings), such as Eurostat, World Bank, UNICEF or Statistics Canada; a source that is off is not asked for anything", params: { source: S, on: B }, required: ["source"] },
+  { id: "list_data_sources", kind: "tool", description: "The connected data sources (statistical offices, central banks, agencies, portals), what each covers and whether it is on or off", params: {} },
   { id: "list_web_sources", kind: "tool", description: "Which internet sources web search may ask (Wikipedia, Eurostat, Wikidata, Crossref, DataCite, DOAJ), what each gives and whether it is on or off", params: {} },
 ];
 
@@ -142,6 +144,7 @@ export const META = {
   list_terms: tool("App and help", "L"), read_term: tool("App and help", "L"), open_term: m("Navigation", "U"),
   list_concepts: tool("Concepts and relations", "L"), read_relations: tool("Concepts and relations", "L"), map_series: tool("Concepts and relations", "W"),
   propose_relation: tool("Concepts and relations", "W"), confirm_relation: m("Concepts and relations", "W", { note: "a person confirms; never offered to the language model" }),
+  set_data_source: m("Data and sources", "U"), list_data_sources: tool("Data and sources", "L"),
   office_search: tool("Data and sources", "L"), office_table: tool("Data and sources", "L"), add_office_data: tool("Data and sources", "W"),
   sdmx_search: m("Data and sources", "L", { via: "find_sources_for_question" }), sdmx_table: tool("Data and sources", "L"), sdmx_preview: m("Data and sources", "L", { via: "sdmx_table" }),
   owid_search: tool("Data and sources", "L"), owid_table: tool("Data and sources", "L"), add_owid_data: tool("Data and sources", "W"),

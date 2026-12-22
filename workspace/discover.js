@@ -14,7 +14,7 @@
 //
 // Find sources for a research question (ROADMAP A9d, ADR-0037). A rule-based
 // search over the local index data/source_index.json (dataflow and table
-// titles of Eurostat, the OECD, the ILO, CBS, the ECB and the ABS, and indicators of the World Bank, with themes): the question's
+// titles of Eurostat, the OECD, the ILO, CBS, the ECB and the ABS, indicators of the World Bank, and titles of offices outside Europe, with themes): the question's
 // words are expanded with bilingual synonyms per concept, tables are scored
 // on the concepts they name (rarer concepts weigh more) and on the area the
 // question names, and the best candidates per provider are returned. From
@@ -62,10 +62,14 @@ const AREAS = [
   [area("australia"), { ABS: 2.5 }],
   [/\b(oecd)\b/i, { OECD: 3 }], [/\b(eurostat)\b/i, { ESTAT: 3 }], [/\b(ilo|ilostat)\b/i, { ILO: 3 }], [/\b(cbs|statline)\b/i, { CBS: 3 }], [/\b(ecb)\b/i, { ECB: 3 }],
   [/\babs\b|\baustralian bureau of statistics\b/i, { ABS: 3 }],
+  // One country each: named in the languages of the phrase packs (English and Dutch).
+  [/\bcanad(a|ian|ees|ese)\b|\bstatistics canada\b/i, { STATCAN: 6 }], [/\bmalaysian?\b|\bmaleisi(ë|e|sch|sche)\b/i, { MALAYSIA: 6 }], [/\bsingapore(an)?\b|\bsingaporese?\b/i, { SINGAPORE: 6 }],
+  [/\bisra(el|eli|ël|elische?|ëlische?)\b/i, { ILCBS: 6 }], [/\b(uae|emirat\w*|dubai|abu dhabi|vae)\b/i, { UAE: 6 }], [/\bunicef\b|\bchild(ren)?\b|\bkind(eren)?\b/i, { UNICEF: 2.5 }],
   [/\b(world ?bank|wereldbank)\b/i, { WB: 3 }], [/\b(our world in data|owid)\b/i, { OWID: 3 }],
 ];
 const STOP = new Set(PACKS.flatMap((p) => p.discover?.stop ?? []));
-export const PROVIDERS = { ESTAT: "Eurostat", OECD: "OECD", ILO: "ILOSTAT", CBS: "CBS StatLine", ECB: "ECB", ABS: "Australian Bureau of Statistics", WB: "World Bank", OWID: "Our World in Data" };
+export const PROVIDERS = { ESTAT: "Eurostat", OECD: "OECD", ILO: "ILOSTAT", CBS: "CBS StatLine", ECB: "ECB", ABS: "Australian Bureau of Statistics", WB: "World Bank", OWID: "Our World in Data",
+  UNICEF: "UNICEF", STATCAN: "Statistics Canada", MALAYSIA: "Malaysia (data.gov.my)", SINGAPORE: "Singapore (data.gov.sg)", ILCBS: "Israel Central Bureau of Statistics", UAE: "United Arab Emirates (FCSC)" };
 
 const norm = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const has = (text, word) => new RegExp(`(^|[^a-z0-9])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(text);
@@ -91,7 +95,7 @@ export function discover(index, question, { extraWords = [], perProvider = 5, li
   const df = new Map(want.map((c) => [c, 0]));
   const rows = items.map((r) => { const t = norm(`${r[2]} ${r[3]}`); const cs = want.filter((c) => RE[c].test(t)); cs.forEach((c) => df.set(c, df.get(c) + 1)); return [r, t, cs]; });
   const idf = new Map([...df].map(([c, n]) => [c, Math.log((items.length + 1) / (n + 1))]));
-  const area = { ABS: 0.4 }; // one country, with many census tables: in front only when Australia is asked for
+  const area = { ABS: 0.4, STATCAN: 0.3, MALAYSIA: 0.3, SINGAPORE: 0.3, ILCBS: 0.3, UAE: 0.3 }; // one country: in front only when that country is asked for
   for (const [re, w] of AREAS) if (re.test(question)) for (const [p, x] of Object.entries(w)) area[p] = Math.max(area[p] ?? 1, x);
   const scored = [];
   for (const [r, t, cs] of rows) {

@@ -570,6 +570,329 @@
    "notes": "Read as JSON-stat by jsonstat.js. Attribution: Source: CSO Ireland."
   },
   {
+   "name": "UNICEF Data",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-3.0-IGO",
+   "source": "UNICEF, https://data.unicef.org",
+   "terms": "https://data.unicef.org/legal/",
+   "providers": [
+    "UNICEF"
+   ],
+   "hosts": [
+    "sdmx.data.unicef.org"
+   ],
+   "sdmx_profile": "UNICEF",
+   "notes": "Read over SDMX by sdmx.js; titles in app/data/source_index.json. Attribution: Source: UNICEF."
+  },
+  {
+   "name": "UAE statistics (FCSC)",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "Federal Competitiveness and Statistics Centre, https://uaestat.fcsc.gov.ae",
+   "terms": "https://opendata.fcsc.gov.ae/p/terms-of-use",
+   "providers": [
+    "UAE"
+   ],
+   "hosts": [
+    "releaseeuaestat.fcsc.gov.ae"
+   ],
+   "sdmx_profile": "UAE",
+   "notes": "Read over SDMX by sdmx.js; titles in app/data/source_index.json. Attribution: Source: Federal Competitiveness and Statistics Centre, UAE."
+  },
+  {
+   "name": "PSA OpenSTAT (Philippines)",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "Philippine Statistics Authority, https://openstat.psa.gov.ph",
+   "terms": "https://openstat.psa.gov.ph/Terms",
+   "providers": [
+    "PSA"
+   ],
+   "hosts": [
+    "openstat.psa.gov.ph"
+   ],
+   "notes": "Read over its own interface by open-data.js. Attribution: Source: Philippine Statistics Authority."
+  },
+  {
+   "name": "Geostat (Georgia)",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-Free-use-with-attribution",
+   "source": "National Statistics Office of Georgia, https://www.geostat.ge",
+   "terms": "https://geostat.ge/en/page/monacemta-gamoyenebis-pirobebi",
+   "providers": [
+    "GEOSTAT"
+   ],
+   "hosts": [
+    "pc-axis.geostat.ge"
+   ],
+   "notes": "Read over its own interface by open-data.js. Any use, also commercial and adapted, with the source named. Attribution: Source: National Statistics Office of Georgia (Geostat)."
+  },
+  {
+   "name": "Statistics Canada",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-StatCan-Open-Licence",
+   "source": "Statistics Canada, https://www.statcan.gc.ca",
+   "terms": "https://statcan.gc.ca/reference/licence",
+   "providers": [
+    "STATCAN"
+   ],
+   "hosts": [
+    "www150.statcan.gc.ca"
+   ],
+   "notes": "Read over its own interface by open-data.js. Titles in app/data/source_index.json. Worldwide, royalty-free, also commercial, with the source named."
+  },
+  {
+   "name": "Bank of Canada Valet",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-Free-use-with-attribution",
+   "source": "Bank of Canada, https://www.bankofcanada.ca/valet/docs",
+   "terms": "https://www.bankofcanada.ca/terms/",
+   "providers": [
+    "BOC"
+   ],
+   "hosts": [
+    "www.bankofcanada.ca"
+   ],
+   "notes": "Read over its own interface by open-data.js. Free to use, copy and distribute with the source named and changes indicated. Whoever sells the content says that it is free at the Bank. Content of third parties is outside it."
+  },
+  {
+   "name": "data.gov.my (Malaysia)",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "Government of Malaysia, https://data.gov.my",
+   "providers": [
+    "MALAYSIA"
+   ],
+   "hosts": [
+    "api.data.gov.my"
+   ],
+   "notes": "Read over its own interface by open-data.js. Titles in app/data/source_index.json; datasets that the portal leaves out of its interface are left out. Attribution: Source: data.gov.my."
+  },
+  {
+   "name": "data.gov.sg (Singapore)",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-Singapore-ODL-1.0",
+   "source": "Government of Singapore, https://data.gov.sg",
+   "terms": "https://data.gov.sg/open-data-licence",
+   "providers": [
+    "SINGAPORE"
+   ],
+   "hosts": [
+    "data.gov.sg",
+    "api-production.data.gov.sg"
+   ],
+   "notes": "Read over its own interface by open-data.js. Titles in app/data/source_index.json. Also commercial; a product names the dataset, the source and the licence with a link, and implies no endorsement."
+  },
+  {
+   "name": "Israel Central Bureau of Statistics",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-Israel-CBS-open-licence",
+   "source": "Israel Central Bureau of Statistics, https://www.cbs.gov.il/en",
+   "terms": "https://www.cbs.gov.il/en/Pages/Enduser-license.aspx",
+   "providers": [
+    "ILCBS"
+   ],
+   "hosts": [
+    "apis.cbs.gov.il"
+   ],
+   "notes": "Read over its own interface by open-data.js. Titles in app/data/source_index.json. Also commercial and derived works, with the source and the licence named; no misleading changes, no endorsement implied."
+  },
+  {
+   "name": "Hong Kong Monetary Authority API",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-HKMA-API-terms",
+   "source": "HKMA, https://apidocs.hkma.gov.hk",
+   "terms": "https://www.hkma.gov.hk/eng/other-information/terms-and-conditions-of-use/",
+   "providers": [
+    "HKMA"
+   ],
+   "hosts": [
+    "api.hkma.gov.hk"
+   ],
+   "notes": "Read over its own interface by open-data.js. Paragraph 17: its interfaces may be used in software and services, also commercially, with the source named and the figures unchanged; the HKMA can withdraw the permission. Its website outside the interfaces is for non-commercial use only and is not read. No figures are shipped with the app. Class C in the catalogue, with that restriction shown."
+  },
+  {
+   "name": "UNHCR Refugee Data",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "UNHCR, https://www.unhcr.org/refugee-statistics",
+   "terms": "https://www.unhcr.org/terms-use-datasets",
+   "providers": [
+    "UNHCR"
+   ],
+   "hosts": [
+    "api.unhcr.org"
+   ],
+   "notes": "Read over its own interface by open-data.js. Attribution: Source: UNHCR Refugee Population Statistics Database."
+  },
+  {
+   "name": "NASA POWER",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-PublicDomain",
+   "source": "NASA Langley Research Center, https://power.larc.nasa.gov",
+   "providers": [
+    "NASA"
+   ],
+   "hosts": [
+    "power.larc.nasa.gov"
+   ],
+   "notes": "Read over its own interface by open-data.js. Work of the US government."
+  },
+  {
+   "name": "NOAA NCEI weather stations",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-PublicDomain",
+   "source": "NOAA National Centers for Environmental Information, https://www.ncei.noaa.gov",
+   "providers": [
+    "NOAA"
+   ],
+   "hosts": [
+    "www.ncei.noaa.gov"
+   ],
+   "notes": "Read over its own interface by open-data.js. Work of the US government."
+  },
+  {
+   "name": "USGS earthquake catalogue",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-PublicDomain",
+   "source": "U.S. Geological Survey, https://earthquake.usgs.gov",
+   "providers": [
+    "USGS"
+   ],
+   "hosts": [
+    "earthquake.usgs.gov"
+   ],
+   "notes": "Read over its own interface by open-data.js. Work of the US government."
+  },
+  {
+   "name": "US Treasury Fiscal Data",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-PublicDomain",
+   "source": "U.S. Treasury, https://fiscaldata.treasury.gov",
+   "providers": [
+    "TREASURY"
+   ],
+   "hosts": [
+    "api.fiscaldata.treasury.gov"
+   ],
+   "notes": "Read over its own interface by open-data.js. Work of the US government."
+  },
+  {
+   "name": "New York Fed reference rates",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-Free-use-with-attribution",
+   "source": "Federal Reserve Bank of New York, https://www.newyorkfed.org/markets/reference-rates",
+   "terms": "https://www.newyorkfed.org/privacy/termsofuse",
+   "providers": [
+    "NYFED"
+   ],
+   "hosts": [
+    "markets.newyorkfed.org"
+   ],
+   "notes": "Read over its own interface by open-data.js. Personal and business use. The attribution carries the notice that the terms ask for: subject to the Terms of Use, no responsibility and no endorsement by the New York Fed, and for SOFR and BGCR that DTCC Solutions data are used without liability."
+  },
+  {
+   "name": "US Bureau of Labor Statistics",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-PublicDomain",
+   "source": "U.S. Bureau of Labor Statistics, https://www.bls.gov",
+   "providers": [
+    "BLS"
+   ],
+   "hosts": [
+    "api.bls.gov"
+   ],
+   "notes": "Read over its own interface by open-data.js. Work of the US government."
+  },
+  {
+   "name": "US CDC data portal",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-Per-dataset-open",
+   "source": "Centers for Disease Control and Prevention, https://data.cdc.gov",
+   "providers": [
+    "CDC"
+   ],
+   "hosts": [
+    "data.cdc.gov",
+    "api.us.socrata.com"
+   ],
+   "notes": "Read over its own interface by open-data.js. The portal states a licence per dataset. The app reads it before a dataset is added: only CC BY, CC0, ODC-BY, PDDL and public domain are found and added; everything else is refused. Datasets without a licence are left out."
+  },
+  {
+   "name": "Qatar Open Data",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-Per-dataset-open",
+   "source": "National Planning Council, https://www.data.gov.qa",
+   "providers": [
+    "QATAR"
+   ],
+   "hosts": [
+    "www.data.gov.qa"
+   ],
+   "notes": "Read over its own interface by open-data.js. The portal states a licence per dataset. The app reads it before a dataset is added: only CC BY, CC0, ODC-BY, PDDL and public domain are found and added; everything else is refused."
+  },
+  {
+   "name": "data.gov.il (Israel)",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-Per-dataset-open",
+   "source": "Government of Israel, https://data.gov.il",
+   "providers": [
+    "DATAGOVIL"
+   ],
+   "hosts": [
+    "data.gov.il"
+   ],
+   "notes": "Read over its own interface by open-data.js. The portal states a licence per dataset. The app reads it before a dataset is added: only CC BY, CC0, ODC-BY, PDDL and public domain are found and added; everything else is refused."
+  },
+  {
+   "name": "datos.gob.cl (Chile)",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-Per-dataset-open",
+   "source": "Government of Chile, https://datos.gob.cl",
+   "providers": [
+    "CHILE"
+   ],
+   "hosts": [
+    "datos.gob.cl"
+   ],
+   "notes": "Read over its own interface by open-data.js. The portal states a licence per dataset. The app reads it before a dataset is added: only CC BY, CC0, ODC-BY, PDDL and public domain are found and added; everything else is refused. CC BY-NC is left out."
+  },
+  {
+   "name": "data.gov.tn (Tunisia)",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-Per-dataset-open",
+   "source": "Government of Tunisia, https://catalog.data.gov.tn",
+   "providers": [
+    "TUNISIA"
+   ],
+   "hosts": [
+    "catalog.data.gov.tn"
+   ],
+   "notes": "Read over its own interface by open-data.js. The portal states a licence per dataset. The app reads it before a dataset is added: only CC BY, CC0, ODC-BY, PDDL and public domain are found and added; everything else is refused. Its national licence is left out: the text was not found."
+  },
+  {
    "name": "CBS Gebiedsindelingen (generalised boundaries)",
    "kind": "data",
    "scope": "shipped",

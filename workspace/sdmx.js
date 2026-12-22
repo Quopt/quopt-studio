@@ -91,6 +91,22 @@ export const PROFILES = {
     licence: "CC BY 4.0", attribution: "Source: ILOSTAT", terms: "https://ilostat.ilo.org/about/terms-of-use/",
     notes: [],
   },
+  UNICEF: {
+    name: "UNICEF", base: "https://sdmx.data.unicef.org/ws/public/sdmxapi/rest", agency: "UNICEF",
+    query: { format: "csv" }, catalogue: "dataflow/UNICEF/all/latest", // no version in a data query: it answers 400 to "latest"
+    flowRef: (flow) => (flow.includes(",") ? flow : `UNICEF,${flow}`), area: "ISO alpha-3",
+    codes(flow) { return withCodes(this, flow); }, example: "child mortality, immunization, or a dataflow id such as CME",
+    licence: "CC BY 3.0 IGO", attribution: "Source: UNICEF", terms: "https://data.unicef.org/legal/",
+    notes: [],
+  },
+  UAE: {
+    name: "United Arab Emirates (FCSC)", base: "https://releaseeuaestat.fcsc.gov.ae/rest", agency: "FCSA",
+    query: {}, catalogue: "dataflow/FCSA/all/latest",
+    flowRef: (flow) => (flow.includes(",") ? flow : `FCSA,${flow}`), area: "AE and the codes of the emirates",
+    codes(flow) { return withCodes(this, flow); }, example: "population, tourism, or a dataflow id such as DF_POP",
+    licence: "CC BY 4.0", attribution: "Source: Federal Competitiveness and Statistics Centre, UAE", terms: "https://opendata.fcsc.gov.ae/p/terms-of-use",
+    notes: [],
+  },
 };
 
 export function profileOf(provider) {

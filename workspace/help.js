@@ -23,6 +23,7 @@ import { PROFILES } from "./sdmx.js";
 import { WB_BASE } from "./worldbank.js";
 import { OWID_BASE } from "./owid.js";
 import { JSONSTAT_OFFICES, canChoose } from "./jsonstat.js";
+import { OPEN_SOURCES, hostsOf } from "./open-data.js";
 import { WIKIDATA_HOST, CROSSREF_HOST, DATACITE_HOST, DOAJ_HOST, EXPLAINED_HOST, wikiHost, customUrl, hostOf } from "./web-search.js";
 
 export const EXPERIMENTAL = "Quopt Studio is experimental software. Results can be wrong: check every number that matters against another source or method before you use it.";
@@ -43,6 +44,7 @@ export function outsideServices(site = {}) {
     { name: "World Bank", host: hostOf(WB_BASE), sent: "Indicator, countries and years" },
     { name: "Our World in Data", host: `${hostOf(OWID_BASE)}, api.ourworldindata.org`, sent: "Chart; search words" },
     ...Object.entries(JSONSTAT_OFFICES).map(([id, o]) => ({ name: o.name, host: hostOf(o.base), sent: canChoose(id) ? search : "Table" })),
+    ...Object.entries(OPEN_SOURCES).map(([id, o]) => ({ name: o.name, host: hostsOf(id).join(", "), sent: o.search === "live" ? search : data })),
     { name: "Wikipedia", host: `${wikiHost("en")}, ${wikiHost("nl")}`, sent: web },
     { name: "Eurostat Statistics Explained (definitions)", host: EXPLAINED_HOST, sent: web },
     { name: "Wikidata (facts)", host: WIKIDATA_HOST, sent: web },

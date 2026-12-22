@@ -56,6 +56,8 @@ import { isPaged, isOData, fetchPages, ODATA_HINT } from "./json-pages.js";
 import { isCbs, refOf as cbsRefOf, versionUrl as cbsVersionUrl, fetchCsv as cbsFetchCsv, searchUrl as cbsSearchUrl, dimensionsUrl as cbsDimensionsUrl, codesUrl as cbsCodesUrl, cbsEntry } from "./cbs.js";
 import { request, explainFetch, matchesSource, isSdmx } from "./source-fetch.js";
 import { toMarkdown, toHTML, scenarioTable, stepToolName, toReport, toReportMarkdown, toDashboard, filterParts, filterValues, toPublication } from "./notebook-export.js";
+import { isOpenData, OPEN_SOURCES, hasOpenSource, refOf as openRefOf, search as openSearch, table as openTable, withDefaults, openDataEntry, fetchCsv as openFetchCsv, versionOf as openVersionOf, statesVersion } from "./open-data.js";
+import { DATA_SOURCES, dataSource, findDataSource, sourceOfUrl, offText } from "./data-sources.js";
 import { versionRequest, isOld, within, CHECK_MS, REFRESH_MS, SEEN_MS } from "./source-version.js";
 import { httpDatasetResolver, sha256Hex } from "../compute/fingerprint.js";
 import { planCopy, copyBranch, countryOf } from "./branch.js";
@@ -843,7 +845,7 @@ function removeDataHost(host) {
   return list;
 }
 function setSettings(open, focusBack = false) {
-  if (open) { renderHostSettings(); renderWebSources(); }
+  if (open) { renderHostSettings(); renderWebSources(); renderDataSources(); }
   $("settings").hidden = !open;
   $("btn-settings").setAttribute("aria-expanded", String(open));
   if (open) $("settings").querySelector("button:not([disabled])")?.focus();
@@ -2281,11 +2283,11 @@ const HANDLERS = {
     return { step: step.id, module: def.id, problems };
   },
   find_sources_for_question: (p) => findSourcesForQuestion(p),
-  find_public_sources: (f = {}) => findSources(f).slice(0, 25).map(({ id, name, maintainer, provider_type, themes, protocol, licence, licence_class, access, coverage, frequency, adapter, flag, used }) => ({ id, name, maintainer, provider_type, themes, protocol, licence, licence_class, access, coverage, frequency, guided: !!adapter, ...(flag ? { flag } : {}), ...(used ? { used_in_this_model: true } : {}) })),
+  find_public_sources: (f = {}) => findSources(f).slice(0, 25).map(({ id, name, maintainer, provider_type, themes, protocol, licence, licence_class, access, coverage, frequency, adapter, flag, used, off }) => ({ id, name, maintainer, provider_type, themes, protocol, licence, licence_class, access, coverage, frequency, guided: !!adapter, ...(flag ? { flag } : {}), ...(used ? { used_in_this_model: true } : {}), ...(off ? { switched_off: true } : {}) })),
   read_public_source: ({ id }) => {
     const s = (S.sources?.sources ?? []).find((x) => x.id === id);
     if (!s) return { error: `no source '${id}' in the catalogue; find_public_sources lists them` };
-    return { ...s, how_to_add: s.adapter?.startsWith("sdmx:") ? `${hasCodes(s.adapter.slice(5)) ? "sdmx_search, sdmx_table (main series, codes, preview), then " : ""}add_sdmx_data with provider ${s.adapter.slice(5)}` : s.adapter?.startsWith("jsonstat:") ? `office_search, office_table, then add_office_data with office ${s.adapter.slice(9)}` : s.adapter === "cbs" ? "cbs_search, cbs_table, cbs_preview, then add_cbs_data" : s.adapter === "worldbank" ? "wb_search, wb_table, then add_wb_data" : s.adapter === "owid" ? "owid_search, owid_table, then add_owid_data" : "no guided form: the person adds a file or address of it (add_data), after allowing its host", host_allowed: S.hosts.allows(s.api) };
+    return { ...s, how_to_add: s.adapter?.startsWith("sdmx:") ? `${hasCodes(s.adapter.slice(5)) ? "sdmx_search, sdmx_table (main series, codes, preview), then " : ""}add_sdmx_data with provider ${s.adapter.slice(5)}` : s.adapter?.startsWith("jsonstat:") ? `office_search, office_table, then add_office_data with office ${s.adapter.slice(9)}` : s.adapter?.startsWith("opendata:") ? `office_search, office_table, then add_office_data with office ${s.adapter.slice(9)}` : s.adapter === "cbs" ? "cbs_search, cbs_table, cbs_preview, then add_cbs_data" : s.adapter === "worldbank" ? "wb_search, wb_table, then add_wb_data" : s.adapter === "owid" ? "owid_search, owid_table, then add_owid_data" : "no guided form: the person adds a file or address of it (add_data), after allowing its host", host_allowed: S.hosts.allows(s.api), ...(dataSource(s.adapter) ? { switched_on: dataSourceOn(s.adapter) } : {}) };
   },
   cbs_search: ({ words }) => cbsSearch(words),
   read_tour: () => { const tr = tourOf(); return tr ? { title: tr.title, open: !!S.tour, step: S.tour ? S.tour.i + 1 : null, steps: tr.steps.map((s, i) => ({ n: i + 1, title: s.title, action: s.action ?? null, ask: s.ask ?? null })) } : { text: "This model has no guided tour." }; },
@@ -2989,6 +2991,11 @@ const AGENT_HANDLERS = {
   },
   set_web_search: ({ on = true } = {}) => setWebSearch(!!on),
   set_web_source: ({ source, on = true } = {}) => setWebSource(source, !!on),
+  set_data_source: ({ source, on = true } = {}) => setDataSource(source, !!on),
+  list_data_sources: () => {
+    const list = DATA_SOURCES.map((s) => ({ id: s.id, name: s.name, covers: coverageOf(s), on: dataSourceOn(s.id) })), off = list.filter((s) => !s.on);
+    return { sources: list, text: `${list.length} data sources are connected; ${off.length ? `off: ${off.map((s) => s.name).join(", ")}` : "all are on"}. Settings › Data sources has a switch for each.` };
+  },
   list_web_sources: () => {
     const list = webSources(S.site.webSearch).map((s) => ({ id: s.id, name: s.name, gives: s.what, on: sourceOn(s.id) }));
     return { web_search: webOn(), sources: list, text: `Web search is ${webOn() ? "on" : "off, so none of these is asked now"}. ${list.map((s) => `${s.name} (${s.gives}): ${s.on ? "on" : "off"}`).join("; ")}. Change them in Settings › Web search.` };
@@ -3084,6 +3091,34 @@ function renderWebSources() {
   el.innerHTML = webSources(S.site.webSearch).map((s) => `<li><label><input type="checkbox" data-websource="${esc(s.id)}"${sourceOn(s.id) ? " checked" : ""}${webOn() ? "" : " disabled"}> ${esc(s.name)} <span class="small muted">${esc(s.what)}</span></label></li>`).join("");
   el.querySelectorAll("[data-websource]").forEach((b) => (b.onchange = () => { $("websearch-msg").textContent = setWebSource(b.dataset.websource, b.checked).text; }));
   if (at) el.querySelector(`[data-websource="${at}"]`)?.focus();
+}
+// ---- the switch of each data source (owner, 2026-12-22; data-sources.js): all on until the
+// person switches one off. fetchSource() asks this before every question.
+function dataOff() { try { const x = JSON.parse(localStorage.getItem("qs.datasources.off") ?? "[]"); return Array.isArray(x) ? x : []; } catch { return []; } }
+function dataSourceOn(code) { const s = dataSource(code); return !s || !dataOff().includes(s.id); }
+function needDataSource(code) { if (!dataSourceOn(code)) throw Object.assign(new Error(offText([dataSource(code).name])), { kind: "off" }); }
+const catalogueId = (adapter) => (S.sources?.sources ?? []).find((s) => s.adapter === adapter)?.id ?? null;
+const coverageOf = (s) => (S.sources?.sources ?? []).find((x) => x.adapter === s.adapter)?.coverage ?? "";
+function setDataSource(words, on) {
+  const s = findDataSource(words);
+  if (!s) throw new Error(`no data source “${words}”; the sources are ${DATA_SOURCES.map((x) => x.name).join(", ")}`);
+  const off = dataOff().filter((id) => id !== s.id);
+  try { localStorage.setItem("qs.datasources.off", JSON.stringify(on ? off : [...off, s.id])); } catch { /* private mode */ }
+  S.discover = null; // candidates of a source that is off now
+  renderDataSources();
+  log("INFO", "data", `data source ${s.name} ${on ? "on" : "off"}`);
+  const used = on ? [] : Object.entries(S.model?.data ?? {}).filter(([, d]) => typeof d?.source === "string" && sourceOfUrl(d.source)?.id === s.id).map(([n]) => n);
+  return { source: s.id, on, text: `${s.name} is ${on ? "on" : "off"}.${used.length ? ` This model uses it for ${used.join(", ")}: runs use the local copy and do not look for newer figures.` : ""}` };
+}
+// Settings: every connected source with its own checkbox.
+function renderDataSources() {
+  const el = $("datasources");
+  if (!el) return;
+  const at = document.activeElement?.dataset?.datasource, off = DATA_SOURCES.filter((s) => !dataSourceOn(s.id)).length;
+  $("datasources-sum").textContent = `${DATA_SOURCES.length} sources, ${off ? `${off} off` : "all on"}`;
+  el.innerHTML = [...DATA_SOURCES].sort((a, b) => a.name.localeCompare(b.name)).map((s) => `<li><label><input type="checkbox" data-datasource="${esc(s.id)}"${dataSourceOn(s.id) ? " checked" : ""}> ${esc(s.name)} <span class="small muted">${esc(coverageOf(s))}</span></label></li>`).join("");
+  el.querySelectorAll("[data-datasource]").forEach((b) => (b.onchange = () => { $("datasources-msg").textContent = setDataSource(b.dataset.datasource, b.checked).text; if (current() === "data") renderData(); }));
+  if (at) el.querySelector(`[data-datasource="${at}"]`)?.focus(); // a render must not lose the keyboard focus
 }
 function setWebSearch(on) {
   try { localStorage.setItem("qs.websearch", on ? "1" : "0"); } catch { /* private mode */ }
@@ -4014,7 +4049,8 @@ const stepData = (s) => { const d = datasetFor(s); return d && !d.embedded ? d :
 // Fetch a source address: straight from its host (A9b), SDMX as CSV.
 // A failure throws an error whose message says what to do (source-fetch.js).
 async function fetchSource(url, opts = {}) {
-  const q = request(url);
+  const q = request(url), source = sourceOfUrl(url);
+  if (source) needDataSource(source.id);
   if (!S.hosts.allows(url)) throw Object.assign(new Error(explainFetch(null, { url, allowed: false }).message), { kind: "not_allowed" });
   let r;
   try { r = await fetch(q.url, { cache: "no-store", ...q.init, ...opts, headers: { ...(q.init.headers ?? {}), ...(opts.headers ?? {}) } }); }
@@ -4023,22 +4059,33 @@ async function fetchSource(url, opts = {}) {
 }
 
 // JSON from a source's host, with the same rules and messages as fetchSource.
-async function getSourceJSON(url) {
-  const r = await fetchSource(url, { headers: { Accept: "application/json" } });
-  if (!r.ok) throw Object.assign(new Error(explainFetch(null, { url, status: r.status }).message), { kind: "http" });
+async function getSourceJSON(url, opts = {}) {
+  const r = await fetchSource(url, { ...opts, headers: { Accept: "application/json", ...(opts.headers ?? {}) } });
+  if (!r.ok) throw Object.assign(new Error(explainFetch(null, { url, status: r.status }).message), { kind: "http", status: r.status });
   return r.json();
 }
 
-async function getSourceText(url) {
-  const r = await fetchSource(url, { headers: { Accept: "text/csv, */*;q=0.5" } });
+async function getSourceText(url, opts = {}) {
+  const r = await fetchSource(url, { ...opts, headers: { Accept: "text/csv, */*;q=0.5", ...(opts.headers ?? {}) } });
   if (!r.ok) throw Object.assign(new Error(explainFetch(null, { url, status: r.status }).message), { kind: "http", status: r.status });
   return r.text();
 }
 
+// What open-data.js asks with. These sources drop a question now and then, or answer
+// "too many" without a CORS header (data.gov.sg, NOAA; 2026-12-22): asked twice more.
+async function patiently(ask) {
+  for (const wait of [1500, 5000]) {
+    try { return await ask(); }
+    catch (e) { if (!(e.kind === "blocked" || e.status === 429 || e.status >= 500)) throw e; await new Promise((r) => setTimeout(r, wait)); }
+  }
+  return ask();
+}
+const openIo = { json: (url, opts) => patiently(() => getSourceJSON(url, opts)), text: (url, opts) => patiently(() => getSourceText(url, opts)), index: async () => (await sourceIndex()).items ?? [] };
+
 // ---- are there newer figures than the local copy? (owner, 2026-12-22; source-version.js)
-const isMade = (url) => isCbs(url) || isJsonStat(url) || isPaged(url) || isWorldBank(url) || isOwid(url); // answers turned into one file in this page
+const isMade = (url) => isCbs(url) || isJsonStat(url) || isPaged(url) || isWorldBank(url) || isOwid(url) || isOpenData(url); // answers turned into one file in this page
 const canMake = (url) => isMade(url) || isSdmx(url);
-const makerOf = (url) => (isWorldBank(url) ? "the World Bank" : isOwid(url) ? "Our World in Data" : isJsonStat(url) ? JSONSTAT_OFFICES[jsRefOf(url).office].name : isCbs(url) ? "CBS" : hostOf(url));
+const makerOf = (url) => (isOpenData(url) ? OPEN_SOURCES[openRefOf(url)?.source]?.name ?? hostOf(url) : isWorldBank(url) ? "the World Bank" : isOwid(url) ? "Our World in Data" : isJsonStat(url) ? JSONSTAT_OFFICES[jsRefOf(url).office].name : isCbs(url) ? "CBS" : hostOf(url));
 const copyDate = (entry) => new Date(entry.storedAt ?? 0).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
 // The whole answer of a source as one file: {file, rows, version}.
 async function makeFile(d) {
@@ -4047,6 +4094,10 @@ async function makeFile(d) {
     const once = async () => { const r = await fetchSource(url); if (!r.ok) throw Object.assign(new Error(explainFetch(null, { url, status: r.status }).message), { kind: "http" }); return r.blob(); };
     const blob = await once().catch(async (err) => { if (err.kind !== "blocked") throw err; await new Promise((r) => setTimeout(r, 1500)); return once(); }); // offices drop a connection now and then
     return { file: new File([blob], `${d.name}.csv`, { type: blob.type }), rows: null, version: null };
+  }
+  if (isOpenData(url)) {
+    const x = await openFetchCsv(url, openIo);
+    return { file: new File([x.csv], `${d.name}.csv`, { type: "text/csv" }), rows: x.rows, version: x.version };
   }
   const js = isJsonStat(url) ? jsRefOf(url) : null, wb = isWorldBank(url);
   const got = isPaged(url) ? await fetchPages(url, getSourceJSON, { onPage: (n, rows) => { $("run-state").textContent = `fetching ${d.name}: page ${n}, ${rows.toLocaleString("en")} records`; } }).then((x) => ({ csv: x.json, rows: x.rows, version: null, name: `${d.name}.json`, type: "application/json" }))
@@ -4061,6 +4112,7 @@ function statedVersion(url) {
   if (isWorldBank(url)) return async () => { const { indicator, database } = wbRefOf(url); return wbVersionOf(indicator, wbAnswerOf(await getSourceJSON(wbVersionUrl(indicator, database)))[0]); };
   if (isOwid(url)) return async () => { const ref = owidRefOf(url); return owidMetaOf(ref, await getSourceJSON(owidMetadataUrl(ref))).version; };
   if (isJsonStat(url)) return async () => { const { office, table } = jsRefOf(url), v = jsTableOf(office, await getSourceJSON(jsMetadataUrl(office, table))).updated; return v ? `jsonstat:${office}:${table}:${v}` : ""; };
+  if (isOpenData(url)) return statesVersion(url) ? () => openVersionOf(url, openIo) : null;
   const q = versionRequest(url);
   // One dataflow serves many keys and runs: asked once per quarter of an hour.
   return q && (async () => {
@@ -4157,7 +4209,7 @@ async function prepareRun(wf, { quiet = false } = {}) {
       const cached = S.cache?.entry(d.url);
       const ask = statedVersion(d.url);
       if (ask) now = await versionNow(d, cached, ask, quiet);
-      else if (isSdmx(d.url) || isPaged(d.url)) now = await versionByContent(d, e, cached, { quiet, keep }); // the ECB, OData and paged JSON state no version
+      else if (isSdmx(d.url) || isPaged(d.url) || isOpenData(d.url)) now = await versionByContent(d, e, cached, { quiet, keep }); // the ECB, OData, paged JSON and some of open-data.js state no version
       else {
         try {
           const r = await fetchSource(d.url, { method: "HEAD" });
@@ -4211,7 +4263,7 @@ async function prepareRun(wf, { quiet = false } = {}) {
     if (madeHere && S.cbsBusy?.[d.url]) await S.cbsBusy[d.url].catch(() => {});
     let f = await S.cache.file(d.url);
     if (!f && madeHere && S.cbsBusy?.[d.url]) { await S.cbsBusy[d.url].catch(() => {}); f = await S.cache.file(d.url); }
-    if (!f && madeHere) { // CBS (cbs.js), JSON-stat (jsonstat.js), the World Bank (worldbank.js) or Our World in Data (owid.js): turned into one long CSV here
+    if (!f && madeHere) { // CBS (cbs.js), JSON-stat (jsonstat.js), the World Bank (worldbank.js), Our World in Data (owid.js) or another source (open-data.js): turned into one CSV here
       let done; (S.cbsBusy ??= {})[d.url] = new Promise((r) => (done = r));
       try {
       const who = makerOf(d.url);
@@ -4220,10 +4272,11 @@ async function prepareRun(wf, { quiet = false } = {}) {
       const put = await S.cache.put(d.url, got.file, { fingerprint: e.fingerprint || got.version || "", keep });
       if (!put.ok) throw new Error(`data '${d.name}': ${put.reason}`);
       if (!e.fingerprint && put.fingerprint) { e.fingerprint = put.fingerprint; changed = true; }
-      log("INFO", "data", `'${d.name}': ${got.rows.toLocaleString("en")} ${isPaged(d.url) ? "records" : "figures"} from ${who}, kept on this computer.`);
+      log("INFO", "data", `'${d.name}': ${got.rows.toLocaleString("en")} ${isPaged(d.url) ? "records" : isOpenData(d.url) ? "rows" : "figures"} from ${who}, kept on this computer.`);
       f = await S.cache.file(d.url);
       } finally { done(); delete S.cbsBusy[d.url]; }
     }
+    if (!f && sourceOfUrl(d.url) && !dataSourceOn(sourceOfUrl(d.url).id)) throw new Error(`data '${d.name}': there is no local copy, and ${offText([sourceOfUrl(d.url).name])}`);
     // A source made in this page (CBS, JSON-stat, paged) is never copied as it is: its raw
     // answer is no CSV (a JSON-stat answer copied whole gave "no complete header line").
     if (!f && !madeHere && ((e.bytes ?? Infinity) <= SMALL_BYTES || isSdmx(d.url) || !Number.isInteger(e.bytes))) {
@@ -5437,18 +5490,19 @@ async function sourceIndex() {
 // Candidates with what the person needs to judge them, and the tool call that adds each.
 async function findSourcesForQuestion({ question, extra_words = [], providers = null, limit = 12 }) {
   const idx = await sourceIndex();
-  const r = discover(idx, question, { extraWords: extra_words, providers, limit, perProvider: 4 });
-  const lic = (p) => (S.sources?.sources ?? []).find((s) => s.adapter === (p === "CBS" ? "cbs" : p === "WB" ? "worldbank" : p === "OWID" ? "owid" : `sdmx:${p}`))?.licence ?? "see the catalogue";
+  const on = Object.keys(DISCOVER_PROVIDERS).filter(dataSourceOn);
+  const r = discover(idx, question, { extraWords: extra_words, providers: on.filter((p) => !providers?.length || providers.includes(p)), limit, perProvider: 4 });
+  const lic = (p) => (S.sources?.sources ?? []).find((s) => s.adapter === (p === "CBS" ? "cbs" : p === "WB" ? "worldbank" : p === "OWID" ? "owid" : hasOpenSource(p) ? `opendata:${p}` : `sdmx:${p}`))?.licence ?? "see the catalogue";
   return {
     concepts: r.concepts,
     index_built: idx.built,
     candidates: r.candidates.map((c) => ({ ...c, provider_name: DISCOVER_PROVIDERS[c.provider], licence: lic(c.provider),
-      add_with: c.provider === "CBS" ? { tool: "add_cbs_data", table: c.id } : c.provider === "WB" ? { tool: "add_wb_data", indicator: c.id } : c.provider === "OWID" ? { tool: "add_owid_data", chart: c.id } : hasCodes(c.provider) ? { tool: "add_sdmx_data", provider: c.provider, flow: c.id, note: "sdmx_table gives its main series and codes" } : { tool: "add_sdmx_data", provider: c.provider, flow: c.id, note: "choose a key: the dimensions come from the institute's structure" } })),
+      add_with: c.provider === "CBS" ? { tool: "add_cbs_data", table: c.id } : c.provider === "WB" ? { tool: "add_wb_data", indicator: c.id } : c.provider === "OWID" ? { tool: "add_owid_data", chart: c.id } : hasOpenSource(c.provider) ? { tool: "add_office_data", office: c.provider, table: c.id, note: "office_table gives its variables and codes" } : hasCodes(c.provider) ? { tool: "add_sdmx_data", provider: c.provider, flow: c.id, note: "sdmx_table gives its main series and codes" } : { tool: "add_sdmx_data", provider: c.provider, flow: c.id, note: "choose a key: the dimensions come from the institute's structure" } })),
   };
 }
 async function discoverFacts(q) {
   const r = await findSourcesForQuestion({ question: q });
-  if (!r.candidates.length) return { text: `I found no table for “${q}” in the index of Eurostat, the OECD, the ILO, CBS, the ECB, the Australian Bureau of Statistics, the World Bank and Our World in Data. Name the subject in other words (such as unemployment, wages, prices, emissions), or search the catalogue on the Data page.`, tables: {} };
+  if (!r.candidates.length) return { text: `I found no table for “${q}” in the index of ${Object.keys(DISCOVER_PROVIDERS).filter(dataSourceOn).map((p) => DISCOVER_PROVIDERS[p]).join(", ") || "any source: all are switched off in Settings › Data sources"}. Name the subject in other words (such as unemployment, wages, prices, emissions), or search the catalogue on the Data page.`, tables: {} };
   const by = [...new Set(r.candidates.map((c) => c.provider_name))];
   return {
     text: `For “${q}” (${r.concepts.join(", ") || "plain words"}) these tables fit best, from ${by.join(", ")}. First per provider: ${by.map((p) => { const c = r.candidates.find((x) => x.provider_name === p); return `${p}: ${c.title} (${c.id})`; }).join("; ")}. The first of each provider is usually its main table. Add one with Add data on the Data page, or ask me to add it.`,
@@ -5479,12 +5533,12 @@ const LIC_TEXT = { A: "Open licence, works straight from the browser", B: "Licen
 // Search the catalogue: words in name, maintainer, themes, protocol and notes; filters as in ADR-0037.
 function findSources({ query = "", theme = "", provider_type = "", licence_class = "", access = "" } = {}) {
   const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
-  const used = new Set(Object.values(S.model?.data ?? {}).map((d) => (d?.sdmx ? `sdmx:${d.sdmx.provider}` : d?.cbs ? "cbs" : d?.worldbank ? "worldbank" : d?.owid ? "owid" : "")).filter(Boolean));
+  const used = new Set(Object.values(S.model?.data ?? {}).map((d) => (d?.sdmx ? `sdmx:${d.sdmx.provider}` : d?.cbs ? "cbs" : d?.worldbank ? "worldbank" : d?.owid ? "owid" : d?.opendata ? `opendata:${d.opendata.source}` : "")).filter(Boolean));
   return (S.sources?.sources ?? []).filter((s) => {
     const hay = [s.id, s.name, s.maintainer, s.protocol, s.coverage, s.notes, ...(s.themes ?? [])].join(" ").toLowerCase();
     return words.every((w) => hay.includes(w)) && (!theme || s.themes.includes(theme)) && (!provider_type || s.provider_type === provider_type)
       && (!licence_class || s.licence_class === licence_class) && (!access || s.access === access);
-  }).map((s) => ({ ...s, used: used.has(s.adapter ?? "") }))
+  }).map((s) => ({ ...s, used: used.has(s.adapter ?? ""), off: !!dataSource(s.adapter) && !dataSourceOn(s.adapter) }))
     .sort((a, b) => (b.used - a.used) || (!!b.adapter - !!a.adapter) || a.licence_class.localeCompare(b.licence_class) || (S.sources.provider_types.indexOf(a.provider_type) - S.sources.provider_types.indexOf(b.provider_type)));
 }
 function catalogPanel() {
@@ -5497,12 +5551,13 @@ function catalogPanel() {
     <div class="catfind"><input id="cat-q" type="search" placeholder="search: unemployment, climate, exchange rates, CBS…" aria-label="Search the public sources" value="${esc(f.query ?? "")}">
       ${sel("cat-theme", "Theme", cat.themes ?? [], f.theme)}${sel("cat-type", "Provider", cat.provider_types ?? [], f.provider_type)}${sel("cat-class", "Licence class", ["A", "B", "C"], f.licence_class)}${sel("cat-access", "Access", ["direct", "key", "relay", "account"], f.access)}</div>
     <p class="small muted">${list.length} of ${(cat.sources ?? []).length} sources. Sources this model already uses come first, then those with a guided form. Left out on purpose: ${(cat.excluded ?? []).map((e) => esc(e.name)).join("; ")}.</p>
-    <div class="catgrid"><ul class="catlist" aria-label="Public data sources">${list.map((s) => `<li><button data-src="${esc(s.id)}" aria-pressed="${s.id === S.catPick}"><b>${esc(s.name)}</b><small>${esc(s.maintainer)} · ${esc(s.protocol)} · <span class="lic lic-${s.licence_class}" title="${esc(LIC_TEXT[s.licence_class])}">${s.licence_class}</span> ${esc(s.licence)}${s.flag ? " · ⚠" : ""}${s.adapter ? " · guided" : ""}${s.used ? " · in this model" : ""}</small></button></li>`).join("") || `<li class="small muted">No source matches. Try fewer words, or another theme.</li>`}</ul>
+    <div class="catgrid"><ul class="catlist" aria-label="Public data sources">${list.map((s) => `<li><button data-src="${esc(s.id)}" aria-pressed="${s.id === S.catPick}"><b>${esc(s.name)}</b><small>${esc(s.maintainer)} · ${esc(s.protocol)} · <span class="lic lic-${s.licence_class}" title="${esc(LIC_TEXT[s.licence_class])}">${s.licence_class}</span> ${esc(s.licence)}${s.flag ? " · ⚠" : ""}${s.adapter ? " · guided" : ""}${s.used ? " · in this model" : ""}${s.off ? " · switched off" : ""}</small></button></li>`).join("") || `<li class="small muted">No source matches. Try fewer words, or another theme.</li>`}</ul>
     <div class="catdetail" id="cat-detail">${cur ? sourceDetail(cur) : `<p class="small muted">Choose a source to see its licence, coverage and how to add it.</p>`}</div></div>`;
 }
 function sourceDetail(s) {
   const allowed = S.hosts.allows(s.api);
-  const how = s.adapter?.startsWith("sdmx:") ? (hasCodes(s.adapter.slice(5)) ? sdmxTableForm(s.adapter.slice(5)) : sdmxForm(s.adapter.slice(5))) : s.adapter === "cbs" ? cbsForm() : s.adapter === "worldbank" ? wbForm() : s.adapter === "owid" ? owidForm() : s.adapter?.startsWith("jsonstat:") ? jsonstatForm(s.adapter.slice(9))
+  const how = dataSource(s.adapter) && !dataSourceOn(s.adapter) ? `<p class="small">${esc(offText([dataSource(s.adapter).name]))}</p><button data-sourceon="${esc(dataSource(s.adapter).id)}">Switch on</button>`
+    : s.adapter?.startsWith("sdmx:") ? (hasCodes(s.adapter.slice(5)) ? sdmxTableForm(s.adapter.slice(5)) : sdmxForm(s.adapter.slice(5))) : s.adapter === "cbs" ? cbsForm() : s.adapter === "worldbank" ? wbForm() : s.adapter === "owid" ? owidForm() : /^(jsonstat|opendata):/.test(s.adapter ?? "") ? jsonstatForm(s.adapter.slice(9))
     : `<p class="small">No guided form for this source yet. Take a file or API address from its site and add it under <b>Your own web address</b>.${s.access === "key" ? " It needs a key of your own: do not put a key in a model file that you share." : s.access === "relay" ? " Its host does not let a web page read it: download the file and add it as a file from your computer." : ""}</p>
        <button data-useurl="${esc(s.api)}">Use its address</button>${allowed || s.access !== "direct" ? "" : ` <button data-allowhost="${esc(hostOfURL(s.api))}">Allow ${esc(hostOfURL(s.api))} as a data host</button>`}`;
   return `<h3>${esc(s.name)}</h3><dl class="kv">
@@ -5546,7 +5601,7 @@ async function embedData({ name } = {}) {
   const t = await readHead(d, MAX_TABLE_ROWS + 1, own);
   if (t.rows.length > MAX_TABLE_ROWS) throw new Error(`'${name}' has more than ${MAX_TABLE_ROWS} rows: too large to store in the model file. Filter it in the pipeline instead.`);
   const plain = (v) => (typeof v === "bigint" ? Number(v) : v === undefined ? null : v);
-  const { source, fingerprint, bytes, read_only, columns: _stats, sdmx, cbs, jsonstat, worldbank, owid, ...keep } = e; // the licence, title and attribution stay
+  const { source, fingerprint, bytes, read_only, columns: _stats, sdmx, cbs, jsonstat, worldbank, owid, opendata, ...keep } = e; // the licence, title and attribution stay
   S.model.data[name] = { ...keep, embedded: { columns: t.schema.map((f) => f.name), rows: t.rows.map((r) => r.map(plain)) }, embedded_from: source };
   // The steps that read the file now read the stored table.
   for (const x of readers) { x.module = "io.embedded_source"; x.version = defVersion("io.embedded_source") ?? "1.0.0"; x.params = { data: name }; }
@@ -5571,6 +5626,7 @@ function wireAddWizard() {
     $("cat-q").oninput = () => { (S.catFilter ??= {}).query = $("cat-q").value; later(); }; // kept at once: a re-render meanwhile keeps it
     ["cat-theme", "cat-type", "cat-class", "cat-access"].forEach((id) => ($(id).onchange = upd));
     document.querySelectorAll("[data-src]").forEach((b) => (b.onclick = () => { S.catPick = b.dataset.src; renderData(); }));
+    document.querySelector("[data-sourceon]")?.addEventListener("click", (ev) => { const r = setDataSource(ev.target.dataset.sourceon, true); renderData(); wizMsg(r.text); });
     document.querySelector("[data-useurl]")?.addEventListener("click", (ev) => { S.wizURL = ev.target.dataset.useurl; S.addFrom = "url"; renderData(); });
     document.querySelector("[data-allowhost]")?.addEventListener("click", (ev) => {
       const h = ev.target.dataset.allowhost;
@@ -5590,6 +5646,11 @@ function wireAddWizard() {
         try { S.cbsForm = { q: c.id, found: [], table: await cbsTable(c.id), sel: {} }; } catch (e) { wizMsg(e.message, true); }
       } else if (c.provider === "WB") { S.catPick = "worldbank"; S.wbForm = { q: c.id, found: [{ indicator: c.id, title: c.title }], pick: { indicator: c.id, title: c.title } }; }
       else if (c.provider === "OWID") { S.catPick = "owid"; S.owidForm = { q: c.title, found: [{ chart: c.id, title: c.title }], pick: { chart: c.id, title: c.title } }; }
+      else if (hasOpenSource(c.provider)) {
+        S.catPick = catalogueId(`opendata:${c.provider}`);
+        S.jsForm = { office: c.provider, q: c.title, found: [{ id: c.id, label: c.title }], table: null };
+        try { wizMsg("Reading the table's variables…"); S.jsForm.table = await jsonstatTable(c.provider, c.id); wizMsg(""); } catch (e) { renderData(); wizMsg(e.message, true); return; }
+      }
       else if (hasCodes(c.provider)) {
         S.catPick = c.provider.toLowerCase();
         S.sdmxPrefill = null;
@@ -5702,8 +5763,9 @@ function wireCbsForm() {
 }
 // --- Offices with JSON-stat (A10): search or name a table, choose codes, add.
 function jsonstatForm(office) {
-  const o = JSONSTAT_OFFICES[office], f = S.jsForm?.office === office ? S.jsForm : (S.jsForm = { office, q: "", found: [], table: null });
-  const search = jsCanChoose(office);
+  const f = S.jsForm?.office === office ? S.jsForm : (S.jsForm = { office, q: "", found: [], table: null });
+  if (hasOpenSource(office)) return openDataForm(office, f);
+  const o = JSONSTAT_OFFICES[office], search = jsCanChoose(office);
   const n = f.table ? f.table.vars.reduce((a, v) => a * ((f.sel?.[v.id]?.length) || v.codes.length), 1) : 0;
   return `<h3>A ${esc(o.name)} table</h3><div class="addform"><input id="js-q" type="search" placeholder="${search ? "words in the title, or a table id" : "a table id, such as CPM01"}" aria-label="${search ? "Search tables" : "Table id"}" value="${esc(f.q)}"><button id="js-go">${search ? "Search" : "Open"}</button></div>
     ${f.found.length ? `<ul class="catlist">${f.found.map((x) => `<li><button data-jst="${esc(x.id)}" aria-pressed="${x.id === f.table?.id}"><b>${esc(x.label)}</b><small>${esc(x.id)}${x.firstPeriod ? ` · ${esc(x.firstPeriod)}–${esc(x.lastPeriod ?? "")}` : ""}</small></button></li>`).join("")}</ul>` : ""}
@@ -5713,26 +5775,48 @@ function jsonstatForm(office) {
       <div class="addform"><input id="js-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(f.name ?? `${office.toLowerCase()}_${f.table.id.toLowerCase()}`)}"><button id="js-add">Add</button></div>
       <p class="small">Licence: ${esc(o.licence)}, ${esc(o.attribution)}.</p>` : ""}`;
 }
+// The sources of open-data.js share this form and these functions.
 async function jsonstatSearch(office, words) {
+  needDataSource(office);
+  if (hasOpenSource(office)) return openSearch(office, words, openIo);
   const u = jsSearchUrl(office, words);
   if (!u) return [{ id: String(words).trim().toUpperCase(), label: `Table ${String(words).trim().toUpperCase()}` }];
   return jsSearchResults(office, await getSourceJSON(u));
 }
 async function jsonstatTable(office, table) {
+  needDataSource(office);
+  if (hasOpenSource(office)) return openTable(office, table, openIo);
   const t = jsTableOf(office, await getSourceJSON(jsMetadataUrl(office, table)));
   return { id: table, title: t.title ?? `${JSONSTAT_OFFICES[office].name} ${table}`, updated: t.updated, vars: t.vars };
 }
+// A source of open-data.js: variables with codes to choose from, and free ones to fill in.
+const openName = (office, t) => `${office}_${/^(d_)?[0-9a-f-]{32,}$/.test(t.id) ? t.title : t.id.split("/").at(-1).replace(/\.px$/i, "")}`.toLowerCase().normalize("NFD").replace(/[^a-z0-9_]+/g, "_").replace(/_+$/, "").slice(0, 40);
+function openDataForm(office, f) {
+  const o = OPEN_SOURCES[office], t = f.table, chosen = (v) => f.sel?.[v.id] ?? [];
+  const coded = t?.vars.filter((v) => v.codes.length) ?? [], fill = t?.vars.filter((v) => v.free) ?? [];
+  const fixed = t?.vars.filter((v) => !v.free && !v.codes.length) ?? [];
+  return `<h3>A table of ${esc(o.name)}</h3><div class="addform"><input id="js-q" type="search" placeholder="such as ${esc(o.example)}" aria-label="Search tables" value="${esc(f.q)}"><button id="js-go">Search</button></div>
+    ${f.found.length ? `<ul class="catlist">${f.found.map((x) => `<li><button data-jst="${esc(x.id)}" aria-pressed="${x.id === t?.id}"><b>${esc(x.label)}</b><small>${esc(x.id)}${x.firstPeriod ? ` · ${esc(x.firstPeriod)}–${esc(x.lastPeriod ?? "")}` : ""}</small></button></li>`).join("")}</ul>` : ""}
+    ${t ? `<h4>${esc(t.title)} <span class="mono small">${esc(t.id)}</span></h4>
+      ${t.about && t.about !== t.title ? `<p class="small muted">${esc(t.about.slice(0, 300))}</p>` : ""}
+      ${coded.length ? `<p class="small muted">Choose codes per variable; none chosen means all. Hold Ctrl or Shift to choose more.</p><div class="cbsdims">${coded.map((v) => `<label class="small cbsdim">${esc(v.title)} <span class="muted">(${v.codes.length})</span><select multiple size="${Math.min(6, Math.max(2, v.codes.length))}" data-jsdim="${esc(v.id)}" aria-label="${esc(v.title)}: codes to keep (none = all)">${v.codes.map((x) => `<option value="${esc(x.id)}"${chosen(v).includes(x.id) ? " selected" : ""}>${esc(x.title)}</option>`).join("")}</select></label>`).join("")}</div>` : ""}
+      ${fill.length ? `<p class="small muted">Fill in what you want to keep; empty means everything. Put ; between several values.</p><div class="cbsdims">${fill.map((v) => `<label class="small cbsdim">${esc(v.title)}${v.required ? " (needed)" : ""}<input data-jsfree="${esc(v.id)}" placeholder="${esc(v.hint ?? "")}" value="${esc(f.sel ? chosen(v).join("; ") : v.default ?? "")}"></label>`).join("")}</div>` : ""}
+      ${fixed.length ? `<p class="small muted">The whole table is read: ${fixed.map((v) => esc(v.title)).join(", ")}.</p>` : ""}
+      ${t.rows ? `<p class="small" id="js-count">${t.rows.toLocaleString("en")} rows in the whole table.</p>` : ""}
+      <div class="addform"><input id="js-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(f.name ?? openName(office, t))}"><button id="js-add">Add</button></div>
+      <p class="small">Licence: ${esc(t.licence)}, ${esc(t.attribution)}.${(o.notes ?? []).map((n) => ` ${esc(n)}`).join("")}</p>` : ""}`;
+}
 function wireJsonstatForm() {
-  const f = S.jsForm, o = JSONSTAT_OFFICES[f.office];
-  const keepSel = () => { const sel = {}; document.querySelectorAll("[data-jsdim]").forEach((s) => { const v = [...s.selectedOptions].map((x) => x.value); if (v.length) sel[s.dataset.jsdim] = v; }); f.sel = sel; f.name = $("js-name")?.value.trim(); return sel; };
-  const open = async (id) => { try { wizMsg("Reading the table's variables…"); f.table = await jsonstatTable(f.office, id); f.sel = {}; f.name = undefined; wizMsg(""); renderData(); } catch (e) { wizMsg(e.message, true); } };
+  const f = S.jsForm, open_ = hasOpenSource(f.office);
+  const keepSel = () => { const sel = {}; document.querySelectorAll("[data-jsdim]").forEach((s) => { const v = [...s.selectedOptions].map((x) => x.value); if (v.length) sel[s.dataset.jsdim] = v; }); document.querySelectorAll("[data-jsfree]").forEach((s) => { const v = s.value.split(";").map((x) => x.trim()).filter(Boolean); if (v.length) sel[s.dataset.jsfree] = v; }); f.sel = sel; f.name = $("js-name")?.value.trim(); return sel; };
+  const open = async (id) => { try { wizMsg("Reading the table's variables…"); f.table = await jsonstatTable(f.office, id); f.sel = open_ ? undefined : {}; f.name = undefined; wizMsg(""); renderData(); } catch (e) { wizMsg(e.message, true); } };
   $("js-go").onclick = async () => {
     f.q = $("js-q").value.trim();
-    if (!jsCanChoose(f.office)) { await open(f.q.toUpperCase()); return; }
+    if (!open_ && !jsCanChoose(f.office)) { await open(f.q.toUpperCase()); return; }
     try { wizMsg("Searching…"); f.found = await jsonstatSearch(f.office, f.q); wizMsg(`${f.found.length} table(s) found.`); renderData(); } catch (e) { wizMsg(e.message, true); }
   };
   document.querySelectorAll("[data-jst]").forEach((b) => (b.onclick = () => open(b.dataset.jst)));
-  document.querySelectorAll("[data-jsdim]").forEach((s) => (s.onchange = () => { keepSel(); const n = f.table.vars.reduce((a, v) => a * ((f.sel[v.id]?.length) || v.codes.length), 1); $("js-count").textContent = `About ${n.toLocaleString("en")} figures.`; }));
+  document.querySelectorAll("[data-jsdim]").forEach((s) => (s.onchange = () => { keepSel(); if (open_) return; const n = f.table.vars.reduce((a, v) => a * ((f.sel[v.id]?.length) || v.codes.length), 1); $("js-count").textContent = `About ${n.toLocaleString("en")} figures.`; }));
   $("js-add")?.addEventListener("click", () => {
     keepSel();
     addJsonstatData({ name: f.name, office: f.office, table: f.table.id, filter: f.sel, title: f.table.title }).then(() => { S.dataView.add = false; renderData(); }).catch((e) => wizMsg(e.message, true));
@@ -5741,6 +5825,14 @@ function wireJsonstatForm() {
 // Every variable not chosen is asked for whole ("*"): PxWebApi 2 would otherwise pick a default, StatBank the total.
 async function addJsonstatData({ name, office, table, filter = {}, title }) {
   office = String(office).toUpperCase();
+  needDataSource(office);
+  if (hasOpenSource(office)) {
+    const t = await jsonstatTable(office, table), no = Object.keys(filter ?? {}).filter((k) => !t.vars.some((v) => v.id === k));
+    if (no.length) throw new Error(`this table has no variable ${no.map((k) => `'${k}'`).join(", ")}; it has ${t.vars.map((v) => v.id).join(", ")}`);
+    const closed = t.vars.filter((v) => !v.free && !v.codes.length && [].concat(filter?.[v.id] ?? []).length);
+    if (closed.length) throw new Error(`this table is read whole: it cannot be asked for a part by ${closed.map((v) => v.id).join(", ")}. Add it without a filter and filter it in the pipeline`);
+    return addData(name, null, openDataEntry({ source: office, table: t.id, filter: withDefaults(t, filter) }, { title: title || t.title, licence: t.licence, attribution: t.attribution }), { lenient: true });
+  }
   let full = filter;
   if (JSONSTAT_OFFICES[office] && jsCanChoose(office)) {
     const t = await jsonstatTable(office, table);
@@ -5755,6 +5847,7 @@ async function addCbsData({ name, table, filter = {}, measures, title }) {
 }
 // --- World Bank: search an indicator in the index, choose countries and years, preview, add.
 async function wbSearch(words) {
+  needDataSource("worldbank");
   const idx = await sourceIndex(), found = searchIndicators(idx, words);
   if (found.length) return found;
   return discover(idx, String(words ?? ""), { providers: ["WB"], perProvider: 15, limit: 15 }).candidates.map((c) => ({ indicator: c.id, title: c.title }));
@@ -5836,6 +5929,7 @@ function wireWbForm() {
 async function owidSearch(words) {
   const q = String(words ?? "").trim();
   if (!q) return [];
+  needDataSource("owid");
   try { return owidSearchResults(await getSourceJSON(owidSearchUrl(q))); } catch (e) {
     const found = discover(await sourceIndex(), q, { providers: ["OWID"], perProvider: 15, limit: 15 }).candidates.map((c) => ({ chart: c.id, title: c.title }));
     if (found.length) return found;
@@ -5916,6 +6010,7 @@ function wireOwidForm() {
 async function sdmxSearch(provider, words) {
   const p = String(provider).toUpperCase(), idx = await sourceIndex();
   profileOf(p);
+  needDataSource(p);
   if (!(idx.items ?? []).some((r) => r[0] === p)) throw new Error(`the dataflows of ${p} are not in the search index; use find_sources_for_question for the institutes that are`);
   const ws = String(words ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const all = idx.items.filter((r) => r[0] === p && ws.every((w) => `${r[1]} ${r[2]}`.toLowerCase().includes(w))).map((r) => ({ flow: r[1], title: r[2] }));
@@ -6138,7 +6233,7 @@ function dataTools(d) {
 function sourceStepFor(d) {
   const p = String(d.path ?? d.source ?? "");
   if (S.model?.data?.[d.name]?.sdmx || d.sdmx) { const keep = (S.model?.data?.[d.name]?.sdmx ?? d.sdmx).keep; return { module: "io.sdmx_source", params: keep?.length ? { keep } : {} }; }
-  if (isCbs(p) || isJsonStat(p) || isWorldBank(p) || isOwid(p)) return { module: "io.csv_source", params: {} }; // the long CSV made in this page
+  if (isCbs(p) || isJsonStat(p) || isWorldBank(p) || isOwid(p) || isOpenData(p)) return { module: "io.csv_source", params: {} }; // the long CSV made in this page
   if (isOData(p)) return { module: "io.odata_source", params: {} }; // all pages, stored as one JSON file (A19)
   if (isPaged(p) || /\.(json|jsonl|ndjson)$/i.test(p.split("?")[0])) return { module: "io.json_source", params: {} };
   if (/\.parquet$/i.test(p)) return { module: "io.parquet_source", params: {} };
@@ -6179,8 +6274,9 @@ async function addData(name, src, entry = null, { lenient = false } = {}) {
   if (entry.source !== undefined && !isUpload(entry.source)) { // an upload is checked by addUpload
     const s = String(entry.source);
     if (!isRemote(s) && (/^[a-z]+:/i.test(s) || s.startsWith("/") || s.split(/[\\/]/).includes(".."))) throw new Error("Give a path relative to the workspace root (without ..) or an https:// address.");
+    if (isRemote(s) && sourceOfUrl(s)) needDataSource(sourceOfUrl(s).id);
     let r, why = "";
-    try { r = isRemote(s) ? (isSdmx(s) || isCbs(s) || isJsonStat(s) || isPaged(s) || isWorldBank(s) || isOwid(s) ? { ok: true, headers: new Headers() } : await fetchSource(s, { method: "HEAD" })) : await fetch(new URL(s, WORKSPACE), { method: "HEAD", cache: "no-store" }); }
+    try { r = isRemote(s) ? (isSdmx(s) || isCbs(s) || isJsonStat(s) || isPaged(s) || isWorldBank(s) || isOwid(s) || isOpenData(s) ? { ok: true, headers: new Headers() } : await fetchSource(s, { method: "HEAD" })) : await fetch(new URL(s, WORKSPACE), { method: "HEAD", cache: "no-store" }); }
     catch (err) { if (err.kind === "not_allowed" || !lenient) throw err; r = { ok: false, status: 0, headers: new Headers() }; why = `${s}: ${err.message}`; }
     why ||= r.ok ? "" : `${s}: ${isRemote(s) ? explainFetch(null, { url: s, status: r.status }).message : `HTTP ${r.status}${r.status === 404 ? " (not found)" : ""}`}`;
     if (why && !lenient) throw new Error(why);
@@ -6577,6 +6673,7 @@ function sourceLabel(n) {
   if (d.cbs) return "CBS";
   if (d.worldbank) return "World Bank";
   if (d.owid) return "Our World in Data";
+  if (d.opendata) return OPEN_SOURCES[d.opendata.source]?.name ?? d.opendata.source;
   if (d.jsonstat) return JSONSTAT_OFFICES[d.jsonstat.office]?.name ?? d.jsonstat.office;
   return d.title?.split(",")[0] || n;
 }

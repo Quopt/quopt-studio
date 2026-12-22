@@ -63,6 +63,28 @@ Licence text: [Apache-2.0.txt](licenses/Apache-2.0.txt). Models under a non-comm
 | Statistics Denmark StatBank (read as JSON-stat) | CC BY 4.0 | Danmarks Statistik. Source: Statistics Denmark; processed figures: own calculations based on data from Statistics Denmark |
 | Statistics Sweden Statistical Database (read as JSON-stat) | CC0 1.0 | Statistiska centralbyrån. Source: Statistics Sweden |
 | CSO Ireland PxStat (read as JSON-stat) | CC BY 4.0 | Central Statistics Office. Source: CSO Ireland |
+| UNICEF Data | CC BY 3.0 IGO | UNICEF, <https://data.unicef.org> Terms: <https://data.unicef.org/legal/> |
+| UAE statistics (FCSC) | CC BY 4.0 | Federal Competitiveness and Statistics Centre, <https://uaestat.fcsc.gov.ae> Terms: <https://opendata.fcsc.gov.ae/p/terms-of-use> |
+| PSA OpenSTAT (Philippines) | CC BY 4.0 | Philippine Statistics Authority, <https://openstat.psa.gov.ph> Terms: <https://openstat.psa.gov.ph/Terms> |
+| Geostat (Georgia) | Free use with the source named | National Statistics Office of Georgia, <https://www.geostat.ge> Terms: <https://geostat.ge/en/page/monacemta-gamoyenebis-pirobebi> |
+| Statistics Canada | Statistics Canada Open Licence | Statistics Canada, <https://www.statcan.gc.ca> Terms: <https://statcan.gc.ca/reference/licence> |
+| Bank of Canada Valet | Free use with the source named | Bank of Canada, <https://www.bankofcanada.ca/valet/docs> Terms: <https://www.bankofcanada.ca/terms/> |
+| data.gov.my (Malaysia) | CC BY 4.0 | Government of Malaysia, <https://data.gov.my> |
+| data.gov.sg (Singapore) | Singapore Open Data Licence 1.0 | Government of Singapore, <https://data.gov.sg> Terms: <https://data.gov.sg/open-data-licence> |
+| Israel Central Bureau of Statistics | Open licence of the Israel CBS | Israel Central Bureau of Statistics, <https://www.cbs.gov.il/en> Terms: <https://www.cbs.gov.il/en/Pages/Enduser-license.aspx> |
+| Hong Kong Monetary Authority API | HKMA API terms (also commercial, figures unchanged) | HKMA, <https://apidocs.hkma.gov.hk> Terms: <https://www.hkma.gov.hk/eng/other-information/terms-and-conditions-of-use/> |
+| UNHCR Refugee Data | CC BY 4.0 | UNHCR, <https://www.unhcr.org/refugee-statistics> Terms: <https://www.unhcr.org/terms-use-datasets> |
+| NASA POWER | Public domain (US government) | NASA Langley Research Center, <https://power.larc.nasa.gov> |
+| NOAA NCEI weather stations | Public domain (US government) | NOAA National Centers for Environmental Information, <https://www.ncei.noaa.gov> |
+| USGS earthquake catalogue | Public domain (US government) | U.S. Geological Survey, <https://earthquake.usgs.gov> |
+| US Treasury Fiscal Data | Public domain (US government) | U.S. Treasury, <https://fiscaldata.treasury.gov> |
+| New York Fed reference rates | Free use with the source named | Federal Reserve Bank of New York, <https://www.newyorkfed.org/markets/reference-rates> Terms: <https://www.newyorkfed.org/privacy/termsofuse> |
+| US Bureau of Labor Statistics | Public domain (US government) | U.S. Bureau of Labor Statistics, <https://www.bls.gov> |
+| US CDC data portal | Per dataset: only CC BY, CC0, ODC-BY, PDDL and public domain are added | Centers for Disease Control and Prevention, <https://data.cdc.gov> |
+| Qatar Open Data | Per dataset: only CC BY, CC0, ODC-BY, PDDL and public domain are added | National Planning Council, <https://www.data.gov.qa> |
+| data.gov.il (Israel) | Per dataset: only CC BY, CC0, ODC-BY, PDDL and public domain are added | Government of Israel, <https://data.gov.il> |
+| datos.gob.cl (Chile) | Per dataset: only CC BY, CC0, ODC-BY, PDDL and public domain are added | Government of Chile, <https://datos.gob.cl> |
+| data.gov.tn (Tunisia) | Per dataset: only CC BY, CC0, ODC-BY, PDDL and public domain are added | Government of Tunisia, <https://catalog.data.gov.tn> |
 | palmerpenguins: Palmer Archipelago penguin measurements (models/penguins.qs) | CC0 1.0 | Horst, Hill & Gorman (2020); Gorman, Williams & Fraser (2014); Palmer Station LTER |
 | UCI Machine Learning Repository data sets: Iris, Wine, Breast Cancer Wisconsin (Diagnostic) and Challenger USA Space Shuttle O-Ring (teaching models in models/datascience and models/engineering) | CC BY 4.0 | UCI Machine Learning Repository; Fisher (1936); Aeberhard & Forina (1992); Wolberg, Mangasarian, Street & Street (1995); Draper (1993) |
 | NOAA GML Mauna Loa CO2 annual means (models/earth/mauna-loa-co2.qs) | CC BY 4.0 (Scripps); public domain (NOAA) | NOAA Global Monitoring Laboratory (Lan, Tans & Thoning); Scripps CO2 Program (C. D. Keeling) |

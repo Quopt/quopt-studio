@@ -73,6 +73,7 @@ export function matchesSource(url, fileName, firstLine = "", secondLine = "") {
     const cols = head.split(",").map((c) => c.replace(/"/g, ""));
     return cols.includes("REF_AREA") && cols.includes("IS_AGGREGATE") ? { ok: true, why: "" } : { ok: false, why: "this is no CSV made from Our World in Data (it has no ref_area and is_aggregate columns)" };
   }
+  if (String(url).includes("#opendata=")) return /[,]/.test(head) ? { ok: true, why: "" } : { ok: false, why: "this is no CSV with columns made by Quopt Studio from this source" };
   const want = (/\.([a-z0-9]+)(?:$|[?#])/i.exec(new URL(url).pathname)?.[1] ?? "").toLowerCase();
   const got = (/\.([a-z0-9]+)$/i.exec(fileName ?? "")?.[1] ?? "").toLowerCase();
   if (want && got && want !== got) return { ok: false, why: `the source is a .${want} file, this is a .${got} file` };

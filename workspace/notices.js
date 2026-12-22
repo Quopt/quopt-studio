@@ -37,6 +37,13 @@ export const NOTICES = [
   "source": "https://www.abs.gov.au"
  },
  {
+  "name": "Bank of Canada Valet",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-Free-use-with-attribution",
+  "source": "https://www.bankofcanada.ca/valet/docs"
+ },
+ {
   "name": "CBS Gebiedsindelingen (generalised boundaries)",
   "version": "",
   "kind": "data",
@@ -58,6 +65,41 @@ export const NOTICES = [
   "source": "https://www.cso.ie"
  },
  {
+  "name": "data.gov.il (Israel)",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-Per-dataset-open",
+  "source": "https://data.gov.il"
+ },
+ {
+  "name": "data.gov.my (Malaysia)",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://data.gov.my"
+ },
+ {
+  "name": "data.gov.sg (Singapore)",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-Singapore-ODL-1.0",
+  "source": "https://data.gov.sg"
+ },
+ {
+  "name": "data.gov.tn (Tunisia)",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-Per-dataset-open",
+  "source": "https://catalog.data.gov.tn"
+ },
+ {
+  "name": "datos.gob.cl (Chile)",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-Per-dataset-open",
+  "source": "https://datos.gob.cl"
+ },
+ {
   "name": "ECB Data Portal",
   "version": "",
   "kind": "data",
@@ -72,11 +114,32 @@ export const NOTICES = [
   "source": "https://ec.europa.eu/eurostat"
  },
  {
+  "name": "Geostat (Georgia)",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-Free-use-with-attribution",
+  "source": "https://www.geostat.ge"
+ },
+ {
+  "name": "Hong Kong Monetary Authority API",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-HKMA-API-terms",
+  "source": "https://apidocs.hkma.gov.hk"
+ },
+ {
   "name": "ILOSTAT",
   "version": "",
   "kind": "data",
   "license": "CC-BY-4.0",
   "source": "https://ilostat.ilo.org"
+ },
+ {
+  "name": "Israel Central Bureau of Statistics",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-Israel-CBS-open-licence",
+  "source": "https://www.cbs.gov.il/en"
  },
  {
   "name": "NASA GISS GISTEMP v4",
@@ -86,6 +149,13 @@ export const NOTICES = [
   "source": "https://data.giss.nasa.gov/gistemp/"
  },
  {
+  "name": "NASA POWER",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-PublicDomain",
+  "source": "https://power.larc.nasa.gov"
+ },
+ {
   "name": "Natural Earth Admin 0 countries",
   "version": "",
   "kind": "data",
@@ -93,11 +163,25 @@ export const NOTICES = [
   "source": "https://www.naturalearthdata.com"
  },
  {
+  "name": "New York Fed reference rates",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-Free-use-with-attribution",
+  "source": "https://www.newyorkfed.org/markets/reference-rates"
+ },
+ {
   "name": "NOAA GML Mauna Loa CO2 annual means",
   "version": "",
   "kind": "data",
   "license": "CC-BY-4.0",
   "source": "https://gml.noaa.gov/ccgg/trends/"
+ },
+ {
+  "name": "NOAA NCEI weather stations",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-PublicDomain",
+  "source": "https://www.ncei.noaa.gov"
  },
  {
   "name": "OECD Data Explorer",
@@ -121,6 +205,27 @@ export const NOTICES = [
   "source": "https://allisonhorst.github.io/palmerpenguins/"
  },
  {
+  "name": "PSA OpenSTAT (Philippines)",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://openstat.psa.gov.ph"
+ },
+ {
+  "name": "Qatar Open Data",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-Per-dataset-open",
+  "source": "https://www.data.gov.qa"
+ },
+ {
+  "name": "Statistics Canada",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-StatCan-Open-Licence",
+  "source": "https://www.statcan.gc.ca"
+ },
+ {
   "name": "Statistics Denmark StatBank",
   "version": "",
   "kind": "data",
@@ -142,11 +247,60 @@ export const NOTICES = [
   "source": "https://www.scb.se"
  },
  {
+  "name": "UAE statistics (FCSC)",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://uaestat.fcsc.gov.ae"
+ },
+ {
   "name": "UCI Machine Learning Repository data sets",
   "version": "",
   "kind": "data",
   "license": "CC-BY-4.0",
   "source": "https://archive.ics.uci.edu/"
+ },
+ {
+  "name": "UNHCR Refugee Data",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://www.unhcr.org/refugee-statistics"
+ },
+ {
+  "name": "UNICEF Data",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-3.0-IGO",
+  "source": "https://data.unicef.org"
+ },
+ {
+  "name": "US Bureau of Labor Statistics",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-PublicDomain",
+  "source": "https://www.bls.gov"
+ },
+ {
+  "name": "US CDC data portal",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-Per-dataset-open",
+  "source": "https://data.cdc.gov"
+ },
+ {
+  "name": "US Treasury Fiscal Data",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-PublicDomain",
+  "source": "https://fiscaldata.treasury.gov"
+ },
+ {
+  "name": "USGS earthquake catalogue",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-PublicDomain",
+  "source": "https://earthquake.usgs.gov"
  },
  {
   "name": "World Bank Open Data",
