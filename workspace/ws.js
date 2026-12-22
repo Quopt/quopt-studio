@@ -4272,6 +4272,7 @@ async function fetchSource(url, opts = {}) {
   let r;
   try { r = await fetch(q.url, { cache: "no-store", ...q.init, ...opts, headers: { ...(q.init.headers ?? {}), ...(opts.headers ?? {}) } }); }
   catch (e) { const x = explainFetch(e, { url, online: navigator.onLine }); throw Object.assign(new Error(x.message), { kind: x.kind }); }
+  S.sourceAnswered?.(); // quietLimit: the source still answers
   return r;
 }
 
@@ -4402,6 +4403,20 @@ async function versionByContent(d, e, cached, { quiet, keep }) {
 // the model's reference is updated (owner's rule). Returns {files} for the
 // pool: refs path -> File. Throws when a remote source cannot be reached.
 const SOURCE_IDLE_S = 90;
+// A source made in this page (CBS, JSON-stat, the World Bank, Our World in Data, paged
+// JSON, open data) asks its host one or more times: it is given up when no answer came
+// for SOURCE_IDLE_S seconds, as a copied file is, or when the run is stopped (owner, 2026-12-22).
+function quietLimit(work, d) {
+  return new Promise((resolve, reject) => {
+    let idle;
+    const fail = () => reject(new Error(`${hostOf(d.url)} sent no answer for ${SOURCE_IDLE_S} seconds. The service is probably busy or down; try again later.`));
+    const poke = () => { clearTimeout(idle); idle = setTimeout(fail, SOURCE_IDLE_S * 1000); };
+    const end = () => { clearTimeout(idle); if (S.sourceAnswered === poke) S.sourceAnswered = null; };
+    poke();
+    S.sourceAnswered = poke;
+    work.then((v) => { end(); resolve(v); }, (e) => { end(); reject(e); });
+  });
+}
 async function prepareRun(wf, { quiet = false } = {}) {
   const files = {}, later = [];
   const fresh = httpDatasetResolver(WORKSPACE.href); // no memory: sees a re-made file
@@ -4491,7 +4506,7 @@ async function prepareRun(wf, { quiet = false } = {}) {
       const who = makerOf(d.url);
       log("INFO", "data", `Fetching '${d.name}' from ${who}…`);
       say(`fetching from ${who}`);
-      const got = await makeFile(d).catch((err) => { throw Object.assign(new Error(`data '${d.name}': ${err.message}`), { blocked: err.kind === "blocked" ? d.name : undefined }); });
+      const got = await quietLimit(makeFile(d), d).catch((err) => { throw Object.assign(new Error(`data '${d.name}': ${err.message}`), { blocked: err.kind === "blocked" ? d.name : undefined }); });
       const put = await S.cache.put(d.url, got.file, { fingerprint: e.fingerprint || got.version || "", keep });
       if (!put.ok) throw new Error(`data '${d.name}': ${put.reason}`);
       if (!e.fingerprint && put.fingerprint) { e.fingerprint = put.fingerprint; changed = true; }
