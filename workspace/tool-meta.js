@@ -154,7 +154,7 @@ export const META = {
   wb_search: tool("Data and sources", "L"), wb_table: tool("Data and sources", "L"), add_wb_data: tool("Data and sources", "W"),
   add_cbs_data: tool("Data and sources", "W"), add_sdmx_data: tool("Data and sources", "W"), add_data: tool("Data and sources", "W"), add_table_data: tool("Data and sources", "W"), embed_data: tool("Data and sources", "W"),
   list_model_file_data: tool("Data and sources", "L"), copy_model_file_data: tool("Data and sources", "W"),
-  find_sources_for_question: tool("Data and sources", "L"), read_data_rows: tool("Data and sources", "L"),
+  find_sources_for_question: tool("Data and sources", "L"), read_data_rows: tool("Data and sources", "L"), find_data_rows: tool("Data and sources", "L"), open_data_rows: tool("Navigation", "U"),
   open_add_data: m("Navigation", "U"), open_model: m("Model", "W", { note: "throws the open model away; only the person opens another model" }),
   read_diagnostics: tool("App and help", "L"), reload_step_types: tool("App and help", "R"), list_drafts: tool("App and help", "L"), open_draft: m("App and help", "W"), discard_draft: m("App and help", "W"), read_tabs: tool("App and help", "L"), take_over_editing: m("App and help", "W", { note: "moves editing from another tab; the person chooses Edit here" }), use_assistant_here: m("App and help", "W", { note: "takes the assistant from another tab; the person chooses Use it here" }),
   read_version: tool("App and help", "L"), list_help: tool("App and help", "L"), read_help: tool("App and help", "L"), open_help: m("Navigation", "U"),

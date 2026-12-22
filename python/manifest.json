@@ -31,6 +31,10 @@
       "src": "python/qstudio/worker_io.py"
     },
     {
+      "dest": "core/qstudio/rowview.py",
+      "src": "python/qstudio/rowview.py"
+    },
+    {
       "dest": "core/qstudio/local_io.py",
       "src": "python/qstudio/local_io.py"
     },

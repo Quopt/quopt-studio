@@ -532,13 +532,28 @@ def worker_run(workflow_json, modules_dir, base_url, progress):
     max_rows = wf.pop("table_rows", TABLE_ROWS_OUT) if isinstance(wf, dict) else TABLE_ROWS_OUT
     ctx = Context(opener(base_url), lambda info: progress(json.dumps(info)), local_path=mounter(base_url),
                   dataset_fp=dataset_fp(base_url))
+    view = wf.pop("rows_view", None) if isinstance(wf, dict) else None
     try:
+        if view is not None:  # the Data page: rows of one source, nothing is computed (rowview.py)
+            return json.dumps({"rows_view": worker_rows(wf, view, Registry_from(modules_dir), ctx)}, allow_nan=False)
         res = run_to_json(wf, Registry_from(modules_dir), ctx, max_rows=max_rows)
     except WorkflowError as e:
         return json.dumps({"errors": e.errors})
     except StepError as e:
         return json.dumps({"errors": [str(e)], "step": e.step_id})
     return json.dumps(res, allow_nan=False)
+
+
+def worker_rows(wf, view, registry, ctx):
+    from . import rowview
+
+    errors = validate(wf, registry)
+    if errors:
+        raise WorkflowError(errors)
+    try:
+        return rowview.read(wf, view, registry, ctx)
+    except Exception as e:  # noqa: BLE001
+        raise StepError(wf["steps"][0], e) from e
 
 
 _registries = {}

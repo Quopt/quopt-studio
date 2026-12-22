@@ -67,6 +67,7 @@ import { planCopy, copyBranch, countryOf } from "./branch.js";
 import { Assistant, promptDatasets, route as routeQuestion, TIER, modelForSize, WHY_RE, whyTarget, whyYear, whyPipeline, whySolver } from "./assistant.js";
 import { canonicalLoop } from "./loops.js";
 import { describeModel } from "./sd.js";
+import { rowGrid, localReader } from "./rows.js";
 import { CATEGORIES, categoryOf, searchSteps, grouped } from "./catalog.js";
 import { describeProcesses, summaryFacts } from "./des.js";
 import { seriesFacts, categoryFacts, pointFacts, distributionFacts, sourceSeriesFacts, yearStatus, peersOf, isSourceData } from "./chart-facts.js";
@@ -96,7 +97,7 @@ const S = {
   cells: [], log: [], running: null, pool: null, size: "XS", hwMax: "S",
   asking: false, llm: { state: "idle", text: "" }, preload: null,  // the assistant; its answers are notebook cells (ADR-0028)
   cmdCtx: null, ctxDismissed: "", suggest: null, thinkP: null, nbOpen: localStorage.getItem("qs.nbside") !== "off",
-  dataView: { ds: null, rows: null, page: 0, def: false, filter: "", sort: null, variant: null },
+  dataView: { ds: null, pos: 0, def: false, filter: "", find: "", sort: null, variant: null },
 };
 // The datasets of the open model (its named data sources). The workspace has
 // no global catalogue: a model brings its own data (owner, 2026-12-17).
@@ -2605,12 +2606,25 @@ const HANDLERS = {
   copy_model_file_data: async ({ path, name }) => { const { model } = parseModel(await fetchText(path)); const e = model.data?.[name]; if (!e) return { error: `${path} has no data '${name}'` }; await addData(name, null, JSON.parse(JSON.stringify(e)), { lenient: true }); return { ok: true, name, terms: termsOfData(name) }; },
   add_table_data: (p) => addTableData(p),
   embed_data: (p) => embedData(p),
-  read_data_rows: async ({ name, n = 20 }) => {
-    // the catalogue's data, or a table stored in the model file
-    const d = S.datasets.find((x) => x.name === name) ?? (S.model.data?.[name]?.embedded ? { name, embedded: true } : null);
-    if (!d) throw new Error(`no data named '${name}'; the model has ${Object.keys(S.model.data ?? {}).join(", ") || "none"}`);
-    const t = d.embedded ? { schema: S.model.data[name].embedded.columns.map((c) => ({ name: typeof c === "string" ? c : c.name })), rows: S.model.data[name].embedded.rows.slice(0, n) } : await readHead(d, Math.min(200, Math.max(1, n)));
-    return { columns: t.schema.map((f) => f.name), rows: t.rows.slice(0, n) };
+  read_data_rows: async ({ name, n = 20, from = 1 }) => {
+    const count = Math.min(200, Math.max(1, Math.round(n))), first = Math.max(1, Math.round(from));
+    const t = await rowsReader(dataNamed(name))({ from: first - 1, count });
+    return { columns: t.schema.map((f) => f.name), rows: t.rows, from: first, total_rows: t.total };
+  },
+  find_data_rows: async ({ name, text, n = 20 }) => {
+    if (!String(text ?? "").trim()) throw new Error("Give the text to search for.");
+    const read = rowsReader(dataNamed(name)), count = Math.min(200, Math.max(1, Math.round(n)));
+    const t = await read({ from: 0, count, filter: String(text) });
+    return { text: `${fmt.format(t.shown)} of ${fmt.format(t.total)} rows of ${name} hold “${String(text).trim()}”.`, rows_found: t.shown, total_rows: t.total, columns: ["row", ...t.schema.map((f) => f.name)], rows: t.rows.map((r, i) => [t.index[i] + 1, ...r]) };
+  },
+  open_data_rows: async ({ name, row, find = "", filter = "" }) => {
+    const d = dataNamed(name);
+    S.dataView = { ...viewOf(d.id), filter: String(filter ?? "") };
+    location.hash = "#data"; renderData();
+    await grid.ready;
+    if (String(find ?? "").trim()) { $("rows-find").value = find; await grid.find(String(find)); }
+    else if (row) await grid.goRow(Math.round(row));
+    return { opened: name, position: $("rows-at").textContent, note: $("rows-note").textContent || undefined, search: $("find-msg").textContent || undefined };
   },
   open_add_data: ({ from } = {}) => { S.dataView = { ...(S.dataView ?? {}), add: true }; if (ADD_FROM.some(([k]) => k === from)) S.addFrom = from; location.hash = "#data"; if (current() === "data") renderData(); return { ok: true }; },
   list_data_hosts: () => S.hosts ? ({ trusted: S.hosts.trusted, added: S.hosts.added() }) : ({ trusted: [], added: [], note: "The app is still starting; ask again in a moment." }),
@@ -5779,6 +5793,7 @@ function confirmBar(msg, yes) {
 // ------------------------------------------------------------ data mode
 function renderData() {
   const v = $("v-data");
+  grid?.destroy(); grid = null;
   const list = datasetsOfModel();
   const cur = list.find((d) => d.id === S.dataView.ds) ?? list[0];
   if (cur) S.dataView.ds = cur.id;
@@ -5788,7 +5803,7 @@ function renderData() {
      <div class="pad"><button id="btn-adddata" aria-pressed="${!!S.dataView.add}">＋ Add data</button></div></aside>
    <div class="col grow1">${S.dataView.add || !cur ? `<div class="scrollcol">${addWizard()}</div>` : cur ? `<div class="toolbar"><b>${esc(cur.title)}</b><span class="muted small">${esc(cur.url ?? cur.path)}</span><span class="grow"></span>${dataTools(cur)}<button id="btn-def" aria-pressed="${S.dataView.def}">${S.dataView.def ? "Show rows" : "Definition"}</button>${cur.embedded || cur.url ? "" : `<a class="small" href="../${esc(cur.path)}" download>⇩ Download</a>`}</div>
      ${S.dataView.def ? "" : `${rowsBar(cur)}${dataTerms(cur)}`}
-     <div class="scrollcol pad16" id="data-main" tabindex="0" aria-label="Rows or definition of the dataset">${S.dataView.def ? `${cur.description ? `<p class="small">${esc(cur.description)}</p>` : ""}${defInfo(cur)}${colsTable(cur)}` : rowsView(cur)}</div>` : `<div class="msg-empty">This model has no data yet. Add a workspace file or an https:// address on the left, or take a set from another model file (.qs).</div>`}</div>
+     <div class="scrollcol pad16${S.dataView.def ? "" : " rowspane"}" id="data-main"${S.dataView.def ? ` tabindex="0" aria-label="Definition of the dataset"` : ""}>${S.dataView.def ? `${cur.description ? `<p class="small">${esc(cur.description)}</p>` : ""}${defInfo(cur)}${colsTable(cur)}` : rowsView()}</div>` : `<div class="msg-empty">This model has no data yet. Add a workspace file or an https:// address on the left, or take a set from another model file (.qs).</div>`}</div>
    </div></div>`;
   v.querySelectorAll(".tree a[data-ds]").forEach((a) => (a.onclick = () => { S.dataView = viewOf(a.dataset.ds); renderData(); }));
   $("btn-def")?.addEventListener("click", () => { S.dataView.def = !S.dataView.def; renderData(); });
@@ -5957,7 +5972,7 @@ async function embedData({ name } = {}) {
   S.model.data[name] = { ...keep, embedded: { columns: t.schema.map((f) => f.name), rows: t.rows.map((r) => r.map(plain)) }, embedded_from: source };
   // The steps that read the file now read the stored table.
   for (const x of readers) { x.module = "io.embedded_source"; x.version = defVersion("io.embedded_source") ?? "1.0.0"; x.params = { data: name }; }
-  S.dirty = true; S.dataView = viewOf(`emb:${name}`); remember(); rowCache.clear();
+  S.dirty = true; S.dataView = viewOf(`emb:${name}`); remember();
   log("INFO", "data", `'${name}' is now stored in the model file (${t.rows.length} rows, from ${source}).`);
   checkSources(); renderData(); renderDataBlock();
   return { name, rows: t.rows.length, columns: t.schema.length, from: source, steps_changed: readers.map((x) => x.id), text: `'${name}' is stored in the model file now: it travels with the model and can get variants.` };
@@ -6685,18 +6700,49 @@ async function profileSource(d) {
   remember(true);
   log("INFO", "data", `Columns of '${d.name}' recorded from its ${e.columns_from}, so the assistant can use them.`);
 }
-// Data page (ROADMAP 7q, 7h): a table opens on its rows, 100 at a time; the
-// definition is behind a button. Embedded tables can be edited as a named
-// variant (ADR-0032): the original stays as it is, the changes are data in the .qs.
-const PAGE = 100;
-function viewOf(ds) { return { ds, rows: null, page: 0, def: false, filter: "", sort: null, variant: null }; }
-const rowCache = new Map(); // `${id}:${n}` -> first n rows of an external set
+// Data page (ROADMAP 7q, 7h, A42): a table opens on its rows, which scroll on
+// through the whole dataset (rows.js); the definition is behind a button.
+// Embedded tables can be edited as a named variant (ADR-0032): the original
+// stays as it is, the changes are data in the .qs.
+function viewOf(ds) { return { ds, pos: 0, def: false, filter: "", find: "", sort: null, variant: null }; }
+// Reads blocks of rows of a dataset for the grid and the assistant's tools: a table in
+// the model file here, every other dataset in a compute Worker (qstudio/rowview.py).
+const rowReaders = new Map(); // dataset id -> {key, prep}
+function rowsReader(d, variant = null) {
+  if (d.embedded) {
+    const e = S.model.data[d.name].embedded, v = () => variant && S.model.variants?.[variant];
+    return localReader(e.columns.map((c) => (typeof c === "string" ? { name: c } : c)), () => (v() ? applyVariant(e, v()) : e).rows);
+  }
+  return async (view) => {
+    const entry = () => S.model.data?.[d.name], c = d.url && S.cache?.entry(d.url);
+    const key = () => JSON.stringify([d.path, entry()?.source, entry()?.fingerprint, c?.stored, c?.fingerprint]);
+    if (rowReaders.get(d.id)?.key !== key()) rowReaders.delete(d.id);
+    if (!rowReaders.has(d.id)) { // once per version of the file: a check for newer figures at every block would be slow
+      const k = sourceStepFor(d), at = entry() ? { data: d.name } : { path: d.path };
+      const src = { id: "src", module: k.module, version: defVersion(k.module) ?? "1.0.0", params: { ...at, ...k.params } };
+      const wf = runnable({ schema_version: "1.0", id: "rows", title: "Rows", steps: [src] }, S.model, S.baseDir);
+      const mine = { key: key(), prep: prepareRun(wf, { quiet: true }).then((p) => { mine.key = key(); return { wf, files: p.files, version: entry()?.fingerprint ?? "" }; }) };
+      rowReaders.set(d.id, mine);
+      mine.prep.catch(() => rowReaders.delete(d.id));
+    }
+    const { wf, files, version } = await rowReaders.get(d.id).prep;
+    const r = await (await ensurePool()).runWorkflow(JSON.stringify({ ...wf, rows_view: { ...view, version } }), { label: "rows", files, cache: false });
+    if (r.errors) throw new Error(r.errors.join("; "));
+    return r.rows_view;
+  };
+}
+// A dataset of the model by name, for the tools.
+function dataNamed(name) {
+  const d = datasetsOfModel().find((x) => x.name === name) ?? (S.model.data?.[name]?.embedded ? { id: `emb:${name}`, name, embedded: true, src: S.model.data[name].embedded } : null);
+  if (!d) throw new Error(`no data named '${name}'; the model has ${Object.keys(S.model.data ?? {}).join(", ") || "none"}`);
+  return d;
+}
 const embCols = (e) => e.columns.map((c) => (typeof c === "string" ? c : c.name));
 const variantsOf = (d) => Object.entries(S.model.variants ?? {}).filter(([, v]) => v.of === d.name);
 function rowsBar(d) {
   const vs = d.embedded ? variantsOf(d) : [], cur = S.dataView.variant, v = cur && S.model.variants?.[cur];
   const vbar = !d.embedded ? (d.name !== undefined && S.model.data?.[d.name] ? `<span class="sep"></span><button id="emb-go" data-emb="${esc(d.name)}" title="Copy the rows into the model file, so the table travels with the model and can get variants">Store in the model file</button><span class="small muted">for variants</span>` : "") : `<span class="sep"></span><label class="small" for="var-sel">Variant</label><select id="var-sel"><option value="">Base · original, read-only</option>${vs.map(([n, x]) => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>${esc(x.title || n)} · ${x.changes?.length ?? 0} change(s)</option>`).join("")}</select>${v ? `<button id="var-del" title="Remove this variant from the model">🗑 Delete variant</button><span class="small muted">Edit a cell to change this variant.</span>` : `<input id="var-name" placeholder="new variant name" aria-label="Name of a new variant" size="16"><button id="var-new">＋ New variant</button>`}`;
-  return `<div class="toolbar rowsbar"><label class="small" for="rows-filter">Filter</label><input id="rows-filter" type="search" value="${esc(S.dataView.filter)}" placeholder="text in any column" size="18">${vbar}<span class="small" id="var-msg" role="status"></span></div>`;
+  return `<div class="toolbar rowsbar"><label class="small" for="rows-filter">Filter</label><input id="rows-filter" type="search" value="${esc(S.dataView.filter)}" placeholder="text in any column" size="16" title="Show only the rows with this text"><span class="sep"></span><label class="small" for="rows-find">Search</label><input id="rows-find" type="search" value="${esc(S.dataView.find)}" placeholder="in the whole dataset" size="18" title="Enter: next hit, Shift+Enter: previous hit" aria-describedby="find-msg"><button id="find-prev" title="Previous hit (Shift+Enter)" aria-label="Previous hit" disabled>↑</button><button id="find-next" title="Next hit (Enter)" aria-label="Next hit" disabled>↓</button><span class="small" id="find-msg" role="status"></span><span class="sep"></span><label class="small" for="rows-goto">Go to row</label><input id="rows-goto" inputmode="numeric" size="7" title="A row number of the # column, then Enter">${vbar}<span class="small" id="var-msg" role="status"></span></div>`;
 }
 // Above the rows, for data with a licence or from a connected source; a file of your own says it in its definition.
 function dataTerms(d) {
@@ -6708,76 +6754,45 @@ function defInfo(d) {
   const src = d.embedded ? "Stored in the model file" : esc(d.url ?? d.path);
   return `<table class="grid deftbl"><tr><th scope="row">Source</th><td>${src}</td></tr>${d.rows != null ? `<tr><th scope="row">Rows</th><td>${fmt.format(d.rows)}</td></tr>` : ""}<tr><th scope="row">Columns</th><td>${(d.columns ?? []).length || "?"}</td></tr>${e?.fingerprint ? `<tr><th scope="row">Version</th><td class="mono small">${esc(String(e.fingerprint).slice(0, 40))}</td></tr>` : ""}${Number.isInteger(e?.bytes) ? `<tr><th scope="row">Size</th><td>${fmtBytes(e.bytes)}</td></tr>` : ""}${e?.licence || e?.license ? `<tr><th scope="row">Licence</th><td>${esc(e.licence ?? e.license)}</td></tr>` : ""}${e ? `<tr><th scope="row">Terms</th><td>${termsBox(termsOf(e))}</td></tr>` : ""}${e?.sdmx ? `<tr><th scope="row">Institute</th><td>${esc(PROFILES[e.sdmx.provider]?.name ?? e.sdmx.provider)} · dataflow <span class="mono">${esc(e.sdmx.flow)}</span> · key <span class="mono">${esc(e.sdmx.key ?? "all")}</span></td></tr>${e.attribution ? `<tr><th scope="row">Attribution</th><td>${esc(e.attribution)}</td></tr>` : ""}${e.definition ? Object.entries(e.definition).map(([k, v]) => `<tr><th scope="row">${esc(cap(k))}</th><td>${esc(v)}</td></tr>`).join("") : ""}` : ""}${d.embedded ? `<tr><th scope="row">Variants</th><td>${variantsOf(d).map(([n]) => esc(n)).join(", ") || "none"}</td></tr>` : ""}</table>`;
 }
-// Rows to show: [original index, row] after variant, filter and sort.
-function shownRows(cols, rows) {
-  const f = S.dataView.filter.trim().toLowerCase();
-  let list = rows.map((r, i) => [i, r]);
-  if (f) list = list.filter(([, r]) => r.some((v) => v !== null && String(v).toLowerCase().includes(f)));
+let grid = null; // the grid on the Data page (rows.js)
+function rowsView() {
+  return `<div class="pager small"><span id="rows-at" role="status">Reading the rows…</span><span id="rows-note" class="muted"></span></div><div class="tblwrap vgrid" id="rows-grid" tabindex="0" role="region" aria-label="Rows of the dataset"></div>`;
+}
+function headCells(schema) {
   const so = S.dataView.sort;
-  if (so) {
-    const k = cols.indexOf(so.col), dir = so.dir === "desc" ? -1 : 1;
-    if (k >= 0) list.sort(([, a], [, b]) => {
-      const x = a[k], y = b[k];
-      if (x === null || x === "") return 1; if (y === null || y === "") return -1;
-      return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir;
-    });
-  }
-  return list;
+  return schema.map(({ name: c }) => { const on = so?.col === c; return `<th aria-sort="${on ? (so.dir === "desc" ? "descending" : "ascending") : "none"}"><button class="sortbtn" data-sort="${esc(c)}" title="Sort by ${esc(c)}">${esc(c)}${on ? (so.dir === "desc" ? " ▼" : " ▲") : ""}</button></th>`; }).join("");
 }
-function gridRows(cols, list, { edit = false, changed = new Set(), base = null } = {}) {
-  const so = S.dataView.sort;
-  const yr = cols.map((c) => rx("^{time_col}$").test(c));
-  const head = cols.map((c) => { const on = so?.col === c; return `<th aria-sort="${on ? (so.dir === "desc" ? "descending" : "ascending") : "none"}"><button class="sortbtn" data-sort="${esc(c)}" title="Sort by ${esc(c)}">${esc(c)}${on ? (so.dir === "desc" ? " ▼" : " ▲") : ""}</button></th>`; }).join("");
-  const body = list.map(([i, r]) => `<tr><th scope="row" class="rn">${i + 1}</th>${r.map((v, k) => {
-    const chg = changed.has(`${i}:${k}`);
-    if (edit) return `<td class="${chg ? "chg" : ""}"><input class="cellin" data-r="${i}" data-c="${k}" value="${esc(v ?? "")}" aria-label="${esc(cols[k])}, row ${i + 1}${chg ? `, changed from ${esc(base?.[i]?.[k] ?? "")}` : ""}"></td>`;
-    return `<td class="${chg ? "chg" : ""}${typeof v === "number" ? " n" : ""}">${yr[k] && v !== null ? esc(v) : fmtNum(v)}</td>`;
-  }).join("")}</tr>`).join("");
-  return `<div class="tblwrap" tabindex="0" role="region" aria-label="Rows of the dataset"><table class="prev rowsgrid"><tr><th scope="col" class="rn">#</th>${head}</tr>${body}</table></div>`;
-}
-function pager(from, to, total, note) {
-  const p = S.dataView.page;
-  return `<div class="pager small"><button id="pg-prev"${p ? "" : " disabled"}>‹ Previous 100</button><span>${total ? `Rows ${fmt.format(from)}–${fmt.format(to)} of ${fmt.format(total)}` : "No rows match"}${note ? ` · <span class="muted">${note}</span>` : ""}</span><button id="pg-next"${to < total ? "" : " disabled"}>Next 100 ›</button></div>`;
-}
-function rowsView(d) {
-  if (d.embedded) {
-    const cols = embCols(d.src), vn = S.dataView.variant, v = vn && S.model.variants?.[vn];
-    const t = v ? applyVariant(d.src, v) : d.src;
-    const changed = new Set((v?.changes ?? []).map((c) => `${findRow(d.src, c)}:${cols.indexOf(c.column)}`));
-    const list = shownRows(cols, t.rows), p = S.dataView.page, part = list.slice(p * PAGE, (p + 1) * PAGE);
-    const note = `${S.dataView.filter ? `filtered from ${fmt.format(t.rows.length)} · ` : ""}stored in the model file${v ? ` · variant '${esc(vn)}'` : ""}`;
-    return pager(part.length ? p * PAGE + 1 : 0, p * PAGE + part.length, list.length, note) + gridRows(cols, part, { edit: !!v, changed, base: d.src.rows });
-  }
-  const n = (S.dataView.page + 1) * PAGE, t = rowCache.get(`${d.id}:${n}`);
-  if (!t) return `<div class="msg-empty">Reading rows ${fmt.format(n - PAGE + 1)}–${fmt.format(n)} in a compute Worker…</div>`;
-  if (t.error) return `<div class="msg-empty status-bad">${esc(t.error)}</div>`;
-  const cols = t.schema.map((f) => f.name), page = t.rows.slice(n - PAGE), list = shownRows(cols, page).map(([i, r]) => [i + n - PAGE, r]);
-  const total = t.total ?? d.rows ?? t.num_rows;
-  return pager(page.length ? n - PAGE + 1 : 0, n - PAGE + page.length, total, `read by streaming; filter and sort apply to these ${page.length} rows`).replace(/Rows [^<]* of/, (m) => (S.dataView.filter ? `${list.length} shown · ${m}` : m)) + gridRows(cols, list);
-}
-async function fetchRows(d) {
-  const n = (S.dataView.page + 1) * PAGE, key = `${d.id}:${n}`;
-  if (rowCache.has(key)) return;
-  try { rowCache.set(key, await readHead(d, n)); } catch (e) { rowCache.set(key, { error: e.message }); log("ERROR", "data", e.message); }
-  if (S.dataView.ds === d.id && current() === "data") paintRows(d);
-}
-function paintRows(d) {
-  const m = $("data-main");
-  if (!m) return;
-  m.innerHTML = rowsView(d);
-  wireGrid(d);
-}
-function wireGrid(d) {
-  const m = $("data-main");
-  if (!d.embedded && !rowCache.has(`${d.id}:${(S.dataView.page + 1) * PAGE}`)) fetchRows(d);
-  $("pg-prev")?.addEventListener("click", () => { S.dataView.page = Math.max(0, S.dataView.page - 1); paintRows(d); });
-  $("pg-next")?.addEventListener("click", () => { S.dataView.page++; paintRows(d); });
-  m.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => {
-    const c = b.dataset.sort, so = S.dataView.sort;
-    S.dataView.sort = so?.col !== c ? { col: c, dir: "asc" } : so.dir === "asc" ? { col: c, dir: "desc" } : null;
-    S.dataView.page = 0; paintRows(d); m.querySelector(`[data-sort="${CSS.escape(c)}"]`)?.focus();
-  }));
-  m.querySelectorAll("input.cellin").forEach((inp) => (inp.onchange = () => editCell(d, +inp.dataset.r, +inp.dataset.c, inp)));
+function mountGrid(d) {
+  const vn = d.embedded ? S.dataView.variant : null, v = () => vn && S.model.variants?.[vn], base = d.embedded ? S.model.data[d.name].embedded : null;
+  let cols = [], yr = [], changed = new Set();
+  const marks = () => { changed = new Set((v()?.changes ?? []).map((c) => `${findRow(base, c)}:${cols.indexOf(c.column)}`)); };
+  const view = S.dataView;
+  grid = rowGrid($("rows-grid"), {
+    read: rowsReader(d, vn), view,
+    head: (schema) => { cols = schema.map((c) => c.name); yr = cols.map((c) => rx("^{time_col}$").test(c)); marks(); return headCells(schema); },
+    cells: (r, i, isHit) => r.map((x, k) => {
+      const chg = changed.has(`${i}:${k}`), cls = `${chg ? "chg" : ""}${isHit(x) ? " found" : ""}`;
+      if (v()) return `<td class="${cls}"><input class="cellin" data-r="${i}" data-c="${k}" value="${esc(x ?? "")}" aria-label="${esc(cols[k])}, row ${i + 1}${chg ? `, changed from ${esc(base.rows[i]?.[k] ?? "")}` : ""}"></td>`;
+      return `<td class="${cls}${typeof x === "number" ? " n" : ""}">${yr[k] && x !== null ? esc(x) : fmtNum(x)}</td>`;
+    }).join(""),
+    afterDraw: (host) => {
+      host.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => {
+        const c = b.dataset.sort, so = view.sort;
+        view.sort = so?.col !== c ? { col: c, dir: "asc" } : so.dir === "asc" ? { col: c, dir: "desc" } : null;
+        grid.reload();
+      }));
+      host.querySelectorAll("input.cellin").forEach((inp) => (inp.onchange = () => { editCell(d, +inp.dataset.r, +inp.dataset.c, inp); marks(); grid.changed(); }));
+    },
+    onState: (s) => {
+      if (S.dataView !== view || !$("rows-at")) return;
+      const n = (x) => fmt.format(x), hits = s.hits?.length ?? 0;
+      $("rows-at").className = s.error ? "status-bad" : "";
+      $("rows-at").textContent = s.error ?? (s.shown ? `Rows ${n(s.first)}–${n(s.last)} of ${n(s.shown)}` : "No rows match");
+      $("rows-note").textContent = s.error ? "" : [s.shown < s.total ? `filtered from ${n(s.total)}` : "", d.embedded ? `stored in the model file${vn ? ` · variant '${vn}'` : ""}` : "", s.note].filter(Boolean).join(" · ");
+      $("find-msg").textContent = !view.find.trim() ? "" : s.finding ? "Searching…" : !hits ? (s.hits ? "Not found" : "") : `${s.hit < 0 ? "" : `${n(s.hit + 1)} of `}${n(s.hitCount)} row${s.hitCount === 1 ? "" : "s"}${s.hitCount > hits ? ` (the first ${n(hits)} can be visited)` : ""}`;
+      for (const id of ["find-prev", "find-next"]) $(id).disabled = !hits;
+    },
+  });
 }
 function editCell(d, r, k, inp) {
   const vn = S.dataView.variant, v = S.model.variants?.[vn];
@@ -6797,8 +6812,15 @@ function editCell(d, r, k, inp) {
   inp.parentElement.classList.toggle("chg", value !== was);
 }
 function wireRows(d) {
-  const f = $("rows-filter");
-  if (f) f.oninput = () => { S.dataView.filter = f.value; S.dataView.page = 0; paintRows(d); };
+  const later = (fn) => { let t = 0; return () => { clearTimeout(t); t = setTimeout(fn, 300); }; }; // not at every letter
+  const f = $("rows-filter"), q = $("rows-find"), go = $("rows-goto"), view = S.dataView;
+  f.oninput = later(() => { if (view.filter !== f.value) { view.filter = f.value; grid.reload(); } });
+  const search = () => { if (view.find === q.value) return false; grid.find(q.value); return true; };
+  q.oninput = later(search);
+  q.onkeydown = (e) => { if (e.key !== "Enter") return; e.preventDefault(); if (!search()) grid[e.shiftKey ? "previous" : "next"](); };
+  $("find-prev").onclick = () => grid.previous();
+  $("find-next").onclick = () => grid.next();
+  go.onkeydown = (e) => { const n = Number(go.value.replace(/[\s,.]/g, "")); if (e.key === "Enter" && Number.isInteger(n) && go.value.trim()) { e.preventDefault(); grid.goRow(n); } };
   $("var-sel")?.addEventListener("change", (e) => { S.dataView.variant = e.target.value || null; renderData(); });
   $("emb-go")?.addEventListener("click", () => { const n = $("emb-go").dataset.emb; $("var-msg").textContent = "Reading the rows…"; QS_API.do("embed_data", { name: n }, { origin: "user" }).then((r) => toast(r.text)).catch((e) => { if ($("var-msg")) $("var-msg").textContent = e.message; }); });
   $("var-new")?.addEventListener("click", () => {
@@ -6820,7 +6842,7 @@ function wireRows(d) {
     log("INFO", "data", `variant '${n}' removed`);
     renderData();
   });
-  wireGrid(d);
+  mountGrid(d);
 }
 
 // ------------------------------------------------------------ scenarios (7h, ADR-0032)

@@ -127,10 +127,28 @@ def _groups_ruled_out(con, path, conds, schema):
     return out
 
 
-def scan(params, ctx):
+def _to_batch(schema, res):
+    cols = {}
+    for f in schema.fields:
+        a = res[f.name]
+        if f.type == NUMBER:
+            a = np.ma.filled(np.ma.asarray(a, dtype=np.float64), np.nan) if np.ma.isMaskedArray(a) \
+                else np.asarray(a, dtype=np.float64)
+        else:
+            if np.ma.isMaskedArray(a):
+                mask = np.ma.getmaskarray(a)
+                a = np.asarray(a.data, dtype=object)
+                a[mask] = None
+            else:
+                a = np.asarray(a, dtype=object)
+        cols[f.name] = a
+    return Batch(schema, cols)
+
+
+def _open(params, ctx):
+    """(connection, path, all fields of the file, the fields asked for)"""
     path = ctx.local_path(params["path"])
     con = _connect()
-    src = "read_parquet(?, file_row_number = true)"
     try:
         desc = con.execute(f"DESCRIBE SELECT * FROM read_parquet(?)", [path]).fetchall()
     except Exception as e:  # noqa: BLE001
@@ -146,16 +164,38 @@ def scan(params, ctx):
     if unknown:
         con.close()
         raise ValueError(f"columns not in the file: {unknown}. Columns: {full.names}")
-    schema = full.select(wanted)
-    conds = data_filter.init({"where": params["where"], "columns": []}, full)["conds"]
-    where, args = _where_sql(conds, full)
+    return con, path, full, full.select(wanted)
 
+
+def _select(schema):
     exprs = []
     for f in schema.fields:
         c = _q(f.name)
         exprs.append(f"CAST({c} AS DOUBLE) AS {c}" if f.type == NUMBER else f"CAST({c} AS VARCHAR) AS {c}")
-    sql = (f"SELECT {', '.join(exprs)} FROM {src} WHERE file_row_number >= ? AND file_row_number < ?"
-           + "".join(f" AND ({w})" for w in where))
+    return (f"SELECT {', '.join(exprs)} FROM read_parquet(?, file_row_number = true) "
+            "WHERE file_row_number >= ? AND file_row_number < ?")
+
+
+def window(params, ctx, start, count):
+    """The file's rows start … start + count and its number of rows, for the Data page
+    (qstudio/rowview.py): DuckDB skips the row groups outside the window. `where` is not applied."""
+    con, path, _, schema = _open(params, ctx)
+    try:
+        total = int(con.execute("SELECT num_rows FROM parquet_file_metadata(?)", [path]).fetchone()[0])
+        if count < 1:
+            return Batch.from_rows(schema, []), total
+        res = con.execute(_select(schema) + " ORDER BY file_row_number", [path, start, start + count]).fetchnumpy()
+        return _to_batch(schema, res), total
+    finally:
+        con.close()
+
+
+def scan(params, ctx):
+    con, path, full, schema = _open(params, ctx)
+    conds = data_filter.init({"where": params["where"], "columns": []}, full)["conds"]
+    where, args = _where_sql(conds, full)
+
+    sql = _select(schema) + "".join(f" AND ({w})" for w in where)
 
     groups = con.execute(
         "SELECT row_group_id, max(row_group_num_rows), sum(total_compressed_size) "
@@ -186,29 +226,12 @@ def scan(params, ctx):
         chunks.append((start, start + rows, nbytes))
     total_bytes = sum(c[2] for c in chunks)
 
-    def to_batch(res):
-        cols = {}
-        for f in schema.fields:
-            a = res[f.name]
-            if f.type == NUMBER:
-                a = np.ma.filled(np.ma.asarray(a, dtype=np.float64), np.nan) if np.ma.isMaskedArray(a) \
-                    else np.asarray(a, dtype=np.float64)
-            else:
-                if np.ma.isMaskedArray(a):
-                    mask = np.ma.getmaskarray(a)
-                    a = np.asarray(a.data, dtype=object)
-                    a[mask] = None
-                else:
-                    a = np.asarray(a, dtype=object)
-            cols[f.name] = a
-        return Batch(schema, cols)
-
     def batches():
         done_bytes, done_rows = 0, 0
         try:
             for a, b, size in chunks:
                 res = con.execute(sql, [path, a, b, *args]).fetchnumpy()
-                batch = to_batch(res)
+                batch = _to_batch(schema, res)
                 done_bytes += size
                 done_rows += batch.num_rows
                 ctx.report(bytes_done=done_bytes, bytes_total=total_bytes, rows=done_rows)
