@@ -70,7 +70,7 @@ assert.equal(recognise("waarom daalt de bevolking?").id, "why", "why comes befor
 const tools = toolList();
 assert.equal(tools.length, INTENTS.length);
 assert.deepEqual(tools.find((t) => t.name === "export_result").parameters, { type: "object", properties: { format: { enum: ["xlsx", "csv"] } }, required: ["format"] });
-assert.deepEqual(SLASH_INTENTS.map((x) => x.slash), ["run", "explain", "chart", "table", "scenario", "export", "tour", "maketour", "review", "where", "help"]);
+assert.deepEqual(SLASH_INTENTS.map((x) => x.slash), ["run", "stop", "explain", "chart", "table", "scenario", "export", "tour", "maketour", "review", "where", "help"]);
 assert.equal(matchCommand("make tour from notebook").id, "make_tour");
 assert.equal(matchCommand("Review concepts and relations").id, "review_concepts");
 assert.equal(matchCommand("maak een rondleiding van het notebook").id, "make_tour");
