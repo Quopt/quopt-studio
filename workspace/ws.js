@@ -7562,6 +7562,7 @@ async function reportParts(kind, s, res) {
     const tables = res?.tables ?? {};
     const textOf = (html) => (/<div class="chtxt">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
     const svgOf = (html) => [...html.matchAll(/<svg[\s\S]*?<\/svg>/g)].map((m) => m[0]).join("") + (/<div class="maplegend[\s\S]*?<\/div>/.exec(html)?.[0] ?? "") + (/Boundaries: CBS[^<]*/.exec(html) ? `<p class="m">${/Boundaries: CBS[^<]*/.exec(html)[0]}</p>` : "");
+    const legendOf = (html) => { const l = /<div class="chlegend[\s\S]*?<\/div>/.exec(html)?.[0] ?? ""; return l.split('class="lg"').length > 2 ? l : ""; }; // one series needs no legend
     if (!it.output && ["viz.distribution", "viz.map", "viz.chart"].includes(st.module)) {
       let html = "";
       if (st.module === "viz.distribution") html = distPanel(st, tables);
@@ -7571,7 +7572,6 @@ async function reportParts(kind, s, res) {
       } else {
         const ser = tables[`${st.id}.series`];
         if (ser) { const cd = chartData({ columns: ser.schema.map((f) => f.name), rows: ser.rows }, tables[`${st.id}.labels`]); html = isCombo(st.params?.type) ? comboChart(`report:${st.id}:${st.params.type}`, st.params?.title || Charts.TYPE_NAMES[st.params.type], cd, st.params?.primary ?? [], st.params.type, comboParams(st.params)) : (st.params?.primary ?? cd.names.slice(0, 1)).filter((n) => cd.names.includes(n)).map((n) => lineChart(`report:${st.id}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: st.params?.type })).join(""); }
-    const legendOf = (html) => { const l = /<div class="chlegend[\s\S]*?<\/div>/.exec(html)?.[0] ?? ""; return l.split('class="lg"').length > 2 ? l : ""; }; // one series needs no legend
       }
       if (!html || /msg-empty/.test(html)) parts.push({ caption, error: "Run the pipeline first: this step has no result yet." });
       else parts.push({ caption, svg: svgOf(html), legend: legendOf(html), text: textOf(html) });
