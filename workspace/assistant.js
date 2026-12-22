@@ -691,11 +691,11 @@ export class Assistant {
   // (runTool, which asks the person before a change), the model answers.
   // tools: the registry entries the loop may offer ({name, description, parameters, changes}).
   // Every number in the answer is checked against the tool results.
-  async agent(question, { size, tools, card = "", recent = "", runTool, onStatus = () => {}, onStep = () => {}, onText = () => {} } = {}) {
+  async agent(question, { size, tools, card = "", recent = "", prefer = [], runTool, onStatus = () => {}, onStep = () => {}, onText = () => {} } = {}) {
     await this.ensure(size);
     const lang = P.answerLanguage(question);
     const r = await runAgent({
-      question, lang, card, recent, tools, runTool, onStatus, onStep,
+      question, lang, card, recent, prefer, tools, runTool, onStatus, onStep,
       counter: this.counter(), context: this.contextTokens,
       complete: (msgs, schema, opts) => this.#complete(msgs, schema, { ...opts, onText }),
     });

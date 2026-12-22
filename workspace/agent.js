@@ -195,9 +195,10 @@ export function checkArgs(t, args) {
 //   counter (TokenCounter), context (tokens), maxSteps, onStatus(text), onStep(step).
 // Returns {kind: "agent", text, steps: [{tool, args, lines, error?}], seen: [text], asked?: {question, options}, chosen: [names]}.
 export async function runAgent(ctx) {
-  const { question, lang = "English", card = "", recent = "", tools, complete, runTool, counter = new TokenCounter(), context = 4096, maxSteps = MAX_STEPS,
+  const { question, lang = "English", card = "", recent = "", prefer = [], tools, complete, runTool, counter = new TokenCounter(), context = 4096, maxSteps = MAX_STEPS,
     onStatus = () => {}, onStep = () => {} } = ctx;
   const byName = new Map(tools.map((t) => [t.name, t]));
+  const best = prefer.filter((n) => byName.has(n)); // the tools the app is sure the request needs (step-hints.js)
   const ranked = rankTools(question, tools);
   let grammar = true;
   const ask = async (msgs, schema, task) => {
@@ -211,11 +212,15 @@ export async function runAgent(ctx) {
       return complete(plain, null, { task, maxTokens: ANSWER_RESERVE[task] });
     }
   };
-  // 1. Choose.
-  onStatus("The language model is choosing tools…");
-  const pick = parseCall((await ask(chooseMessages({ question, lang, card, recent, ranked }), chooseSchema(ranked.map((t) => t.name)), "choose")).text);
-  let chosen = [...new Set((pick?.tools ?? []).filter((n) => byName.has(n)))].slice(0, MAX_CHOSEN).map((n) => byName.get(n));
-  if (!pick || !Array.isArray(pick.tools)) chosen = ranked.slice(0, 2); // no usable choice: the two best by the app's ranking
+  // 1. Choose, unless the app is sure of the tools. An unrelated tool next to them is not offered: size M used
+  // set_main_variable for "add a bar chart" and said it was done. more_tools still gives every other tool.
+  let chosen = best.slice(0, MAX_CHOSEN).map((n) => byName.get(n));
+  if (!chosen.length) {
+    onStatus("The language model is choosing tools…");
+    const pick = parseCall((await ask(chooseMessages({ question, lang, card, recent, ranked }), chooseSchema(ranked.map((t) => t.name)), "choose")).text);
+    chosen = [...new Set((pick?.tools ?? []).filter((n) => byName.has(n)))].slice(0, MAX_CHOSEN).map((n) => byName.get(n));
+    if (!pick || !Array.isArray(pick.tools)) chosen = ranked.slice(0, 2); // no usable choice: the two best by the app's ranking
+  }
   // 2. Call.
   const steps = [], seen = [];
   const msgs = callMessages({ question, lang, card, recent, chosen, maxSteps });

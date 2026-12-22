@@ -23,8 +23,9 @@ import { termsOf, termsOfSource, termsText, adapterOf } from "./data-terms.js";
 import { TOPICS, topicOf, helpTopicFor, helpText, helpPlain, licenceName } from "./help.js";
 import { NOTICES } from "./notices.js";
 import { INTENTS, byId, pattern, matchCommand, recognise, SLASH_INTENTS, toolList, LANGUAGES, findModule, needsConfirmation } from "./intents.js";
-import { rx, PACKS, words } from "../locales/index.js";
+import { rx, PACKS, words, language } from "../locales/index.js";
 import { META, loopAllows } from "./tool-meta.js";
+import { stepHints, settingsText, unknownSettings } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
@@ -732,6 +733,21 @@ function modelFacts() {
   ];
   return { text, notes: more, tables: { pipeline: pipelineTable("model") } };
 }
+// "Which region has the highest total, and how much is it?": it names the groups and the value of the main result, so the app
+// knows the exact answer. The language model gets that with the question, and it stands above the model's words: size M named
+// the region and left out the value (test/browser/prompt_build.mjs).
+function asksMainResult(q) {
+  const r = !isSimulation() && !WHY_RE.test(q) && rx("\\b{extreme}\\b").test(q) ? resultTable() : null;
+  if (!r?.table) return false;
+  const has = (words) => new RegExp(`\\b${words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/_/g, "[_ ]")}\\b`, "i").test(q);
+  const other = r.table.schema.some((f) => f.name !== r.group && f.name !== r.value && has(f.name)); // it asks about another column
+  return !other && has(r.group) && (has(r.value) || r.value.split(/[_ ]/).some((w) => w.length > 2 && has(w)));
+}
+async function askMainResult(c, q) {
+  const facts = resultFacts();
+  await askTables(c, q, `The main result of the model. ${facts.text}`, facts);
+  if (c.answer && language(q).name === "English") c.lead = facts.text; // the app's sentence is English
+}
 function resultFacts() {
   if (isSimulation()) { // a simulation's result is its main variable over time, not a table of groups
     const mv = mainVariable();
@@ -1424,7 +1440,8 @@ async function askAgent(c, q) {
     // A GPU that fails, or another tab that holds the assistant, is for the catch below.
     const fit = await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
     if (fit?.recipe) { clearTries(); await askRecipe(c, q, fit); return true; }
-    a = await assistant.agent(q, { size, tools: loopTools(size), card: fit ? `${workspaceCard()}\n${fit.card}` : workspaceCard(), recent: recentAnswers(),
+    const hints = stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // a step to add or change: its settings and columns
+    a = await assistant.agent(q, { size, tools: loopTools(size), card: [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, recent: recentAnswers(),
       runTool: (id, args) => { if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c }); },
       onStatus: (x) => cellStatus(c, x),
       onStep: (st) => { log("INFO", "assistant", `tool ${st.tool} ${argLine(st.args)}${st.error ? `: ${st.error}` : ""}`); },
@@ -1474,6 +1491,13 @@ async function askTables(c, q, title, facts, { simulation = false } = {}) {
 }
 // How a step result came about (owner, 2026-12-20): which module made it from which
 // inputs, back to the data it starts from, with the settings and what the run did.
+// "South has the highest total (168) and East the lowest (41).": of a small result with one name per row, so nobody has to compare the rows.
+function highLow(t) {
+  const names = t.schema.map((f) => f.name), by = names.findIndex((_, j) => t.rows.every((r) => typeof r[j] === "string"));
+  if (by < 0 || t.rows.length < 2 || t.rows.length > 40 || t.rows.length < t.num_rows || new Set(t.rows.map((r) => r[by])).size < t.rows.length) return null;
+  const cols = names.map((_, j) => j).filter((j) => j !== by && t.rows.every((r) => typeof r[j] === "number")).slice(0, 2);
+  return cols.map((j) => { const s = [...t.rows].sort((a, b) => b[j] - a[j]); return `${s[0][by]} has the highest ${names[j]} (${fmt.format(s[0][j])}) and ${s.at(-1)[by]} the lowest (${fmt.format(s.at(-1)[j])}).`; }).join(" ") || null;
+}
 function stepResultFacts(kind, id, out = null) {
   const wf = wfOf(kind), steps = wf?.steps ?? [], s = steps.find((x) => x.id === id);
   if (!s) return { text: `Step ${id} is no longer in the ${kind} pipeline.` };
@@ -1507,6 +1531,8 @@ function stepResultFacts(kind, id, out = null) {
   const chain = [...seen].map((sid) => steps.find((x) => x.id === sid)).filter(Boolean).reverse();
   const tables = { how_it_was_made: { columns: ["step", "module", "reads", "produces"], rows: chain.map((x) => [stepLabel(x), x.module, datasetFor(x)?.title ?? Object.entries(x.inputs ?? {}).map(([k, v]) => `${k} ← ${v}`).join(", "), outputsOf(x).join(", ")]), num_rows: chain.length } };
   const rows = t?.rows ?? sm?.rows;
+  const range = t ? highLow(t) : null;
+  if (range) notes.unshift(range);
   if (rows) tables.result_sample = { columns: cols, rows: rows.slice(0, 20), num_rows: (t ?? sm).num_rows };
   return { text: `${what} ${how}`, notes, tables };
 }
@@ -2017,6 +2043,7 @@ function logFacts(text, step) {
 // Ask: one notebook cell per question. obj is what the question is about
 // ({type: step|dataset|chart|log|error, id, label, kind, variable}).
 const ASK_DEFAULT = { model: () => "What does this model do?", result: () => "Which group is highest and lowest?", step: () => "What does this step do?", stepresult: (o) => `How did ${o.label} come about?`, dataset: () => "Summarize this dataset and how the pipeline uses it", chart: (o) => (isSourceChart(o) ? "What does this chart show?" : `Why does ${o.label} ${o.still ? "look" : "change"} like this?`), log: () => "What does this message mean?", error: () => "What does this error mean?", pipeline: () => "Explain this pipeline", run: () => "Explain how this run went", scenarios: () => "Compare the scenarios with the base", sources: () => "How do these sources differ?", dominance: () => "Which feedback loops dominate when?" };
+const asksChange = (q) => agentOn() && rx("^(?:{change_lead}\\s+)*{change_verb}\\b").test(q);
 async function ask(q, obj = null) {
   q = String(q ?? "").trim() || (obj ? ASK_DEFAULT[obj.type]?.(obj) ?? "" : "");
   if (S.asking || !q) return;
@@ -2030,10 +2057,12 @@ async function ask(q, obj = null) {
   log("INFO", "assistant", `question${obj ? ` about ${obj.type} ${obj.label}` : ""}: ${q}`);
   if (obj?.type === "chart" && obj.variable && !WHY_RE.test(q)) noteUse(obj.variable, obj.label);
   // A question about the pipeline or the run without an object is about the pipeline on screen.
+  // "Add a step that sorts the regions": a change for the tool loop, although it names a step, rows or columns.
+  const change = !obj && asksChange(q);
   // Typed as a person would click ✦: "what does this model do?" is about the model;
   // rows, columns or a summary of data the question names are about that dataset.
   if (!obj && pattern("explain_model").test(q)) obj = { type: "model", id: "model", label: S.model.title ?? "" };
-  if (!obj && ["show_rows", "columns", "summarise"].some((id) => pattern(id).test(q))) {
+  if (!obj && !change && ["show_rows", "columns", "summarise"].some((id) => pattern(id).test(q))) {
     const d = datasetsOfModel().find((x) => x.name && new RegExp(`\\b${String(x.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/_/g, "[_ ]")}\\b`, "i").test(q));
     if (d) obj = { type: "dataset", id: d.id, name: d.name, label: shortTitle(d) };
   }
@@ -2048,10 +2077,10 @@ async function ask(q, obj = null) {
   }
   if (!obj && (sdmxSources().length > 1 || relationsFacts().pairs.length) && pattern("sources").test(q)) obj = { type: "sources", id: "sources", label: "External sources" };
   if (!obj && pattern("dominance").test(q) && S.cells.some((x) => x.dominance?.periods?.length)) { const dc = S.cells.find((x) => x.dominance?.periods?.length); obj = { type: "dominance", id: `cell${dc.n}`, cell: dc.n, label: "Loop dominance" }; }
-  if (!obj && pattern("scenarios").test(q) && S.cells.some((x) => x.scenarios?.length)) { const sc = S.cells.find((x) => x.scenarios?.length); obj = { type: "scenarios", id: `cell${sc.n}`, cell: sc.n, label: "Scenarios compared" }; }
-  if (!obj && pattern("pipeline").test(q) && !WHY_RE.test(q)) obj = { type: "pipeline", id: S.tab, kind: S.tab, label: S.tab === "analysis" ? "Answer pipeline" : "Model pipeline" };
-  if (!obj && pattern("runbook").test(q)) obj = { type: "runbook", id: "runbook", label: "Runbook" };
-  else if (!obj && pattern("notebook").test(q) && !WHY_RE.test(q)) obj = { type: "notebook", id: "notebook", label: "Notebook" };
+  if (!obj && !change && pattern("scenarios").test(q) && S.cells.some((x) => x.scenarios?.length)) { const sc = S.cells.find((x) => x.scenarios?.length); obj = { type: "scenarios", id: `cell${sc.n}`, cell: sc.n, label: "Scenarios compared" }; }
+  if (!obj && !change && pattern("pipeline").test(q) && !WHY_RE.test(q)) obj = { type: "pipeline", id: S.tab, kind: S.tab, label: S.tab === "analysis" ? "Answer pipeline" : "Model pipeline" };
+  if (!obj && !change && pattern("runbook").test(q)) obj = { type: "runbook", id: "runbook", label: "Runbook" };
+  else if (!obj && !change && pattern("notebook").test(q) && !WHY_RE.test(q)) obj = { type: "notebook", id: "notebook", label: "Notebook" };
   if (obj && !c.object) { c.object = obj; renderNotebooks(); }
   // "May I use these data commercially?": the terms of the data, as the app knows them; a dataset it names or is asked about comes first.
   const termsQ = (!obj || ["dataset", "chart", "result", "stepresult", "sources"].includes(obj.type)) && pattern("data_terms").test(q) && Object.keys(S.model?.data ?? {}).length > 0;
@@ -2067,6 +2096,7 @@ async function ask(q, obj = null) {
       await askTables(c, q, "The terms of use of the data in this model", { text: r.text, notes });
       return;
     }
+    if (!obj && !change && asksMainResult(q)) { await askMainResult(c, q); return; }
     if (helpT) {
       c.help = helpT.id;
       const notes = [`From Help › ${helpT.title}; the Help button opens it.`], text = `${helpPlain(helpMd(helpT.id))}\n\n${notes[0]}`;
@@ -2269,6 +2299,11 @@ async function ask(q, obj = null) {
 // What each intent of the registry does (ADR-0035, intents.js). The registry
 // recognises a command in any language of the phrase packs; this table acts.
 // QuoptStudio.intents() lists them all, QuoptStudio.do(id, params) runs one.
+// A setting the step does not have changes nothing and would go unnoticed: say which ones there are.
+function checkSettings(def, params) {
+  const bad = unknownSettings(def, params);
+  if (bad.length) throw new Error(`nothing changed: ${def.id} has no setting ${bad.join(", ")}. Its settings: ${settingsText(def)}`);
+}
 const HANDLERS = {
   run_model: () => runPipeline("model"),
   run_analysis: () => runPipeline("analysis"),
@@ -2349,6 +2384,7 @@ const HANDLERS = {
       if (q) return ask(q); // "add the incomes up" is a question, not a step
       throw new Error(`no step module “${module}”; QuoptStudio.do("list_modules") lists them`);
     }
+    checkSettings(def, params);
     const kind = pipeline ?? (S.tab === "analysis" ? "analysis" : "model");
     snapshot(kind);
     const wf = wfOf(kind), step = addStep(wf, def);
@@ -2568,6 +2604,7 @@ const HANDLERS = {
   set_params: ({ step, params = {}, pipeline = "model" } = {}) => {
     const wf = wfOf(pipeline), s = wf?.steps.find((x) => x.id === step);
     if (!s) throw new Error(`no step “${step}” in the ${pipeline} pipeline`);
+    checkSettings(findDef(S.defs, s.module, s.version), Object.fromEntries(Object.entries(params).filter(([, v]) => v !== null)));
     snapshot(pipeline);
     s.params ??= {};
     for (const [k, v] of Object.entries(params)) { if (v === null) delete s.params[k]; else s.params[k] = v; }
@@ -3317,14 +3354,19 @@ function askPermission(id, params, cell) {
 function loopTools(size) {
   // The web tools are offered on or off (off, they say how to turn it on); web_search only with the installation's engine.
   const custom = !!customUrl(S.site.webSearch, "x");
-  return toolList().filter((t) => loopAllows(t.name, size) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
+  const dashboard = [S.model?.pipeline, ...(S.model?.analyses ?? []).map((a) => a.pipeline)].some((w) => w?.steps?.some((s) => s.module === "viz.dashboard")); // without one the dashboard tools can only fail
+  return toolList().filter((t) => loopAllows(t.name, size) && (dashboard || !["read_dashboard", "set_dashboard_filter", "download_dashboard"].includes(t.name)) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
 }
 // A typed command: run it and say true, or false when the text is no command.
 function runCommand(q) {
   const hit = matchCommand(q);
   if (!hit || !HANDLERS[hit.id]) return false;
   log("INFO", "command", `${hit.id}${Object.keys(hit.params).length ? " " + JSON.stringify(hit.params) : ""}`);
-  return Promise.resolve(HANDLERS[hit.id](hit.params, q)).then(() => true);
+  const act = () => HANDLERS[hit.id](hit.params, q);
+  // A typed change counts for the undo tool too, else "undo that" takes back an older change and this one with it.
+  // "add ..." without a step of that name is a question: the tools it uses keep their own undo.
+  const isChange = META[hit.id]?.kind === "W" && !NO_UNDO.has(hit.id) && !(hit.id === "add_step" && !findModule(S.latest, hit.params.module));
+  return Promise.resolve(isChange ? withUndo(hit.id, act) : act()).then(() => true);
 }
 // Slash commands (owner, 2026-12-18): "/" in the command bar lists them, as a
 // list a screen reader reads; Enter or Tab takes the chosen one. They are the
@@ -3635,7 +3677,9 @@ $("cmd").addEventListener("keydown", (ev) => {
   }
   if (ev.key === "Enter") {
     ev.preventDefault();
-    const q = $("cmd").value.trim(), o = cmdContext();
+    const q = $("cmd").value.trim();
+    // A step that is only selected on the page (a new step is) is not what a text about the whole pipeline, its result, or a change, is about; one chosen with ✦ is.
+    const o = !S.cmdCtx && (rx("\\b{whole_pipeline}\\b").test(q) || asksChange(q) || asksMainResult(q)) ? null : cmdContext();
     if (matchCommand(q)) { $("cmd").value = ""; runCommand(q); return; }
     if (!q && !o) return;
     $("cmd").value = "";

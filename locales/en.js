@@ -35,6 +35,12 @@ export default {
     summary: ["\\bsummar"],
     explain: ["explain"],
     why: ["\\bwhy\\b"],
+    // A request to change something, at the start of a text: for the tool loop, never a question about the pipeline.
+    change_lead: ["please", "now", "then", "and", "(?:can|could|will|would) you"],
+    change_verb: ["add", "insert", "remove", "delete", "drop", "change", "set", "replace", "rename", "move", "connect", "sort", "filter", "keep", "group", "undo", "redo"],
+    build_verb: ["add", "insert", "change", "set", "replace", "sort", "filter", "keep", "group"],
+    edit_verb: ["change", "set", "replace"],
+    extreme: ["highest", "lowest", "largest", "smallest", "biggest"],
     model_q: ["what\\s+does\\s+(?:this|the)\\s+model\\s+do", "what\\s+is\\s+(?:this|the)\\s+model(?:\\s+about)?\\b", "explain\\s+(?:this|the)\\s+model", "tell\\s+me\\s+about\\s+(?:this|the)\\s+model"],
     rows_q: ["rows?", "records?", "first", "show", "head", "sample"],
     columns_q: ["columns?", "fields?", "schema", "variables?"],
@@ -48,6 +54,7 @@ export default {
     dominance_q: ["dominan*", "loops? that matter", "which (?:feedback )?loops?"],
     scenarios_q: ["scenarios?", "variants?"],
     pipeline_q: ["steps?", "pipeline", "stages?", "slow(?:est)?", "cache[ds]?", "workers?", "bottleneck", "execution", "run took"],
+    whole_pipeline: ["pipeline", "steps"],
     runbook_q: ["runbook"],
     notebook_q: ["notebook", "cells?", "answers so far"],
     time_col: ["year", "period", "time"],
@@ -218,6 +225,18 @@ export default {
       australia: ["australia", "australian", "australians"],
     },
     stop: ["what", "which", "with", "from", "that", "this", "have", "does", "about", "over", "into", "trend", "trends", "data", "table", "tables", "want", "study", "global", "world", "sources", "country", "countries", "per"],
+  },
+  // Words of a request that name a kind of step (workspace/step-hints.js): module -> patterns.
+  step_words: {
+    "data.filter": ["filters?", "filtering", "keep only", "only keep"],
+    "stats.aggregate": ["group(?:s|ed)? by", "aggregates?", "add up", "sum per", "average per", "totals? per"],
+    "data.sort": ["sort(?:s|ed)?", "order(?:s|ed)? by"],
+    "viz.chart": ["charts?", "graphs?", "plots?"],
+    "data.distinct": ["(?:remove|without) duplicates?", "duplicate rows"],
+    "data.missing": ["missing values?", "empty (?:cells|values)"],
+    "data.compute": ["comput(?:e|es|ed)", "calculat(?:e|es|ed)", "new column"],
+    "data.top_n": ["top \\d+"],
+    "data.join": ["joins?"],
   },
   // Words that point to a tool of the assistant's tool loop (owner, 2026-12-20):
   // concept -> words; the loop ranks its tools with them (workspace/agent.js).

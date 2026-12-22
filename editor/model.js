@@ -97,6 +97,8 @@ export function addStep(wf, def, at = wf.steps.length) {
     step.inputs = {};
     const used = new Set(); // two inputs of one type (data.join: left, right) read two different steps
     for (const inp of def.inputs) {
+      // A chart's table of titles (columns name and title) is for the person to connect: any other table makes the run fail.
+      if (inp.optional && inp.name === "labels") continue;
       const src = nearestOutput(steps.slice(0, at), inp.type, wf.__defs, used) ?? nearestOutput(steps.slice(0, at), inp.type, wf.__defs);
       if (src) { step.inputs[inp.name] = src; used.add(src.split(".")[0]); }
     }

@@ -35,6 +35,11 @@ export default {
     ],
     explain: ["verklaar", "verklaren", "verklaring", "leg\\b.*\\buit", "uitleg", "interpreteer", "interpretatie", "wat (?:betekent|betekenen|zegt|zeggen)", "waarom", "toelicht"],
     why: ["\\bwaarom\\b", "\\bhoe komt het\\b", "\\boorza(?:a|ken)k", "\\bverklaring voor\\b"],
+    change_lead: ["(?:nu|dan|en)", "(?:kun|kan|wil) je"],
+    change_verb: ["voeg", "verwijder", "verander", "wijzig", "zet", "vervang", "hernoem", "verplaats", "verbind", "sorteer", "filter", "houd", "groepeer", "herstel"],
+    build_verb: ["voeg", "verander", "wijzig", "zet", "vervang", "sorteer", "filter", "houd", "groepeer"],
+    edit_verb: ["verander", "wijzig", "zet", "vervang"],
+    extreme: ["hoogste", "laagste", "grootste", "kleinste"],
     model_q: ["wat\\s+doet\\s+(?:dit|het)\\s+model", "waar\\s+gaat\\s+(?:dit|het)\\s+model\\s+over", "leg\\s+(?:dit|het)\\s+model\\s+uit", "wat\\s+is\\s+(?:dit|het)\\s+model\\b"],
     rows_q: ["rijen", "eerste", "toon"],
     columns_q: ["kolommen", "velden"],
@@ -48,6 +53,7 @@ export default {
     dominance_q: ["welke (?:terugkoppel)?lus(?:sen)?"],
     scenarios_q: ["scenario's", "varianten"],
     pipeline_q: ["stappen", "traag"],
+    whole_pipeline: ["pijplijn", "pipeline", "stappen"],
     runbook_q: ["draaiboek"],
     notebook_q: ["cellen", "antwoorden tot nu"],
     time_col: ["jaar", "periode"],
@@ -237,6 +243,18 @@ export default {
       australia: ["australie", "australi", "australische?"],
     },
     stop: ["wereldwijde", "wereldwijd", "welke", "zijn", "voor", "naar", "over", "mijn", "graag", "onderzoek", "bronnen", "landen", "studie"],
+  },
+  // Words of a request that name a kind of step (workspace/step-hints.js): module -> patterns.
+  step_words: {
+    "data.filter": ["filter", "filters", "houd alleen", "alleen .* over"],
+    "stats.aggregate": ["groepeer", "groepeert", "tel .* op", "som per", "gemiddelde per", "totaal per", "totalen per"],
+    "data.sort": ["sorteer", "sorteert"],
+    "viz.chart": ["grafiek", "grafieken", "\\w+(?:grafiek|diagram)"],
+    "data.distinct": ["dubbele rijen", "dubbelen"],
+    "data.missing": ["ontbrekende waarden", "lege (?:cellen|waarden)"],
+    "data.compute": ["bereken", "berekent", "nieuwe kolom"],
+    "data.top_n": ["top \\d+"],
+    "data.join": ["koppel", "koppelt", "samenvoegen"],
   },
   // Words that point to a tool of the assistant's tool loop: concept -> Dutch words.
   tool_words: {

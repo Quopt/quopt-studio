@@ -144,4 +144,11 @@ const script = (outs, seen = []) => async (msgs, schema, opts) => { seen.push({ 
   assert.equal((seen[1].msgs[0].content.match(/^- /gm) ?? []).length, 2, "two tools offered");
   await assert.rejects(runAgent({ question: "q", tools, complete: script([{ tools: [] }, "x", "y"]), runTool: async () => ({}) }), /no usable answer/);
 }
+// Tools the app is sure of (step-hints.js): nothing to choose, only those are offered, the others through more_tools.
+{
+  const told = [], out = ['{"tool":"add_step","args":{"module":"data.sort"}}', '{"tool":"answer","text":"Added."}'];
+  const r = await runAgent({ question: "Sort by year", tools, prefer: ["add_step"], complete: async (msgs) => { told.push(msgs[0].content); return { text: out.shift() }; }, runTool: async () => ({ step: "sort" }) });
+  assert.match(told[0], /Your tools:\n- add_step\(/);
+  assert.deepEqual([r.chosen, r.steps[0].tool], [["add_step"], "add_step"]);
+}
 console.log(`agent: ${tools.length} loop tools, ranking in English and Dutch, two-step loop, grammar fallback, refusals ok`);
