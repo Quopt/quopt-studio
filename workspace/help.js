@@ -180,7 +180,7 @@ A commercial licence, without the AGPL's obligations, is available from ${MAKER}
 | Part | Version | Licence |
 |---|---|---|
 ${(extra?.notices ?? []).map((n) => `| ${n.source ? `[${n.name}](${n.source})` : n.name} | ${n.version} | ${n.license} |`).join("\n")}
-${extra?.sources?.length ? `\n**Data in the open model:**\n\n${extra.sources.map((d) => `- ${d.title}: ${d.licence || "licence not stated"}${d.attribution ? `, ${d.attribution}` : ""}`).join("\n")}` : ""}` },
+${extra?.sources?.length ? `\n**Data in the open model:**\n\n${extra.sources.map((d) => `- ${d.title}: ${d.licence || "licence not stated"}${d.attribution ? `, ${d.attribution}` : ""}${d.terms ? `. ${d.terms}` : ""}`).join("\n")}` : ""}` },
   { id: "changes", title: "What's new", words: ["what's new", "whats new", "what is new", "changelog", "change log", "release notes", "what changed", "which version"],
     md: (s, extra) => `You are using version ${s.version}.${extra?.updatedFrom ? ` This browser had version ${extra.updatedFrom} before: Quopt Studio was updated.` : ""}
 

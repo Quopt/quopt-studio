@@ -75,6 +75,10 @@
             "source": {
               "type": "string",
               "description": "Where it comes from (link or file)."
+            },
+            "terms": {
+              "type": "string",
+              "description": "What a person may do with the data and what to name, in plain words."
             }
           },
           "required": [

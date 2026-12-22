@@ -19,6 +19,7 @@ import { dataUrl as worldBankDataUrl } from "./worldbank.js";
 import { dataUrl as owidDataUrl } from "./owid.js";
 import { dataUrl as openDataUrl } from "./open-data.js";
 import { dataUrl as jsonstatDataUrl } from "./jsonstat.js";
+import { termsOf, termsText } from "./data-terms.js";
 import { mappingProblems } from "./compare.js";
 
 // Format 1.0 (ROADMAP A29, owner 2026-12-18): the key is `qs_model`. Files of
@@ -267,7 +268,7 @@ export function sourcesFor(pipeline, model, stepId) {
   };
   walk(stepId);
   return [...names].map((n) => [n, model?.data?.[n]]).filter(([, d]) => d).map(([n, d]) => ({
-    title: d.title || n, licence: d.licence ?? "", attribution: d.attribution ?? "",
+    title: d.title || n, licence: d.licence ?? "", attribution: d.attribution ?? "", ...(d.licence ? { terms: termsText(termsOf(d)) } : {}),
     source: typeof d.source === "string" ? d.source : d.url ?? (d.embedded ? "embedded in the model" : ""),
   }));
 }

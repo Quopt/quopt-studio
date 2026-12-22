@@ -43,6 +43,7 @@ export default {
     term_tail: ["betekenen"],
     discover_q: ["welke (?:data)?bronnen (?:zijn er|heb ik|kan ik gebruiken|passen|voor)", "waar vind ik (?:data|cijfers|statistieken|tabellen)", "zoek (?:data|bronnen|tabellen|cijfers) (?:voor|over|bij)", "(?:data|cijfers|statistieken) over de", "bronnen (?:voor|over|bij) (?:mijn|een|het) (?:onderzoek|studie|vraag)"],
     catalogue_q: ["welke (?:[a-z-]+ )?(?:stappen|analyses|methoden|methodes|technieken|staptypes) (?:zijn er|heb je|heeft de app|kan ik (?:gebruiken|toevoegen))", "wat (?:voor )?(?:stappen|analyses|methoden) (?:zijn er|heb je|kan ik)", "wat is er (?:voor|aan) \\w+ beschikbaar", "wat is er beschikbaar voor", "is er een stap (?:voor|om|die)", "zoek (?:een |de )?stappen? (?:voor|om|die)"],
+    data_terms_q: ["\\bmag ik\\b.*\\b(?:gebruiken|publiceren|delen|verkopen|doorverkopen)\\b", "\\b(?:voorwaarden|licenties?)\\b.*\\b(?:data|dataset|gegevens|cijfers|bron|tabel)\\b", "\\b(?:data|dataset|gegevens|cijfers|bron|tabel)\\b.*\\b(?:gebruiksvoorwaarden|voorwaarden|licenties?)\\b"],
     sources_q: ["definitie[s]?", "bronnen", "bron", "verschil(?:len)?"],
     dominance_q: ["welke (?:terugkoppel)?lus(?:sen)?"],
     scenarios_q: ["scenario's", "varianten"],
@@ -236,6 +237,7 @@ export default {
     prediction: ["voorspelling", "voorspelt", "voorspeld", "prognose", "coëfficiënt", "coëfficiënten", "regressie"],
     spread: ["spreiding", "onzekerheid", "gevoeligheid", "gevoelig", "monte carlo", "invloed", "onzeker"],
     search: ["waar", "welke", "vind", "zoek"],
+    data_terms: ["licentie", "voorwaarden", "commercieel", "publiceren", "verkopen", "mag ik"],
     sources: ["bronnen", "bureau", "statistiek", "eurostat", "oecd", "cbs", "ecb", "wereldbank"],
     web: ["internet", "web", "online", "wikipedia", "nieuws", "opzoeken", "googlen"],
     result: ["resultaat", "resultaten", "uitkomst", "waarde", "waarden"],
@@ -245,6 +247,7 @@ export default {
     help: ["help", "hulp", "hoe moet", "wat is"],
   },
   examples: {
+    data_terms: ["mag ik deze data commercieel gebruiken?", "welke voorwaarden gelden er voor deze dataset?", "mag ik deze grafiek publiceren?"],
     catalogue: ["wat is er voor regressieanalyse beschikbaar?", "welke analyses zijn er voor tijdreeksen?"],
     run_model: ["draai model"],
     run_analysis: ["draai analyse"],

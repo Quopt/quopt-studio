@@ -68,8 +68,8 @@ def combine(params, ctx, inputs):
         sheets = [(params.get("sheet") or "Data", cols, rows)]
         src = [s for s in (params.get("sources") or []) if isinstance(s, dict) and s.get("title")]
         if src:  # CC BY and similar licences: the file names its sources (A28)
-            sheets.append(("Sources", ["data set", "licence", "attribution", "source"],
-                           [[s.get("title", ""), s.get("licence", ""), s.get("attribution", ""), s.get("source", "")] for s in src]))
+            sheets.append(("Sources", ["data set", "licence", "attribution", "source", "terms"],
+                           [[s.get("title", ""), s.get("licence", ""), s.get("attribution", ""), s.get("source", ""), s.get("terms", "")] for s in src]))
         data = write_workbook(sheets)
     else:
         out = io.StringIO()

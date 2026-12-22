@@ -19,6 +19,7 @@
 import "./storage-keys.js"; // first: moves old "statsnow.*" settings to "qs.*" (A29)
 import { config, llmConfig, APP_VERSION, SITE } from "../config.js";
 import { pruneWeights, weightsCached } from "../llm/weights-cache.js";
+import { termsOf, termsOfSource, termsText, adapterOf } from "./data-terms.js";
 import { TOPICS, topicOf, helpTopicFor, helpText, helpPlain, licenceName } from "./help.js";
 import { NOTICES } from "./notices.js";
 import { INTENTS, byId, pattern, matchCommand, recognise, SLASH_INTENTS, toolList, LANGUAGES, findModule, needsConfirmation } from "./intents.js";
@@ -185,7 +186,7 @@ async function fetchText(path) {
 S.site = { ...SITE, version: APP_VERSION };
 // A hosted site that names its operator (owner) keeps its empty facts empty ("not filled in yet"): none of SITE's.
 fetch(new URL("site.json", location.href), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && typeof j === "object") Object.assign(S.site, Object.fromEntries(Object.entries(j).filter(([k, v]) => k in SITE && typeof v === typeof SITE[k] && (v !== "" || typeof j.owner === "string")))); }).catch(() => {});
-const modelSources = () => Object.entries(S.model?.data ?? {}).map(([n, d]) => ({ name: n, title: d.title || n, licence: d.licence ?? "", attribution: d.attribution ?? "" }));
+const modelSources = () => Object.entries(S.model?.data ?? {}).map(([n, d]) => ({ name: n, title: d.title || n, licence: d.licence ?? "", attribution: d.attribution ?? "", terms: termsText(termsOf(d)) }));
 const helpMd = (id) => helpText(id, S.site, { notices: NOTICES, sources: modelSources(), changelog: S.changelog, updatedFrom: S.updatedFrom });
 // Versions and updates (A34). App files are revalidated on every load (the
 // server sends no-cache), so a new release needs no clearing by hand. When the
@@ -1923,6 +1924,7 @@ function datasetFacts(obj) {
   const e = d.name !== undefined ? S.model.data?.[d.name] : null;
   const sx = e?.sdmx ? [`From ${PROFILES[e.sdmx.provider]?.name ?? e.sdmx.provider} (SDMX dataflow ${e.sdmx.flow}), licence ${e.licence ?? "not stated"}.`, ...(e.definition ? [`Definition: ${Object.entries(e.definition).map(([k, v]) => `${k} ${v}`).join("; ")}.`] : [])] : [];
   const notes = [...sx, ...cols.map((c) => `${c.name} (${c.type})${c.min !== undefined ? `: ${fmtNum(c.min)} to ${fmtNum(c.max)}` : Array.isArray(c.values) ? `: ${c.values.length} value(s), e.g. ${c.values.slice(0, 4).join(", ")}` : ""}${c.missing ? `, ${c.missing} missing` : ""}`)];
+  if (e) notes.unshift(`Terms for the person: ${termsText(termsOf(e))}`);
   const copy = d.url ? S.cache?.entry(d.url) : null;
   if (d.url) notes.unshift(`${copy?.stored ? `Local copy of ${copyDate(copy)}` : "No local copy yet"}${e?.fingerprint ? `, version ${e.fingerprint}` : ""}. Every run checks the source for newer figures.`);
   const use = datasetUseFacts(d);
@@ -1976,10 +1978,19 @@ async function ask(q, obj = null) {
   if (!obj && pattern("runbook").test(q)) obj = { type: "runbook", id: "runbook", label: "Runbook" };
   else if (!obj && pattern("notebook").test(q) && !WHY_RE.test(q)) obj = { type: "notebook", id: "notebook", label: "Notebook" };
   if (obj && !c.object) { c.object = obj; renderNotebooks(); }
+  // "May I use these data commercially?": the terms of the data, as the app knows them; a dataset it names or is asked about comes first.
+  const termsQ = (!obj || ["dataset", "chart", "result", "stepresult", "sources"].includes(obj.type)) && pattern("data_terms").test(q) && Object.keys(S.model?.data ?? {}).length > 0;
   const isDefault = obj && q === ASK_DEFAULT[obj.type]?.(obj);
   const term = !obj ? explainTerm(q) : null;
   const helpT = !obj && !term ? helpTopicFor(q) : null; // "what are the system requirements?": answered from Help (A35)
   try {
+    if (termsQ) {
+      const named = obj?.type === "dataset" ? datasetsOfModel().find((x) => x.id === obj.id)?.name : Object.keys(S.model.data).find((n) => lc(q).includes(lc(n)));
+      const r = AGENT_HANDLERS.read_data_terms({ name: named }), notes = r.data.filter((d) => d.attribution).map((d) => d.attribution);
+      if (!assistant.modelId) { Object.assign(c, { text: r.text, notes }); return; }
+      await askTables(c, q, "The terms of use of the data in this model", { text: r.text, notes });
+      return;
+    }
     if (helpT) {
       c.help = helpT.id;
       const notes = [`From Help › ${helpT.title}; the Help button opens it.`], text = `${helpPlain(helpMd(helpT.id))}\n\n${notes[0]}`;
@@ -2309,7 +2320,7 @@ const HANDLERS = {
   read_publication: async ({ step, pipeline = "model" } = {}) => {
     const s = publishStep(step, pipeline), r = await buildPublication(pipeline, s);
     return { step: s.id, file: r.name, audience: s.params?.audience ?? "public", include_data: !!s.params?.include_data, tour_steps: r.meta.tour.length,
-      sources: r.meta.sources.map((d) => ({ name: d.name, licence: d.licence ?? null })),
+      sources: r.meta.sources.map((d) => ({ name: d.name, licence: d.licence ?? null, terms: d.terms || null })),
       items: r.parts.map((p) => ({ caption: p.caption, kind: p.table ? "table" : p.svg ? "chart" : "error", text: p.text ?? p.error ?? null, rows: p.table?.num_rows ?? null })),
       text: r.html.replace(/<style>[\s\S]*?<\/style>/, "").replace(/<svg[\s\S]*?<\/svg>/g, "[chart]").replace(/<a [^>]*href="data:[^"]*"[^>]*>/g, "<a>").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 12000) };
   },
@@ -2401,10 +2412,10 @@ const HANDLERS = {
   confirm_relation: ({ a, b, relation, note, by }) => { const r = confirmRelation(S.model, a, b, relation, { by: by || "user", note }); S.dirty = true; remember(); renderMode(current()); return r; },
   office_search: ({ office, words }) => jsonstatSearch(String(office).toUpperCase(), words),
   office_table: async ({ office, table }) => { const t = await jsonstatTable(String(office).toUpperCase(), table); return { ...t, vars: t.vars.map((v) => ({ ...v, codes: v.codes.slice(0, 150), ...(v.codes.length > 150 ? { more_codes: v.codes.length - 150 } : {}) })) }; },
-  add_office_data: (p) => addJsonstatData(p).then(() => ({ ok: true, name: p.name })),
+  add_office_data: (p) => addJsonstatData(p).then(() => ({ ok: true, name: p.name, terms: termsOfData(p.name) })),
   cbs_table: async ({ table }) => { const t = await cbsTable(table); return { ...t, dims: t.dims.map((d) => ({ ...d, codes: d.codes.slice(0, 150), ...(d.codes.length > 150 ? { more_codes: d.codes.length - 150 } : {}) })) }; },
   cbs_preview: ({ table, filter = {}, measures }) => cbsPreview({ table, filter, ...(measures?.length ? { measures } : {}) }),
-  add_cbs_data: (p) => addCbsData(p).then(() => ({ ok: true, name: p.name })),
+  add_cbs_data: (p) => addCbsData(p).then(() => ({ ok: true, name: p.name, terms: termsOfData(p.name) })),
   add_sdmx_data: (p) => addSdmxData(p),
   sdmx_search: ({ provider = "ECB", words }) => sdmxSearch(provider, words),
   sdmx_table: (p) => sdmxTableFacts(p),
@@ -2417,7 +2428,7 @@ const HANDLERS = {
   add_owid_data: (p) => addOwidData(p),
   add_data: ({ name, source }) => addData(name, source).then(() => ({ ok: true, name })),
   list_model_file_data: async ({ path }) => { const { model } = parseModel(await fetchText(path)); return Object.entries(model.data ?? {}).map(([n, e]) => ({ name: n, title: e.title ?? n, kind: e.embedded ? "embedded" : isRemote(e.source) ? "remote" : isUpload(e.source) ? "file from a computer" : "workspace file", licence: e.licence })); },
-  copy_model_file_data: async ({ path, name }) => { const { model } = parseModel(await fetchText(path)); const e = model.data?.[name]; if (!e) return { error: `${path} has no data '${name}'` }; await addData(name, null, JSON.parse(JSON.stringify(e)), { lenient: true }); return { ok: true, name }; },
+  copy_model_file_data: async ({ path, name }) => { const { model } = parseModel(await fetchText(path)); const e = model.data?.[name]; if (!e) return { error: `${path} has no data '${name}'` }; await addData(name, null, JSON.parse(JSON.stringify(e)), { lenient: true }); return { ok: true, name, terms: termsOfData(name) }; },
   add_table_data: (p) => addTableData(p),
   embed_data: (p) => embedData(p),
   read_data_rows: async ({ name, n = 20 }) => {
@@ -2992,6 +3003,19 @@ const AGENT_HANDLERS = {
   set_web_search: ({ on = true } = {}) => setWebSearch(!!on),
   set_web_source: ({ source, on = true } = {}) => setWebSource(source, !!on),
   set_data_source: ({ source, on = true } = {}) => setDataSource(source, !!on),
+  read_data_terms: ({ name, source } = {}) => {
+    if (source) {
+      const s = findDataSource(source);
+      if (!s) return { error: `no connected data source '${source}'; list_data_sources gives them` };
+      const t = termsOfSource(s.adapter, (S.sources?.sources ?? []).find((x) => x.adapter === s.adapter)?.licence);
+      return { source: s.name, ...t, text: `${s.name} (${t.licence}): ${termsText(t)}` };
+    }
+    const all = Object.entries(S.model.data ?? {}), pick = name ? all.filter(([n, d]) => lc(n) === lc(name) || lc(d.title) === lc(name)) : all;
+    if (name && !pick.length) return { error: `no data '${name}' in this model; it has ${all.map(([n]) => n).join(", ") || "none"}` };
+    const data = pick.map(([n, d]) => ({ name: n, title: d.title || n, ...termsOf(d), attribution: d.attribution ?? "" }));
+    const text = data.map((d) => `${d.title} (${d.licence}): ${termsText(d)}${d.attribution ? ` Source line: ${d.attribution}.` : ""}`).join("\n");
+    return { data, text: data.length ? `${text}\nThis is a summary; the text of the publisher decides.` : "This model has no data." };
+  },
   list_data_sources: () => {
     const list = DATA_SOURCES.map((s) => ({ id: s.id, name: s.name, covers: coverageOf(s), on: dataSourceOn(s.id) })), off = list.filter((s) => !s.on);
     return { sources: list, text: `${list.length} data sources are connected; ${off.length ? `off: ${off.map((s) => s.name).join(", ")}` : "all are on"}. Settings › Data sources has a switch for each.` };
@@ -5441,7 +5465,7 @@ function renderData() {
    <div class="pb"><aside class="pane w250 scrollcol"><h3>Data of this model</h3>${S.removedData && !S.model.data?.[S.removedData.name] ? `<div class="pad small"><button id="btn-restore">↶ Restore “${esc(S.removedData.name)}”</button></div>` : ""}<div class="tree">${list.map((d) => `<a data-ds="${esc(d.id)}" class="${cur?.id === d.id ? "on" : ""}">${untrusted(d) ? `<span class="warnsign" title="${esc(warnText(d))}">⚠</span>` : ""}${esc(shortTitle(d))}<small>${d.rows != null ? `${fmt.format(d.rows)} rows · ` : ""}${esc(STATUS_TEXT[dsStatus(d)] ?? "")}${usedBy(d).length ? ` · used by ${usedBy(d).join(", ")}` : ""}</small></a>`).join("") || `<div class="pad small muted">None yet. A new workspace starts empty; add data below.</div>`}</div>
      <div class="pad"><button id="btn-adddata" aria-pressed="${!!S.dataView.add}">＋ Add data</button></div></aside>
    <div class="col grow1">${S.dataView.add || !cur ? `<div class="scrollcol">${addWizard()}</div>` : cur ? `<div class="toolbar"><b>${esc(cur.title)}</b><span class="muted small">${esc(cur.url ?? cur.path)}</span><span class="grow"></span>${dataTools(cur)}<button id="btn-def" aria-pressed="${S.dataView.def}">${S.dataView.def ? "Show rows" : "Definition"}</button>${cur.embedded || cur.url ? "" : `<a class="small" href="../${esc(cur.path)}" download>⇩ Download</a>`}</div>
-     ${S.dataView.def ? "" : rowsBar(cur)}
+     ${S.dataView.def ? "" : `${rowsBar(cur)}${dataTerms(cur)}`}
      <div class="scrollcol pad16" id="data-main" tabindex="0" aria-label="Rows or definition of the dataset">${S.dataView.def ? `${cur.description ? `<p class="small">${esc(cur.description)}</p>` : ""}${defInfo(cur)}${colsTable(cur)}` : rowsView(cur)}</div>` : `<div class="msg-empty">This model has no data yet. Add a workspace file or an https:// address on the left, or take a set from another model file (.qs).</div>`}</div>
    </div></div>`;
   v.querySelectorAll(".tree a[data-ds]").forEach((a) => (a.onclick = () => { S.dataView = viewOf(a.dataset.ds); renderData(); }));
@@ -5529,6 +5553,11 @@ function addWizard() {
     <div id="wiz-panel">${from === "public" ? catalogPanel() : from === "file" ? filePanel() : from === "type" ? typePanel() : from === "url" ? urlPanel(false) : urlPanel(true)}</div>
     <div class="small" id="wiz-msg" role="status"></div></div>`;
 }
+// What a person may do with data, in plain words (data-terms.js): closed under a chart, open where data is chosen.
+function termsBox(t, open = true) {
+  const link = (u, text) => (u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${text}</a>` : "");
+  return `<details class="dterms small" data-terms="${t.state}"${open ? " open" : ""}><summary>${t.state === "open" ? "" : "⚠ "}<b>Terms for you:</b> ${esc(t.summary)}.</summary>${t.must.length ? `<ul>${t.must.map((x) => `<li>${esc(x)}.</li>`).join("")}</ul>` : ""}${t.not.length ? `<p>Mind: ${esc(t.not.join(". "))}.</p>` : ""}${t.url || t.page ? `<p>${link(t.url, "Full terms")}${link(t.page, "What the publisher says")}</p>` : ""}</details>`;
+}
 const LIC_TEXT = { A: "Open licence, works straight from the browser", B: "Licence fine; needs a key, a download, or a licence check per dataset", C: "Usable with a restriction: read the flag" };
 // Search the catalogue: words in name, maintainer, themes, protocol and notes; filters as in ADR-0037.
 function findSources({ query = "", theme = "", provider_type = "", licence_class = "", access = "" } = {}) {
@@ -5568,6 +5597,7 @@ function sourceDetail(s) {
     <dt>Access</dt><dd>${esc(s.protocol)} · ${esc(s.access)}</dd>
     <dt>Links</dt><dd><a href="${esc(s.home)}" target="_blank" rel="noopener noreferrer">site</a> · <span class="mono small">${esc(s.api)}</span></dd></dl>
     ${s.notes ? `<p class="small">${esc(s.notes)}</p>` : ""}${s.flag ? `<div class="warnbox"><b>⚠ Restriction.</b> ${esc(s.flag)}</div>` : ""}
+    ${s.adapter ? termsBox(termsOfSource(s.adapter, s.licence), false) : ""}
     ${how}`;
 }
 function filePanel() {
@@ -5704,7 +5734,7 @@ function cbsForm() {
     ${c.table ? `<h4>${esc(c.table.title)} <span class="mono small">${esc(c.table.id)}</span></h4><p class="small muted">Choose codes per dimension; none chosen means all. Hold Ctrl or Shift to choose more.</p>
       <div class="cbsdims">${c.table.dims.map(dimSel).join("")}</div>
       <div class="addform"><input id="cbs-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(c.name ?? `cbs_${c.table.id.toLowerCase()}`)}"><button id="cbs-preview">Preview</button><button id="cbs-add">Add</button></div>
-      <div id="cbs-prev">${c.preview ?? ""}</div><p class="small">Licence: CC BY 4.0, Source: CBS.</p>` : ""}`;
+      <div id="cbs-prev">${c.preview ?? ""}</div><p class="small">Licence: CC BY 4.0, Source: CBS.</p>${termsBox(termsOf({ licence: "CC BY 4.0" }, "cbs"))}` : ""}`;
 }
 const cbsSelection = () => {
   const sel = {};
@@ -5773,7 +5803,7 @@ function jsonstatForm(office) {
       ${search ? `<p class="small muted">Choose codes per variable; none chosen means all. Hold Ctrl or Shift to choose more.</p><div class="cbsdims">${f.table.vars.map((v) => `<label class="small cbsdim">${esc(v.title)} <span class="muted">(${v.codes.length})</span><select multiple size="${Math.min(6, Math.max(2, v.codes.length))}" data-jsdim="${esc(v.id)}" aria-label="${esc(v.title)}: codes to keep (none = all)">${v.codes.map((x) => `<option value="${esc(x.id)}"${(f.sel?.[v.id] ?? []).includes(x.id) ? " selected" : ""}>${esc(x.title)}</option>`).join("")}</select></label>`).join("")}</div>` : `<p class="small muted">The whole table is read: ${f.table.vars.map((v) => `${esc(v.title)} (${v.codes.length})`).join(", ")}.</p>`}
       <p class="small" id="js-count">About ${n.toLocaleString("en")} figures.</p>
       <div class="addform"><input id="js-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(f.name ?? `${office.toLowerCase()}_${f.table.id.toLowerCase()}`)}"><button id="js-add">Add</button></div>
-      <p class="small">Licence: ${esc(o.licence)}, ${esc(o.attribution)}.</p>` : ""}`;
+      <p class="small">Licence: ${esc(o.licence)}, ${esc(o.attribution)}.</p>${termsBox(termsOf(o, `jsonstat:${office}`))}` : ""}`;
 }
 // The sources of open-data.js share this form and these functions.
 async function jsonstatSearch(office, words) {
@@ -5804,7 +5834,7 @@ function openDataForm(office, f) {
       ${fixed.length ? `<p class="small muted">The whole table is read: ${fixed.map((v) => esc(v.title)).join(", ")}.</p>` : ""}
       ${t.rows ? `<p class="small" id="js-count">${t.rows.toLocaleString("en")} rows in the whole table.</p>` : ""}
       <div class="addform"><input id="js-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(f.name ?? openName(office, t))}"><button id="js-add">Add</button></div>
-      <p class="small">Licence: ${esc(t.licence)}, ${esc(t.attribution)}.${(o.notes ?? []).map((n) => ` ${esc(n)}`).join("")}</p>` : ""}`;
+      <p class="small">Licence: ${esc(t.licence)}, ${esc(t.attribution)}.${(o.notes ?? []).map((n) => ` ${esc(n)}`).join("")}</p>${termsBox(termsOf(t, `opendata:${office}`))}` : ""}`;
 }
 function wireJsonstatForm() {
   const f = S.jsForm, open_ = hasOpenSource(f.office);
@@ -5886,7 +5916,7 @@ async function addWbData({ name, indicator, countries, start, end, title } = {})
   const idx = await sourceIndex(), lic = wbLicenceOf(idx, info.indicator), database = wbDatabaseIn(idx, info.indicator);
   await addData(name, null, worldBankEntry({ indicator: info.indicator, database, countries: codes, start, end }, { title: title || info.title, licence: lic.licence, definition: { measure: info.title, ...(info.definition ? { notes: info.definition.slice(0, 400) } : {}) } }), { lenient: true });
   if (lic.restricted || !lic.checked) log("WARN", "data", `'${name}': licence ${lic.licence}. Check it before you publish or sell anything made with these figures.`);
-  return { ok: true, name, title: title || info.title, licence: lic.licence };
+  return { ok: true, name, title: title || info.title, licence: lic.licence, terms: termsOfData(name) };
 }
 function wbForm() {
   const f = S.wbForm ??= { q: "", found: [], pick: null };
@@ -5895,7 +5925,7 @@ function wbForm() {
     ${f.pick ? `<h4>${esc(f.pick.title)} <span class="mono small">${esc(f.pick.indicator)}</span></h4>
       <div class="addform"><input id="wb-countries" placeholder="countries: NLD; DEU; World (empty = all)" aria-label="Countries, separated by ;" value="${esc(f.countries ?? "")}"><input id="wb-start" placeholder="from year" aria-label="From year" size="8" value="${esc(f.start ?? "")}"><input id="wb-end" placeholder="to year" aria-label="To year" size="8" value="${esc(f.end ?? "")}">
       <input id="wb-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(f.name ?? `wb_${f.pick.indicator.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`)}"><button id="wb-preview">Preview</button><button id="wb-add">Add</button></div>
-      <div id="wb-prev">${f.preview ?? ""}</div><p class="small">Licence: ${esc(f.licence ?? "CC BY 4.0")}, Source: World Bank. Regions and income groups are rows too; the column is_aggregate tells them apart.</p>` : ""}`;
+      <div id="wb-prev">${f.preview ?? ""}</div><p class="small">Licence: ${esc(f.licence ?? "CC BY 4.0")}, Source: World Bank. Regions and income groups are rows too; the column is_aggregate tells them apart.</p>${termsBox(termsOf({ licence: f.licence ?? "CC BY 4.0" }, "worldbank"))}` : ""}`;
 }
 function wireWbForm() {
   const f = S.wbForm;
@@ -5968,7 +5998,7 @@ async function addOwidData({ name, chart, countries, start, end, title } = {}) {
   await addData(name, null, owidEntry(t.ref, { title: title || c.title, licence: c.lic.licence, attribution: `Source: ${c.citation ? `${c.citation}, ` : ""}processed by Our World in Data`,
     definition: { measure: c.title, ...(units ? { unit: units } : {}), ...(c.about ? { notes: c.about.slice(0, 400) } : {}) } }), { lenient: true });
   if (c.lic.restricted || !c.lic.checked) log("WARN", "data", `'${name}': licence ${c.lic.licence}. Check it before you publish or sell anything made with these figures.`);
-  return { ok: true, name, title: title || c.title, licence: c.lic.licence, rows: t.rows.length, columns: t.columns };
+  return { ok: true, name, title: title || c.title, licence: c.lic.licence, terms: termsOfData(name), rows: t.rows.length, columns: t.columns };
 }
 function owidForm() {
   const f = S.owidForm ??= { q: "", found: [], pick: null };
@@ -5977,7 +6007,7 @@ function owidForm() {
     ${f.pick ? `<h4>${esc(f.pick.title)} <span class="mono small">${esc(f.pick.chart)}</span></h4>
       <div class="addform"><input id="owid-countries" placeholder="countries: Kenya; IND; World (empty = all)" aria-label="Countries, separated by ;" value="${esc(f.countries ?? "")}"><input id="owid-start" placeholder="from year" aria-label="From year" size="8" value="${esc(f.start ?? "")}"><input id="owid-end" placeholder="to year" aria-label="To year" size="8" value="${esc(f.end ?? "")}">
       <input id="owid-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(f.name ?? `owid_${f.pick.chart.split("?")[0].toLowerCase().replace(/[^a-z0-9]+/g, "_")}`)}"><button id="owid-preview">Preview</button><button id="owid-add">Add</button></div>
-      <div id="owid-prev">${f.preview ?? ""}</div><p class="small">${f.licence ? `Licence: ${esc(f.licence)}.` : "The licence is read when you preview or add the chart."} Regions and income groups are rows too; the column is_aggregate tells them apart.</p>` : ""}`;
+      <div id="owid-prev">${f.preview ?? ""}</div><p class="small">${f.licence ? `Licence: ${esc(f.licence)}.` : "The licence is read when you preview or add the chart."} Regions and income groups are rows too; the column is_aggregate tells them apart.</p>${f.licence ? termsBox(termsOf({ licence: f.licence }, "owid")) : ""}` : ""}`;
 }
 function wireOwidForm() {
   const f = S.owidForm;
@@ -6120,7 +6150,7 @@ async function addSdmxData({ name, provider, flow, key, filter, start, title } =
   const entry = sdmxEntry(ref, title || main ? { title: title || `${profileOf(ref.provider).name}: ${main}` } : {});
   await addData(name, null, entry, { lenient: true });
   if (profileOf(ref.provider).thirdParty?.(ref.flow, ref.key)) log("WARN", "data", `'${name}': ${entry.licence}. Check it before you publish or sell anything made with these figures.`);
-  return { ok: true, name, licence: entry.licence };
+  return { ok: true, name, licence: entry.licence, terms: termsOfData(name) };
 }
 async function openSdmxTable(provider, flow) {
   const t = await sdmxTable(provider, flow);
@@ -6145,7 +6175,7 @@ function sdmxTableForm(provider) {
       <p class="small muted">Choose from each list. Not every combination exists: Preview shows the series that do. Hold Ctrl or Shift to choose more.</p>
       <div class="cbsdims">${f.table.dims.map(dimSel).join("")}</div>
       <div class="addform"><input id="st-start" placeholder="from year (optional)" aria-label="Start period" size="8" value="${esc(f.start ?? "")}"><input id="st-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(f.name ?? flowName(provider, f.table.flow))}"><button id="st-preview">Preview</button><button id="st-add">Add</button></div>
-      <div id="st-prev">${f.preview ?? ""}</div><p class="small">Licence: ${esc(p.licence)}, ${esc(p.attribution)}.${p.limit ? ` At most ${p.limit.per_hour} data requests per hour; a preview counts as one.` : ""}</p>` : ""}
+      <div id="st-prev">${f.preview ?? ""}</div><p class="small">Licence: ${esc(p.licence)}, ${esc(p.attribution)}.${p.limit ? ` At most ${p.limit.per_hour} data requests per hour; a preview counts as one.` : ""}</p>${termsBox(termsOf({ licence: f.licence ?? p.licence }, `sdmx:${provider}`))}` : ""}
     <details class="small"${S.sdmxPrefill?.provider === provider ? " open" : ""}><summary>I know the key</summary>${sdmxForm(provider)}</details>`;
 }
 function wireSdmxTableForm() {
@@ -6181,6 +6211,7 @@ function wireSdmxTableForm() {
     try {
       wizMsg(`Asking ${PROFILES[f.provider].name}…`);
       const r = await sdmxPreview(ref);
+      f.licence = r.licence;
       f.preview = !r.series ? `<p class="small">${esc(r.note)}</p>` : `<p class="small">${r.series} series${r.series > 10 ? ", the first 10" : ""}. Licence: ${esc(r.licence)}.</p><div class="stprev"><table class="grid"><tr><th>Last period</th><th>Value</th><th>Series</th><th>Key</th></tr>${r.rows.rows.map(([k, t, pe, v, u]) => `<tr><td>${esc(pe)}</td><td class="n">${esc(v ?? "")} ${esc(u)}</td><td>${esc(t)}</td><td class="mono">${esc(k)}</td></tr>`).join("")}</table></div>`;
       wizMsg(""); renderData();
     } catch (e) { wizMsg(e.message, true); }
@@ -6264,6 +6295,7 @@ async function listFromQs(path) {
 // Add a named data source to the model (SPEC-004 §2b). src: a workspace path or
 // an https:// address; or entry: a data entry taken from another model file.
 // The version and size are recorded now, so a later change is noticed.
+const termsOfData = (name) => termsText(termsOf(S.model.data?.[name]));
 async function addData(name, src, entry = null, { lenient = false } = {}) {
   const m = S.model;
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error("A name is letters, digits and _, not starting with a digit.");
@@ -6292,6 +6324,7 @@ async function addData(name, src, entry = null, { lenient = false } = {}) {
   S.dirty = true; S.dataView = viewOf(name);
   remember();
   log("INFO", "data", `data '${name}' added to the model${entry.source !== undefined ? ` (${entry.source})` : ""}`);
+  if (entry.licence) log("INFO", "data", `'${name}', terms for you: ${termsOfData(name)}`);
   checkSources();
   renderData(); renderDataBlock();
 }
@@ -6341,10 +6374,15 @@ function rowsBar(d) {
   const vbar = !d.embedded ? (d.name !== undefined && S.model.data?.[d.name] ? `<span class="sep"></span><button id="emb-go" data-emb="${esc(d.name)}" title="Copy the rows into the model file, so the table travels with the model and can get variants">Store in the model file</button><span class="small muted">for variants</span>` : "") : `<span class="sep"></span><label class="small" for="var-sel">Variant</label><select id="var-sel"><option value="">Base · original, read-only</option>${vs.map(([n, x]) => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>${esc(x.title || n)} · ${x.changes?.length ?? 0} change(s)</option>`).join("")}</select>${v ? `<button id="var-del" title="Remove this variant from the model">🗑 Delete variant</button><span class="small muted">Edit a cell to change this variant.</span>` : `<input id="var-name" placeholder="new variant name" aria-label="Name of a new variant" size="16"><button id="var-new">＋ New variant</button>`}`;
   return `<div class="toolbar rowsbar"><label class="small" for="rows-filter">Filter</label><input id="rows-filter" type="search" value="${esc(S.dataView.filter)}" placeholder="text in any column" size="18">${vbar}<span class="small" id="var-msg" role="status"></span></div>`;
 }
+// Above the rows, for data with a licence or from a connected source; a file of your own says it in its definition.
+function dataTerms(d) {
+  const e = S.model.data?.[d.name];
+  return e?.licence || adapterOf(e) ? `<div class="dtermsbar">${termsBox(termsOf(e), false)}</div>` : "";
+}
 function defInfo(d) {
   const e = d.name !== undefined ? S.model.data?.[d.name] : null;
   const src = d.embedded ? "Stored in the model file" : esc(d.url ?? d.path);
-  return `<table class="grid deftbl"><tr><th scope="row">Source</th><td>${src}</td></tr>${d.rows != null ? `<tr><th scope="row">Rows</th><td>${fmt.format(d.rows)}</td></tr>` : ""}<tr><th scope="row">Columns</th><td>${(d.columns ?? []).length || "?"}</td></tr>${e?.fingerprint ? `<tr><th scope="row">Version</th><td class="mono small">${esc(String(e.fingerprint).slice(0, 40))}</td></tr>` : ""}${Number.isInteger(e?.bytes) ? `<tr><th scope="row">Size</th><td>${fmtBytes(e.bytes)}</td></tr>` : ""}${e?.licence || e?.license ? `<tr><th scope="row">Licence</th><td>${esc(e.licence ?? e.license)}</td></tr>` : ""}${e?.sdmx ? `<tr><th scope="row">Institute</th><td>${esc(PROFILES[e.sdmx.provider]?.name ?? e.sdmx.provider)} · dataflow <span class="mono">${esc(e.sdmx.flow)}</span> · key <span class="mono">${esc(e.sdmx.key ?? "all")}</span></td></tr>${e.attribution ? `<tr><th scope="row">Attribution</th><td>${esc(e.attribution)}</td></tr>` : ""}${e.definition ? Object.entries(e.definition).map(([k, v]) => `<tr><th scope="row">${esc(cap(k))}</th><td>${esc(v)}</td></tr>`).join("") : ""}` : ""}${d.embedded ? `<tr><th scope="row">Variants</th><td>${variantsOf(d).map(([n]) => esc(n)).join(", ") || "none"}</td></tr>` : ""}</table>`;
+  return `<table class="grid deftbl"><tr><th scope="row">Source</th><td>${src}</td></tr>${d.rows != null ? `<tr><th scope="row">Rows</th><td>${fmt.format(d.rows)}</td></tr>` : ""}<tr><th scope="row">Columns</th><td>${(d.columns ?? []).length || "?"}</td></tr>${e?.fingerprint ? `<tr><th scope="row">Version</th><td class="mono small">${esc(String(e.fingerprint).slice(0, 40))}</td></tr>` : ""}${Number.isInteger(e?.bytes) ? `<tr><th scope="row">Size</th><td>${fmtBytes(e.bytes)}</td></tr>` : ""}${e?.licence || e?.license ? `<tr><th scope="row">Licence</th><td>${esc(e.licence ?? e.license)}</td></tr>` : ""}${e ? `<tr><th scope="row">Terms</th><td>${termsBox(termsOf(e))}</td></tr>` : ""}${e?.sdmx ? `<tr><th scope="row">Institute</th><td>${esc(PROFILES[e.sdmx.provider]?.name ?? e.sdmx.provider)} · dataflow <span class="mono">${esc(e.sdmx.flow)}</span> · key <span class="mono">${esc(e.sdmx.key ?? "all")}</span></td></tr>${e.attribution ? `<tr><th scope="row">Attribution</th><td>${esc(e.attribution)}</td></tr>` : ""}${e.definition ? Object.entries(e.definition).map(([k, v]) => `<tr><th scope="row">${esc(cap(k))}</th><td>${esc(v)}</td></tr>`).join("") : ""}` : ""}${d.embedded ? `<tr><th scope="row">Variants</th><td>${variantsOf(d).map(([n]) => esc(n)).join(", ") || "none"}</td></tr>` : ""}</table>`;
 }
 // Rows to show: [original index, row] after variant, filter and sort.
 function shownRows(cols, rows) {
@@ -7363,7 +7401,7 @@ function reportMeta(kind) {
   const m = S.model, wf = wfOf(kind), res = S.results[kind];
   const used = new Set(wf.steps.map((x) => x.params?.data).filter(Boolean));
   return { model: m.title, version: m.version, at: new Date().toLocaleString(), fingerprint: res?.fingerprint ?? res?.report?.fingerprint ?? "",
-    sources: Object.entries(m.data ?? {}).filter(([n]) => used.has(n)).map(([n, d]) => ({ name: n, title: d.title, source: d.source ?? d.url ?? (d.embedded ? "embedded in the model" : ""), licence: d.licence, attribution: d.attribution })),
+    sources: Object.entries(m.data ?? {}).filter(([n]) => used.has(n)).map(([n, d]) => ({ name: n, title: d.title, source: d.source ?? d.url ?? (d.embedded ? "embedded in the model" : ""), licence: d.licence, attribution: d.attribution, terms: d.licence || adapterOf(d) ? termsText(termsOf(d)) : "" })),
     steps: wf.steps.filter((x) => !["out.report", "out.publish"].includes(x.module)).map((x) => ({ label: stepLabel(x), title: findDef(S.defs, x.module, x.version)?.title ?? x.module })) };
 }
 async function buildReport(kind, s) {
@@ -7716,7 +7754,7 @@ function wireChartPanel(kind, s, box) {
 // Source and licence under a chart (A28): CC BY asks that a chart names its source.
 function sourceLine(src) {
   const named = (src ?? []).filter((x) => x.licence || x.attribution);
-  return named.length ? `<div class="small muted chartsrc">Source: ${named.map((x) => esc([x.attribution || x.title, licenceName(x.licence)].filter(Boolean).join(", "))).join("; ")}.</div>` : "";
+  return named.length ? `<div class="small muted chartsrc">Source: ${named.map((x) => esc([x.attribution || x.title, licenceName(x.licence)].filter(Boolean).join(", "))).join("; ")}.${named.map((x) => termsBox(termsOf(x), false)).filter((x, i, a) => a.indexOf(x) === i).join("")}</div>` : "";
 }
 // The charts of a run in a notebook cell: the primary ones (stored with the cell).
 function cellCharts(c, compactView) {

@@ -102,6 +102,7 @@ export const AGENT_INTENTS = [
   { id: "set_web_source", kind: "tool", description: "Switch one source of web search on or off (Settings): Wikipedia, Statistics Explained (Eurostat), Wikidata, Crossref, DataCite, DOAJ or the installation's search engine; a source that is off is never asked", params: { source: S, on: B }, required: ["source"] },
   { id: "set_data_source", kind: "tool", description: "Switch one connected data source on or off (Settings), such as Eurostat, World Bank, UNICEF or Statistics Canada; a source that is off is not asked for anything", params: { source: S, on: B }, required: ["source"] },
   { id: "list_data_sources", kind: "tool", description: "The connected data sources (statistical offices, central banks, agencies, portals), what each covers and whether it is on or off", params: {} },
+  { id: "read_data_terms", kind: "tool", description: "The terms of use of the data in this model, or of one connected source, for the person: may I use, publish or sell it, also commercially, what must I name, what is not allowed, and a link to the full licence", params: { name: S, source: S } },
   { id: "list_web_sources", kind: "tool", description: "Which internet sources web search may ask (Wikipedia, Eurostat, Wikidata, Crossref, DataCite, DOAJ), what each gives and whether it is on or off", params: {} },
 ];
 
@@ -123,7 +124,7 @@ export const META = {
   theme_dark: m("Navigation", "U", { fixed: ALL }), theme_light: m("Navigation", "U", { fixed: ALL }), text_mode: m("Navigation", "U", { fixed: ALL }),
   explain_model: m("Model", "L", { fixed: ALL, via: "read_model" }), describe_chart: m("Runs and results", "L", { fixed: ALL, via: "read_series" }),
   scenarios: m("Runs and results", "L", { fixed: ALL, via: "read_scenarios" }), catalogue: m("Pipeline and steps", "L", { fixed: ALL, via: "find_steps" }),
-  discover: m("Data and sources", "L", { fixed: ALL, via: "find_sources_for_question" }), sources: m("Data and sources", "L", { fixed: ALL, via: "read_relations" }),
+  discover: m("Data and sources", "L", { fixed: ALL, via: "find_sources_for_question" }), sources: m("Data and sources", "L", { fixed: ALL, via: "read_relations" }), data_terms: m("Data and sources", "L", { fixed: ALL, via: "read_data_terms" }),
   dominance: m("Runs and results", "L", { fixed: ALL, via: "why_dominance" }), runbook: m("Runs and results", "L", { fixed: ALL, via: "read_pipeline" }),
   notebook: m("Notebook", "L", { fixed: ALL, via: "list_cells" }), pipeline: m("Runs and results", "L", { fixed: ALL, via: "read_run" }),
   why: m("Runs and results", "L", { fixed: ALL, via: "why_chain" }), explain_term: m("App and help", "L", { fixed: ALL, via: "read_term" }),
@@ -144,7 +145,7 @@ export const META = {
   list_terms: tool("App and help", "L"), read_term: tool("App and help", "L"), open_term: m("Navigation", "U"),
   list_concepts: tool("Concepts and relations", "L"), read_relations: tool("Concepts and relations", "L"), map_series: tool("Concepts and relations", "W"),
   propose_relation: tool("Concepts and relations", "W"), confirm_relation: m("Concepts and relations", "W", { note: "a person confirms; never offered to the language model" }),
-  set_data_source: m("Data and sources", "U"), list_data_sources: tool("Data and sources", "L"),
+  set_data_source: m("Data and sources", "U"), list_data_sources: tool("Data and sources", "L"), read_data_terms: tool("Data and sources", "L"),
   office_search: tool("Data and sources", "L"), office_table: tool("Data and sources", "L"), add_office_data: tool("Data and sources", "W"),
   sdmx_search: m("Data and sources", "L", { via: "find_sources_for_question" }), sdmx_table: tool("Data and sources", "L"), sdmx_preview: m("Data and sources", "L", { via: "sdmx_table" }),
   owid_search: tool("Data and sources", "L"), owid_table: tool("Data and sources", "L"), add_owid_data: tool("Data and sources", "W"),

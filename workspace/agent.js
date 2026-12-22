@@ -57,6 +57,7 @@ const CONCEPT_TOOLS = {
   spread: ["explain_spread", "compare_scenarios", "read_result"],
   web: ["search_reference", "web_search", "check_fact", "look_up_term", "check_paper"],
   search: ["search_model", "find_steps"],
+  data_terms: ["read_data_terms", "read_dataset"],
   sources: ["find_sources_for_question", "wb_search", "sdmx_table", "find_public_sources", "read_relations"],
   result: ["read_result", "read_series", "explain_step_result", "explain_contribution"],
   series: ["read_series", "read_variable"],

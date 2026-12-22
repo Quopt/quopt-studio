@@ -76,6 +76,7 @@ export const INTENTS = [
   { id: "scenarios", kind: "question", slash: "scenario", description: "Compare the scenarios with the base", question: "Compare the scenarios with the base", match: "\\b{scenarios_q}\\b" },
   { id: "catalogue", kind: "question", description: "Which steps the app has for a kind of analysis (the step catalogue, by category)", match: "{catalogue_q}" },
   { id: "discover", kind: "question", description: "Find tables of statistical offices for a research question (ADR-0037)", match: "{discover_q}" },
+  { id: "data_terms", kind: "question", description: "What you may do with the data of this model: use, publish, sell, what to name", match: "{data_terms_q}" },
   { id: "sources", kind: "question", description: "How the definitions of the external sources differ", match: "\\b{sources_q}\\b" },
   { id: "dominance", kind: "question", description: "Which feedback loops dominate in which period", match: "\\b{dominance_q}\\b" },
   { id: "runbook", kind: "question", description: "About the runbook", match: "\\b{runbook_q}\\b" },

@@ -14,6 +14,7 @@
 // node app/workspace/tests/model-file.test.mjs
 import assert from "node:assert/strict";
 import { parseModel, checkModel, serializeModel, runnable, codeApprovals, sourcesFor, resolveSource, newModel, applyVariant, scenarioModel, setCell, suggestKey, findRow } from "../model-file.js";
+import { termsOf, termsText } from "../data-terms.js";
 
 const wf = { schema_version: "1.0", id: "w", title: "W", steps: [
   { id: "src", module: "io.parquet_source", version: "1.0.0", params: { data: "grid", columns: ["a"] } },
@@ -137,7 +138,7 @@ assert.equal(newModel(wf).version, 1);
       { id: "y", module: "out.export", inputs: { data: "b.data" } }] } };
   assert.deepEqual(sourcesFor(m.pipeline, m, "ch").map((s) => s.title), ["Income", "Mine"]);
   const wf = runnable(m.pipeline, m);
-  assert.deepEqual(wf.steps.find((s) => s.id === "x").params.sources, [{ title: "Income", licence: "CC-BY-4.0", attribution: "CBS", source: "data/inc.csv" }]);
+  assert.deepEqual(wf.steps.find((s) => s.id === "x").params.sources, [{ title: "Income", licence: "CC-BY-4.0", attribution: "CBS", terms: termsText(termsOf({ licence: "CC-BY-4.0" })), source: "data/inc.csv" }]);
   assert.equal(wf.steps.find((s) => s.id === "y").params, undefined, "no licence upstream: no sources parameter");
   assert.equal(m.pipeline.steps[4].params.sources, undefined, "the model itself is not changed");
 }

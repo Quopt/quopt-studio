@@ -174,7 +174,7 @@ export function reportSections(spec = {}, meta = {}) {
   const S = [];
   if (spec.question) S.push({ id: "question", title: research ? "Question" : "Introduction", text: spec.question });
   if (research) {
-    S.push({ id: "data", title: "Data", list: (meta.sources ?? []).map((d) => `${d.title || d.name}${d.source ? ` (${d.source})` : ""}${d.licence ? `. Licence: ${d.licence}` : ""}${d.attribution ? `. ${d.attribution}` : ""}`) });
+    S.push({ id: "data", title: "Data", list: (meta.sources ?? []).map((d) => `${d.title || d.name}${d.source ? ` (${d.source})` : ""}${d.licence ? `. Licence: ${d.licence}` : ""}${d.attribution ? `. ${d.attribution}` : ""}${d.terms ? `. Terms: ${d.terms}` : ""}`) });
     S.push({ id: "method", title: "Method", list: (meta.steps ?? []).map((s) => `${s.label}: ${s.title}`) });
   }
   S.push({ id: "results", title: "Results" });
@@ -293,7 +293,7 @@ export function toPublication(spec = {}, parts = [], meta = {}) {
   const title = spec.title || meta.model || "Results", aud = spec.audience ?? "public";
   const items = parts.map((p, i) => `<figure>${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}${p.svg ?? ""}${p.text ? `<p class="m">${esc(p.text)}</p>` : ""}${p.table ? htmlTable(p.table.columns, p.table.rows.slice(0, 20), p.table.num_rows) : ""}${p.error ? `<p class="e">${esc(p.error)}</p>` : ""}${spec.include_data && p.fullTable ? `<p class="m"><a download="${esc(`item-${i + 1}.csv`)}" href="data:text/csv;charset=utf-8,${encodeURIComponent(toCsv(p.fullTable))}">Download the data (CSV, ${p.fullTable.rows.length} rows)</a></p>` : ""}</figure>`).join("\n");
   const tour = spec.include_tour !== false && meta.tour?.length ? `<section><h2>A short tour</h2><ol>${meta.tour.map((s) => `<li><b>${esc(s.title)}</b> ${esc(s.text ?? "")}</li>`).join("")}</ol></section>` : "";
-  const sources = (meta.sources ?? []).map((d) => `<li>${esc(d.title || d.name)}${d.source ? ` (${esc(d.source)})` : ""}${d.licence ? `. Licence: ${esc(d.licence)}` : ""}${d.attribution ? `. ${esc(d.attribution)}` : ""}</li>`).join("");
+  const sources = (meta.sources ?? []).map((d) => `<li>${esc(d.title || d.name)}${d.source ? ` (${esc(d.source)})` : ""}${d.licence ? `. Licence: ${esc(d.licence)}` : ""}${d.attribution ? `. ${esc(d.attribution)}` : ""}${d.terms ? `. Terms: ${esc(d.terms)}` : ""}</li>`).join("");
   const method = aud !== "public" && meta.steps?.length ? `<section><h2>How this was computed</h2><ul>${meta.steps.map((s) => `<li>${esc(s.label)}: ${esc(s.title)}</li>`).join("")}</ul></section>` : "";
   const expert = aud === "experts" ? `<p class="m">Made with Quopt Studio from the model ${esc(meta.model ?? "")}${meta.version ? ` (version ${esc(meta.version)})` : ""}.${meta.fingerprint ? ` Result fingerprint ${esc(String(meta.fingerprint).slice(0, 24))}.` : ""} Open the model file and run it to get the same numbers.</p>` : "";
   const unc = spec.uncertainty ? `<section><h2>How certain is this?</h2>${String(spec.uncertainty).split(/\n{2,}/).map((x) => `<p>${esc(x)}</p>`).join("")}</section>` : "";
