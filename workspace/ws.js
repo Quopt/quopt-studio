@@ -2350,6 +2350,7 @@ function checkSettings(def, params) {
 }
 const HANDLERS = {
   run_model: () => runPipeline("model"),
+  stop_run: () => stopRun(),
   run_analysis: () => runPipeline("analysis"),
   go_notebook: () => (location.hash = "#output"),
   go_log: () => (location.hash = "#log"),
@@ -4316,7 +4317,7 @@ async function makeFile(d) {
     return { file: new File([x.csv], `${d.name}.csv`, { type: "text/csv" }), rows: x.rows, version: x.version };
   }
   const js = isJsonStat(url) ? jsRefOf(url) : null, wb = isWorldBank(url);
-  const got = isPaged(url) ? await fetchPages(url, getSourceJSON, { onPage: (n, rows) => { $("run-state").textContent = `fetching ${d.name}: page ${n}, ${rows.toLocaleString("en")} records`; } }).then((x) => ({ csv: x.json, rows: x.rows, version: null, name: `${d.name}.json`, type: "application/json" }))
+  const got = isPaged(url) ? await fetchPages(url, getSourceJSON, { onPage: (n, rows) => { $("run-state").textContent = `fetching ${d.name}: page ${n}, ${rows.toLocaleString("en")} records`; prepBar(`Fetching ${d.title || d.name} · page ${n}, ${rows.toLocaleString("en")} records`); } }).then((x) => ({ csv: x.json, rows: x.rows, version: null, name: `${d.name}.json`, type: "application/json" }))
     : js ? await getSourceJSON(url.split("#")[0]).then((x) => { const r = jsToCsv(x); return { ...r, version: r.version ? `jsonstat:${js.office}:${js.table}:${r.version}` : null }; })
       : wb ? await wbFetchCsv(url, getSourceJSON) : isOwid(url) ? await owidFetchCsv(url, getSourceText, getSourceJSON).then((x) => ({ ...x, name: `${owidRefOf(url).chart}.csv` })) : await cbsFetchCsv(url, getSourceJSON);
   return { file: new File([got.csv], got.name ?? `${wb ? wbRefOf(url).indicator : (js ?? cbsRefOf(url)).table}.csv`, { type: got.type ?? "text/csv" }), rows: got.rows, version: got.version };
@@ -4400,17 +4401,21 @@ async function versionByContent(d, e, cached, { quiet, keep }) {
 // copies. A source whose version changed is used anyway, with a warning, and
 // the model's reference is updated (owner's rule). Returns {files} for the
 // pool: refs path -> File. Throws when a remote source cannot be reached.
+const SOURCE_IDLE_S = 90;
 async function prepareRun(wf, { quiet = false } = {}) {
   const files = {}, later = [];
   const fresh = httpDatasetResolver(WORKSPACE.href); // no memory: sees a re-made file
   const keep = new Set(S.datasets.filter((d) => d.url).map((d) => d.url));
   let changed = false;
+  const reads = wf.steps.filter((x) => x.params?.path && S.datasets.some((y) => y.path === x.params.path && S.model.data[y.name]));
   for (const step of wf.steps) {
     const p = step.params?.path;
     if (!p) continue;
     const d = S.datasets.find((x) => x.path === p);
     const e = d && S.model.data[d.name];
     if (!e) continue;
+    const say = (what) => prepBar(`Data ${reads.indexOf(step) + 1} of ${reads.length} · ${d.title || d.name} · ${what}`);
+    say(d.url && !isUpload(d.url) ? `asking ${hostOf(d.url)} for the version of its figures` : "checking the file");
     if (isUpload(d.url)) { // a file added from the person's computer: only its copy in this browser
       const f = await S.cache?.file(d.url);
       if (!f) throw Object.assign(new Error(`data '${d.name}': ${String(d.url).slice(7)} was added from another computer or browser. Add it again: Data page, '${d.name}', Use a downloaded file.`), { kind: "upload_missing" });
@@ -4462,6 +4467,7 @@ async function prepareRun(wf, { quiet = false } = {}) {
     const entry = S.cache.entry(d.url);
     if (entry?.stored && entry.fingerprint !== (e.fingerprint ?? "")) { // old version: replaced only once the new one is here
       if (canMake(d.url) || (e.bytes ?? entry.bytes) <= SMALL_BYTES) {
+        say(`fetching the newer figures from ${hostOf(d.url)}`);
         const got = await newerFile(d);
         if (got.file) await putFile(d, got.file, e.fingerprint ?? "", keep);
         else {
@@ -4484,6 +4490,7 @@ async function prepareRun(wf, { quiet = false } = {}) {
       try {
       const who = makerOf(d.url);
       log("INFO", "data", `Fetching '${d.name}' from ${who}…`);
+      say(`fetching from ${who}`);
       const got = await makeFile(d).catch((err) => { throw Object.assign(new Error(`data '${d.name}': ${err.message}`), { blocked: err.kind === "blocked" ? d.name : undefined }); });
       const put = await S.cache.put(d.url, got.file, { fingerprint: e.fingerprint || got.version || "", keep });
       if (!put.ok) throw new Error(`data '${d.name}': ${put.reason}`);
@@ -4497,8 +4504,18 @@ async function prepareRun(wf, { quiet = false } = {}) {
     // answer is no CSV (a JSON-stat answer copied whole gave "no complete header line").
     if (!f && !madeHere && ((e.bytes ?? Infinity) <= SMALL_BYTES || isSdmx(d.url) || !Number.isInteger(e.bytes))) {
       log("INFO", "data", `Copying '${d.name}'${Number.isInteger(e.bytes) ? ` (${fmtBytes(e.bytes)})` : ""} to this computer…`);
+      say(`copying from ${hostOf(d.url)} to this computer`);
       const q = request(d.url);
-      const got = await S.cache.store(d.url, { fingerprint: e.fingerprint, bytes: isSdmx(d.url) ? undefined : e.bytes, keep, fetchURL: q.url, init: q.init, stated: /^sdmx:/.test(e.fingerprint ?? "") });
+      // A source that sends nothing for SOURCE_IDLE_S seconds is given up: the ECB, for one, at times
+      // accepts a request and never answers, and the run waited for ever (owner, 2026-12-22).
+      const ac = new AbortController();
+      let idle;
+      const poke = () => { clearTimeout(idle); idle = setTimeout(() => ac.abort(), SOURCE_IDLE_S * 1000); };
+      poke();
+      S.runStop?.signal.addEventListener("abort", () => ac.abort(), { once: true });
+      const got = await S.cache.store(d.url, { fingerprint: e.fingerprint, bytes: isSdmx(d.url) ? undefined : e.bytes, keep, fetchURL: q.url, init: { ...q.init, signal: ac.signal }, onProgress: poke, stated: /^sdmx:/.test(e.fingerprint ?? "") })
+        .finally(() => clearTimeout(idle));
+      if (!got.ok && ac.signal.aborted) throw Object.assign(new Error(`data '${d.name}': ${hostOf(d.url)} sent no answer for ${SOURCE_IDLE_S} seconds. The service is probably busy or down; try again later.`), { blocked: d.name });
       if (!got.ok && got.network) {
         const x = explainFetch(null, { url: d.url, online: navigator.onLine });
         throw Object.assign(new Error(`data '${d.name}': ${x.message}`), { blocked: d.name });
@@ -4744,6 +4761,7 @@ async function runPipeline(kind, { into = null } = {}) {
   const st = S.stepState[kind] = {};
   wf.steps.forEach((s) => (st[s.id] = "waiting"));
   S.running = { kind, t0: performance.now() };
+  const guard = stoppable();
   use.ran = new Set(); use.usedAt = {}; use.on = true;
   runBusy(true);
   $("run-state").textContent = `running ${kind}…`;
@@ -4752,11 +4770,13 @@ async function runPipeline(kind, { into = null } = {}) {
   log("INFO", "run", `${kind} “${wf.title || wf.id}” started`);
   let reply, prep = null;
   try {
-    const pool = await ensurePool();
+    const pool = await guard(ensurePool());
+    prepBar("Preparing the run · checking the data sources");
     const sources = wf.steps.filter((s) => !s.inputs || !Object.keys(s.inputs).length).map((s) => s.id);
-    prep = await prepareRun(wf).catch((err) => { throw Object.assign(err, { expected: true }); }); // a data source the run cannot read: its own message
-    await splitRuns(wf, pool, prep);
-    reply = await pool.runWorkflow(JSON.stringify(wf), {
+    prep = await guard(prepareRun(wf).catch((err) => { throw Object.assign(err, { expected: true }); })); // a data source the run cannot read: its own message
+    S.runCompute = true;
+    await guard(splitRuns(wf, pool, prep));
+    reply = await guard(pool.runWorkflow(JSON.stringify(wf), {
       label: kind, files: prep.files,
       onEvent: (ev) => {
         if (ev.state === "running" || (ev.state === "progress" && !use.activeSteps?.length)) {
@@ -4769,7 +4789,7 @@ async function runPipeline(kind, { into = null } = {}) {
         if (ev.state === "progress" && ev.info?.step) runBarStep(wf, ev.info);
         if (ev.state === "progress" && ev.info?.step && ev.info.step !== use.activeSteps?.[0]) { setActive([ev.info.step]); }
       },
-    });
+    }));
   } catch (e) {
     if (e.expected) reply = { errors: [e.message] };
     else { const x = reportError(e, `run ${kind}`); reply = { errors: [`${x.title}. ${x.fix}`] }; }
@@ -4779,10 +4799,16 @@ async function runPipeline(kind, { into = null } = {}) {
   (S.runSecs ??= {})[kind] = secs;
   if (prep?.later?.length && !reply.errors) cacheLater(prep.later, prep.keep);
   setActive([]);
-  S.running = null;
+  const stopped = !!S.runStop?.signal.aborted;
+  S.running = null; S.runStop = null; S.runCompute = false;
   runBusy(false);
-  runBar(null);
-  if (reply.errors) {
+  runBar(reply.errors && !stopped ? { text: `Run failed · ${reply.errors[0]}`, pct: 100, error: true } : null);
+  if (stopped) {
+    wf.steps.forEach((s) => (st[s.id] = st[s.id] === "run" ? "waiting" : st[s.id]));
+    log("INFO", "run", `${kind} stopped after ${secs.toFixed(1)} s`);
+    $("run-state").textContent = `${kind} stopped`;
+    announce(`The ${kind} run is stopped.`);
+  } else if (reply.errors) {
     wf.steps.forEach((s) => (st[s.id] = reply.step === s.id ? "err" : st[s.id] === "run" ? "waiting" : st[s.id]));
     if (!reply.step) wf.steps.forEach((s) => (st[s.id] = "err"));
     reply.errors.forEach((e) => log("ERROR", kind, e, reply.step ?? ""));
@@ -4799,7 +4825,7 @@ async function runPipeline(kind, { into = null } = {}) {
     $("run-state").textContent = `${kind} done · ${secs.toFixed(1)} s`;
     if (!into) announce(`${kind === "analysis" ? "Analysis" : "Model"} run finished in ${secs.toFixed(1)} seconds. The result is in the notebook.`);
   }
-  const cell = addCell(kind, wf, reply, secs, into);
+  const cell = stopped ? null : addCell(kind, wf, reply, secs, into); // a stopped run leaves no cell
   if (cell) { cell.wf = srcWf; cell.pipeline ??= kind; }
   keepResults();
   if (!into && kind === "model" && !reply.errors) { await runScenarios(cell); thinkAlong(cell); }
@@ -4813,6 +4839,18 @@ async function runPipeline(kind, { into = null } = {}) {
 function runBar(p) {
   const el = $("run-bar");
   if (!el) return;
+  if (!p?.prep) clearInterval(S.prepTick);
+  // A failed run keeps the bar, in red, with its first error, until it is closed or the next run starts.
+  el.classList.toggle("err", !!p?.error);
+  el.title = p?.error ? p.text : "";
+  let x = el.querySelector(".lbx");
+  if (!x) { x = document.createElement("button"); x.className = "lbx"; x.type = "button"; el.prepend(x); }
+  const stoppable = !!(p && !p.error && S.running && S.runStop && !S.runStop.signal.aborted);
+  x.hidden = !p?.error && !stoppable;
+  x.classList.toggle("stop", stoppable);
+  x.textContent = p?.error ? "×" : "■ Stop";
+  x.setAttribute("aria-label", p?.error ? "Close the message" : "Stop the run");
+  x.onclick = () => (p?.error ? runBar(null) : stopRun());
   el.hidden = !p;
   S.runProgress = p ? p.text : null; // read_run tells the assistant how far a run is
   if (!p) { S.runPct = 0; return; }
@@ -4820,6 +4858,36 @@ function runBar(p) {
   el.querySelector(".lbtext").textContent = p.text;
   el.querySelector(".lbtrack i").style.width = `${pct}%`;
   el.querySelector(".lbtrack").setAttribute("aria-valuenow", String(pct));
+}
+// Before the steps run, each data source is checked and, when needed, fetched or
+// copied (prepareRun): the bar says which source and what it waits for, with the
+// seconds it has waited, so a slow or silent statistics office shows (owner, 2026-12-22).
+function prepBar(what) {
+  if (!S.running || S.running.kind === "scenarios") return;
+  clearInterval(S.prepTick);
+  const t0 = performance.now();
+  const show = () => { const s = Math.round((performance.now() - t0) / 1000); runBar({ text: `${what}${s >= 3 ? ` · ${s} s` : ""}`, pct: 0, prep: true }); };
+  show();
+  S.prepTick = setInterval(show, 1000);
+}
+// A run can be stopped (owner, 2026-12-22): the button on the bar, /stop or the stop_run tool.
+// Waiting for a data source ends at once; a step that computes ends by stopping the
+// Workers, so the next run loads Python again.
+function stoppable() {
+  const ac = new AbortController();
+  S.runStop = ac;
+  S.runCompute = false;
+  const stopped = new Promise((_, no) => ac.signal.addEventListener("abort", () => no(Object.assign(new Error("You stopped the run."), { expected: true, stopped: true })), { once: true }));
+  stopped.catch(() => {});
+  return (work) => Promise.race([work, stopped]);
+}
+function stopRun() {
+  if (!S.running || !S.runStop) return { text: "No run is going." };
+  if (S.runStop.signal.aborted) return { text: "The run is already stopping." };
+  S.runStop.abort();
+  if (S.runCompute && S.pool) { S.pool.stop(); log("INFO", "run", "Stopped: the Workers were stopped; the next run loads Python again."); }
+  runBar({ text: "Stopping the run…", pct: S.runPct ?? 0 });
+  return { text: "The run is stopped." };
 }
 function runBarStep(wf, info) {
   const n = wf.steps.length, i = wf.steps.findIndex((s) => s.id === info.step);
@@ -6713,9 +6781,11 @@ async function runScenarios(base) {
   const names = Object.keys(S.model.scenarios ?? {});
   if (!names.length || !base?.charts?.length || S.running) return;
   S.running = { kind: "scenarios", t0: performance.now() };
+  const guard = stoppable();
   runBusy(true);
   base.scenarios = [];
   for (const name of names) {
+    if (S.runStop.signal.aborted) break;
     const sc = S.model.scenarios[name], t0 = performance.now();
     $("run-state").textContent = `scenario ${name}…`;
     runBar({ text: `Scenario ${names.indexOf(name) + 1} of ${names.length} · ${sc.title || name}`, pct: (names.indexOf(name) / names.length) * 100 });
@@ -6725,9 +6795,13 @@ async function runScenarios(base) {
       await refreshCodeApprovals();
       const wf = runnable(S.model.pipeline, scenarioModel(S.model, name), S.baseDir);
       delete wf.__defs;
-      const prep = await prepareRun(wf, { quiet: true });
-      reply = await (await ensurePool()).runWorkflow(JSON.stringify(wf), { label: `scenario ${name}`, files: prep.files });
+      const prep = await guard(prepareRun(wf, { quiet: true }));
+      const pool = await guard(ensurePool());
+      S.runCompute = true;
+      reply = await guard(pool.runWorkflow(JSON.stringify(wf), { label: `scenario ${name}`, files: prep.files }));
     } catch (e) { reply = { errors: [e.message] }; }
+    S.runCompute = false;
+    if (S.runStop.signal.aborted) break;
     const secs = (performance.now() - t0) / 1000;
     if (reply.errors) reply.errors.forEach((e) => log("ERROR", "scenario", `${name}: ${e}`));
     else log("INFO", "run", `scenario '${name}' finished in ${secs.toFixed(1)} s`);
@@ -6740,10 +6814,12 @@ async function runScenarios(base) {
       }).filter(Boolean) });
     saveNotebook(); renderNotebooks();
   }
-  S.running = null;
+  const stopped = S.runStop.signal.aborted;
+  S.running = null; S.runStop = null;
   runBar(null);
   runBusy(false);
-  $("run-state").textContent = `${names.length} scenario(s) done`;
+  $("run-state").textContent = stopped ? `scenarios stopped (${base.scenarios.length} of ${names.length} done)` : `${names.length} scenario(s) done`;
+  if (stopped) log("INFO", "run", `scenarios stopped; ${base.scenarios.length} of ${names.length} done`);
   saveNotebook(); renderNotebooks(); renderMode(current());
 }
 // ------------------------------------------------------------ the size of charts (owner, 2026-12-22)

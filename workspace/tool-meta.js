@@ -113,6 +113,7 @@ const ALL = "All (fixed)";
 export const META = {
   // Commands and questions of the command bar (phrase packs, ✦).
   run_model: tool("Runs and results", "R", { fixed: ALL }), run_analysis: tool("Runs and results", "R", { fixed: ALL }),
+  stop_run: tool("Runs and results", "R", { fixed: ALL }),
   go_notebook: m("Navigation", "U", { fixed: ALL }), go_log: m("Navigation", "U", { fixed: ALL }), go_data: m("Navigation", "U", { fixed: ALL }),
   go_scenarios: m("Navigation", "U", { fixed: ALL }), go_pipeline: m("Navigation", "U", { fixed: ALL }), go_analysis: m("Navigation", "U", { fixed: ALL }),
   go_model: m("Navigation", "U", { fixed: ALL }), go_overview: m("Navigation", "U", { fixed: ALL }),

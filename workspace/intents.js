@@ -40,6 +40,7 @@ const chartSize = (w) => [["larger", "size_bigger"], ["larger", "enlarge"], ["sm
 
 export const INTENTS = [
   { id: "run_model", kind: "command", slash: "run", description: "Run the model", match: "^{run}$" },
+  { id: "stop_run", kind: "command", slash: "stop", description: "Stop the run that is going", match: "^{stop_run}$" },
   { id: "run_analysis", kind: "command", description: "Run the pipeline of the last answer (or the try-out pipeline) again", match: "^{run_analysis}$" },
   { id: "go_notebook", kind: "command", description: "Show the notebook", match: "^{go_notebook}$" },
   { id: "go_log", kind: "command", description: "Show the log", match: "^{go_log}$" },
@@ -246,7 +247,7 @@ export function findModule(defs, text) {
   return some.length === 1 ? some[0] : null;
 }
 // The slash commands, in the order the list shows them.
-const SLASH_ORDER = ["run", "explain", "chart", "table", "scenario", "export", "tour", "maketour", "review", "where", "help"];
+const SLASH_ORDER = ["run", "stop", "explain", "chart", "table", "scenario", "export", "tour", "maketour", "review", "where", "help"];
 export const SLASH_INTENTS = SLASH_ORDER.map((s) => INTENTS.find((x) => x.slash === s));
 
 // The tool list for a language model (JSON schema per intent) and for the

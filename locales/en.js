@@ -108,6 +108,7 @@ export default {
     // commands
     run: ["run", "run model", "start"],
     run_analysis: ["run analysis"],
+    stop_run: ["stop", "stop run", "stop the run", "cancel run"],
     go_notebook: ["notebook", "output"],
     go_log: ["log"],
     go_scenarios: ["scenarios", "scenario page"],
@@ -281,6 +282,7 @@ export default {
     catalogue: ["which regression analyses are there?", "is there a step for seasonal adjustment?"],
     run_model: ["run", "run model"],
     run_analysis: ["run analysis"],
+    stop_run: ["stop the run"],
     go_notebook: ["notebook"],
     go_log: ["log"],
     go_scenarios: ["scenario page"],

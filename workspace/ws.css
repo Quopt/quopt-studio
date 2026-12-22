@@ -625,6 +625,14 @@ body.dark .warnbox { background: #3a2e14; border-color: #8a6a20; }
 .cmdprog{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:0;box-shadow:0 4px 14px rgba(0,0,0,.08)}
 /* Run model: the same bar for a run's steps; below the language model's bar when both show */
 .llmbar:not([hidden])~.runbar{top:calc(100% + 58px)}
+.runbar.err{border-color:var(--err);background:var(--errbg)}
+body.dark .cmdprog.runbar.err{border-color:var(--err)}
+.runbar.err .lbtext{color:var(--err)}
+.runbar.err .lbtrack i{background:var(--err)}
+.runbar .lbx{float:right;border:0;background:none;padding:0 4px;margin:-2px -4px 0 6px;min-width:24px;min-height:24px;cursor:pointer;color:var(--muted);font-size:15px;line-height:1}
+.runbar .lbtext{white-space:normal}
+.runbar .lbx[hidden]{display:none}
+.runbar .lbx.stop{border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);font-size:12px;padding:2px 8px;margin-top:-3px}
 #btn-nb{position:relative}
 .nbdot{position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;background:var(--accent);border:2px solid var(--panel)}
 
