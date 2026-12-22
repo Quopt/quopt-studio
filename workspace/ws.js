@@ -950,6 +950,8 @@ const assistant = new Assistant({ log: (level, msg) => log(level, "assistant", m
 assistant.onMoved = () => { S.llm = { state: "idle", text: "" }; paintLlm(); S.aiElsewhere = true; renderTabNote(); };
 assistant.onSpeed = (id, tps) => onSpeed(id, tps); // size gate: the measured writing speed (size-gate.js)
 // ?ctx=8192: another context window for the language model on this page (measuring, llm/context-budget.js).
+// ?stall=4: seconds without progress before the language model loads again by itself (the regression test).
+{ const n = Number(new URLSearchParams(location.search).get("stall")); if (n >= 1 && n <= 600) assistant.llm.stallMs = n * 1000; }
 { const n = Number(new URLSearchParams(location.search).get("ctx")); if (Number.isInteger(n) && n >= 1024 && n <= 32768) assistant.contextOverride = n; }
 function showBar(p) {
   for (const id of ["llm-bar", "pr-bar"]) {
@@ -1037,9 +1039,16 @@ assistant.onGpuLost = ({ size, busy, reason, message }) => {
   const detail = `${reason}${message ? `: ${message.slice(0, 120)}` : ""}`;
   if (busy && size) { noteCrash(size, "gpu"); S.afterLoss = { size, next: gpuFailed(size, true, detail) }; S.reload = true; renderOverview(); return; }
   S.llm = { state: "idle", text: "not loaded" };
-  log("WARN", "assistant", `the GPU stopped while the assistant was not at work (${detail}); ${size ?? "the language model"} loads again at the next question`);
+  // Loads again at once (owner, 2026-12-22), not over and over: a second loss within ten minutes waits for a question.
+  const again = !S.asking && !(S.idleLoss && Date.now() - S.idleLoss < 6e5);
+  S.idleLoss = Date.now();
+  log("WARN", "assistant", `the GPU stopped while the assistant was not at work (${detail}); ${size ?? "the language model"} loads again ${again ? "now" : "at the next question"}`);
   paintLlm();
+  if (again) { noteReload("the GPU stopped"); preload(S.size); }
 };
+// The last time the language model loaded again by itself, for read_assistant_size.
+function noteReload(why) { S.autoReload = { why, at: new Date().toISOString() }; }
+assistant.onReloading = noteReload;
 // The size to go on with after an error of the GPU, counted once per failure.
 function nextAfter(size, e) {
   const x = S.afterLoss;
@@ -1479,7 +1488,7 @@ async function askAgent(c, q) {
   try {
     // Data and no pipeline yet: the build recipe for this question, or none (SPEC-006).
     // A GPU that fails, or another tab that holds the assistant, is for the catch below.
-    const fit = await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab", "reloaded"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
+    const fit = await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
     if (fit?.recipe) { clearTries(); await askRecipe(c, q, fit); return true; }
     const hints = stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // a step to add or change: its settings and columns
     a = await assistant.agent(q, { size, tools: loopTools(size), card: [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, recent: recentAnswers(),
@@ -1490,7 +1499,7 @@ async function askAgent(c, q) {
       onText: () => cellStatus(c, "The language model is writing…") });
   } catch (e) {
     const msg = String(e?.message ?? e).split("\n")[0];
-    if (e?.cause === "reloaded") throw e; // the person reloads the language model: this question ends
+    if (["reloaded", "stalled"].includes(e?.cause)) throw e; // the person reloads the language model, or it hung twice: this question ends
     log("WARN", "assistant", `tool loop gave no answer (${msg}); the app's own route answers`);
     if (e?.cause === "other_tab") { S.aiElsewhere = true; S.failedAsk = { q, obj: null, cell: c }; renderTabNote(); }
     if (assistant.llm.broken) await assistant.unload().catch(() => {});
@@ -2318,6 +2327,7 @@ async function ask(q, obj = null) {
     c.text = /device (was )?lost|DEVICE_HUNG/i.test(msg)
       ? "The GPU dropped the language model (usually not enough GPU memory). Ask again, or choose a smaller size and close other GPU-heavy tabs."
       : e?.cause === "reloaded" ? "This question stopped because the language model was reloaded. Ask it again."
+      : e?.cause === "stalled" ? "The language model stopped responding, also after it was loaded again. Click ↻ next to the assistant size, or choose a smaller size."
       : `The assistant failed: ${msg}`;
     log(e?.cause === "reloaded" ? "INFO" : "ERROR", "assistant", msg);
     if (assistant.llm.broken) await assistant.unload().catch(() => {});
@@ -2544,7 +2554,7 @@ const HANDLERS = {
   read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, recommended: recommended(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: S.gate?.why ?? null,
     // Per size one line: may it be chosen here, and if not why; a warning; measured speed.
     sizes: Object.fromEntries(SIZES.map((z) => { const x = S.gate?.sizes?.[z] ?? {}, off = sizeOff(z);
-      return [z, [off ? `disabled: ${off}` : z === recommended() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), context_tokens: assistant.contextTokens ?? null }),
+      return [z, [off ? `disabled: ${off}` : z === recommended() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, context_tokens: assistant.contextTokens ?? null }),
   set_load_at_start: ({ on = true } = {}) => {
     try { localStorage.setItem("qs.autoload", on ? "1" : "0"); } catch { /* private mode */ }
     $("set-autoload").checked = !!on;

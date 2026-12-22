@@ -367,6 +367,31 @@ export class Assistant {
   // The context window of the loaded model, in tokens.
   get contextTokens() { return this.llm.contextTokens ?? 4096; }
 
+  // A request to the loaded model. When it makes no progress for a minute (llm-client.js) the
+  // model loads again by itself and the request runs once more (owner, 2026-12-22).
+  async #again(fn) {
+    const id = this.llm.modelId;
+    try {
+      return await fn();
+    } catch (e) {
+      if (e?.cause !== "stalled") throw e;
+      this.#stalled(id, e);
+      try {
+        await this.llm.load(id, { onProgress: (r) => this.#bar("load", `Loading ${this.#sizeOf(id) ?? id} again · ${r.text ?? ""}`, r.progress ?? 0), contextTokens: this.#contextFor(id), gentle: this.gentle });
+        this.#barDone();
+        return await fn();
+      } catch (e2) {
+        this.#barDone();
+        if (!this.llm.loaded) await this.budget.release();
+        throw e2;
+      }
+    }
+  }
+  #stalled(id, e) {
+    this.log("WARN", `${id}: ${e.message}; it loads again by itself`);
+    this.onReloading?.("no progress");
+  }
+
   // One request. The prompt is made to fit the context (context-budget.js): older
   // turns and long tables are shortened, never refused; opts.task sets the room
   // for the answer. After the request the counter learns from WebLLM's own count.
@@ -381,7 +406,7 @@ export class Assistant {
     this.gpuTry.begin(this.#sizeOf(this.llm.modelId), "writing");
     const learn = (res) => { if (res?.usage?.prompt_tokens) counter.calibrate(msgs.reduce((n, x) => n + String(x.content ?? "").length, 0), res.usage.prompt_tokens); this.#speed(res?.usage?.extra?.decode_tokens_per_s, res?.usage?.completion_tokens); return res; };
     try {
-      return learn(await this.llm.complete(msgs, schema, opts));
+      return learn(await this.#again(() => this.llm.complete(msgs, schema, opts)));
     } catch (e) {
       // With L (Qwen3.5) the grammar of a JSON answer breaks this way, and a reload in the same
       // page then fails on its shaders (2026-12-19). Plain text still works: the caller falls
@@ -452,7 +477,7 @@ export class Assistant {
     const storageFull = (e) => /\bCache\b|quota/i.test(String(e?.message ?? e));
     try {
       try {
-        await load();
+        await load().catch((e) => { if (e?.cause !== "stalled") throw e; this.#stalled(m.id, e); return load(); });
       } catch (e) {
         // The browser's storage for this site is full ("Failed to execute 'add' on 'Cache'",
         // QuotaExceededError): drop the weights of the other sizes and try once more
@@ -496,7 +521,7 @@ export class Assistant {
     this.#bar("prepare", `Preparing for ${ds.title}`, null, PREP_SECONDS[tier] ?? 15);
     this.gpuTry.begin(this.#sizeOf(this.llm.modelId), "writing");
     try {
-      const pr = await this.llm.prepare(fmt.msgs(testQ, []), fmt.schema);
+      const pr = await this.#again(() => this.llm.prepare(fmt.msgs(testQ, []), fmt.schema));
       this.log("INFO", `prepared ${this.llm.modelId} for ${ds.name} (${fmt.name}) in ${pr.seconds.toFixed(1)} s`);
       this.#speed(pr.decodePerSecond, pr.answerTokensSeen);
       if (pr.finishReason === "stop" && pr.text) this.conv = { key: `${this.llm.modelId}|${ds.name}|${fmt.name}`, turns: [{ role: "user", content: testQ }, { role: "assistant", content: pr.text }] };

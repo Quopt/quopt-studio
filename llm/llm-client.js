@@ -64,7 +64,13 @@ export function defaultModel(gpu) {
   return llmConfig.models.find((m) => !m.needsF16 || gpu.f16) ?? llmConfig.models[0];
 }
 
+// No progress for this long while a model loads or writes: it hangs (owner, 2026-12-22).
+export const STALL_MS = 60_000;
+export const STALL_NET_MS = 300_000; // while a file downloads: a large one on a slow line takes minutes
+
 export class LanguageModel {
+  stallMs = STALL_MS;
+  stallNetMs = STALL_NET_MS;
   #engine = null;
   #worker = null;
   #warm = new Set(); // JSON Schemas whose grammar WebLLM has compiled
@@ -140,7 +146,23 @@ export class LanguageModel {
     gpu.promise = new Promise((_, reject) => { gpu.reject = reject; });
     gpu.promise.catch(() => {}); // nobody may be waiting
     this.#gpu = gpu;
+    // Any message of the Worker is progress. The clock counts small steps of the timer, not the
+    // time of day: a laptop that slept did not hang.
+    let still = 0, net = 0, last = performance.now();
+    const tick = Math.min(5000, this.stallMs / 4);
+    const timer = setInterval(() => {
+      const now = performance.now(), step = Math.min(now - last, tick * 1.5);
+      last = now;
+      if (this.#gpu !== gpu || gpu.error) { clearInterval(timer); return; }
+      still = this.#busy > 0 ? still + step : 0;
+      const limit = net > 0 ? this.stallNetMs : this.stallMs;
+      if (still < limit) return;
+      clearInterval(timer);
+      this.abort(Object.assign(new Error(`the language model made no progress for ${Math.round(limit / 1000)} seconds`), { cause: "stalled" }));
+    }, tick);
     worker.addEventListener("message", (ev) => {
+      still = 0;
+      if (ev.data?.kind === "qs-beat") { net = ev.data.net; ev.stopImmediatePropagation(); return; }
       if (ev.data?.kind !== "qs-gpu-lost") return;
       ev.stopImmediatePropagation(); // WebLLM's own listener refuses messages it does not know
       if (this.#gpu !== gpu || gpu.error) return; // unloaded by the page, or known already
@@ -161,8 +183,8 @@ export class LanguageModel {
 
   // Reload language model (owner, 2026-12-22): end the Worker now, also when it no longer
   // answers. unload() asks the Worker first and would wait for it forever. A load or request
-  // at work ends at once with an error whose cause is "reloaded".
-  abort() {
+  // at work ends at once with an error whose cause is "reloaded", or "stalled" (#watchGpu).
+  abort(error = Object.assign(new Error("the language model was loaded again while it was at work"), { cause: "reloaded" })) {
     const gpu = this.#gpu, worker = this.#worker;
     this.#gpu = null; // from here on a lost device is this abort
     this.#engine = null;
@@ -173,7 +195,7 @@ export class LanguageModel {
     this.#ended ||= worker !== null;
     worker?.terminate();
     if (gpu && !gpu.error) {
-      gpu.error = Object.assign(new Error("the language model was loaded again while it was at work"), { cause: "reloaded" });
+      gpu.error = error;
       gpu.reject(gpu.error);
     }
   }
@@ -182,7 +204,7 @@ export class LanguageModel {
   // the real cause: wait a moment for it.
   async #lostInstead(err) {
     const gpu = this.#gpu;
-    if (!gpu || err?.gpuLost || err?.cause === "reloaded") return err;
+    if (!gpu || err?.gpuLost || ["reloaded", "stalled"].includes(err?.cause)) return err;
     await Promise.race([gpu.promise.catch(() => {}), new Promise((r) => setTimeout(r, 300))]);
     return gpu.error ?? err;
   }

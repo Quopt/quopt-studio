@@ -28,12 +28,37 @@ import { llmConfig } from "../config.js";
 // llm-client.js listens and knows whether the page itself unloaded the model.
 const GENTLE = new URLSearchParams(self.location.search).get("gentle") === "1";
 const PASSES_PER_JOB = 32;
+// Signs of life for the page (owner, 2026-12-22): it loads the model again when nothing moves
+// for a minute (llm-client.js). Work handed to the GPU counts, at most one message a second;
+// WebLLM waits for each piece, so a GPU that hangs gets no new work. net: downloads now, which
+// give no progress between two files and so get more time.
+let lastBeat = 0, net = 0;
+function beat(force = false) {
+  const now = performance.now();
+  if (!force && now - lastBeat < 1000) return;
+  lastBeat = now;
+  self.postMessage({ kind: "qs-beat", net });
+}
+function countNet(owner, name) {
+  const run = owner?.[name];
+  if (!run) return;
+  owner[name] = async function (...args) {
+    net++; beat(true);
+    try { return await run.apply(this, args); } finally { net--; beat(true); }
+  };
+}
+countNet(self, "fetch");
+countNet(self.Cache?.prototype, "add");
 const adapterProto = self.GPUAdapter?.prototype;
 if (adapterProto?.requestDevice) {
   const requestDevice = adapterProto.requestDevice;
   adapterProto.requestDevice = async function (...args) {
     const device = await requestDevice.apply(this, args);
     if (GENTLE) smallJobs(device);
+    for (const name of ["submit", "writeBuffer"]) { // work for the GPU: progress
+      const run = device.queue[name].bind(device.queue);
+      device.queue[name] = (...a) => { beat(); return run(...a); };
+    }
     device.lost.then((info) => self.postMessage({ kind: "qs-gpu-lost", reason: String(info?.reason ?? "unknown"), message: String(info?.message ?? "") }));
     return device;
   };
