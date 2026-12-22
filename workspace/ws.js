@@ -754,7 +754,14 @@ function resultFacts() {
     if (mv) return chartRunFacts({ type: "chart", id: `chart:${mv.name}`, variable: mv.name, label: mv.title });
   }
   const r = resultTable();
-  if (!r?.table) return { text: "The model has not run yet in this session. Run it first.", notes: [], tables: {} };
+  if (!r?.table) {
+    if (!S.results.model || S.results.model.errors) return { text: "The model has not run yet in this session. Run it first.", notes: [], tables: {} };
+    // A run keeps only its last results: when the table went into a chart, the chart has the figures.
+    const mv = mainVariable(), t = S.results.model.tables?.[`${mv?.chart}.series`];
+    if (!t) return modelRunFacts();
+    const f = chartRunFacts({ type: "chart", id: `chart:${mv.name}`, variable: mv.name, label: mv.title });
+    return { ...f, tables: { [`${mv.chart}.series`]: { columns: t.schema.map((x) => x.name), rows: t.rows.slice(0, 40), num_rows: t.num_rows }, ...f.tables } };
+  }
   const t = r.table, gi = t.schema.findIndex((f) => f.name === r.group), vi = t.schema.findIndex((f) => f.name === r.value);
   const rows = t.rows.filter((x) => Number.isFinite(Number(x[vi])) && x[vi] !== null);
   if (!rows.length) return { text: `${r.value} has no values in the result.`, notes: [], tables: {} };
@@ -4907,6 +4914,8 @@ function kpiTiles(c) {
   const tiles = ch.cols.slice(0, 4).map((col, i) => {
     const pts = ch.rows.filter((r) => r[i + 1] !== null && r[i + 1] !== undefined && r[i + 1] !== "").map((r) => [r[0], Number(r[i + 1])]).filter(([, y]) => Number.isFinite(y)); // a missing value is no 0: the tile shows the last year that has one
     if (!pts.length) return "";
+    const tiny = 1e-12 * pts.reduce((a, [, y]) => Math.max(a, Math.abs(y)), 0); // a debt paid off ends at 1e-8, not at 0: a rounding error of the computer
+    for (const x of pts) if (Math.abs(x[1]) < tiny) x[1] = 0;
     const [lx, last] = pts.at(-1), peak = pts.reduce((a, b) => (b[1] > a[1] ? b : a));
     const title = `${col === mainVariable()?.name ? "★ " : ""}${ch.labels?.find((r) => r[0] === col)?.[1] ?? col}`;
     const also = aliasesOf(col).length ? `<div class="kn">${ed(`aliases_of.${col}`, aliasesOf(col).join(", "), { label: `the other names of ${col}`, display: `Also called: ${esc(aliasesOf(col).join(", "))}` })}</div>` : "";
