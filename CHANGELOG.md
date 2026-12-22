@@ -58,5 +58,6 @@ The first public version. Quopt Studio is experimental: check every number that 
 - **Longer conversations fit:** the assistant counts what it sends to the language model, shortens older answers and long tables to fit, and keeps room for the answer, so a long session no longer runs out of context.
 - **Privacy says what is sent where:** Help › Privacy lists every outside service the app can ask and what each one receives, and says when search words leave your computer: with web search on, and when you search the tables of some statistical offices.
 - **Help:** Support explains community support and what to do with a support contract; the Terms of use cover personal data (GDPR), warranty and liability; Privacy says the language model comes from this website.
+- **Settings on a small window:** the Settings menu stays within the window and scrolls when it is longer than the window is high.
 - **Help:** getting started, keyboard shortcuts, system requirements, privacy, terms, source code.
 - **Accessibility:** keyboard use throughout, text mode for screen readers, tested with axe and NVDA.
