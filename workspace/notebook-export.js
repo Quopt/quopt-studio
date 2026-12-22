@@ -263,7 +263,7 @@ export function toDashboard(spec = {}, parts = [], meta = {}) {
   const title = spec.title || "Dashboard", cols = Math.min(3, Math.max(1, Number(spec.columns ?? 2)));
   const items = parts.map((p, i) => {
     const w = Math.min(cols, Math.max(1, Number(spec.items?.[i]?.width ?? 1)));
-    return `<figure class="w${w}">${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}${p.text ? `<p class="m">${esc(p.text)}</p>` : ""}${p.svg ?? ""}${p.table ? htmlTable(p.table.columns, p.table.rows, p.table.num_rows) : ""}${p.note ? `<p class="m">${esc(p.note)}</p>` : ""}${p.error ? `<p class="e">${esc(p.error)}</p>` : ""}</figure>`;
+    return `<figure class="w${w}">${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}${p.text ? `<p class="m">${esc(p.text)}</p>` : ""}${p.legend ?? ""}${p.svg ?? ""}${p.table ? htmlTable(p.table.columns, p.table.rows, p.table.num_rows) : ""}${p.note ? `<p class="m">${esc(p.note)}</p>` : ""}${p.error ? `<p class="e">${esc(p.error)}</p>` : ""}</figure>`;
   }).join("\n");
   const filt = Object.entries(meta.filters ?? {}).filter(([, v]) => v);
   return `<!DOCTYPE html>

@@ -344,5 +344,6 @@ export const EXPORT_CSS = [
   "svg.combosvg .radar{fill-opacity:.14;stroke-width:2}svg.combosvg .slice{stroke:#fff;stroke-width:1.5}svg.combosvg .pt{stroke:#fff}svg.combosvg .up{fill:#2e9d5b}svg.combosvg .down{fill:#c23b3b}",
   "svg.combosvg .conn{stroke:#66707c;stroke-dasharray:2 2}.minisvg .areafill{fill:#00a080;fill-opacity:.18}.heatsvg .none{fill:#eceef1}.heatsvg text.hv{font-size:9px;fill:#1d232b}.heatsvg text.hv.inv{fill:#fff}",
   [...Array(9).keys()].map((i) => `.heatsvg .mc${i}{fill:hsl(212 ${Math.round(45 + (25 * i) / 8)}% ${Math.round(92 - (60 * i) / 8)}%)}`).join(""),
-  DIV.map((c, i) => `.heatsvg .dv${i}{fill:${c}}`).join(""),
+  DIV.map((c, i) => `.heatsvg .dv${i}{fill:${c}}.chlegend i.dv${i}{background:${c}}`).join(""),
+  ".chlegend i.up{background:#2e9d5b}.chlegend i.down{background:#c23b3b}.chlegend i.b0{opacity:.3}.chlegend i.b1{opacity:.45}.chlegend i.b2{opacity:.6}",
 ].join("\n");

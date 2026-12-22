@@ -7571,9 +7571,10 @@ async function reportParts(kind, s, res) {
       } else {
         const ser = tables[`${st.id}.series`];
         if (ser) { const cd = chartData({ columns: ser.schema.map((f) => f.name), rows: ser.rows }, tables[`${st.id}.labels`]); html = isCombo(st.params?.type) ? comboChart(`report:${st.id}:${st.params.type}`, st.params?.title || Charts.TYPE_NAMES[st.params.type], cd, st.params?.primary ?? [], st.params.type, comboParams(st.params)) : (st.params?.primary ?? cd.names.slice(0, 1)).filter((n) => cd.names.includes(n)).map((n) => lineChart(`report:${st.id}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: st.params?.type })).join(""); }
+    const legendOf = (html) => { const l = /<div class="chlegend[\s\S]*?<\/div>/.exec(html)?.[0] ?? ""; return l.split('class="lg"').length > 2 ? l : ""; }; // one series needs no legend
       }
       if (!html || /msg-empty/.test(html)) parts.push({ caption, error: "Run the pipeline first: this step has no result yet." });
-      else parts.push({ caption, svg: svgOf(html), text: textOf(html) });
+      else parts.push({ caption, svg: svgOf(html), legend: legendOf(html), text: textOf(html) });
       continue;
     }
     const out = it.output || outputsOf(st)[0];
@@ -7603,7 +7604,7 @@ async function fillDashboard(kind, s, box) {
   const sel = Object.keys(filters).map((c, i) => { const id = `dashf-${s.id}-${i}`; return `<label for="${id}">${esc(c)}</label><select id="${id}" data-dashf="${esc(c)}"><option value="">all</option>${filterValues(all, c).map((v) => `<option${v === filters[c] ? " selected" : ""}>${esc(v)}</option>`).join("")}</select>`; }).join("");
   box.innerHTML = `${sel ? `<div class="dashfilters small">${sel}</div>` : ""}<div class="dashgrid c${cols}">${parts.map((p, i) => {
     const w = Math.min(cols, Math.max(1, Number(s.params?.items?.[i]?.width ?? 1)));
-    return `<figure class="dashitem w${w}">${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}${p.svg ? `<div class="dashsvg" role="img" aria-label="${esc(p.text ?? p.caption ?? "chart")}">${p.svg}</div>` : ""}${p.text ? `<p class="small muted">${esc(p.text)}</p>` : ""}${p.table ? tableHTML(p.table, 50) : ""}${p.note ? `<p class="small muted">${esc(p.note)}</p>` : ""}${p.error ? `<p class="small status-bad">${esc(p.error)}</p>` : ""}</figure>`;
+    return `<figure class="dashitem w${w}">${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}${p.legend ?? ""}${p.svg ? `<div class="dashsvg" role="img" aria-label="${esc(p.text ?? p.caption ?? "chart")}">${p.svg}</div>` : ""}${p.text ? `<p class="small muted">${esc(p.text)}</p>` : ""}${p.table ? tableHTML(p.table, 50) : ""}${p.note ? `<p class="small muted">${esc(p.note)}</p>` : ""}${p.error ? `<p class="small status-bad">${esc(p.error)}</p>` : ""}</figure>`;
   }).join("")}</div><p class="small"><button data-dashdl>⇩ Download the dashboard (HTML)</button></p>`;
   box.querySelectorAll("[data-dashf]").forEach((el) => (el.onchange = () => { setDashFilter(kind, s.id, el.dataset.dashf, el.value); fillDashboard(kind, s, box); }));
   box.querySelector("[data-dashdl]").onclick = () => HANDLERS.download_dashboard({ step: s.id, pipeline: kind });
