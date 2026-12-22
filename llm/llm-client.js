@@ -43,7 +43,21 @@ export async function checkWebGPU() {
     gpu: [info.vendor, info.architecture, info.description].filter(Boolean).join(" ") || "unknown GPU",
     maxBufferMB: Math.round(adapter.limits.maxBufferSize / 2 ** 20),
     maxStorageMB: Math.round(adapter.limits.maxStorageBufferBindingSize / 2 ** 20),
+    card: cardName(),
   };
+}
+
+// The graphics card's name, as WebGL gives it ("ANGLE (NVIDIA, NVIDIA GeForce GTX 1650 Ti
+// Direct3D11 ...)"); WebGPU itself only tells the maker and family ("nvidia turing"). The
+// name tells how much memory some cards have (size-gate.js). "" when the browser hides it.
+function cardName() {
+  try {
+    const gl = new OffscreenCanvas(1, 1).getContext("webgl", { powerPreference: "high-performance" });
+    const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+    const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) ?? "") : "";
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return name;
+  } catch { return ""; }
 }
 
 export function defaultModel(gpu) {
@@ -54,17 +68,20 @@ export class LanguageModel {
   #engine = null;
   #worker = null;
   #warm = new Set(); // JSON Schemas whose grammar WebLLM has compiled
+  #gpu = null; // the watch on this Worker's GPU device: {error, promise, reject}
+  #busy = 0; // loads and requests running now
+  onLost = null; // ({modelId, busy, reason, message}) when the GPU device is lost, not by unload()
 
   constructor() {
     this.modelId = null;
   }
 
   get loaded() {
-    return this.#engine !== null;
+    return this.#engine !== null && !this.#gpu?.error; // a lost GPU device: gone
   }
 
   // onProgress({progress: 0..1, text}) while downloading and compiling.
-  async load(modelId, { onProgress = () => {}, contextTokens = null } = {}) {
+  async load(modelId, { onProgress = () => {}, contextTokens = null, gentle = false } = {}) {
     const had = this.#engine !== null;
     await this.unload();
     // The GPU frees the previous model's memory shortly after its Worker ends.
@@ -89,23 +106,64 @@ export class LanguageModel {
         ...(contextTokens ? { overrides: { ...(rec.overrides ?? {}), context_window_size: contextTokens } } : {}) }],
     };
     this.contextTokens = contextTokens ?? rec.overrides?.context_window_size ?? 4096;
-    this.#worker = new Worker(new URL("./llm-worker.js", import.meta.url), { type: "module", name: "qs-llm" });
+    this.#worker = new Worker(new URL(`./llm-worker.js${gentle ? "?gentle=1" : ""}`, import.meta.url), { type: "module", name: "qs-llm" });
+    this.#watchGpu(this.#worker, modelId);
     const failed = new Promise((_, reject) => {
       this.#worker.addEventListener("message", (ev) => {
         if (ev.data?.kind === "qs-load-error") reject(new Error(`the model Worker could not load WebLLM: ${ev.data.message}`));
       });
       this.#worker.addEventListener("error", (ev) => reject(new Error(`the model Worker failed: ${ev.message || "see the console"}`)));
     });
+    this.#busy++;
     try {
-      this.#engine = await Promise.race([
+      this.#engine = await this.#orLost(Promise.race([
         webllm.CreateWebWorkerMLCEngine(this.#worker, modelId, { appConfig, initProgressCallback: onProgress }),
         failed,
-      ]);
+      ]));
     } catch (err) {
+      const e = await this.#lostInstead(err);
       await this.unload();
-      throw err;
+      throw e;
+    } finally {
+      this.#busy--;
     }
     this.modelId = modelId;
+  }
+
+  // The GPU device of the model's Worker can be lost: out of memory, a driver reset, the
+  // browser's GPU process crashed. llm-worker.js reports it. What runs then ends at once with
+  // an error that says so (e.gpuLost), and the engine counts as broken.
+  #watchGpu(worker, modelId) {
+    const gpu = { error: null };
+    gpu.promise = new Promise((_, reject) => { gpu.reject = reject; });
+    gpu.promise.catch(() => {}); // nobody may be waiting
+    this.#gpu = gpu;
+    worker.addEventListener("message", (ev) => {
+      if (ev.data?.kind !== "qs-gpu-lost") return;
+      ev.stopImmediatePropagation(); // WebLLM's own listener refuses messages it does not know
+      if (this.#gpu !== gpu || gpu.error) return; // unloaded by the page, or known already
+      const { reason, message } = ev.data;
+      gpu.error = Object.assign(new Error(`GPU device was lost (${reason}): ${message.slice(0, 160)}`), { gpuLost: true });
+      this.broken = true;
+      try { this.onLost?.({ modelId, busy: this.#busy > 0, reason, message }); } catch { /* a listener never breaks this */ }
+      gpu.reject(gpu.error);
+    });
+  }
+
+  // A promise that also ends when the GPU device is lost.
+  #orLost(p) {
+    if (!this.#gpu) return p;
+    Promise.resolve(p).catch(() => {}); // it may still fail after the loss was reported
+    return Promise.race([this.#gpu.promise, p]);
+  }
+
+  // An error from WebLLM can arrive just before the report that the device is lost, which is
+  // the real cause: wait a moment for it.
+  async #lostInstead(err) {
+    const gpu = this.#gpu;
+    if (!gpu || err?.gpuLost) return err;
+    await Promise.race([gpu.promise.catch(() => {}), new Promise((r) => setTimeout(r, 300))]);
+    return gpu.error ?? err;
   }
 
   // Generate a workflow. onText(fullTextSoFar) while tokens arrive.
@@ -140,8 +198,12 @@ export class LanguageModel {
     let text = "";
     let usage = null;
     let finishReason = null;
+    this.#busy++;
     try {
-      for await (const chunk of stream) {
+      const chunks = stream[Symbol.asyncIterator]();
+      for (;;) {
+      const { value: chunk, done } = await this.#orLost(chunks.next());
+      if (done) break;
       const choice = chunk.choices?.[0];
       if (choice?.delta?.content) {
         text += choice.delta.content;
@@ -152,6 +214,8 @@ export class LanguageModel {
       }
     } catch (err) {
       await this.#run(() => Promise.reject(err)); // marks the engine as broken if it is that WebLLM error
+    } finally {
+      this.#busy--;
     }
     return { text, usage, finishReason, seconds: (performance.now() - t0) / 1000 };
   }
@@ -203,11 +267,15 @@ export class LanguageModel {
   // caller reloads the model (see workflow.js) instead of showing the error.
   broken = false;
   async #run(fn) {
+    this.#busy++;
     try {
-      return await fn();
-    } catch (err) {
+      return await this.#orLost(fn());
+    } catch (e) {
+      const err = await this.#lostInstead(e);
       if (/deleted object|already been disposed|GrammarMatcher/i.test(String(err?.message ?? err))) this.broken = true;
       throw err;
+    } finally {
+      this.#busy--;
     }
   }
 
@@ -216,7 +284,8 @@ export class LanguageModel {
   }
 
   async unload() {
-    const e = this.#engine;
+    const e = this.#gpu?.error ? null : this.#engine; // after a lost device only the Worker has to end
+    this.#gpu = null; // from here on a lost device is this unload
     this.#engine = null;
     this.#warm = new Set();
     this.broken = false;

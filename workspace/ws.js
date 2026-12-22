@@ -25,7 +25,7 @@ import { INTENTS, byId, pattern, matchCommand, recognise, SLASH_INTENTS, toolLis
 import { rx, PACKS, words } from "../locales/index.js";
 import { META, loopAllows } from "./tool-meta.js";
 import { toolText } from "../llm/context-budget.js";
-import { estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
+import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
   doiOf, crossrefDoiUrl, crossrefSearchUrl, crossrefWork, crossrefResults, dataciteDoiUrl, dataciteWork, doajSearchUrl, doajResults, WIKIDATA_HOST } from "./web-search.js";
@@ -866,8 +866,10 @@ function renderOverview() {
     b.classList.toggle("on", b.dataset.s === S.size);
     const off = sizeOff(b.dataset.s);
     b.disabled = !!off;
-    b.title = off || (S.gate?.sizes?.[b.dataset.s]?.above ? "One size above what this computer handles well: you can try it, it may be slow" : "");
+    const warn = S.gate?.sizes?.[b.dataset.s]?.warn;
+    b.title = off || (b.dataset.s === recommended() ? "Recommended for this computer" : warn ? `You can try it. ${warn[0].toUpperCase()}${warn.slice(1)}.` : "");
   });
+  $("sizes-rec").textContent = `Recommended for this computer: ${recommended()}.`;
   $("sizes").title = "Assistant size: decides what the assistant may do; it belongs to this computer, not to the model";
   renderDataBlock();
   renderOverviewFlow();
@@ -907,17 +909,85 @@ function readSpeeds() {
 // A size that did not fit in the GPU memory is remembered on this computer for 14 days
 // (closing other programs may make room later); within this visit S.noRoom holds it too.
 const GPU_FAIL_DAYS = 14;
-function gpuFail() {
-  try { const x = JSON.parse(localStorage.getItem("qs.gpuFail") ?? "null"); return x && SIZES.includes(x.size) && Date.now() - x.at < GPU_FAIL_DAYS * 864e5 ? x.size : null; } catch { return null; }
+function gpuFailNote() {
+  try { const x = JSON.parse(localStorage.getItem("qs.gpuFail") ?? "null"); return x && SIZES.includes(x.size) && Date.now() - x.at < GPU_FAIL_DAYS * 864e5 ? x : null; } catch { return null; }
 }
-function rememberGpuFail(size) {
+const gpuFail = () => gpuFailNote()?.size ?? null;
+function rememberGpuFail(size, crashed = false) {
   const old = gpuFail();
   if (old && SIZES.indexOf(old) <= SIZES.indexOf(size)) return;
-  try { localStorage.setItem("qs.gpuFail", JSON.stringify({ size, at: Date.now() })); } catch { /* private mode */ }
+  try { localStorage.setItem("qs.gpuFail", JSON.stringify({ size, at: Date.now(), ...(crashed ? { crashed } : {}) })); } catch { /* private mode */ }
+}
+// A size a person picked on this computer; any other size is the app's own choice.
+const personChose = (size) => (S.sizeChosen && S.size === size) || keptSize() === size;
+function keptSize() {
+  try { const v = localStorage.getItem("qs.size"); return SIZES.includes(v) ? v : null; } catch { return null; }
+}
+// Failed attempts in a row of the size a person picked, also over reloads: loading or writing
+// may take the page down. An answered question or a new choice starts again at zero.
+function countTry(size) {
+  let n = S.tries?.size === size ? S.tries.n : 0;
+  try { const x = JSON.parse(localStorage.getItem("qs.gpuTries") ?? "null"); if (x?.size === size) n = Math.max(n, x.n); } catch { /* private mode */ }
+  S.tries = { size, n: n + 1 };
+  try { localStorage.setItem("qs.gpuTries", JSON.stringify(S.tries)); } catch { /* private mode */ }
+  return n + 1;
+}
+function clearTries() {
+  S.tries = null;
+  try { localStorage.removeItem("qs.gpuTries"); } catch { /* private mode */ }
+}
+// The size the app itself would use: never above what is recommended or fits in the storage.
+const recommended = () => SIZES[Math.min(SIZES.indexOf(S.gate?.estimate ?? "XS"), SIZES.indexOf(S.sizeFit ?? "XL"))];
+// A size failed on the GPU: no room, or the GPU stopped (owner, 2026-12-22). The app's own
+// choice goes one size lower at once. A size a person picked is tried again, and after TRIES
+// attempts the app says that the GPU is not powerful enough and goes back to the recommended
+// size. Returns the size to use now: the same one (try again), a smaller one, or null (XS failed).
+function gpuFailed(size, crashed, detail) {
+  const i = SIZES.indexOf(size), chosen = personChose(size);
+  const what = crashed ? "made the GPU stop" : "does not fit in this computer's GPU memory";
+  if (chosen) {
+    const n = countTry(size);
+    if (n < TRIES) { log("WARN", "assistant", `size ${size} ${what} (${detail}); attempt ${n} of ${TRIES}, trying again`); return size; }
+    clearTries(); S.sizeChosen = false;
+    try { localStorage.removeItem("qs.size"); } catch { /* private mode */ }
+  }
+  if (i === 0) { S.noAutoLoad = true; log("WARN", "assistant", `XS, the smallest size, ${what} (${detail})`); return null; }
+  rememberGpuFail(size, crashed); applyGate();
+  const next = recommended();
+  S.size = next;
+  log("WARN", "assistant", `size ${size} ${what} (${detail}); loading ${next} instead`);
+  if (chosen) {
+    const msg = `This computer's GPU is not powerful enough for size ${size}: it failed ${TRIES} times. The assistant goes back to ${next}, the recommended size.`;
+    toast(msg); announce(msg); log("WARN", "assistant", msg);
+  }
+  return next;
+}
+function noteCrash(size, how) {
+  S.gpuCrash = { size, how, at: new Date().toISOString() };
+  try { localStorage.setItem("qs.gpuCrash", JSON.stringify(S.gpuCrash)); } catch { /* private mode */ }
+}
+function lastGpuCrash() {
+  try { return S.gpuCrash ?? JSON.parse(localStorage.getItem("qs.gpuCrash") ?? "null"); } catch { return null; }
+}
+// The GPU stopped (llm-client.js). At work: decided here, so that also a job whose error nobody
+// shows counts; whoever waits for the answer asks nextAfter(). Not at work (sleep, a driver
+// update, another program): the same size loads again when needed.
+assistant.onGpuLost = ({ size, busy, reason, message }) => {
+  const detail = `${reason}${message ? `: ${message.slice(0, 120)}` : ""}`;
+  if (busy && size) { noteCrash(size, "gpu"); S.afterLoss = { size, next: gpuFailed(size, true, detail) }; S.reload = true; renderOverview(); return; }
+  S.llm = { state: "idle", text: "not loaded" };
+  log("WARN", "assistant", `the GPU stopped while the assistant was not at work (${detail}); ${size ?? "the language model"} loads again at the next question`);
+  paintLlm();
+};
+// The size to go on with after an error of the GPU, counted once per failure.
+function nextAfter(size, e) {
+  const x = S.afterLoss;
+  S.afterLoss = null;
+  return e?.gpuLost && x?.size === size ? x.next : gpuFailed(size, !!e?.gpuLost, String(e?.message ?? e).slice(0, 200));
 }
 function applyGate() {
   const fail = [S.noRoom, gpuFail()].filter(Boolean).sort((a, b) => SIZES.indexOf(a) - SIZES.indexOf(b))[0] ?? null;
-  S.gate = sizeGate({ est: S.sizeEst ?? { size: "XS", why: "the GPU is not checked yet", xsOnly: true }, speeds: readSpeeds(), noRoom: fail });
+  S.gate = sizeGate({ est: S.sizeEst ?? { size: "XS", why: "the GPU is not checked yet", xsOnly: true }, speeds: readSpeeds(), noRoom: fail, crashed: !!fail && gpuFailNote()?.size === fail && !!gpuFailNote().crashed, size: loadedSize() ?? S.size });
   S.hwMax = S.gate.max;
   return S.gate;
 }
@@ -927,9 +997,14 @@ function onSpeed(modelId, tps) {
   const size = m?.tier ? SIZES[m.tier - 1] : null;
   if (!size || S.speedOverride) return;
   try { localStorage.setItem("qs.speed", JSON.stringify(keepSpeed(readSpeeds(), size, tps))); } catch { /* private mode */ }
-  const before = S.hwMax;
+  const before = S.gate?.estimate, offered = S.gate?.offer;
   applyGate();
-  if (S.hwMax !== before) { log("INFO", "assistant", `${size} writes ${tps.toFixed(1)} tokens/s here; sizes up to ${S.hwMax} (handles ${S.gate.estimate} well)`); renderOverview(); }
+  if (S.gate.estimate !== before) { log("INFO", "assistant", `${size} writes ${tps.toFixed(1)} tokens/s here; recommended size: ${S.gate.estimate}`); renderOverview(); }
+  // Never larger by itself: the app offers it once, and the size menu keeps showing it.
+  if (S.gate.offer && S.gate.offer !== offered) {
+    const msg = `${size} runs smoothly here (${tps.toFixed(0)} tokens/s). You can try ${S.gate.offer} in the assistant's size menu.`;
+    log("INFO", "assistant", msg); toast(msg);
+  }
 }
 // The reason a size cannot be picked here, or "".
 function sizeOff(z) {
@@ -946,16 +1021,19 @@ async function refineHardware() {
   // more": then every size is offered, and the GPU budget shared by all tabs
   // and the load itself are the real checks (ADR-0017).
   const mem = navigator.deviceMemory || 8;
-  // Size gate (owner, 2026-12-20, size-gate.js): an estimate of the size this computer
-  // handles well, one size above it may be picked, larger ones are disabled with the reason.
+  // Size gate (owner, 2026-12-22, size-gate.js): a careful first size; a person may pick any.
   // ?sizeEst=S and ?speeds=M:3,L:0.5 set them for a test.
   const q = new URLSearchParams(location.search);
   const platform = platformOf({ uaPlatform: navigator.userAgentData?.platform ?? "", userAgent: navigator.userAgent, touchPoints: navigator.maxTouchPoints ?? 0 });
   const gpuGB = Object.fromEntries(SIZES.map((z) => [z, modelForSize(z, { f16: true }).model?.gpuGB ?? GPU_GB[z]]));
-  S.sizeEst = SIZES.includes(q.get("sizeEst")) ? { size: q.get("sizeEst"), why: "set in the address (?sizeEst)", memFit: "L", spill: true, budgetGB: null }
-    : { ...estimateSize(g, { deviceMemory: navigator.deviceMemory, platform, gpuGB }), platform };
+  // ?gpuCard=NVIDIA GeForce GTX 1650 Ti: the estimate for that card, for a test.
+  const card = q.get("gpuCard");
+  S.sizeEst = SIZES.includes(q.get("sizeEst")) ? { size: q.get("sizeEst"), why: "set in the address (?sizeEst)", budgetGB: null }
+    : { ...estimateSize(card ? { ok: true, f16: true, gpu: "nvidia", card } : g, { deviceMemory: navigator.deviceMemory, platform, gpuGB }), platform };
   if (SIZES.includes(q.get("failLoad"))) assistant.failLoad = q.get("failLoad");
   S.speedOverride = q.get("speeds") ? Object.fromEntries(q.get("speeds").split(",").map((x) => x.split(":")).filter(([z, v]) => SIZES.includes(z) && Number.isFinite(Number(v))).map(([z, v]) => [z, Number(v)])) : null;
+  // Built-in and unknown GPUs in small jobs (llm-worker.js): only with ?gentle=1 until it is measured.
+  assistant.gentle = q.get("gentle") === "1";
   applyGate();
   // The largest size up to the estimate whose weights also fit in the storage the browser
   // gives this site (other sizes' weights are cleared first when a size loads; a margin of 10 %).
@@ -963,15 +1041,18 @@ async function refineHardware() {
   const est = await navigator.storage?.estimate?.().catch(() => null);
   S.sizeFit = [...SIZES].slice(0, Math.min(SIZES.indexOf(S.hwMax), SIZES.indexOf(S.gate.estimate)) + 1).reverse()
     .find((z) => !est?.quota || modelForSize(z, g).model.downloadGB * 1e9 <= est.quota * 0.9) ?? "XS";
+  // The page went down while a size was loading or writing (gpu-try.js): that counts as a failure.
+  const cut = await assistant.gpuTry.interrupted();
+  if (cut && SIZES.includes(cut.size)) { noteCrash(cut.size, "page"); gpuFailed(cut.size, true, `the page stopped while ${cut.size} was ${cut.phase}`); S.sizeFit = recommended(); }
   S.storageQuotaGB = est?.quota ? est.quota / 1e9 : null;
   if (S.model && !S.sizeChosen) {
     S.size = loadedSize() ?? deviceSize() ?? defaultSize();
   }
-  if (SIZES.indexOf(S.size) > SIZES.indexOf(S.hwMax) || sizeOff(S.size)) S.size = sizeOff(S.sizeFit) ? S.hwMax : S.sizeFit;
+  if (sizeOff(S.size)) S.size = "XS";
   S.llm = g.ok ? { state: "idle", text: "not loaded" } : { state: "error", text: "no language model here" };
   paintLlm();
   $("llm-state").title = g.ok ? "Loads when you choose a size or ask the first question" : g.reason;
-  log(g.ok ? "INFO" : "WARN", "assistant", g.ok ? `WebGPU: ${g.gpu}, 16-bit floats ${g.f16 ? "yes" : "no"}; handles ${S.gate.estimate} well (${S.gate.why}), sizes up to ${S.hwMax}` : `No language model in this browser: ${g.reason} Summaries and “first rows” still work.`);
+  log(g.ok ? "INFO" : "WARN", "assistant", g.ok ? `WebGPU: ${g.gpu}, 16-bit floats ${g.f16 ? "yes" : "no"}${g.card ? `, ${g.card}` : ""}; recommended size ${S.gate.estimate} (${S.gate.why})` : `No language model in this browser: ${g.reason} Summaries and “first rows” still work.`);
   if (S.model) render();
   if (g.ok) autoLoad(g).catch((e) => log("WARN", "assistant", `not loaded at start: ${e?.message ?? e}`));
 }
@@ -982,6 +1063,7 @@ async function refineHardware() {
 const autoLoadOn = () => { try { return localStorage.getItem("qs.autoload") !== "0"; } catch { return true; } };
 async function autoLoad(g) {
   const p = new URLSearchParams(location.search).get("autoload");
+  if (S.noAutoLoad) { log("INFO", "assistant", "not loaded at start: the GPU stopped last time; the first question loads it"); return { loaded: false, why: "gpu crash" }; }
   if (p === "0" || (navigator.webdriver && p !== "1") || !autoLoadOn() || assistant.modelId || S.llm.state === "loading") return { loaded: false, why: "off" };
   const m = modelForSize(S.size, g).model;
   if (!m || !(await weightsCached(globalThis.caches, m.id))) { log("INFO", "assistant", `${S.size} not loaded at start: its weights are not in this browser yet (the first question loads them)`); return { loaded: false, why: "not cached" }; }
@@ -1265,25 +1347,32 @@ function runFacts() {
 // is answered by the next smaller size, and the size chip shows it (Bart, 2026-12-19:
 // questions got no answer when L could not be stored). The chosen size is kept.
 async function smallerOnNoRoom(c, fn) {
-  const keep = S.size;
+  let keep = S.size;
   for (let i = SIZES.indexOf(S.size); ; i--) {
     try {
       const r = await fn(SIZES[i]);
+      clearTries();
       if (S.size !== keep && (!S.noRoom || SIZES.indexOf(keep) < SIZES.indexOf(S.noRoom))) { S.size = keep; renderOverview(); } // only too long: the chosen size stays
       return r;
     }
     catch (e) {
       if (e?.cause === "other_tab") { S.aiElsewhere = true; S.failedAsk = { q: c.question, obj: c.object, cell: c }; renderTabNote(); throw e; } // one tab holds the assistant: "Use it here"
-      if (gpuMemoryError(e) && e?.cause !== "gpu_memory") e = Object.assign(new Error(String(e?.message ?? e)), { cause: "gpu_memory" });
-      if (!["storage", "too_long", "gpu_memory"].includes(e?.cause) || i <= 0) throw e;
+      if (gpuMemoryError(e) && e?.cause !== "gpu_memory") e = Object.assign(new Error(String(e?.message ?? e)), { cause: "gpu_memory", gpuLost: !!e?.gpuLost });
+      if (e?.cause === "gpu_memory") {
+        const size = SIZES[i], next = nextAfter(size, e);
+        if (!next) throw e;
+        cellStatus(c, next === size ? `${size} ${e.gpuLost ? "made the GPU stop" : "does not fit in the GPU memory"}; trying again (${S.tries?.n ?? 1} of ${TRIES})…` : `${size} does not work on this computer's GPU; loading ${next}…`);
+        S.size = next; keep = next; i = SIZES.indexOf(next) + 1; renderOverview(); // the loop takes one off
+        continue;
+      }
+      if (!["storage", "too_long"].includes(e?.cause) || i <= 0) throw e;
       const next = SIZES[i - 1];
-      if (e.cause === "gpu_memory") { S.noRoom = SIZES[i]; rememberGpuFail(SIZES[i]); applyGate(); }
       if (e.cause === "storage") {
         S.noRoom = SIZES[i]; // remembered for this visit: the next model does not try it again
         applyGate();
         if (S.sizeFit && SIZES.indexOf(S.sizeFit) >= i) S.sizeFit = next;
       }
-      const why = e.cause === "storage" ? "does not fit in this browser's storage" : e.cause === "gpu_memory" ? "does not fit in this computer's GPU memory" : "cannot read a question this long";
+      const why = e.cause === "storage" ? "does not fit in this browser's storage" : "cannot read a question this long";
       log("WARN", "assistant", `size ${SIZES[i]} ${why} (${e.message}); answering with ${next}`);
       cellStatus(c, `${SIZES[i]} ${why}; loading ${next}…`);
       S.size = next; renderOverview();
@@ -1300,9 +1389,10 @@ function agentOn() {
 async function askAgent(c, q) {
   cellStatus(c, "The language model is choosing tools…");
   S.webUsed = false; S.webSources = [];
+  const size = S.size; // S.size changes when the GPU stops
   let a;
   try {
-    a = await assistant.agent(q, { size: S.size, tools: loopTools(S.size), card: workspaceCard(), recent: recentAnswers(),
+    a = await assistant.agent(q, { size, tools: loopTools(size), card: workspaceCard(), recent: recentAnswers(),
       runTool: (id, args) => { if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c }); },
       onStatus: (x) => cellStatus(c, x),
       onStep: (st) => { log("INFO", "assistant", `tool ${st.tool} ${argLine(st.args)}${st.error ? `: ${st.error}` : ""}`); },
@@ -1313,8 +1403,11 @@ async function askAgent(c, q) {
     log("WARN", "assistant", `tool loop gave no answer (${msg}); the app's own route answers`);
     if (e?.cause === "other_tab") { S.aiElsewhere = true; S.failedAsk = { q, obj: null, cell: c }; renderTabNote(); }
     if (assistant.llm.broken) await assistant.unload().catch(() => {});
+    // The GPU failed: once more with the size to use now, when that size uses tools too.
+    if (e?.cause === "gpu_memory" && nextAfter(size, e) && agentOn()) return askAgent(c, q);
     return false;
   }
+  clearTries();
   if (!a?.before?.trim()) return false;
   c.answer = a;
   if (a.asked) c.notes = ["The assistant asks you something back: answer it in the command bar."];
@@ -2035,6 +2128,9 @@ async function ask(q, obj = null) {
   } finally {
     c.status = "";
     S.asking = false;
+    // The GPU stopped and the question was answered without the language model: load the size to use now.
+    if (S.reload && !assistant.modelId) preload(S.size);
+    S.reload = false;
     if (assistant.modelId) S.failedAsk = null; // the assistant answers here again
     const dw = definitionWarning();
     if (dw && !(c.notes ?? []).includes(dw) && c.object?.type !== "sources") c.notes = [dw, ...(c.notes ?? [])];
@@ -2239,10 +2335,10 @@ const HANDLERS = {
     if (!key) return { error: `no chart of ${variable} on screen; charts: ${[...new Set(keys.map((k) => k.split(":").at(-1)))].slice(0, 20).join(", ")}` };
     return openChartZoom(key);
   },
-  read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: S.gate?.why ?? null,
-    // Per size one line: may it be chosen here, and if not why; measured speed; slow (under 5 tokens/s).
+  read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, recommended: recommended(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: S.gate?.why ?? null,
+    // Per size one line: may it be chosen here, and if not why; a warning; measured speed.
     sizes: Object.fromEntries(SIZES.map((z) => { const x = S.gate?.sizes?.[z] ?? {}, off = sizeOff(z);
-      return [z, [off ? `disabled: ${off}` : x.above ? "allowed, one size up (may be slow)" : "allowed", x.tps != null ? `${x.tps} tokens/s measured` : "", x.slow && !off ? "slow here" : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), context_tokens: assistant.contextTokens ?? null }),
+      return [z, [off ? `disabled: ${off}` : z === recommended() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), context_tokens: assistant.contextTokens ?? null }),
   set_load_at_start: ({ on = true } = {}) => {
     try { localStorage.setItem("qs.autoload", on ? "1" : "0"); } catch { /* private mode */ }
     $("set-autoload").checked = !!on;
@@ -3638,11 +3734,10 @@ document.querySelectorAll("#sizes button").forEach((b) => (b.onclick = () => { i
 // a laptop without a GPU keeps S, one with a strong GPU L, whatever model is open.
 // The choice is remembered on this computer; a model has no say in it (owner, 2026-12-20).
 function deviceSize() {
-  let v = null;
-  try { v = localStorage.getItem("qs.size"); } catch { /* private mode */ }
-  if (!SIZES.includes(v)) return null;
+  let v = keptSize();
+  if (!v) return null;
   if (S.noRoom && SIZES.indexOf(v) >= SIZES.indexOf(S.noRoom)) v = SIZES[Math.max(0, SIZES.indexOf(S.noRoom) - 1)];
-  return S.hwMax && (SIZES.indexOf(v) > SIZES.indexOf(S.hwMax) || sizeOff(v)) ? S.hwMax : v;
+  return sizeOff(v) ? "XS" : v;
 }
 // The platform decides the size, not the model (owner, 2026-12-19): until a size is
 // chosen on this computer, the largest size this computer can run whose weights fit in
@@ -3658,6 +3753,9 @@ function chooseSize(size) {
   if (!SIZES.includes(size) || sizeOff(size)) return;
   S.size = size; S.sizeChosen = true;
   try { localStorage.setItem("qs.size", size); } catch { /* private mode */ }
+  clearTries(); // a new choice: a new set of attempts
+  if (S.noRoom && SIZES.indexOf(size) >= SIZES.indexOf(S.noRoom)) S.noRoom = null;
+  applyGate();
   renderOverview();
   preload(S.size);
 }
@@ -3685,10 +3783,10 @@ function openSizeMenu() {
   const canLoad = S.llm.state === "idle" || (S.llm.state === "error" && assistant.gpuInfo?.ok);
   m.innerHTML = SIZES.map((z) => {
     const off = sizeOff(z), gz = S.gate?.sizes?.[z];
-    const extra = off ? ` · ${off}` : z === S.sizeFit ? " · best for this computer" : gz?.above ? " · one size up: you can try it, it may be slow" : gz?.slow ? ` · slow here (${gz.tps} tokens/s)` : "";
+    const extra = off ? ` · ${off}` : z === recommended() ? " · recommended for this computer" : z === S.gate?.offer ? ` · ${S.size} runs smoothly here: you can try this one` : gz?.warn ? ` · ${gz.warn}${gz.slow ? ` (${gz.tps} tokens/s)` : ""}` : "";
     return `<button role="menuitemradio" aria-checked="${z === S.size}" data-size="${z}"${off ? ` disabled title="${esc(off)}"` : ""}><b>${z}</b> <span class="small muted">${esc(label[z])}${esc(extra)}</span></button>`;
   }).join("") + (canLoad ? `<button role="menuitem" class="llmload">Load ${esc(S.size)} now</button>` : "")
-    + `<p class="small muted">${deviceSize() ? "Your choice, kept on this computer for every model" : `Not chosen yet: the largest size that fits on this computer (${esc(S.sizeFit ?? "XS")})${S.storageQuotaGB ? `, with ${S.storageQuotaGB.toFixed(1)} GB of browser storage for this site` : ""}`}; also under ⚙ Settings.</p>`;
+    + `<p class="small muted">${deviceSize() ? "Your choice, kept on this computer for every model" : `Not chosen yet: the recommended size (${esc(recommended())})${S.storageQuotaGB ? `, with ${S.storageQuotaGB.toFixed(1)} GB of browser storage for this site` : ""}`}; also under ⚙ Settings.</p>`;
   m.hidden = false;
   $("llm-state").setAttribute("aria-expanded", "true");
   (m.querySelector('button[aria-checked="true"]') ?? m.querySelector("button:not([disabled])"))?.focus();
@@ -3750,13 +3848,11 @@ function preload(size) {
     } catch (e) {
       const why = e?.message ?? String(e); // WebLLM and WebGPU can reject with a value that is no Error
       if (e?.cause === "other_tab") { S.aiElsewhere = true; renderTabNote(); S.llm = { state: "idle", text: "in another tab" }; paintLlm(); log("INFO", "assistant", why); return; }
-      // Too large for the GPU memory: remember it, and load the next smaller size instead
-      // of hanging (owner, 2026-12-20; the same safety net on every platform).
-      if ((e?.cause === "gpu_memory" || gpuMemoryError(e)) && SIZES.indexOf(size) > 0) {
-        S.noRoom = size; rememberGpuFail(size); applyGate();
-        const next = SIZES[SIZES.indexOf(size) - 1];
-        log("WARN", "assistant", `size ${size} does not fit in this computer's GPU memory (${why}); loading ${next} instead`);
-        S.llm = { state: "idle", text: `${size} did not fit; loading ${next}` };
+      // Too large for the GPU, or the GPU stopped: again or a smaller size, never hanging
+      // (owner, 2026-12-20 and 2026-12-22; the same safety net on every platform).
+      const next = e?.cause === "gpu_memory" || gpuMemoryError(e) ? nextAfter(size, e) : null;
+      if (next) {
+        S.llm = { state: "idle", text: next === size ? `${size} failed; trying again (${S.tries?.n ?? 1} of ${TRIES})` : `${size} failed; loading ${next}` };
         paintLlm();
         S.size = next; renderOverview();
         setTimeout(() => preload(next), 0); // after this load ends: preload chains one load at a time
@@ -6470,7 +6566,7 @@ function renderModel() {
    <div class="pb"><div class="col grow1 scrollcol pad16">
     <div class="card modelcard"><h4>${ed("title", m.title, { label: "the title" })} <span class="muted small">· version ${m.version}${S.dirty ? " · unsaved changes" : ""}</span></h4>
       <dl class="kv"><dt>Opened from</dt><dd class="mono">${esc(S.source)}</dd><dt>Id</dt><dd class="mono">${lockedHTML(m.id, "The id is locked: drafts, results and links find the model by it")}</dd>
-      <dt>Assistant</dt><dd>size ${esc(S.size)}, chosen for this computer (up to ${esc(S.hwMax)})</dd>
+      <dt>Assistant</dt><dd>size ${esc(S.size)} (recommended for this computer: ${esc(recommended())})</dd>
       ${mainChartRow()}
       <dt>Problems</dt><dd>${checkModel(m).map(esc).join("<br>") || "none"}</dd></dl></div>
     <div class="card"><h4>Data sources <span class="muted small">· the pipeline refers to these names, never to a path</span></h4>
@@ -6813,7 +6909,7 @@ function renderPrompt() {
         <li>After a model run the app marks the peaks and turning points itself and offers questions about them above the notebook.</li></ul>
         <p class="small muted">${asks} question(s) in the notebook of this model. <a class="u" href="#output">Open the notebook</a></p></div></div>
     <div class="col pane w280 pad16"><div class="card"><h4>Language model</h4>
-      <p class="small">Size ${esc(S.size)}, chosen for this computer (up to ${esc(S.hwMax)})</p>
+      <p class="small">Size ${esc(S.size)} (recommended for this computer: ${esc(recommended())})</p>
       <p class="small">${assistant.modelId ? `Loaded: <span class="mono">${esc(assistant.modelId)}</span>` : "Not loaded; it loads at the first question that needs it."}</p>
       <p class="small muted">${g ? (g.ok ? `WebGPU: ${esc(g.gpu)} · 16-bit floats ${g.f16 ? "yes" : "no"}` : esc(g.reason)) : "checking WebGPU…"}</p>
       <p class="small muted">XS builds the pipeline; S and up also explain the result in words; M and up look into causes and feedback loops themselves. Summaries and “first N rows” need no language model.</p>

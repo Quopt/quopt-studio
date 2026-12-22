@@ -23,6 +23,44 @@
 // it is ready are kept and handed over afterwards.
 import { llmConfig } from "../config.js";
 
+// Tell the page when the GPU device is lost (owner, 2026-12-22): WebLLM only writes it to the
+// console and disposes the model, so a request then ends in an unrelated error or not at all.
+// llm-client.js listens and knows whether the page itself unloaded the model.
+const GENTLE = new URLSearchParams(self.location.search).get("gentle") === "1";
+const PASSES_PER_JOB = 32;
+const adapterProto = self.GPUAdapter?.prototype;
+if (adapterProto?.requestDevice) {
+  const requestDevice = adapterProto.requestDevice;
+  adapterProto.requestDevice = async function (...args) {
+    const device = await requestDevice.apply(this, args);
+    if (GENTLE) smallJobs(device);
+    device.lost.then((info) => self.postMessage({ kind: "qs-gpu-lost", reason: String(info?.reason ?? "unknown"), message: String(info?.message ?? "") }));
+    return device;
+  };
+}
+
+// WebLLM hands a whole piece of the prompt (256 tokens, all layers) to the GPU as one job.
+// Windows starts the graphics driver again when a job is not done or interrupted in two
+// seconds. This cuts such a job in parts of PASSES_PER_JOB steps, in the same order, so the GPU
+// can draw the screen in between. The results are the same. Only with ?gentle=1: not measured on
+// a real built-in GPU yet, and no help while loading, when a model does not fit in GPU memory.
+function smallJobs(device) {
+  const create = device.createCommandEncoder.bind(device);
+  device.createCommandEncoder = (desc) => {
+    let enc = create(desc), passes = 0;
+    return new Proxy({}, {
+      get(_, key) {
+        if (key === "beginComputePass") return (...args) => {
+          if (passes++ >= PASSES_PER_JOB) { device.queue.submit([enc.finish()]); enc = create(desc); passes = 1; }
+          return enc.beginComputePass(...args);
+        };
+        const v = enc[key];
+        return typeof v === "function" ? v.bind(enc) : v;
+      },
+    });
+  };
+}
+
 const early = [];
 self.onmessage = (msg) => early.push(msg);
 

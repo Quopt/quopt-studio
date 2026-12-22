@@ -11,19 +11,21 @@
 // ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
 // FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
 //
-// Which assistant sizes a person may pick on this computer (owner, 2026-12-20).
-// The app estimates the size this computer handles well. The person may pick one
-// size above it, to learn with a larger model, slowly. Larger sizes are shown but
-// disabled, with the reason, so nobody stalls their laptop. The speed measured
-// while the model writes refines the estimate. Under SLOW_TPS tokens per second the app
-// shows progress, and under FLOOR_TPS a size is not offered at all.
+// Which assistant size this computer gets (owner, 2026-12-20; careful since 2026-12-22).
+// The app starts with a size it is sure of: a black screen (GPU memory full while loading) is
+// worse than a small model. It never goes up by itself; when a size runs smoothly it offers the
+// next one. A person may pick any size: it is tried, up to TRIES times (ws.js), and after that
+// the app goes back to the size it recommends. A size the app picked itself goes one lower at the
+// first failure. Under SLOW_TPS tokens per second the app shows progress.
 // Pure functions: ws.js feeds them the GPU check, the browser's memory hint and the
 // speeds kept on this computer (localStorage qs.speed).
 
 export const SIZES = ["XS", "S", "M", "L", "XL"];
 export const SLOW_TPS = 5; // under this: visible progress, "slow on this computer"
-export const FLOOR_TPS = 1; // under this: the size is not offered
-export const AUTO_MAX = "L"; // the largest size the first estimate gives
+export const FLOOR_TPS = 1; // under this: "very slow"
+export const SMOOTH_TPS = 10; // from this: the next size is offered (it writes at about half the speed)
+export const TRIES = 3; // failed attempts of a size a person picked, before the app goes back
+export const AUTO_MAX = "L"; // the largest size the app picks or offers itself
 
 const at = (i) => SIZES[Math.max(0, Math.min(SIZES.length - 1, i))];
 
@@ -41,83 +43,82 @@ export function platformOf({ uaPlatform = "", userAgent = "", touchPoints = 0 } 
 
 // GPU memory each size needs (config.js gpuGB of the 16-bit models).
 export const GPU_GB = { XS: 2.0, S: 3.4, M: 5.7, L: 6.4, XL: 6.9 };
-// A dedicated card's memory is not visible to a web page; 8 GB is the common laptop card.
-const CARD_GB = 8;
-
-// A first estimate before any speed is measured: the GPU memory the language model
-// may use on this platform (owner, 2026-12-20; ASSISTANT_SIZES "Sizes per platform").
-// The browser does not tell the GPU memory (privacy); it gives the GPU's maker, the
-// WebGPU limits, and navigator.deviceMemory (Chrome and Edge round it and stop at 8;
-// Safari gives nothing). So: estimate cleverly, try safely, fall back on a failure.
-//   spill  the driver may lend main memory when the GPU memory is full (Windows): one
-//          size above the estimate may count on it, slowly. Elsewhere the size above
-//          must also fit, or loading fails or the tab is closed.
-export function estimateSize(g, { deviceMemory = 8, platform = "other", gpuGB = GPU_GB } = {}) {
-  if (!g?.ok) return { size: "XS", why: "no WebGPU in this browser", budgetGB: 0, memFit: "XS", spill: false, xsOnly: true };
-  if (!g.f16) return { size: "XS", why: "this GPU has no 16-bit floats", budgetGB: 0, memFit: "XS", spill: false, xsOnly: true };
-  const gpu = String(g.gpu ?? "").toLowerCase();
-  let ram = deviceMemory || 8;
-  // On a Mac, Metal's largest buffer is about half of the memory, and the WebGPU limit
-  // follows it where the browser passes it on: a hint above the 8 GB of deviceMemory.
-  // To be checked on real Macs (ASSISTANT_SIZES); a failed load falls back anyway.
-  if (platform === "mac" && g.maxBufferMB >= 4096) ram = Math.max(ram, Math.round((g.maxBufferMB / 1024) * 2));
-  const card = /nvidia|geforce|rtx|quadro/.test(gpu) || (/\bamd\b|radeon/.test(gpu) && !/apu|vega \d|graphics$/.test(gpu) && platform !== "mac") || (/\bamd\b|radeon/.test(gpu) && platform === "mac");
-  let budgetGB, spill = false, why;
-  if (platform === "ios") { budgetGB = 3.5; why = "iPhone or iPad: a strict memory limit per tab"; }
-  else if (platform === "android") { budgetGB = ram * 0.35; why = `Android: about a third of ${ram} GB, Android closes background work`; }
-  else if (card && platform === "windows") { budgetGB = CARD_GB - 1; spill = true; why = "a dedicated GPU on Windows (shared memory as reserve)"; }
-  else if (card && platform === "linux") { budgetGB = CARD_GB - 0.5; why = "a dedicated GPU on Linux (no spill to main memory)"; }
-  else if (card) { budgetGB = CARD_GB - 1; why = "a dedicated GPU"; }
-  else if (platform === "mac") { budgetGB = ram * 0.7 - 1; why = `a Mac: about 70 % of ${ram} GB shared memory for the GPU, minus what else is open`; }
-  else if (platform === "windows") { budgetGB = ram / 2 - 1; spill = true; why = `a built-in GPU on Windows: up to half of ${ram} GB shared memory`; }
-  else if (platform === "linux") { budgetGB = ram / 2 - 0.5; why = `a built-in GPU on Linux: about half of ${ram} GB, no spill`; }
-  else { budgetGB = ram / 2 - 1; why = "an unknown platform"; }
-  // XL is never the first estimate (owner, 2026-12-21): it is a slower, careful model that a
-  // person chooses; it counts as the size above L, or as handled well once measured fast enough.
-  const fit = SIZES.filter((z) => SIZES.indexOf(z) <= SIZES.indexOf(AUTO_MAX) && gpuGB[z] <= budgetGB);
-  const memFit = fit.length ? fit[fit.length - 1] : "XS";
-  // iPhone and iPad: XS handles well, S fits at most (M only on Pro models, which a page cannot tell).
-  const size = platform === "ios" ? "XS" : memFit;
-  return { size, why, budgetGB: Math.round(budgetGB * 10) / 10, memFit, spill };
+// A web page cannot read a card's memory, but the browser gives the card's name (llm-client.js).
+// The memory each card comes with; where one name covers several, the smallest (nvidia.com
+// comparison tables and Wikipedia's Radeon tables, 2026-12-22). Null: not known.
+const CARDS = [
+  [/\bgtx 16[35]0\b|\brtx 2050\b|\brtx 3050( ti| a)?( 4gb)? laptop/, 4],
+  [/\bgtx 1660\b|\brtx 2060\b(?! super)|\brtx 3050\b|\brtx 3060\b.*laptop|\brtx 4050\b/, 6],
+  [/\brtx (20[678]0|30[6-9]0|40[6-9]0|50[5-9]0)\b/, 8],
+  [/\brx (6400|6450m|6500|6500m|6550[ms]|6600s)\b/, 4],
+  [/\brx (6[6-9][05]0[ms]?|7[6-9]00[ms]?|90[67]0)\b/, 8],
+];
+export function cardMemoryGB(name) {
+  const n = String(name ?? "").toLowerCase();
+  return CARDS.find(([re]) => re.test(n))?.[1] ?? null;
 }
 
-// The gate: estimate refined by measured speeds, the largest size allowed (one above
-// the estimate), and per size whether it may be picked and why not.
+// The size the app starts with, before any speed is measured (owner, 2026-12-22):
+//   a graphics card known by name: S with 4 GB, M with 6 GB, L with 8 GB or more;
+//   a built-in GPU, or a GPU that is not recognised: XS, however much memory is free. It also
+//     draws the screen, so a job that takes too long is seen at once;
+//   Apple silicon: by its shared memory (its GPU is fast enough);
+//   iPhone, iPad and Android: XS, or what a third of the memory holds.
+export function estimateSize(g, { deviceMemory = 8, platform = "other", gpuGB = GPU_GB } = {}) {
+  if (!g?.ok) return { size: "XS", why: "no WebGPU in this browser", budgetGB: 0, xsOnly: true };
+  if (!g.f16) return { size: "XS", why: "this GPU has no 16-bit floats", budgetGB: 0, xsOnly: true };
+  const gpu = String(g.gpu ?? "").toLowerCase();
+  let ram = deviceMemory || 8;
+  // The card's name counts only when WebGPU runs on that maker's GPU: a laptop with two GPUs
+  // may give the browser the built-in one.
+  const maker = ["nvidia", "amd"].find((m) => gpu.includes(m));
+  const cardGB = maker && (maker === "nvidia") === /nvidia|geforce/i.test(g.card ?? "") ? cardMemoryGB(g.card) : null;
+  if (cardGB) return { size: cardGB >= 8 ? "L" : cardGB >= 6 ? "M" : "S", why: `a graphics card with ${cardGB} GB${cardGB >= 8 ? " or more" : ""}`, budgetGB: cardGB, cardGB };
+  let budgetGB, why;
+  if (platform === "ios") return { size: "XS", why: "iPhone or iPad: a strict memory limit per tab", budgetGB: 3.5 };
+  if (platform === "android") { budgetGB = ram * 0.35; why = `Android: about a third of ${ram} GB, Android closes background work`; }
+  else if (platform === "mac" && /apple/.test(gpu)) {
+    // Metal's largest buffer is about half of the memory, and the WebGPU limit follows it where
+    // the browser passes it on: a hint above the 8 GB of deviceMemory. To be checked on real
+    // Macs (ASSISTANT_SIZES); a failed load falls back anyway.
+    if (g.maxBufferMB >= 4096) ram = Math.max(ram, Math.round((g.maxBufferMB / 1024) * 2));
+    budgetGB = ram * 0.7 - 1; why = `a Mac: about 70 % of ${ram} GB shared memory for the GPU, minus what else is open`;
+  } else return { size: "XS", why: maker || !gpu.includes("intel") ? "a built-in GPU, or a graphics card this app does not know" : "a built-in GPU, which also draws the screen", budgetGB: null };
+  // XL is never the first estimate (owner, 2026-12-21): a person chooses it.
+  const fit = SIZES.filter((z) => SIZES.indexOf(z) <= SIZES.indexOf(AUTO_MAX) && gpuGB[z] <= budgetGB);
+  return { size: fit.length ? fit[fit.length - 1] : "XS", why, budgetGB: Math.round(budgetGB * 10) / 10 };
+}
+
+// The gate: the recommended size (the estimate, lowered by measured speeds and failures, never
+// raised), per size what a person should know before picking it, and the size to offer next.
 //   est     estimateSize() result
 //   speeds  { size: tokens per second } measured on this computer
-//   noRoom  the smallest size that failed to load for lack of GPU memory, or null
-export function sizeGate({ est, speeds = {}, noRoom = null }) {
+//   noRoom  the smallest size that failed here, or null
+//   crashed that size made the GPU (or the page) stop, instead of a plain "out of memory"
+//   size    the size in use now, for the offer
+export function sizeGate({ est, speeds = {}, noRoom = null, crashed = false, size = null }) {
   let e = SIZES.indexOf(est?.size ?? "XS");
   let why = est?.why ?? "";
-  const f32Only = !!est?.xsOnly;
-  // The largest size that fits in the memory without spilling; a size that ran here fits.
-  let fits = SIZES.indexOf(est?.memFit ?? SIZES[SIZES.length - 1]);
-  for (const z of SIZES) {
-    const tps = speeds[z], i = SIZES.indexOf(z);
-    if (!Number.isFinite(tps)) continue;
-    fits = Math.max(fits, i);
-    if (tps < SLOW_TPS && i <= e) { e = Math.max(0, i - 1); why = `${z} measured ${fmt(tps)} tokens/s here`; }
-    else if (tps >= SLOW_TPS && i > e) { e = i; why = `${z} measured ${fmt(tps)} tokens/s here`; }
+  const f32Only = !!est?.xsOnly, failed = noRoom ? SIZES.indexOf(noRoom) : SIZES.length;
+  for (const z of [...SIZES].reverse()) {
+    if (Number.isFinite(speeds[z]) && speeds[z] < SLOW_TPS && SIZES.indexOf(z) <= e) { e = Math.max(0, SIZES.indexOf(z) - 1); why = `${z} measured ${fmt(speeds[z])} tokens/s here`; }
   }
-  if (noRoom && SIZES.indexOf(noRoom) <= e) { e = Math.max(0, SIZES.indexOf(noRoom) - 1); why = `${noRoom} did not fit in the GPU memory`; }
-  if (noRoom) fits = Math.min(fits, SIZES.indexOf(noRoom) - 1);
-  // One size above the estimate; without spill (all but Windows) it must also fit.
-  const max = f32Only ? 0 : Math.max(0, Math.min(SIZES.length - 1, e + 1, est?.spill ? SIZES.length - 1 : Math.max(fits, e)));
+  if (failed <= e) { e = Math.max(0, failed - 1); why = crashed ? `${noRoom} made the GPU stop here` : `${noRoom} did not fit in the GPU memory`; }
   const sizes = {};
   for (const z of SIZES) {
-    const i = SIZES.indexOf(z), tps = speeds[z];
-    let reason = "";
-    if (f32Only && i > 0) reason = `This computer runs only XS (${est.why})`;
-    else if (noRoom && i >= SIZES.indexOf(noRoom)) reason = `${z} did not fit in this computer's GPU memory`;
-    else if (Number.isFinite(tps) && tps < FLOOR_TPS) reason = `Too slow on this computer (${fmt(tps)} tokens/s; at least ${FLOOR_TPS} needed)`;
-    else if (i > max && i > e + 1) reason = `More than one size above what this computer handles well (${at(e)}); disabled so it does not stall`;
-    else if (i > max) reason = `Does not fit in this computer's GPU memory (about ${est?.budgetGB ?? "?"} GB for the language model; ${z} needs ${GPU_GB[z]} GB, and this platform cannot lend main memory)`;
-    sizes[z] = { allowed: !reason, reason, tps: Number.isFinite(tps) ? round(tps) : null, slow: Number.isFinite(tps) && tps < SLOW_TPS, above: i > e && !reason };
+    const i = SIZES.indexOf(z), tps = speeds[z], known = Number.isFinite(tps);
+    const reason = f32Only && i > 0 ? `This computer runs only XS (${est.why})` : "";
+    const warn = reason ? "" : i === failed ? (crashed ? `${z} made this computer's GPU stop` : `${z} did not fit in this computer's GPU memory`)
+      : i > failed ? `larger than ${noRoom}, which failed here`
+      : known && tps < FLOOR_TPS ? "very slow here"
+      : known && tps < SLOW_TPS ? "slow here"
+      : i > e && !known ? "larger than recommended: it may be slow or make the screen go black for a moment" : "";
+    sizes[z] = { allowed: !reason, reason, warn, tps: known ? round(tps) : null, slow: known && tps < SLOW_TPS, above: i > e && !reason };
   }
-  // The largest size that may really be picked (a too-slow size below max lowers it).
-  let top = max;
-  while (top > 0 && !sizes[SIZES[top]].allowed) top--;
-  return { estimate: at(e), why, max: SIZES[top], sizes };
+  // Smooth with the size in use: offer the next one, if it is not known here yet.
+  const i = SIZES.indexOf(size ?? at(e)), next = SIZES[i + 1];
+  const offer = !f32Only && next && i + 1 <= SIZES.indexOf(AUTO_MAX) && i + 1 < failed && speeds[SIZES[i]] >= SMOOTH_TPS && !Number.isFinite(speeds[next]) ? next : null;
+  return { estimate: at(e), why, max: f32Only ? "XS" : SIZES[SIZES.length - 1], sizes, offer };
 }
 
 const round = (x) => Math.round(x * 10) / 10;
@@ -144,5 +145,5 @@ export function keepSpeed(speeds, size, tps) {
 export function gpuMemoryError(e) {
   const m = String(e?.message ?? e ?? "");
   if (/on 'Cache'|quota/i.test(m)) return false;
-  return /out ?of ?memory|OutOfMemory|\bOOM\b|device (was |is )?lost|DeviceLost|failed to allocate|cannot allocate|insufficient memory|allocation failed/i.test(m);
+  return /out ?of ?memory|OutOfMemory|\bOOM\b|device (was |is )?lost|DeviceLost|valid external Instance|failed to allocate|cannot allocate|insufficient memory|allocation failed/i.test(m);
 }
