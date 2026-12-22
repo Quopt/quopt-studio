@@ -56,6 +56,7 @@ import { isPaged, isOData, fetchPages, ODATA_HINT } from "./json-pages.js";
 import { isCbs, refOf as cbsRefOf, versionUrl as cbsVersionUrl, fetchCsv as cbsFetchCsv, searchUrl as cbsSearchUrl, dimensionsUrl as cbsDimensionsUrl, codesUrl as cbsCodesUrl, cbsEntry } from "./cbs.js";
 import { request, explainFetch, matchesSource, isSdmx } from "./source-fetch.js";
 import { toMarkdown, toHTML, scenarioTable, stepToolName, toReport, toReportMarkdown, toDashboard, filterParts, filterValues, toPublication } from "./notebook-export.js";
+import { versionRequest, isOld, within, CHECK_MS, REFRESH_MS, SEEN_MS } from "./source-version.js";
 import { httpDatasetResolver, sha256Hex } from "../compute/fingerprint.js";
 import { planCopy, copyBranch, countryOf } from "./branch.js";
 import { Assistant, promptDatasets, route as routeQuestion, TIER, modelForSize, WHY_RE, whyTarget, whyYear, whyPipeline, whySolver } from "./assistant.js";
@@ -1796,6 +1797,8 @@ function datasetFacts(obj) {
   const e = d.name !== undefined ? S.model.data?.[d.name] : null;
   const sx = e?.sdmx ? [`From ${PROFILES[e.sdmx.provider]?.name ?? e.sdmx.provider} (SDMX dataflow ${e.sdmx.flow}), licence ${e.licence ?? "not stated"}.`, ...(e.definition ? [`Definition: ${Object.entries(e.definition).map(([k, v]) => `${k} ${v}`).join("; ")}.`] : [])] : [];
   const notes = [...sx, ...cols.map((c) => `${c.name} (${c.type})${c.min !== undefined ? `: ${fmtNum(c.min)} to ${fmtNum(c.max)}` : Array.isArray(c.values) ? `: ${c.values.length} value(s), e.g. ${c.values.slice(0, 4).join(", ")}` : ""}${c.missing ? `, ${c.missing} missing` : ""}`)];
+  const copy = d.url ? S.cache?.entry(d.url) : null;
+  if (d.url) notes.unshift(`${copy?.stored ? `Local copy of ${copyDate(copy)}` : "No local copy yet"}${e?.fingerprint ? `, version ${e.fingerprint}` : ""}. Every run checks the source for newer figures.`);
   const use = datasetUseFacts(d);
   return { text: use.length ? `${text} How the pipeline uses it: ${use.join(" ")}` : text, notes };
 }
@@ -3827,7 +3830,7 @@ function dataPanel(s) {
   return `<h3>Data</h3><dl class="kv">
     <dt>Name</dt><dd>${d.name !== undefined ? esc(d.name) : `<span class="muted">no name (a path in the step)</span>`}</dd>
     <dt>Source</dt><dd class="mono wrap">${esc(d.url ?? d.source ?? d.path)}</dd>
-    <dt>Status</dt><dd><span class="dstat ${st}">${esc(STATUS_TEXT[st] ?? st)}</span>${c?.stored ? ` · local copy ${fmtBytes(c.bytes)}${c.pinned ? " · pinned" : ""}` : ""}</dd>
+    <dt>Status</dt><dd><span class="dstat ${st}">${esc(STATUS_TEXT[st] ?? st)}</span>${c?.stored ? ` · local copy ${fmtBytes(c.bytes)}${c.pinned ? " · pinned" : ""} · fetched ${esc(copyDate(c))}` : ""}</dd>
     <dt>Version</dt><dd class="mono wrap">${esc(e.fingerprint ?? "not recorded yet (recorded at the first run)")}${Number.isInteger(e.bytes) ? ` · ${fmtBytes(e.bytes)}` : ""}</dd></dl>
     ${untrusted(d) ? `<div class="warnbox"><b>⚠ Not a trusted source.</b> This data comes from <span class="mono">${esc(hostOf(d.url))}</span>, which is not in <span class="mono">app/data/trusted_hosts.json</span>. The browser fetches it read-only and sends nothing but the address, so your data cannot leak this way. But the content is whatever that host serves: it can change, be wrong or be gone. Every run checks the version; a changed file is used with a warning in the log. Add the host under Settings → Data hosts once you trust it; a model file cannot add it for you.</div>` : ""}`;
 }
@@ -3850,6 +3853,98 @@ async function getSourceJSON(url) {
   const r = await fetchSource(url, { headers: { Accept: "application/json" } });
   if (!r.ok) throw Object.assign(new Error(explainFetch(null, { url, status: r.status }).message), { kind: "http" });
   return r.json();
+}
+
+// ---- are there newer figures than the local copy? (owner, 2026-12-22; source-version.js)
+const isMade = (url) => isCbs(url) || isJsonStat(url) || isPaged(url) || isWorldBank(url); // answers turned into one file in this page
+const canMake = (url) => isMade(url) || isSdmx(url);
+const makerOf = (url) => (isWorldBank(url) ? "the World Bank" : isJsonStat(url) ? JSONSTAT_OFFICES[jsRefOf(url).office].name : isCbs(url) ? "CBS" : hostOf(url));
+const copyDate = (entry) => new Date(entry.storedAt ?? 0).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+// The whole answer of a source as one file: {file, rows, version}.
+async function makeFile(d) {
+  const url = d.url;
+  if (!isMade(url)) {
+    const once = async () => { const r = await fetchSource(url); if (!r.ok) throw Object.assign(new Error(explainFetch(null, { url, status: r.status }).message), { kind: "http" }); return r.blob(); };
+    const blob = await once().catch(async (err) => { if (err.kind !== "blocked") throw err; await new Promise((r) => setTimeout(r, 1500)); return once(); }); // offices drop a connection now and then
+    return { file: new File([blob], `${d.name}.csv`, { type: blob.type }), rows: null, version: null };
+  }
+  const js = isJsonStat(url) ? jsRefOf(url) : null, wb = isWorldBank(url);
+  const got = isPaged(url) ? await fetchPages(url, getSourceJSON, { onPage: (n, rows) => { $("run-state").textContent = `fetching ${d.name}: page ${n}, ${rows.toLocaleString("en")} records`; } }).then((x) => ({ csv: x.json, rows: x.rows, version: null, name: `${d.name}.json`, type: "application/json" }))
+    : js ? await getSourceJSON(url.split("#")[0]).then((x) => { const r = jsToCsv(x); return { ...r, version: r.version ? `jsonstat:${js.office}:${js.table}:${r.version}` : null }; })
+      : wb ? await wbFetchCsv(url, getSourceJSON) : await cbsFetchCsv(url, getSourceJSON);
+  return { file: new File([got.csv], got.name ?? `${wb ? wbRefOf(url).indicator : (js ?? cbsRefOf(url)).table}.csv`, { type: got.type ?? "text/csv" }), rows: got.rows, version: got.version };
+}
+// How a source is asked for the version of its figures: a function that gives the
+// fingerprint, or null for a source that states none.
+function statedVersion(url) {
+  if (isCbs(url)) return async () => { const { table } = cbsRefOf(url), r = await fetchSource(cbsVersionUrl(table)), v = r.ok ? (await r.json()).value?.[0]?.Version : null; return v ? `cbs:${table}:${v}` : ""; };
+  if (isWorldBank(url)) return async () => { const { indicator } = wbRefOf(url); return wbVersionOf(indicator, wbAnswerOf(await getSourceJSON(wbVersionUrl(indicator)))[0]); };
+  if (isJsonStat(url)) return async () => { const { office, table } = jsRefOf(url), v = jsTableOf(office, await getSourceJSON(jsMetadataUrl(office, table))).updated; return v ? `jsonstat:${office}:${table}:${v}` : ""; };
+  const q = versionRequest(url);
+  // One dataflow serves many keys and runs: asked once per quarter of an hour.
+  return q && (async () => {
+    const seen = (S.versionSeen ??= {})[q.url];
+    if (seen && Date.now() - seen.at < SEEN_MS) return seen.version;
+    const r = await fetchSource(q.url, { headers: { Accept: q.accept } });
+    if (!r.ok) throw new Error(explainFetch(null, { url: q.url, status: r.status }).message);
+    const version = q.read(await r.text());
+    S.versionSeen[q.url] = { at: Date.now(), version };
+    return version;
+  });
+}
+// The stated version, or that of the local copy when the source does not say it in time.
+async function versionNow(d, cached, ask, quiet) {
+  let why = "";
+  try {
+    const got = await within(ask(), CHECK_MS);
+    if (got.value) return { fingerprint: got.value };
+    why = got.late ? "it did not answer in time" : "it stated no version";
+  } catch (err) {
+    if (err.kind === "not_allowed" || (!cached?.stored && err.kind === "offline")) throw new Error(`data '${d.name}': ${err.message}`);
+    why = err.message;
+  }
+  if (!cached?.stored) return {};
+  if (!quiet) log("INFO", "data", `'${d.name}' could not be checked for newer figures (${why.replace(/\.$/, "")}); the local copy of ${copyDate(cached)} is used.`);
+  return { fingerprint: cached.fingerprint };
+}
+// A second answer of a source, fetched next to the local copy: {file}, {late: true} when it
+// takes too long (it is kept and used by a next run), or {error}. Not tried again within
+// a quarter of an hour after a failure.
+async function newerFile(d) {
+  const jobs = (S.newer ??= {}), failed = (S.newerFailed ??= {})[d.url];
+  if (failed && Date.now() - failed.at < SEEN_MS) return { error: failed.error };
+  const waiting = !!jobs[d.url];
+  jobs[d.url] ??= makeFile(d).then(({ file }) => ({ file, at: Date.now() }), (err) => ({ error: err.message, at: Date.now() }));
+  const got = await within(jobs[d.url], waiting ? 50 : REFRESH_MS);
+  if (got.late) return { late: true };
+  delete jobs[d.url];
+  if (Date.now() - got.value.at > SEEN_MS) return newerFile(d); // an answer nobody used in time is asked for again
+  if (got.value.error) S.newerFailed[d.url] = { at: Date.now(), error: got.value.error.replace(/\.$/, "") };
+  return got.value;
+}
+async function putFile(d, file, fingerprint, keep) {
+  const put = await S.cache.put(d.url, file, { fingerprint, keep, linger: true });
+  if (!put.ok) throw new Error(`data '${d.name}': ${put.reason}`);
+  return put;
+}
+// A source that states no version: its answer is fetched again when the local copy is
+// older than six hours, and the two are compared. The version is the hash of the answer.
+async function versionByContent(d, e, cached, { quiet, keep }) {
+  if (!S.cache || !cached?.stored) return {};
+  const sized = !canMake(d.url) && Number.isInteger(e.bytes); // the size counts for a file, not for an answer made on request
+  const mine = { fingerprint: cached.fingerprint, ...(sized ? { bytes: cached.bytes } : {}) };
+  if (!isOld(cached)) return mine;
+  const got = await newerFile(d);
+  if (!got.file) {
+    if (!quiet) log("INFO", "data", `'${d.name}' could not be checked for newer figures (${got.late ? `${hostOf(d.url)} is still answering; a next run uses its answer` : got.error}); the local copy of ${copyDate(cached)} is used.`);
+    return mine;
+  }
+  const old = await S.cache.file(d.url), hash = async (f) => `sha256:${await sha256Hex(await f.text())}`;
+  const fingerprint = await hash(got.file);
+  if (old && (await hash(old)) === fingerprint) { await S.cache.checked(d.url); return mine; }
+  if (!e.fingerprint) log("WARN", "data", `Data '${d.name}' has changed at its source since the local copy of ${copyDate(cached)}. The new version is used; results can differ from earlier runs.`);
+  await putFile(d, got.file, fingerprint, keep);
+  return { fingerprint, ...(sized ? { bytes: got.file.size } : {}) };
 }
 
 // Check every data source a workflow reads before it runs, and find local
@@ -3875,52 +3970,25 @@ async function prepareRun(wf, { quiet = false } = {}) {
     }
     let now;
     if (d.url) {
+      if (canMake(d.url)) delete e.bytes; // an answer made on request has no size to compare
       // A statistical API (SDMX) answers on request: no HEAD, its local copy is its version.
       // A HEAD that the host does not allow (no CORS) falls back on the local copy, or on the GET below.
       const cached = S.cache?.entry(d.url);
-      if (isSdmx(d.url) || isPaged(d.url)) now = cached?.stored ? { fingerprint: cached.fingerprint } : {}; // answers made on request (SDMX, OData, paged JSON)
-      else if (isCbs(d.url)) {
-        // CBS gives each table a version: a new one means new figures.
-        const table = cbsRefOf(d.url).table;
-        try {
-          const r = await fetchSource(cbsVersionUrl(table));
-          const v = r.ok ? (await r.json()).value?.[0]?.Version : null;
-          now = v ? { fingerprint: `cbs:${table}:${v}` } : cached?.stored ? { fingerprint: cached.fingerprint } : {};
-        } catch (err) {
-          if (err.kind === "not_allowed" || (!cached?.stored && err.kind === "offline")) throw new Error(`data '${d.name}': ${err.message}`);
-          now = cached?.stored ? { fingerprint: cached.fingerprint } : {};
-        }
-      } else if (isWorldBank(d.url)) {
-        // The World Bank states when the database of an indicator was last updated.
-        const { indicator } = wbRefOf(d.url);
-        try {
-          const v = wbVersionOf(indicator, wbAnswerOf(await getSourceJSON(wbVersionUrl(indicator)))[0]);
-          now = v ? { fingerprint: v } : cached?.stored ? { fingerprint: cached.fingerprint } : {};
-        } catch (err) {
-          if (err.kind === "not_allowed" || (!cached?.stored && err.kind === "offline")) throw new Error(`data '${d.name}': ${err.message}`);
-          now = cached?.stored ? { fingerprint: cached.fingerprint } : {};
-        }
-      } else if (isJsonStat(d.url)) {
-        // JSON-stat offices state when a table was updated (PxWebApi 2); CSO keeps its local copy.
-        const ref = jsRefOf(d.url);
-        try {
-          const v = jsCanChoose(ref.office) ? (await getSourceJSON(jsMetadataUrl(ref.office, ref.table))).updated : null;
-          now = v ? { fingerprint: `jsonstat:${ref.office}:${ref.table}:${v}` } : cached?.stored ? { fingerprint: cached.fingerprint } : {};
-        } catch (err) {
-          if (err.kind === "not_allowed" || (!cached?.stored && err.kind === "offline")) throw new Error(`data '${d.name}': ${err.message}`);
-          now = cached?.stored ? { fingerprint: cached.fingerprint } : {};
-        }
-      } else {
+      const ask = statedVersion(d.url);
+      if (ask) now = await versionNow(d, cached, ask, quiet);
+      else if (isSdmx(d.url) || isPaged(d.url)) now = await versionByContent(d, e, cached, { quiet, keep }); // the ECB, OData and paged JSON state no version
+      else {
         try {
           const r = await fetchSource(d.url, { method: "HEAD" });
           if (!r.ok) throw Object.assign(new Error(`data '${d.name}': ${explainFetch(null, { url: d.url, status: r.status }).message}`), { kind: "http" });
           now = { fingerprint: versionOf(r.headers), bytes: Number(r.headers.get("Content-Length")) };
           if (!Number.isFinite(now.bytes)) delete now.bytes;
+          if (!now.fingerprint && cached?.stored && cached.bytes <= SMALL_BYTES) now = await versionByContent(d, e, cached, { quiet, keep });
         } catch (err) {
           if (err.kind === "http" || err.kind === "not_allowed") throw new Error(`data '${d.name}': ${err.message}`);
           if (!cached?.stored && err.kind === "offline") throw new Error(`data '${d.name}': ${err.message}`);
-          now = cached?.stored ? { fingerprint: cached.fingerprint } : {};
           if (!quiet) log("INFO", "data", `'${d.name}': ${hostOf(d.url)} gives no version information to a web page; ${cached?.stored ? "the local copy is used" : "the whole file is fetched"}.`);
+          now = cached?.stored ? (cached.bytes <= SMALL_BYTES ? await versionByContent(d, e, cached, { quiet, keep }) : { fingerprint: cached.fingerprint }) : {};
         }
       }
     } else {
@@ -3928,6 +3996,8 @@ async function prepareRun(wf, { quiet = false } = {}) {
       if (/^unversioned:/.test(now.fingerprint)) now.bytes = Number(now.fingerprint.split(":").pop());
       if (!Number.isInteger(e.bytes)) delete now.bytes;
     }
+    // A version recorded before the institute's own publication date was read (2026-12-22) says nothing about it.
+    if (/^sdmx:/.test(now.fingerprint ?? "") && !/^sdmx:/.test(e.fingerprint ?? "")) delete e.fingerprint;
     const cmp = compareRef(d.name, e, now);
     if (cmp.state !== "same") {
       if (cmp.state === "changed") log("WARN", "data", cmp.message);
@@ -3941,8 +4011,19 @@ async function prepareRun(wf, { quiet = false } = {}) {
     if (untrusted(d) && !quiet) log("WARN", "data", `Data '${d.name}' comes from ${hostOf(d.url)}, which is not in app/data/trusted_hosts.json.`);
     if (!S.cache) continue;
     const entry = S.cache.entry(d.url);
-    if (entry?.stored && entry.fingerprint !== (e.fingerprint ?? "")) await S.cache.drop(d.url); // old version
-    const madeHere = isCbs(d.url) || isJsonStat(d.url) || isPaged(d.url) || isWorldBank(d.url); // answers turned into one file in this page
+    if (entry?.stored && entry.fingerprint !== (e.fingerprint ?? "")) { // old version: replaced only once the new one is here
+      if (canMake(d.url) || (e.bytes ?? entry.bytes) <= SMALL_BYTES) {
+        const got = await newerFile(d);
+        if (got.file) await putFile(d, got.file, e.fingerprint ?? "", keep);
+        else {
+          e.fingerprint = entry.fingerprint;
+          if (!canMake(d.url)) e.bytes = entry.bytes;
+          wf.refs[p].fingerprint = refFingerprint(e);
+          log("WARN", "data", `'${d.name}' has newer figures at its source, but ${got.late ? "they have not arrived yet; a next run uses them" : `they could not be fetched (${got.error})`}. This run uses the local copy of ${copyDate(entry)}.`);
+        }
+      } else await S.cache.drop(d.url);
+    }
+    const madeHere = isMade(d.url); // answers turned into one file in this page
     // One copy at a time, and never a file that another read is still writing: a read
     // started while it is being made waits first (it read a half-written CSV, "no
     // complete header line", in the wizard test of 2026-12-19).
@@ -3952,15 +4033,13 @@ async function prepareRun(wf, { quiet = false } = {}) {
     if (!f && madeHere) { // CBS (cbs.js), JSON-stat (jsonstat.js) or the World Bank (worldbank.js): turned into one long CSV here
       let done; (S.cbsBusy ??= {})[d.url] = new Promise((r) => (done = r));
       try {
-      const js = isJsonStat(d.url) ? jsRefOf(d.url) : null, paged = isPaged(d.url), wb = isWorldBank(d.url), who = wb ? "the World Bank" : paged ? hostOf(d.url) : js ? JSONSTAT_OFFICES[js.office].name : "CBS";
+      const who = makerOf(d.url);
       log("INFO", "data", `Fetching '${d.name}' from ${who}…`);
-      const got = await (paged ? fetchPages(d.url, getSourceJSON, { onPage: (n, rows) => { $("run-state").textContent = `fetching ${d.name}: page ${n}, ${rows.toLocaleString("en")} records`; } }).then((x) => ({ csv: x.json, rows: x.rows, version: null, file: `${d.name}.json`, type: "application/json" }))
-        : js ? getSourceJSON(d.url.split("#")[0]).then((x) => { const r = jsToCsv(x); return { ...r, version: r.version ? `jsonstat:${js.office}:${js.table}:${r.version}` : null }; }) : wb ? wbFetchCsv(d.url, getSourceJSON) : cbsFetchCsv(d.url, getSourceJSON))
-        .catch((err) => { throw Object.assign(new Error(`data '${d.name}': ${err.message}`), { blocked: err.kind === "blocked" ? d.name : undefined }); });
-      const put = await S.cache.put(d.url, new File([got.csv], got.file ?? `${wb ? wbRefOf(d.url).indicator : (js ?? cbsRefOf(d.url)).table}.csv`, { type: got.type ?? "text/csv" }), { fingerprint: e.fingerprint || got.version || "", keep });
+      const got = await makeFile(d).catch((err) => { throw Object.assign(new Error(`data '${d.name}': ${err.message}`), { blocked: err.kind === "blocked" ? d.name : undefined }); });
+      const put = await S.cache.put(d.url, got.file, { fingerprint: e.fingerprint || got.version || "", keep });
       if (!put.ok) throw new Error(`data '${d.name}': ${put.reason}`);
       if (!e.fingerprint && put.fingerprint) { e.fingerprint = put.fingerprint; changed = true; }
-      log("INFO", "data", `'${d.name}': ${got.rows.toLocaleString("en")} ${paged ? "records" : "figures"} from ${who}, kept on this computer.`);
+      log("INFO", "data", `'${d.name}': ${got.rows.toLocaleString("en")} ${isPaged(d.url) ? "records" : "figures"} from ${who}, kept on this computer.`);
       f = await S.cache.file(d.url);
       } finally { done(); delete S.cbsBusy[d.url]; }
     }
@@ -3969,7 +4048,7 @@ async function prepareRun(wf, { quiet = false } = {}) {
     if (!f && !madeHere && ((e.bytes ?? Infinity) <= SMALL_BYTES || isSdmx(d.url) || !Number.isInteger(e.bytes))) {
       log("INFO", "data", `Copying '${d.name}'${Number.isInteger(e.bytes) ? ` (${fmtBytes(e.bytes)})` : ""} to this computer…`);
       const q = request(d.url);
-      const got = await S.cache.store(d.url, { fingerprint: e.fingerprint, bytes: isSdmx(d.url) ? undefined : e.bytes, keep, fetchURL: q.url, init: q.init });
+      const got = await S.cache.store(d.url, { fingerprint: e.fingerprint, bytes: isSdmx(d.url) ? undefined : e.bytes, keep, fetchURL: q.url, init: q.init, stated: /^sdmx:/.test(e.fingerprint ?? "") });
       if (!got.ok && got.network) {
         const x = explainFetch(null, { url: d.url, online: navigator.onLine });
         throw Object.assign(new Error(`data '${d.name}': ${x.message}`), { blocked: d.name });

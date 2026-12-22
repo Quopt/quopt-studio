@@ -42,6 +42,7 @@ export async function openCache() {
     try {
       index = JSON.parse(await (await (await dir.getFileHandle(INDEX)).getFile()).text()).entries ?? {};
     } catch { /* first use */ }
+    for (const e of Object.values(index)) if (e.before) { await dir.removeEntry(e.before).catch(() => {}); delete e.before; }
     return new DataCache(dir, index);
   } catch {
     return null;
@@ -98,6 +99,7 @@ export class DataCache {
 
   async #removeFile(e) {
     if (e?.file) await this.dir.removeEntry(e.file).catch(() => {});
+    if (e?.before) await this.dir.removeEntry(e.before).catch(() => {});
   }
 
   async #forget(url, evicted) {
@@ -111,6 +113,13 @@ export class DataCache {
 
   async drop(url) {
     return this.#forget(url, false);
+  }
+
+  // The source was asked again and still gives the same answer.
+  async checked(url) {
+    if (!this.index[url]) return;
+    this.index[url].checkedAt = Date.now();
+    await this.#save();
   }
 
   async pin(url, on) {
@@ -132,7 +141,7 @@ export class DataCache {
     return this.busy.get(url);
   }
 
-  async #store(url, { fingerprint = "", bytes, keep = new Set(), onProgress = () => {}, fetchURL, init = {} } = {}) {
+  async #store(url, { fingerprint = "", bytes, keep = new Set(), onProgress = () => {}, fetchURL, init = {}, stated = false } = {}) {
     const need = Number.isInteger(bytes) ? bytes : 0;
     const { usage, quota } = await this.usage();
     const keepAll = new Set([...keep, url]);
@@ -166,7 +175,7 @@ export class DataCache {
       await w.close();
       w = null;
       if (need && done !== need) throw new Error(`got ${done} bytes, expected ${need}`);
-      const got = versionOf(r.headers);
+      const got = stated ? "" : versionOf(r.headers); // the source stated its version elsewhere (source-version.js)
       await this.#removeFile(old);
       this.index[url] = { key: url, file, bytes: done, fingerprint: got || fingerprint, stored: true, evicted: false,
         pinned: old?.pinned ?? false, lastUsed: Date.now(), storedAt: Date.now() };
@@ -181,7 +190,9 @@ export class DataCache {
 
   // A file the person downloaded from the source themselves (A9b, a host
   // without CORS): kept as the local copy of url, as if it had been fetched.
-  async put(url, blob, { fingerprint = "", keep = new Set() } = {}) {
+  // linger: a run may still be reading the old copy, so its file stays until the
+  // copy is replaced again, dropped, or the app is opened again.
+  async put(url, blob, { fingerprint = "", keep = new Set(), linger = false } = {}) {
     const { usage, quota } = await this.usage();
     const plan = planEviction(this.entries(), blob.size, quota ? quota - usage : Infinity, new Set([...keep, url]));
     if (!plan.ok) return { ok: false, evicted: [], reason: "not enough browser storage for this file" };
@@ -190,10 +201,11 @@ export class DataCache {
     const w = await (await this.dir.getFileHandle(file, { create: true })).createWritable();
     await w.write(blob);
     await w.close();
-    await this.#removeFile(old?.file === file ? null : old);
+    const before = linger && old?.stored ? old.file : null;
+    await this.#removeFile(before ? { file: old.before } : old?.file === file ? null : old);
     const fp = fingerprint || `dropped:${blob.size}:${blob.lastModified ?? ""}`;
     this.index[url] = { key: url, file, bytes: blob.size, fingerprint: fp, stored: true, evicted: false, pinned: old?.pinned ?? false,
-      lastUsed: Date.now(), storedAt: Date.now(), dropped: true };
+      lastUsed: Date.now(), storedAt: Date.now(), dropped: true, ...(before ? { before } : {}) };
     await this.#save();
     return { ok: true, evicted: plan.evict, fingerprint: fp, bytes: blob.size };
   }
