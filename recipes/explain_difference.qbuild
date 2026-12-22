@@ -1,0 +1,114 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "explain_difference",
+  "version": 1,
+  "title": "Explain a difference",
+  "goal": "Split the difference between budget and actual, or between two periods, into the parts that made it, with a waterfall chart.",
+  "group": "Combine and report",
+  "words": ["explain", "difference", "budget", "actual", "variance", "why", "waterfall", "compare periods", "plan", "verschil", "verklaren", "begroting", "realisatie", "afwijking", "waarom", "waterval"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "data",
+      "title": "Your data",
+      "columns": [
+        { "role": "value", "title": "Number to explain (the actual)", "type": "number", "fallback": true, "hints": ["actual", "actuals", "realisation", "realisatie", "werkelijk", "werkelijke kosten", "amount", "revenue", "total", "sales", "value", "price", "turnover", "bedrag", "omzet", "totaal", "prijs"] },
+        { "role": "part", "title": "Split by", "distinct": [2, 200], "type": "text", "fallback": true, "hints": ["department", "category", "product", "region", "account", "cost centre", "segment", "afdeling", "categorie", "kostenplaats", "regio", "rekening"] },
+        { "role": "before", "title": "Number to compare with (the budget)", "optional": true, "type": "number", "hints": ["budget", "plan", "planned", "target", "forecast", "begroting", "begroot", "prior"] },
+        { "role": "by", "title": "Or: the column with the periods", "optional": true, "distinct": [2, 60], "hints": ["year", "period", "month", "quarter", "version", "scenario", "jaar", "periode", "maand"] }
+      ]
+    }
+  ],
+  "options": [
+    { "id": "from", "title": "From", "type": "value", "of": "data.by", "pick": "first" },
+    { "id": "to", "title": "To", "type": "value", "of": "data.by", "pick": "last" },
+    { "id": "export", "title": "Export the result to Excel", "type": "yesno", "default": false }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which data?", "card": { "in": "Your tables.", "does": "You choose the table with the numbers.", "out": "{data:data}." } },
+    {
+      "type": "ask",
+      "ask": "roles",
+      "title": "What do you compare?",
+      "card": { "in": "The columns of {data:data}.", "does": "Two ways: the budget is a column of its own, or there is a column with the periods. Without either you see how the total is made up.", "out": "{col:data.value} split by {col:data.part}." }
+    },
+    {
+      "type": "ask",
+      "ask": "options",
+      "options": ["from", "to"],
+      "if": "has:data.by and !has:data.before",
+      "title": "Which two periods?",
+      "card": { "in": "The values of {col:data.by}.", "does": "You choose the two to compare.", "out": "From {opt:from} to {opt:to}." }
+    },
+    { "type": "ask", "ask": "options", "options": ["export"], "title": "What do you want to keep?", "card": { "in": "The explanation.", "does": "You choose whether to export it.", "out": "Export: {opt:export}." } },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds steps that split the difference by {col:data.part} and draw it.", "out": "The difference per part, which add up exactly." },
+      "pipeline": [
+        {
+          "id": "both",
+          "module": "data.unpivot",
+          "title": "Put both numbers under each other",
+          "if": "has:data.before",
+          "inputs": { "data": "@data" },
+          "params": { "keep": ["{col:data.part}"], "columns": ["{col:data.before}", "{col:data.value}"], "key_name": "which", "value_name": "amount" }
+        },
+        {
+          "id": "why",
+          "module": "stats.explain_contribution",
+          "title": "Explain the difference",
+          "if": "has:data.before",
+          "inputs": { "data": "both.data" },
+          "params": { "value": "amount", "parts": "{col:data.part}", "by": "which", "from": "{col:data.before}", "to": "{col:data.value}" }
+        },
+        {
+          "id": "why_periods",
+          "module": "stats.explain_contribution",
+          "title": "Explain the change",
+          "if": "has:data.by and !has:data.before",
+          "inputs": { "data": "@data" },
+          "params": { "value": "{col:data.value}", "parts": "{col:data.part}", "by": "{col:data.by}", "from": "{opt:from}", "to": "{opt:to}" }
+        },
+        {
+          "id": "made_of",
+          "module": "stats.explain_contribution",
+          "title": "What the total is made of",
+          "if": "!has:data.by and !has:data.before",
+          "inputs": { "data": "@data" },
+          "params": { "value": "{col:data.value}", "parts": "{col:data.part}" }
+        },
+        { "id": "in_words", "module": "viz.table", "title": "In words", "inputs": { "data": "why.text|why_periods.text|made_of.text" }, "params": {} },
+        { "id": "parts_table", "module": "viz.table", "title": "The parts", "inputs": { "data": "why.contributions|why_periods.contributions|made_of.contributions" }, "params": { "max_rows": 500 } },
+        {
+          "id": "waterfall",
+          "module": "viz.chart",
+          "title": "Waterfall of the difference",
+          "inputs": { "data": "why.contributions|why_periods.contributions" },
+          "params": { "x": "part", "type": "waterfall", "primary": ["change"], "total": true, "title": "What made the difference in {col:data.value}" }
+        },
+        {
+          "id": "made_of_chart",
+          "module": "viz.chart",
+          "title": "What the total is made of",
+          "inputs": { "data": "made_of.contributions" },
+          "params": { "x": "part", "type": "bar", "primary": ["value"], "title": "{col:data.value} by {col:data.part}" }
+        },
+        {
+          "id": "export_difference",
+          "module": "out.export",
+          "title": "Export the explanation",
+          "if": "opt:export",
+          "inputs": { "data": "why.contributions|why_periods.contributions|made_of.contributions" },
+          "params": { "format": "xlsx", "filename": "difference", "sheet": "Difference" }
+        }
+      ]
+    },
+    {
+      "type": "run",
+      "title": "Run and look at the result",
+      "card": { "in": "{data:data}.", "does": "Runs the pipeline. The largest part comes first.", "out": "The text and the table say which {col:data.part} made the difference." }
+    }
+  ]
+}

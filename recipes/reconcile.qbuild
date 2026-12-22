@@ -1,0 +1,106 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "reconcile",
+  "version": 1,
+  "title": "Reconcile two lists",
+  "goal": "Compare two administrations by reference: what is the same, which amounts differ, and what is only in one of the two.",
+  "group": "Check and find unusual records",
+  "words": ["reconcile", "reconciliation", "compare two lists", "differences between two lists", "bank statement", "ledger", "only in one list", "afstemmen", "aansluiten", "aansluiting", "twee lijsten vergelijken", "bankafschrift", "grootboek"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "ours",
+      "title": "First list (for example the ledger)",
+      "columns": [
+        { "role": "key", "title": "Reference", "refers": "theirs.key", "hints": ["reference", "invoice", "invoice number", "order id", "payment reference", "document", "id", "number", "nr", "code", "factuurnummer", "referentie", "kenmerk", "boekstuk"] },
+        { "role": "amount", "title": "Amount", "type": "number", "fallback": true, "hints": ["amount", "revenue", "total", "sales", "value", "price", "turnover", "bedrag", "omzet", "totaal", "prijs"] }
+      ]
+    },
+    {
+      "role": "theirs",
+      "title": "Second list (for example the bank)",
+      "columns": [
+        { "role": "key", "title": "Reference", "hints": ["reference", "invoice", "invoice number", "order id", "payment reference", "document", "id", "number", "nr", "code", "factuurnummer", "referentie", "kenmerk", "boekstuk"] },
+        { "role": "amount", "title": "Amount", "type": "number", "fallback": true, "hints": ["amount", "revenue", "total", "sales", "value", "price", "turnover", "bedrag", "omzet", "totaal", "prijs"] }
+      ]
+    }
+  ],
+  "options": [
+    { "id": "margin", "title": "Amounts are the same up to a difference of", "type": "number", "default": 0.005, "min": 0, "why": "Half a cent, for rounding." },
+    { "id": "export", "title": "Export the result to Excel", "type": "yesno", "default": false }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which two lists?", "card": { "in": "Your tables.", "does": "You choose the two lists to compare.", "out": "{data:ours} against {data:theirs}." } },
+    {
+      "type": "ask",
+      "ask": "roles",
+      "title": "Which reference and which amount?",
+      "card": { "in": "The columns of both lists.", "does": "The reference must be in both lists. Capitals and spaces around it do not count; several rows with one reference are added up.", "out": "{col:ours.key} with {col:theirs.key}; {col:ours.amount} with {col:theirs.amount}." }
+    },
+    { "type": "ask", "ask": "options", "options": ["margin", "export"], "title": "How exact?", "card": { "in": "The two amounts.", "does": "You choose which difference does not matter.", "out": "A margin of {opt:margin}." } },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds steps that add up per reference in both lists, link them and give every reference a status.", "out": "A list of what does not match and a summary." },
+      "pipeline": [
+        { "id": "ours_ref", "module": "data.compute", "title": "Read the reference of {data:ours}", "inputs": { "data": "@ours" }, "params": { "name": "reference", "expr": "upper(trim(text({expr:ours.key})))" } },
+        {
+          "id": "ours_total",
+          "module": "stats.aggregate",
+          "title": "Total per reference in {data:ours}",
+          "inputs": { "data": "ours_ref.data" },
+          "params": { "group_by": ["reference"], "aggregates": [{ "fn": "sum", "column": "{col:ours.amount}", "name": "amount_ours" }, { "fn": "count", "name": "rows_ours" }] }
+        },
+        { "id": "theirs_ref", "module": "data.compute", "title": "Read the reference of {data:theirs}", "inputs": { "data": "@theirs" }, "params": { "name": "reference", "expr": "upper(trim(text({expr:theirs.key})))" } },
+        {
+          "id": "theirs_total",
+          "module": "stats.aggregate",
+          "title": "Total per reference in {data:theirs}",
+          "inputs": { "data": "theirs_ref.data" },
+          "params": { "group_by": ["reference"], "aggregates": [{ "fn": "sum", "column": "{col:theirs.amount}", "name": "amount_theirs" }, { "fn": "count", "name": "rows_theirs" }] }
+        },
+        { "id": "linked", "module": "data.join", "title": "Put the two lists side by side", "inputs": { "left": "ours_total.data", "right": "theirs_total.data" }, "params": { "how": "full", "on": ["reference"] } },
+        { "id": "difference", "module": "data.compute", "title": "Difference", "inputs": { "data": "linked.data" }, "params": { "name": "difference", "expr": "round(coalesce(amount_ours, 0) - coalesce(amount_theirs, 0), 4)" } },
+        {
+          "id": "compared",
+          "module": "data.compute",
+          "title": "Status",
+          "inputs": { "data": "difference.data" },
+          "params": { "name": "status", "expr": "\"only in {data:ours}\" if is_missing(rows_theirs) else (\"only in {data:theirs}\" if is_missing(rows_ours) else (\"the same\" if abs(difference) <= {opt:margin} else \"different amount\"))" }
+        },
+        {
+          "id": "per_status",
+          "module": "stats.aggregate",
+          "title": "Summary per status",
+          "inputs": { "data": "compared.data" },
+          "params": {
+            "group_by": ["status"],
+            "aggregates": [
+              { "fn": "count", "name": "references" },
+              { "fn": "sum", "column": "amount_ours", "name": "amount_ours" },
+              { "fn": "sum", "column": "amount_theirs", "name": "amount_theirs" },
+              { "fn": "sum", "column": "difference", "name": "difference" }
+            ]
+          }
+        },
+        { "id": "per_status_table", "module": "viz.table", "title": "Summary", "inputs": { "data": "per_status.data" }, "params": { "totals": true } },
+        { "id": "open_items", "module": "data.filter", "title": "What does not match", "inputs": { "data": "compared.data" }, "params": { "where": [{ "column": "status", "op": "!=", "value": "the same" }] } },
+        { "id": "open_items_table", "module": "viz.table", "title": "What does not match", "inputs": { "data": "open_items.data" }, "params": { "max_rows": 500 } },
+        {
+          "id": "export_open_items",
+          "module": "out.export",
+          "title": "Export what does not match",
+          "if": "opt:export",
+          "inputs": { "data": "open_items.data" },
+          "params": { "format": "xlsx", "filename": "open_items", "sheet": "Open items" }
+        }
+      ]
+    },
+    {
+      "type": "run",
+      "title": "Run and look at the result",
+      "card": { "in": "{data:ours} and {data:theirs}.", "does": "Runs the pipeline. The summary adds up to the difference between the two totals.", "out": "{rows:compared.data} references, of which {rows:open_items.data} do not match." }
+    }
+  ]
+}

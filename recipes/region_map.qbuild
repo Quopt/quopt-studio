@@ -1,0 +1,118 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "region_map",
+  "version": 1,
+  "title": "Show numbers on a map",
+  "goal": "Colour municipalities, provinces, COROP regions or countries by a number.",
+  "group": "Combine and report",
+  "words": ["map", "on a map", "choropleth", "region", "municipality", "province", "country", "kaart", "op de kaart", "gemeente", "gemeenten", "provincie", "landen"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "data",
+      "title": "Your data",
+      "columns": [
+        { "role": "region", "title": "Region", "hints": ["municipality", "gemeente", "region", "regio", "province", "provincie", "country", "land", "corop", "gm code", "geo", "gemeentecode"] },
+        { "role": "value", "title": "Number to show", "type": "number", "fallback": true, "hints": ["amount", "revenue", "total", "sales", "value", "price", "turnover", "bedrag", "omzet", "totaal", "prijs", "population", "rate", "percentage", "share", "number", "aantal", "inwoners"] }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "id": "level",
+      "title": "What are the regions?",
+      "type": "choice",
+      "default": "municipality",
+      "choices": [
+        { "value": "municipality", "title": "Dutch municipalities" },
+        { "value": "province", "title": "Dutch provinces" },
+        { "value": "corop", "title": "Dutch COROP regions" },
+        { "value": "country", "title": "Countries" }
+      ],
+      "guess": {
+        "of": "data.region",
+        "rules": [
+          { "pattern": "^(groningen|frysl.n|friesland|drenthe|overijssel|flevoland|gelderland|utrecht|noord-holland|zuid-holland|zeeland|noord-brabant|limburg)$", "value": "province" },
+          { "pattern": "^PV ?\\d{1,2}$", "value": "province" },
+          { "pattern": "^CR ?\\d{1,2}$", "value": "corop" },
+          { "pattern": "^([A-Z]{2,3}|netherlands|the netherlands|belgium|germany|france|spain|italy|austria|denmark|sweden|norway|finland|poland|portugal|ireland|greece|switzerland|united kingdom|united states|luxembourg|czechia|hungary)$", "value": "country" },
+          { "value": "municipality" }
+        ]
+      }
+    },
+    {
+      "id": "fn",
+      "title": "A region with several rows",
+      "type": "choice",
+      "default": "sum",
+      "choices": [{ "value": "sum", "title": "Add up" }, { "value": "mean", "title": "Take the average" }],
+      "why": "For a rate or a percentage: the average."
+    },
+    {
+      "id": "year",
+      "title": "Municipal borders of",
+      "type": "choice",
+      "default": "2025",
+      "choices": [{ "value": "2024", "title": "2024" }, { "value": "2025", "title": "2025" }, { "value": "2026", "title": "2026" }],
+      "if": "!opt:level=country"
+    },
+    { "id": "area", "title": "Part of the world", "type": "choice", "default": "europe", "choices": [{ "value": "europe", "title": "Europe" }, { "value": "world", "title": "The whole world" }], "if": "opt:level=country" },
+    { "id": "classes", "title": "Number of colours", "type": "number", "default": 5, "min": 2, "max": 9 }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which data?", "card": { "in": "Your tables.", "does": "You choose the table with a region and a number.", "out": "{data:data}." } },
+    {
+      "type": "ask",
+      "ask": "roles",
+      "title": "Which region and which number?",
+      "card": { "in": "The columns of {data:data}.", "does": "A region may be a name (Utrecht), a CBS code (GM0344) or a country code (NL).", "out": "{col:data.value} per {col:data.region}." }
+    },
+    {
+      "type": "ask",
+      "ask": "options",
+      "options": ["level", "fn"],
+      "title": "What are the regions?",
+      "card": { "in": "The values of {col:data.region}.", "does": "You choose the kind of region, and what happens when a region has several rows.", "out": "{opt:level}; several rows: {opt:fn}." }
+    },
+    {
+      "type": "ask",
+      "ask": "options",
+      "options": ["year", "area", "classes"],
+      "title": "How should the map look?",
+      "card": { "in": "{col:data.value} per {opt:level}.", "does": "You choose the borders and the number of colours.", "out": "{opt:classes} colours." }
+    },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds a step that makes one number per region, a map and a table.", "out": "A map you can click." },
+      "pipeline": [
+        {
+          "id": "per_region",
+          "module": "stats.aggregate",
+          "title": "One number per region",
+          "inputs": { "data": "@data" },
+          "params": { "group_by": ["{col:data.region}"], "aggregates": [{ "fn": "{opt:fn}", "column": "{col:data.value}", "name": "{col:data.value}" }] }
+        },
+        {
+          "id": "map",
+          "module": "viz.map",
+          "title": "{col:data.value} on the map",
+          "if": "!opt:level=country",
+          "inputs": { "data": "per_region.data" },
+          "params": { "region": "{col:data.region}", "value": "{col:data.value}", "level": "{opt:level}", "year": "{opt:year}", "n_classes": "{opt:classes}", "title": "{col:data.value}" }
+        },
+        {
+          "id": "world_map",
+          "module": "viz.map",
+          "title": "{col:data.value} on the map",
+          "if": "opt:level=country",
+          "inputs": { "data": "per_region.data" },
+          "params": { "region": "{col:data.region}", "value": "{col:data.value}", "level": "country", "area": "{opt:area}", "n_classes": "{opt:classes}", "title": "{col:data.value}" }
+        },
+        { "id": "regions_table", "module": "viz.table", "title": "The numbers per region", "inputs": { "data": "per_region.data" }, "params": { "max_rows": 500 } }
+      ]
+    },
+    { "type": "run", "title": "Run and look at the result", "card": { "in": "{data:data}.", "does": "Runs the pipeline. A region the map does not know stays grey: check its name.", "out": "{rows:per_region.data} regions." } }
+  ]
+}

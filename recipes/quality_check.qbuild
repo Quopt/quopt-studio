@@ -1,0 +1,91 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "quality_check",
+  "version": 1,
+  "title": "Check the quality of a file",
+  "goal": "Find empty cells, double numbers, wrong e-mail addresses and strange values in a table, with a list of what to correct.",
+  "group": "Clean up data",
+  "words": ["quality", "data quality", "check", "empty", "missing values", "outliers", "errors in a file", "strange values", "kwaliteit", "datakwaliteit", "controleren", "lege cellen", "ontbrekende waarden", "uitschieters", "fouten"],
+  "min_size": "XS",
+  "preview": { "kind": "rows", "table": "data", "text": "Checks all {rows} rows and lists what to correct." },
+  "tables": [
+    {
+      "role": "data",
+      "title": "Your file",
+      "columns": [
+        { "role": "key", "title": "Number that must be unique", "optional": true, "key": true, "hints": ["id", "number", "nr", "code", "key", "nummer", "customer id", "order id"] },
+        { "role": "required", "title": "Columns that may not be empty", "many": true, "shared": true, "default_all": true },
+        { "role": "email", "title": "E-mail address", "optional": true, "shared": true, "type": "text", "hints": ["email", "e-mail", "mail", "e-mailadres"] },
+        { "role": "numbers", "title": "Number columns to check for strange values", "optional": true, "many": true, "shared": true, "type": "number", "default_all": true }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "id": "method",
+      "title": "How far from the rest is strange?",
+      "type": "choice",
+      "default": "iqr",
+      "choices": [{ "value": "iqr", "title": "Outside the usual range (box plot rule)" }, { "value": "mad", "title": "Far from the middle (robust, stricter)" }, { "value": "zscore", "title": "More than 3 standard deviations" }]
+    },
+    { "id": "repeats", "title": "Look for rows that are exactly the same", "type": "yesno", "default": true },
+    { "id": "export", "title": "Export the list of problems", "type": "yesno", "default": false }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which file?", "card": { "in": "Your tables.", "does": "You choose the file to check.", "out": "{data:data}." } },
+    {
+      "type": "ask",
+      "ask": "roles",
+      "title": "What must be right?",
+      "card": { "in": "The columns of {data:data}.", "does": "You choose which column must be unique, which may not be empty and which numbers to check.", "out": "Unique: {col:data.key}; filled: {col:data.required}." }
+    },
+    {
+      "type": "ask",
+      "ask": "options",
+      "options": ["method", "repeats", "export"],
+      "title": "How strict?",
+      "card": { "in": "The columns to check.", "does": "You choose when a number is strange. A strange value is not always wrong: look at it first.", "out": "Rule for strange values: {opt:method}." }
+    },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds steps that check every rule, look for strange numbers and list each problem with its row.", "out": "A pipeline you can run on every new file." },
+      "pipeline": [
+        {
+          "id": "checked",
+          "module": "data.validate",
+          "title": "Check the rules",
+          "inputs": { "data": "@data" },
+          "params": {
+            "rules": [
+              { "if": "has:data.key", "column": "{col:data.key}", "rule": "unique" },
+              { "$each": "{col:data.required}", "do": { "column": "{item}", "rule": "not_empty" } },
+              { "if": "has:data.email", "column": "{col:data.email}", "rule": "pattern", "value": "[^@ ]+@[^@ ]+[.][A-Za-z]+" }
+            ]
+          }
+        },
+        { "id": "summary_table", "module": "viz.table", "title": "Problems per rule", "inputs": { "data": "checked.summary" }, "params": {} },
+        { "id": "issues_table", "module": "viz.table", "title": "Rows to correct", "inputs": { "data": "checked.issues" }, "params": { "max_rows": 500 } },
+        {
+          "id": "strange",
+          "module": "stats.outliers",
+          "title": "Find strange values",
+          "if": "has:data.numbers",
+          "inputs": { "data": "@data" },
+          "params": { "columns": "{col:data.numbers}", "method": "{opt:method}", "action": "flag" }
+        },
+        { "id": "strange_table", "module": "viz.table", "title": "Strange values", "inputs": { "data": "strange.outliers" }, "params": { "max_rows": 500 } },
+        { "id": "numbers_overview", "module": "stats.describe", "title": "The numbers at a glance", "if": "has:data.numbers", "inputs": { "data": "@data" }, "params": { "columns": "{col:data.numbers}" } },
+        { "id": "repeated", "module": "data.dedupe", "title": "Find rows that are the same", "if": "opt:repeats", "inputs": { "data": "@data" }, "params": { "columns": "{columns:data}", "match": "exact", "keep": "first" } },
+        { "id": "repeated_table", "module": "viz.table", "title": "Rows that are the same", "inputs": { "data": "repeated.groups" }, "params": { "max_rows": 500 } },
+        { "id": "export_problems", "module": "out.export", "title": "Export the problems", "if": "opt:export", "inputs": { "data": "checked.issues" }, "params": { "format": "xlsx", "filename": "problems", "sheet": "Problems" } }
+      ]
+    },
+    {
+      "type": "run",
+      "title": "Run and look at the result",
+      "card": { "in": "{data:data}.", "does": "Runs the pipeline. Every problem is listed with its row and its rule.", "out": "{rows:checked.issues} problems with the rules; {rows:strange.outliers} strange values; {rows:repeated.groups} rows that repeat." }
+    }
+  ]
+}

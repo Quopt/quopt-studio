@@ -1,0 +1,86 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "match_names",
+  "version": 1,
+  "title": "Match names that are spelled differently",
+  "goal": "Link two lists by a name that is not written the same in both, such as Jansen B.V. and Janssen BV, and see which names have no match.",
+  "group": "Clean up data",
+  "words": ["match names", "fuzzy", "fuzzy match", "spelling", "similar names", "link names", "different spelling", "namen koppelen", "schrijfwijze", "spelfouten", "namen vergelijken"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "left",
+      "title": "List to complete",
+      "columns": [{ "role": "name", "title": "Name", "type": "text", "hints": ["name", "company", "company name", "customer name", "naam", "bedrijf", "bedrijfsnaam", "klantnaam", "organisation", "supplier", "leverancier"] }]
+    },
+    {
+      "role": "right",
+      "title": "List to look in",
+      "columns": [{ "role": "name", "title": "Name", "type": "text", "hints": ["name", "company", "company name", "customer name", "naam", "bedrijf", "bedrijfsnaam", "klantnaam", "organisation", "supplier", "leverancier"] }]
+    }
+  ],
+  "options": [
+    {
+      "id": "method",
+      "title": "How do the names differ?",
+      "type": "choice",
+      "default": "jaro_winkler",
+      "choices": [{ "value": "jaro_winkler", "title": "Typing errors and short forms" }, { "value": "token_set", "title": "Other word order or extra words" }]
+    },
+    { "id": "threshold", "title": "Similarity needed (0.5 to 1)", "type": "number", "default": 0.9, "min": 0.5, "max": 1, "why": "Lower finds more, but also wrong pairs. Check the pairs just above the limit." },
+    { "id": "export", "title": "Export the result to Excel", "type": "yesno", "default": false }
+  ],
+  "steps": [
+    {
+      "type": "ask",
+      "ask": "data",
+      "title": "Which two lists?",
+      "card": { "in": "Your tables.", "does": "You choose the list to complete and the list to look the names up in.", "out": "{data:left} completed from {data:right}." }
+    },
+    {
+      "type": "ask",
+      "ask": "roles",
+      "title": "Which names?",
+      "card": { "in": "The columns of both lists.", "does": "You choose the column with the name in each list.", "out": "{col:left.name} is looked up in {col:right.name}." }
+    },
+    {
+      "type": "ask",
+      "ask": "options",
+      "options": ["method", "threshold", "export"],
+      "title": "How alike?",
+      "card": { "in": "The two names.", "does": "Capitals, accents, dots and words like BV and Ltd do not count.", "out": "A match from {opt:threshold}." }
+    },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds a step that gives every name its best match, a list of the pairs to check, and the names without a match.", "out": "A linked table, the pairs with their similarity, and what is left." },
+      "pipeline": [
+        {
+          "id": "matched",
+          "module": "data.fuzzy_join",
+          "title": "Match the names",
+          "inputs": { "left": "@left", "right": "@right" },
+          "params": { "left_key": "{col:left.name}", "right_key": "{col:right.name}", "method": "{opt:method}", "threshold": "{opt:threshold}", "how": "left", "ignore_words": ["bv", "b", "v", "nv", "n", "vof", "gmbh", "ltd", "inc", "llc", "plc", "sa", "the", "de", "het"] }
+        },
+        { "id": "pairs_table", "module": "viz.table", "title": "Pairs to check", "inputs": { "data": "matched.matches" }, "params": { "max_rows": 500 } },
+        { "id": "no_match", "module": "data.filter", "title": "Names without a match", "inputs": { "data": "matched.data" }, "params": { "where": [{ "column": "similarity", "op": "is_missing" }] } },
+        { "id": "no_match_table", "module": "viz.table", "title": "Names without a match", "inputs": { "data": "no_match.data" }, "params": { "max_rows": 500 } },
+        { "id": "matched_table", "module": "viz.table", "title": "The linked list", "inputs": { "data": "matched.data" }, "params": { "max_rows": 500 } },
+        {
+          "id": "export_matched_names",
+          "module": "out.export",
+          "title": "Export the linked list",
+          "if": "opt:export",
+          "inputs": { "data": "matched.data" },
+          "params": { "format": "xlsx", "filename": "matched_names", "sheet": "Matched" }
+        }
+      ]
+    },
+    {
+      "type": "run",
+      "title": "Run and check the pairs",
+      "card": { "in": "{data:left} and {data:right}.", "does": "Runs the pipeline. Look at the pairs: is each really the same? If not, raise the similarity.", "out": "{rows:matched.matches} pairs; {rows:no_match.data} names without a match." }
+    }
+  ]
+}

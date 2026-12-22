@@ -1,0 +1,81 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "stack_files",
+  "version": 1,
+  "title": "Put files under each other",
+  "goal": "Make one table of files with the same columns (a file per month or per branch) and keep which file a row came from.",
+  "group": "Clean up data",
+  "words": ["stack", "append", "merge files", "one file", "same columns", "monthly files", "combine files", "samenvoegen", "onder elkaar", "bestanden samenvoegen", "maandbestanden", "stapelen"],
+  "min_size": "XS",
+  "tables": [
+    { "role": "file1", "title": "First file", "any_columns": true },
+    { "role": "file2", "title": "Second file", "any_columns": true, "same_columns_as": "file1" },
+    { "role": "file3", "title": "Third file", "optional": true, "any_columns": true, "same_columns_as": "file1" },
+    { "role": "file4", "title": "Fourth file", "optional": true, "any_columns": true, "same_columns_as": "file1" },
+    { "role": "file5", "title": "Fifth file", "optional": true, "any_columns": true, "same_columns_as": "file1" }
+  ],
+  "options": [
+    { "id": "source", "title": "Name of the column that says which file a row came from", "type": "text", "default": "file" },
+    { "id": "unique", "title": "Remove rows that are exactly the same", "type": "yesno", "default": false, "why": "Only the rows that are equal in every column, the file name too, go." },
+    { "id": "export", "title": "Export the table to Excel", "type": "yesno", "default": false }
+  ],
+  "steps": [
+    {
+      "type": "ask",
+      "ask": "data",
+      "title": "Which files?",
+      "card": { "in": "Your tables.", "does": "You choose the files to put under each other, in order. Columns are matched by name; a column that a file does not have stays empty.", "out": "{data:file1} and {data:file2}, and the others you choose." }
+    },
+    {
+      "type": "ask",
+      "ask": "options",
+      "options": ["source", "unique", "export"],
+      "title": "What do you want to keep?",
+      "card": { "in": "The files you chose.", "does": "A new column says which file a row came from.", "out": "The file in column {opt:source}." }
+    },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds a step that puts the files under each other and a count of the rows per file.", "out": "One table for the rest of your pipeline." },
+      "pipeline": [
+        {
+          "id": "stacked",
+          "module": "data.stack",
+          "title": "Put the files under each other",
+          "inputs": { "data": "@file1", "data2": "@file2", "data3": "@file3?", "data4": "@file4?", "data5": "@file5?" },
+          "params": {
+            "match": "name",
+            "source_column": "{opt:source}",
+            "sources": [
+              "{data:file1}",
+              "{data:file2}",
+              { "if": "has:file3", "$each": "{data:file3}", "do": "{item}" },
+              { "if": "has:file4", "$each": "{data:file4}", "do": "{item}" },
+              { "if": "has:file5", "$each": "{data:file5}", "do": "{item}" }
+            ]
+          }
+        },
+        { "id": "unique_rows", "module": "data.distinct", "title": "Remove rows that are the same", "if": "opt:unique", "inputs": { "data": "stacked.data" }, "params": { "keys": [], "keep": "first" } },
+        { "id": "all_rows", "module": "viz.table", "title": "All rows", "inputs": { "data": "unique_rows.data|stacked.data" }, "params": { "max_rows": 500 } },
+        {
+          "id": "per_file",
+          "module": "stats.aggregate",
+          "title": "Rows per file",
+          "inputs": { "data": "unique_rows.data|stacked.data" },
+          "params": { "group_by": ["{opt:source}"], "aggregates": [{ "fn": "count", "name": "rows" }] }
+        },
+        { "id": "per_file_table", "module": "viz.table", "title": "Rows per file", "inputs": { "data": "per_file.data" }, "params": { "totals": true } },
+        {
+          "id": "export_all_files",
+          "module": "out.export",
+          "title": "Export the table",
+          "if": "opt:export",
+          "inputs": { "data": "unique_rows.data|stacked.data" },
+          "params": { "format": "xlsx", "filename": "all_files", "sheet": "All rows" }
+        }
+      ]
+    },
+    { "type": "run", "title": "Run and look at the result", "card": { "in": "{data:file1}, {data:file2} and the others.", "does": "Runs the pipeline.", "out": "{rows:stacked.data} rows from {rows:per_file.data} files." } }
+  ]
+}

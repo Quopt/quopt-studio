@@ -1,0 +1,133 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "paid_twice",
+  "version": 1,
+  "title": "Find invoices paid twice",
+  "goal": "Find the same invoice twice, also when its number is written differently, and the same amount to the same supplier shortly after each other.",
+  "group": "Check and find unusual records",
+  "words": ["paid twice", "double payment", "duplicate invoice", "duplicate payments", "invoices", "dubbel betaald", "dubbele betaling", "dubbele facturen", "facturen", "leverancier"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "data",
+      "title": "Invoices or payments",
+      "columns": [
+        { "role": "invoice", "title": "Invoice number", "hints": ["invoice", "invoice number", "invoice no", "invoice id", "factuur", "factuurnummer", "document", "reference"] },
+        { "role": "supplier", "title": "Supplier", "hints": ["supplier", "supplier name", "vendor", "creditor", "leverancier", "crediteur", "payee", "company"] },
+        { "role": "amount", "title": "Amount", "type": "number", "hints": ["amount", "revenue", "total", "sales", "value", "price", "turnover", "bedrag", "omzet", "totaal", "prijs"] },
+        { "role": "date", "title": "Date", "optional": true, "type": "date", "hints": ["payment date", "invoice date", "date", "betaaldatum", "factuurdatum", "datum"] }
+      ]
+    }
+  ],
+  "options": [
+    { "id": "days", "title": "The same amount within how many days is suspicious?", "type": "number", "default": 14, "min": 0, "max": 366, "if": "has:data.date", "why": "0 switches this check off." },
+    { "id": "export", "title": "Export the result to Excel", "type": "yesno", "default": false }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which list?", "card": { "in": "Your tables.", "does": "You choose the list with invoices or payments.", "out": "{data:data}." } },
+    {
+      "type": "ask",
+      "ask": "roles",
+      "title": "Which columns?",
+      "card": { "in": "The columns of {data:data}.", "does": "An invoice is the same when the supplier, the amount and the number are the same. Dots, dashes, spaces and capitals in the number do not count.", "out": "{col:data.invoice} of {col:data.supplier}, {col:data.amount}." }
+    },
+    {
+      "type": "ask",
+      "ask": "options",
+      "options": ["days", "export"],
+      "title": "How strict?",
+      "card": { "in": "The list.", "does": "With a date, the same amount to the same supplier within a few days is reported too.", "out": "Within {opt:days} days." }
+    },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds steps that number the payments of the same invoice, look at the days between equal amounts and flag what looks double.", "out": "A list of suspicious payments with the reason, next to the payment they repeat." },
+      "pipeline": [
+        { "id": "invoice_text", "module": "data.compute", "title": "Invoice number as text", "inputs": { "data": "@data" }, "params": { "name": "invoice_key", "expr": "upper(trim(text({expr:data.invoice})))" } },
+        {
+          "id": "invoice_clean",
+          "module": "data.text",
+          "title": "Leave out dots, dashes and spaces",
+          "inputs": { "data": "invoice_text.data" },
+          "params": { "column": "invoice_key", "operation": "replace", "regex": true, "find": "[^A-Z0-9]", "replace_with": "" }
+        },
+        { "id": "dated", "module": "data.dates", "title": "Read the dates", "if": "has:data.date", "inputs": { "data": "invoice_clean.data" }, "params": { "column": "{col:data.date}", "parts": ["date"], "prefix": "clean_" } },
+        { "id": "day_zero", "module": "data.compute", "title": "A day to count from", "inputs": { "data": "dated.data" }, "params": { "name": "day_zero", "expr": "\"2000-01-01\"" } },
+        { "id": "day_number", "module": "data.dates", "title": "Number of the day", "inputs": { "data": "day_zero.data" }, "params": { "column": "day_zero", "parts": ["date"], "difference_to": "clean_date" } },
+        {
+          "id": "days_apart",
+          "module": "data.window",
+          "title": "Days since the same amount",
+          "inputs": { "data": "day_number.data" },
+          "params": { "order_by": "clean_date", "group_by": ["{col:data.supplier}", "{col:data.amount}"], "column": "days_day_zero_to_clean_date", "function": "change", "size": 1, "into": "days_apart" }
+        },
+        {
+          "id": "numbered",
+          "module": "data.window",
+          "title": "Number the payments of an invoice",
+          "inputs": { "data": "days_apart.data" },
+          "params": { "order_by": "clean_date", "group_by": ["{col:data.supplier}", "{col:data.amount}", "invoice_key"], "function": "row_number", "into": "payment_number" }
+        },
+        {
+          "id": "numbered_plain",
+          "module": "data.window",
+          "title": "Number the payments of an invoice",
+          "if": "!has:data.date",
+          "inputs": { "data": "invoice_clean.data" },
+          "params": { "order_by": "{col:data.amount}", "group_by": ["{col:data.supplier}", "{col:data.amount}", "invoice_key"], "function": "row_number", "into": "payment_number" }
+        },
+        {
+          "id": "tidy",
+          "module": "data.select",
+          "title": "Leave out the helper columns",
+          "inputs": { "data": "numbered.data" },
+          "params": { "columns": [{ "column": "day_zero", "keep": false }, { "column": "day_zero_date", "keep": false }, { "column": "days_day_zero_to_clean_date", "keep": false }] }
+        },
+        {
+          "id": "screened",
+          "module": "data.rules",
+          "title": "Flag what looks double",
+          "inputs": { "data": "tidy.data|numbered_plain.data" },
+          "params": {
+            "min_score": 1,
+            "rules": [
+              { "name": "same_invoice", "when": "payment_number > 1", "weight": 2, "reason": "payment {payment_number} of invoice {{col:data.invoice}}" },
+              { "if": "has:data.date", "name": "same_amount", "when": "days_apart <= {opt:days} and {opt:days} > 0 and payment_number == 1", "weight": 1, "reason": "the same amount to {{col:data.supplier}} {days_apart} days before" }
+            ]
+          }
+        },
+        { "id": "double_table", "module": "viz.table", "title": "Payments that look double", "inputs": { "data": "screened.flagged" }, "params": { "max_rows": 500 } },
+        {
+          "id": "together",
+          "module": "data.join",
+          "title": "With the payments they repeat",
+          "inputs": { "left": "tidy.data|numbered_plain.data", "right": "screened.flagged" },
+          "params": { "how": "semi", "on": ["{col:data.supplier}", "{col:data.amount}"] }
+        },
+        {
+          "id": "together_sorted",
+          "module": "data.sort",
+          "title": "Pairs under each other",
+          "inputs": { "data": "together.data" },
+          "params": { "by": [{ "column": "{col:data.supplier}" }, { "column": "{col:data.amount}", "descending": true }] }
+        },
+        { "id": "together_table", "module": "viz.table", "title": "The pairs under each other", "inputs": { "data": "together_sorted.data" }, "params": { "max_rows": 500 } },
+        { "id": "rules_table", "module": "viz.table", "title": "How often each check fired", "inputs": { "data": "screened.summary" }, "params": {} },
+        {
+          "id": "export_paid_twice",
+          "module": "out.export",
+          "title": "Export the suspicious payments",
+          "if": "opt:export",
+          "inputs": { "data": "screened.flagged" },
+          "params": { "format": "xlsx", "filename": "paid_twice", "sheet": "Paid twice" }
+        }
+      ]
+    },
+    {
+      "type": "run",
+      "title": "Run and look at the result",
+      "card": { "in": "{data:data}.", "does": "Runs the pipeline. The first payment of a pair is not flagged; the second table shows both.", "out": "{rows:screened.flagged} payments that look double." }
+    }
+  ]
+}
