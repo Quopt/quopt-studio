@@ -1110,6 +1110,7 @@ function askCellHTML(c, compactView) {
   const showChart = c.target ? `<a class="small showchart" data-showchart="${c.n}">📈 Show ${esc(c.target.title)} in a chart</a>` : "";
   return `<div class="askq">${objChip(c)}<i>${esc(c.question)}</i></div>
     ${c.status ? `<div class="cstatus small muted"><span class="spin"></span><span class="st">${esc(c.status)}</span></div>` : ""}
+    ${c.lead ? `<div class="ans plain"><p>${terms(c.lead)}</p></div>` : ""}
     ${a ? `<div class="ans"><div class="small muted">${esc(ANSWER_HEAD(a))}</div>${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}${check}</div>` : short ? `<div class="ans plain"><p>${terms(short)}</p></div>` : ""}
     ${!a && c.chain ? `<pre class="chainshort">${esc(c.chain.slice(0, 6).join("\n"))}</pre>` : ""}
     ${list("errs", c.errors)}${result}${showChart}
@@ -1386,6 +1387,28 @@ function agentOn() {
   if (AGENT_PARAM === "0" || !(assistant.gpuInfo?.ok)) return false;
   return AGENT_PARAM === "1" || (TIER[S.size] ?? 1) >= 3;
 }
+// A question that a build recipe answers: the language model chose it, the app fills it
+// in and runs it (after the person allows it) and answers with its own text and tables.
+// The language model words the result only at a size whose explanations are right for at
+// least 95% in test/browser/recipe_ai.mjs; none yet (M: 38 of 57 right). ?recipewords=1
+// turns it on for that test (owner, 2026-12-22).
+const RECIPE_WORDS = new URLSearchParams(location.search).get("recipewords") === "1" ? SIZES : [];
+async function askRecipe(c, q, { recipe, title }) {
+  cellStatus(c, `Building “${title}”…`);
+  let out;
+  try { out = await runIntent("use_recipe", { recipe }, { origin: "assistant", cell: c }); log("INFO", "assistant", `tool use_recipe recipe=${recipe}`); }
+  catch (e) {
+    const msg = String(e?.message ?? e).split("\n")[0];
+    log("INFO", "assistant", `tool use_recipe recipe=${recipe}: ${msg}`);
+    c.text = e?.cause === "refused" ? `The build recipe “${title}” does this. You did not allow it, so nothing was added.` : `The build recipe “${title}” does this, but it could not be built: ${msg}`;
+    c.notes = ["Start your own pipeline on the Model page opens the recipe, so that you can choose the data and the columns yourself."];
+    return;
+  }
+  const tables = Object.fromEntries(Object.entries(out.tables).map(([k, t]) => [k, { columns: t.schema.map((x) => x.name), rows: t.rows, num_rows: t.num_rows }]));
+  if (!RECIPE_WORDS.includes(S.size)) { Object.assign(c, { text: out.text, notes: ["The language model chose this build recipe; the app made the steps and computed the result.", ...out.about], tables }); return; }
+  await askTables(c, q, title, { text: out.text, notes: out.about, tables });
+  if (c.answer) c.lead = out.text;
+}
 // Ask with the tool loop; false when it gave no answer (the routes below then answer).
 async function askAgent(c, q) {
   cellStatus(c, "The language model is choosing tools…");
@@ -1393,7 +1416,11 @@ async function askAgent(c, q) {
   const size = S.size; // S.size changes when the GPU stops
   let a;
   try {
-    a = await assistant.agent(q, { size, tools: loopTools(size), card: workspaceCard(), recent: recentAnswers(),
+    // Data and no pipeline yet: the build recipe for this question, or none (SPEC-006).
+    // A GPU that fails, or another tab that holds the assistant, is for the catch below.
+    const fit = await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
+    if (fit?.recipe) { clearTries(); await askRecipe(c, q, fit); return true; }
+    a = await assistant.agent(q, { size, tools: loopTools(size), card: fit ? `${workspaceCard()}\n${fit.card}` : workspaceCard(), recent: recentAnswers(),
       runTool: (id, args) => { if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c }); },
       onStatus: (x) => cellStatus(c, x),
       onStep: (st) => { log("INFO", "assistant", `tool ${st.tool} ${argLine(st.args)}${st.error ? `: ${st.error}` : ""}`); },
@@ -2092,6 +2119,8 @@ async function ask(q, obj = null) {
       c.answer = await assistant.explain(about, last.ds, last.wf.title ?? "", last.reply.tables, last.wf, { size: S.size, onText: (x) => cellStatus(c, x ? `${x.slice(-160)}` : "The language model is writing…") });
       return;
     }
+    // Tables in the model itself, which this route does not read: say so, not that there are no data.
+    if (!obj && !datasets.length && Object.keys(S.model.data ?? {}).length) { c.text = "The language model gave no usable answer to this question. The model has data but no results yet: ask for an analysis, or choose one with Start your own pipeline on the Model page."; return; }
     const validate = async (wf) => (await ensurePool()).validate(wf);
     const out = await assistant.ask(about, { size: S.size, datasets, modules: S.defs, validate,
       onStatus: (x) => cellStatus(c, x), onText: (x) => cellStatus(c, `The language model is writing… ${x.length} characters`) });

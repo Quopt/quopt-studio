@@ -149,6 +149,8 @@ export function createRecipeUI(host) {
     if (!res) throw new Error("the run failed; read_log says why");
     const results = {};
     for (const [tid, id] of Object.entries(st.built?.ids ?? {})) for (const [k, t] of Object.entries(res.tables ?? {})) if (k.startsWith(`${id}.`)) results[`${tid}.${k.slice(id.length + 1)}`] = t;
+    // A step that works row by row keeps no table: its number of rows, for the texts.
+    for (const [tid, id] of Object.entries(st.built?.ids ?? {})) if (res.samples?.[id]?.num_rows != null) results[`${tid}.data`] ??= { num_rows: res.samples[id].num_rows };
     st.results = results;
     st.run = R.answer(st.r, st.run, null);
     return state();
@@ -180,15 +182,17 @@ export function createRecipeUI(host) {
   const columnsOf = (role) => st.profile?.tables.find((t) => t.name === st.run.answers.tables[role])?.columns.map((c) => c.name) ?? [];
 
   // ------------------------------------------------------------ the language model's jobs
-  async function aiColumns() {
-    const out = await host.aiJson(R.mapColumnsMessages(st.r, st.run, st.profile), R.mapColumnsSchema(st.r, st.run, st.profile));
+  async function aiColumns(text = st.text) {
+    const out = await host.aiJson(R.mapColumnsMessages(st.r, st.run, st.profile, text), R.mapColumnsSchema(st.r, st.run, st.profile));
     const m = R.applyMapping(st.r, st.run, st.profile, out);
     st.run = { ...st.run, answers: { ...st.run.answers, roles: m.roles } };
     return m.changed;
   }
-  async function aiPick(text) {
-    const list = st.recipes.filter((r) => r.kind !== "start");
-    const out = await host.aiJson(R.pickRecipeMessages(list, text), R.pickRecipeSchema(list));
+  const ranked = (sug) => sug.groups.flatMap((g) => g.items).sort((a, b) => (b.fits - a.fits) || (b.open - a.open) || b.score - a.score);
+  async function aiPick(text, sug = st.sug, profile = st.profile) {
+    // Best fit first, as the app ranks them for this data and these words.
+    const list = sug ? ranked(sug).map((x) => x.recipe) : st.recipes.filter((r) => r.kind !== "start");
+    const out = await host.aiJson(R.pickRecipeMessages(list, text, sug ? profile : null), R.pickRecipeSchema(list));
     return out?.recipe && out.recipe !== "none" ? { recipe: out.recipe, why: out.why } : null;
   }
   async function aiRule(text) {
@@ -197,6 +201,73 @@ export function createRecipeUI(host) {
     const bad = R.unknownNames(out.when, cols);
     if (bad.length) throw new Error(`the assistant used ${bad.join(", ")}, which ${bad.length > 1 ? "are not columns" : "is not a column"}; write the condition yourself`);
     return { name: String(out.name).replace(/[^A-Za-z0-9_]+/g, "_").slice(0, 40) || "own_rule", when: out.when, reason: out.reason, weight: 1 };
+  }
+
+  // The recipe for a typed question, chosen as in the window: only while the model has
+  // data and no pipeline yet (then nothing is there to answer from). Returns {recipe}
+  // (null: none does it) with card, the facts for the tool loop; or null when it does
+  // not apply (owner, 2026-12-22).
+  async function chooseFor(text) {
+    const names = dataNames();
+    if (!names.length || names.length > 6 || host.model().pipeline.steps.length) return null;
+    await load();
+    const profile = await profileOf(names);
+    st.asked = text;
+    const pick = await aiPick(text, R.suggest(st.recipes, profile, { text }), profile);
+    return { recipe: pick?.recipe ?? null, title: pick ? recipe(pick.recipe).title : "", card: `Columns: ${profile.tables.map((t) => `${t.name} (${t.columns.slice(0, 12).map((c) => c.name).join(", ")})`).join("; ")}.\nThere is no pipeline yet, so there are no results to read or to run.${pick ? "" : " No build recipe does what is asked."}` };
+  }
+
+  // A whole recipe in one call, for the assistant: the app proposes the data, the
+  // columns and the options, the given ones replace them; then the steps are added
+  // and run. What it cannot fill in is named, and nothing is added (owner, 2026-12-22).
+  async function useRecipe({ recipe: id, data = null, columns = null, options = null } = {}) {
+    await load();
+    const r = recipe(id);
+    if (r.kind === "start") throw new Error("choose one of the recipes; find_recipes lists them");
+    const steps = (r.tables ?? []).some((t) => t.from_step) ? stepTables().map((x) => x.name) : [], names = [...dataNames(), ...steps];
+    if (!names.length) throw new Error("the model has no data yet: add data first");
+    const profile = await profileOf(names);
+    const m = R.matchRecipe(r, profile);
+    const given = data && typeof data === "object" && !Array.isArray(data) ? Object.fromEntries(Object.entries(data).filter(([k, v]) => (r.tables ?? []).some((t) => t.role === k) && names.includes(v))) : {};
+    const tables = { ...m.tables, ...given };
+    const need = (r.tables ?? []).filter((t) => !t.optional);
+    if (need.length === 1 && !tables[need[0].role]) tables[need[0].role] = steps.at(-1) ?? names[0];
+    const lacking = need.filter((t) => !tables[t.role]);
+    if (lacking.length) throw new Error(`“${r.title}” ${names.length < need.length ? `needs ${need.length} tables (${need.map((t) => t.title ?? t.role).join(" and ")}); the model has ${names.length}` : `needs the data for ${lacking.map((t) => t.title ?? t.role).join(" and ")}; give data as {${need.map((t) => `"${t.role}": name`).join(", ")}}`}`);
+    await begin(id);
+    st.profile = profile;
+    const columnsOk = (all) => Object.fromEntries(Object.entries(all ?? {}).filter(([k, v]) => {
+      const cols = profile.tables.find((t) => t.name === tables[k.split(".")[0]])?.columns.map((c) => c.name) ?? [];
+      return [].concat(v ?? []).length && [].concat(v).every((x) => cols.includes(x));
+    }));
+    const missingColumns = () => (r.tables ?? []).filter((t) => tables[t.role]).flatMap((t) => (t.columns ?? []).filter((c) => !c.optional && !st.run.answers.roles[`${t.role}.${c.role}`]?.length).map((c) => ({ key: `${t.role}.${c.role}`, table: tables[t.role], pick: !!c.pick, title: c.title, type: c.type && c.type !== "any" ? ` (${c.type})` : "" })));
+    let asked = false;
+    for (let n = 0, s; n < 12 && (s = R.currentStep(r, st.run)) && s.type === "ask"; n++) {
+      if (s.ask === "data") await reply(tables);
+      else if (s.ask === "roles") {
+        st.run.answers.roles = { ...st.run.answers.roles, ...columnsOk(columns) };
+        // The names say too little: the language model looks at them, as with the button in the window.
+        if (missingColumns().length && R.canAI("map_columns", host.size())) { asked = true; await aiColumns(st.asked).catch((e) => host.log("WARN", "recipe", `the columns were not checked: ${e.message}`)); }
+        const miss = missingColumns();
+        const pick = miss.filter((x) => x.pick);
+        if (pick.length) throw new Error(`“${r.title}”: say which columns to use for ${pick.map((x) => `${x.title.toLowerCase()} (${x.key})`).join(" and ")}; the columns of ${pick[0].table} are ${profile.tables.find((t) => t.name === pick[0].table).columns.map((c) => c.name).join(", ")}. Nothing was added`);
+        if (miss.length) throw new Error(`“${r.title}” needs a column for ${miss.map((x) => `${x.title.toLowerCase()}${x.type} (${x.key})`).join(" and ")}, and ${[...new Set(miss.map((x) => x.table))].join(" and ")} has none that fits. Nothing was added`);
+        await reply(st.run.answers.roles);
+      } else if (s.ask === "options") {
+        const ids = (s.options ?? []).filter((o) => R.holds(r.options.find((x) => x.id === o).if, st.run.answers));
+        await reply(Object.fromEntries(ids.map((o) => [o, options?.[o] ?? st.run.answers.options[o]])));
+      } else await reply(s.ask === "confirm" ? true : []);
+    }
+    await build();
+    await runIt();
+    refresh();
+    // What the recipe shows: the tables its table steps read, in order; else the last result.
+    const shown = st.built.steps.filter((x) => x.module === "viz.table").map((x) => Object.values(x.inputs ?? {})[0]);
+    const res = host.results()?.tables ?? {}, keys = [...new Set([...shown, ...[...st.built.steps].reverse().map((x) => `${x.id}.data`)])].filter((k) => res[k]).slice(0, 2);
+    const cols = Object.entries(st.run.answers.roles).filter(([k]) => !k.endsWith(".*")).map(([k, v]) => `${k.split(".")[1]} = ${[].concat(v).join(", ")}`).join("; ");
+    // What the shown tables are, for who words the result.
+    const about = keys.map((k) => { const x = [...st.built.steps].reverse().find((y) => y.module === "viz.table" && Object.values(y.inputs ?? {})[0] === k) ?? st.built.steps.find((y) => y.id === k.split(".")[0]); return `Table ${k}: ${x?.title ?? k}.`; });
+    return { about: [`${r.title}: ${r.goal}`, ...about], text: `Built and ran “${r.title}”: ${st.built.steps.length} steps added. Columns${asked ? " (chosen by the language model; the person should check them)" : ""}: ${cols}. ${state().card.out}`, tables: Object.fromEntries(keys.map((k) => [k, res[k]])) };
   }
 
   // ------------------------------------------------------------ the window
@@ -449,6 +520,7 @@ export function createRecipeUI(host) {
       refresh();
       return out;
     },
+    use_recipe: (args) => useRecipe(args),
     build_recipe: async () => { const out = await build(); refresh(); return out; },
     rerun_recipe: async () => {
       const rec = host.model().recipe;
@@ -461,5 +533,5 @@ export function createRecipeUI(host) {
     },
   };
 
-  return { open, openCatalogue, load, handlers, state, refresh, recipeTitle: (id) => st.recipes?.find((r) => r.id === id)?.title ?? id };
+  return { open, chooseFor, openCatalogue, load, handlers, state, refresh, recipeTitle: (id) => st.recipes?.find((r) => r.id === id)?.title ?? id };
 }

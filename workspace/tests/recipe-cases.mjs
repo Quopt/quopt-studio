@@ -330,7 +330,7 @@ export const CASES = [
       rows.push(["2026-01-02", 1]); // a month that has only begun
       return { sales: table(["date", "revenue"], rows) };
     },
-    options: { until: "2025-12-31", horizon: 12 },
+    options: { horizon: 12 }, // the proposal leaves out the month that has only begun
     check: (get) => {
       const t = get("coming.data"), v = t.col("revenue");
       assert.deepEqual([t.n, t.col("clean_date")[0], t.col("clean_date")[11]], [12, "2026-01", "2026-12"]);

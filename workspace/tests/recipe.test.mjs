@@ -347,4 +347,22 @@ if (py.status !== 0) {
   assert.deepEqual(pt.rows.at(-1).slice(0, 1), ["Total"]);
 }
 
+// The assistant's columns: a text column is a date only when its values look like one.
+{
+  const r = R.parseRecipe(readFileSync(new URL("../../recipes/forecast_series.qbuild", import.meta.url), "utf8"));
+  const one = (values) => { const p = R.profileData({ t: { columns: ["when", "revenue"], rows: values.map((v, i) => [v, 10 + i]) } }), run = { answers: { tables: { data: "t" }, roles: {} } }; return R.applyMapping(r, run, p, { roles: { "data.date": "when" } }).roles["data.date"]; };
+  assert.equal(one(["tea", "bread", "milk"]), undefined);
+  assert.equal(one(["Jan", "Feb", "Mar"]), "when");
+  assert.equal(one(["week 01", "week 02", "week 03"]), "when");
+}
+// The last complete period: a month that has only begun is left out, a full one is not.
+{
+  const days = (from, n, step = 1) => Array.from({ length: n }, (_, i) => new Date(Date.parse(`${from}T00:00:00Z`) + i * step * 86400000).toISOString().slice(0, 10));
+  assert.equal(R.lastComplete([...days("2025-01-01", 365), "2026-01-01", "2026-01-02"], "month"), "2025-12-31");
+  assert.equal(R.lastComplete(days("2025-01-01", 365), "month"), "2025-12-31");
+  assert.equal(R.lastComplete(days("2025-01-01", 59), "month"), "2025-02-28", "too few periods to judge");
+  assert.equal(R.lastComplete(["2025-01-15", "2025-02-15", "2025-03-15", "2025-04-15"], "month"), "2025-04-15", "one date a month");
+  assert.equal(R.lastComplete(days("2022-01-01", 1200), "year"), "2024-12-31", "April is no whole year");
+  assert.equal(R.lastComplete(days("2025-01-06", 38), "week"), "2025-02-09");
+}
 console.log("recipe.test: ok");

@@ -36,7 +36,7 @@ export const MAX_CHOSEN = 3;
 const CONCEPT_TOOLS = {
   variable: ["read_variable", "list_variables", "read_series", "search_model"],
   step: ["read_step", "find_steps", "remove_step", "move_step", "connect_step", "rename_step", "read_module", "add_step", "set_params", "explain_step_result"],
-  pipeline: ["read_pipeline", "build_pipeline", "read_run", "find_recipes", "start_recipe"],
+  pipeline: ["read_pipeline", "build_pipeline", "read_run", "find_recipes", "use_recipe", "start_recipe"],
   scenario: ["read_scenarios", "compare_scenarios", "create_scenario", "edit_scenario", "run_scenario"],
   variant: ["read_variants", "create_variant", "set_variant_value", "delete_variant"],
   loops: ["read_loops", "why_loops", "why_dominance", "why_loop_score"],

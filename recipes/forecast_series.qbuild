@@ -27,7 +27,7 @@
       "choices": [{ "value": "week", "title": "Week" }, { "value": "month", "title": "Month" }, { "value": "quarter", "title": "Quarter" }, { "value": "year", "title": "Year" }]
     },
     { "id": "fn", "title": "Rows in one period", "type": "choice", "default": "sum", "choices": [{ "value": "sum", "title": "Add them up" }, { "value": "mean", "title": "Take the average" }] },
-    { "id": "until", "title": "Use the data up to", "type": "date", "of": "data.date", "pick": "latest", "why": "Leave out a last period that is not complete: it looks like a fall." },
+    { "id": "until", "title": "Use the data up to", "type": "date", "of": "data.date", "pick": "last_complete", "per": "to", "why": "A last period that is not complete is left out: it would look like a fall." },
     { "id": "horizon", "title": "How many periods ahead?", "type": "number", "default": 12, "min": 1, "max": 120 },
     { "id": "export", "title": "Export the result to Excel", "type": "yesno", "default": false }
   ],
@@ -112,7 +112,7 @@
     {
       "type": "run",
       "title": "Run and look at the result",
-      "card": { "in": "{data:data}.", "does": "Runs the pipeline. The margin says between which numbers the value will be in 95 of 100 cases, if the future is like the past.", "out": "{rows:coming.data} periods ahead." }
+      "card": { "in": "{data:data}.", "does": "Runs the pipeline. The margin says between which numbers the value will be in 95 of 100 cases, if the future is like the past.", "out": "{rows:coming.data} periods ahead, from the data up to {opt:until}." }
     }
   ]
 }

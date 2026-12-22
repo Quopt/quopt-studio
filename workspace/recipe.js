@@ -31,7 +31,7 @@ const STEP_TYPES = ["ask", "build", "run"];
 const TYPES = ["any", "number", "text", "date"];
 const SIZES = ["XS", "S", "M", "L", "XL"];
 const OPTION_TYPES = ["number", "choice", "yesno", "text", "columns", "value", "date"];
-const VALUE_PICKS = ["first", "last", "positive"], DATE_PICKS = ["latest", "today"];
+const VALUE_PICKS = ["first", "last", "positive"], DATE_PICKS = ["latest", "last_complete", "today"];
 const MAX_VALUES = 200; // values offered for a "value" option
 // Rows read per table for the profile: all of them, up to this many. A link
 // between two tables shows only when the matching rows are among them (the
@@ -104,6 +104,7 @@ export function parseRecipe(input) {
     if (o.type === "value" && !colRoles.has(o.of)) errs.push(`options.${o.id}: of must name a column role (the value is one of that column)`);
     if (o.type === "date" && o.of !== undefined && !colRoles.has(o.of)) errs.push(`options.${o.id}: of is not a column role`);
     if (o.guess !== undefined && !(colRoles.has(o.guess?.of) && Array.isArray(o.guess.rules) && o.guess.rules.every((g) => (o.choices ?? []).some((c) => (c.value ?? c) === g.value)))) errs.push(`options.${o.id}: guess needs of (a column role) and rules, each with a value of the choices`);
+    if (o.pick === "last_complete" && !r.options.some((x) => x.id === o.per)) errs.push(`options.${o.id}: pick last_complete needs per, the option with the length of a period`);
     const picks = o.type === "value" ? VALUE_PICKS : o.type === "date" ? DATE_PICKS : null;
     if (picks && o.pick !== undefined && !picks.includes(o.pick)) errs.push(`options.${o.id}: pick must be one of ${picks.join(", ")}`);
     if (o.type === "choice" && !(Array.isArray(o.choices) && o.choices.length >= 2)) errs.push(`options.${o.id}: a choice needs two or more choices`);
@@ -693,6 +694,36 @@ function guessed(o, answers, profile) {
   return o.guess.rules.find((g) => (g.max_distinct === undefined || c.distinct <= g.max_distinct) && (!g.type || g.type === c.type) && (!g.pattern || share(new RegExp(g.pattern, "i")) >= 0.5))?.value;
 }
 
+// The last day of the last complete period (per: week, month, quarter or year) in
+// dates: the last period counts as incomplete when its last date comes earlier in the
+// period than in every one of the (at most 12) periods before it, at least three; then
+// the day before it begins. Else the last date itself.
+const DAY = 86400000;
+function periodStart(iso, per) {
+  const t = new Date(`${iso}T00:00:00Z`), y = t.getUTCFullYear(), m = t.getUTCMonth();
+  if (per === "week") return t.getTime() - ((t.getUTCDay() + 6) % 7) * DAY;
+  return Date.UTC(y, per === "year" ? 0 : per === "quarter" ? m - (m % 3) : m, 1);
+}
+export function lastComplete(dates, per = "month") {
+  const last = new Map(); // start of the period -> its last date, in days from the start
+  let latest = null;
+  for (const v of dates) {
+    const d = isoDate(v);
+    if (!d) continue;
+    if (latest === null || d > latest) latest = d;
+    const s = periodStart(d, per), n = (Date.parse(`${d}T00:00:00Z`) - s) / DAY;
+    if (!(last.get(s) >= n)) last.set(s, n);
+  }
+  const starts = [...last.keys()].sort((a, b) => a - b), end = starts.pop(), before = starts.slice(-12).map((s) => last.get(s));
+  return before.length >= 3 && last.get(end) < Math.min(...before) ? new Date(end - DAY).toISOString().slice(0, 10) : latest;
+}
+const proposedDate = (o, answers, profile) => {
+  const col = o.of && answers.roles[o.of];
+  const c = col && profile?.tables.find((t) => t.name === answers.tables[o.of.split(".")[0]])?.columns.find((x) => x.name === col);
+  if (!c?.latest) return null;
+  return o.pick === "last_complete" ? lastComplete(c.values.values(), answers.options[o.per]) : o.pick === "latest" ? c.latest : null;
+};
+
 // Fill the value and date options of a question that have no answer yet, or
 // one the column does not have (another column was chosen since).
 const YES = ["1", "yes", "y", "true"]; // other languages: the option's own list `positive`
@@ -710,9 +741,7 @@ export function fillDefaults(r, run, profile, today = new Date().toISOString().s
       const g = guessed(o, run.answers, profile);
       if (g !== undefined) options[id] = g;
     } else if (o.type === "date" && !options[id]) {
-      const col = o.of && run.answers.roles[o.of];
-      const latest = col && profile?.tables.find((t) => t.name === run.answers.tables[o.of.split(".")[0]])?.columns.find((x) => x.name === col)?.latest;
-      options[id] = (o.pick === "latest" && latest) || today;
+      options[id] = proposedDate(o, { ...run.answers, options }, profile) || today;
     }
   }
   return { ...run, answers: { ...run.answers, options } };
@@ -796,6 +825,11 @@ export function answer(r, run, value, { profile = null } = {}) {
         a.options[id] = v;
         if (!given.includes(id)) given.push(id);
       }
+      // Another length of a period: the proposed last day moves along, unless the person chose it.
+      for (const o of (r.options ?? []).filter((x) => x.pick === "last_complete" && s.options?.includes(x.id))) {
+        const was = run.answers.options;
+        if (a.options[o.per] !== was[o.per] && a.options[o.id] === was[o.id] && !(run.given ?? []).includes(o.id)) a.options[o.id] = proposedDate(o, a, profile) ?? a.options[o.id];
+      }
     } else if (s.ask === "rule") {
       const list = Array.isArray(value) ? value : value ? [value] : [];
       a.rules = list.map((x, i) => {
@@ -837,18 +871,19 @@ export const AI_JOBS = {
 const TIER = Object.fromEntries(SIZES.map((s, i) => [s, i + 1]));
 export const canAI = (job, size) => !!size && TIER[size] >= TIER[AI_JOBS[job]];
 
-export function mapColumnsMessages(r, run, profile) {
+// text: what the person asked, when it is known.
+export function mapColumnsMessages(r, run, profile, text = "") {
   const lines = [];
   for (const t of r.tables ?? []) {
     const name = run.answers.tables[t.role];
     if (!name || t.any_columns) continue;
     const p = profile.tables.find((x) => x.name === name);
     lines.push(`Table ${name} (${(t.title ?? t.role).toLowerCase()}): ${p.columns.map((c) => `${c.name} [${c.type}; e.g. ${c.sample.slice(0, 3).join(", ")}]`).join("; ")}`);
-    for (const c of t.columns ?? []) lines.push(`- role ${t.role}.${c.role}: ${c.title}${c.type && c.type !== "any" ? ` (${c.type})` : ""}${c.optional ? " (optional)" : ""}${c.describe ? `: ${c.describe}` : ""}; proposed: ${[].concat(run.answers.roles[`${t.role}.${c.role}`] ?? "none").join(", ")}`);
+    for (const c of t.columns ?? []) lines.push(`- role ${t.role}.${c.role}: ${c.title}${c.type && c.type !== "any" ? ` (${c.type})` : ""}${c.many ? " (several)" : ""}${c.optional ? " (optional)" : ""}${c.shared ? " (may use a column of another role)" : ""}${c.describe ? `: ${c.describe}` : ""}${c.hints?.length ? `; often named ${c.hints.slice(0, 5).join(", ")}` : ""}; proposed: ${[].concat(run.answers.roles[`${t.role}.${c.role}`] ?? "none").join(", ")}`);
   }
   return [
-    { role: "system", content: "You check which column of the person's data plays which role in an analysis. Use only column names that are listed. Keep a proposal unless another column clearly fits better; give null for an optional role that no column fits. Write JSON only." },
-    { role: "user", content: `${r.title}.\n${lines.join("\n")}\n\nWrite {"roles": {"<role>": "<column>" | null, ...}} for every role.` },
+    { role: "system", content: "You check which column of the person's data plays which role in an analysis. Use only column names that are listed. Keep a proposal unless another column clearly fits better. A column plays one role only, unless the role says otherwise. Give null for a role that no column fits, also when it is not optional: the person is then told what is missing. Never use a column that means something else. Write JSON only." },
+    { role: "user", content: `${r.title}.${String(text).trim() ? ` The person asks: ${String(text).trim()}` : ""}\n${lines.join("\n")}\n\nWrite {"roles": {"<role>": "<column>" | null, ...}} for every role.` },
   ];
 }
 export function mapColumnsSchema(r, run, profile) {
@@ -861,6 +896,9 @@ export function mapColumnsSchema(r, run, profile) {
   }
   return { type: "object", properties: { roles: { type: "object", properties: props, required: Object.keys(props) } }, required: ["roles"] };
 }
+// A text column can hold dates written as text; the model may choose it as a date
+// only when its values look like one (a number of two digits, or a month's name).
+const dateText = (y) => y.type !== "text" || y.sample.some((v) => /\d{2}|\b(jan|feb|m(aa|a|ä)?r|apr|ma[iy]|jun|jul|aug|sep|o[ck]t|nov|de[cz])/i.test(String(v)));
 // Take the model's columns where they are valid; the rest stays as proposed.
 export function applyMapping(r, run, profile, out) {
   const roles = { ...run.answers.roles }, changed = [];
@@ -874,18 +912,30 @@ export function applyMapping(r, run, profile, out) {
       const v = out.roles[key];
       if (v === null) { if (c.optional && roles[key] !== undefined) { delete roles[key]; changed.push(key); } continue; }
       const list = [].concat(v);
-      if (!list.every((x) => p.columns.some((y) => y.name === x && fitsType(c.type, y)))) continue;
+      if (!list.every((x) => p.columns.some((y) => y.name === x && fitsType(c.type, y) && (c.type !== "date" || dateText(y))))) continue;
       const nv = c.many ? list : list[0];
       if (JSON.stringify(nv) !== JSON.stringify(roles[key])) { roles[key] = nv; changed.push(key); }
+    }
+  }
+  // A column in a role for one column and also in a role for several: the first keeps it.
+  for (const t of r.tables ?? []) {
+    const one = (t.columns ?? []).filter((c) => !c.many && !c.shared).map((c) => roles[`${t.role}.${c.role}`]).filter(Boolean);
+    for (const c of t.columns ?? []) {
+      const key = `${t.role}.${c.role}`;
+      if (!c.many || c.shared || !changed.length || !Array.isArray(roles[key])) continue;
+      const left = roles[key].filter((x) => !one.includes(x));
+      if (left.length && left.length < roles[key].length) { roles[key] = left; if (!changed.includes(key)) changed.push(key); }
     }
   }
   return { roles, changed };
 }
 
-export function pickRecipeMessages(recipes, text) {
+// The recipes come in the order the app gives them (best fit with the data first);
+// profile: the data, when it is known.
+export function pickRecipeMessages(recipes, text, profile = null) {
   return [
     { role: "system", content: "You choose the analysis recipe that does what the person asks. Answer with the id of one recipe, or none when no recipe does it. Write JSON only." },
-    { role: "user", content: `Recipes:\n${recipes.map((r) => `- ${r.id}: ${r.title}. ${r.goal}`).join("\n")}\n\nThe person asks: ${String(text).trim()}\n\nWrite {"recipe": "<id>" | "none", "why": "<one short sentence>"}.` },
+    { role: "user", content: `${profile ? `The data: ${profile.tables.map((t) => `${t.name} (${t.columns.slice(0, 15).map((c) => c.name).join(", ")})`).join("; ")}\n` : ""}Recipes${profile ? ", those that fit the data best first" : ""}:\n${recipes.map((r) => `- ${r.id}: ${r.title}. ${r.goal}`).join("\n")}\n\nThe person asks: ${String(text).trim()}\n\nWrite {"recipe": "<id>" | "none", "why": "<one short sentence>"}.` },
   ];
 }
 export const pickRecipeSchema = (recipes) => ({ type: "object", properties: { recipe: { enum: [...recipes.map((r) => r.id), "none"] }, why: { type: "string" } }, required: ["recipe", "why"] });
