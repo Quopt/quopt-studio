@@ -528,10 +528,12 @@ def worker_run(workflow_json, modules_dir, base_url, progress):
         wf = json.loads(workflow_json)
     except ValueError as e:
         return json.dumps({"errors": [f"not valid JSON: {e}"]})
+    # The page may ask for more rows of a table than a run normally returns (the rows of a dataset, page by page).
+    max_rows = wf.pop("table_rows", TABLE_ROWS_OUT) if isinstance(wf, dict) else TABLE_ROWS_OUT
     ctx = Context(opener(base_url), lambda info: progress(json.dumps(info)), local_path=mounter(base_url),
                   dataset_fp=dataset_fp(base_url))
     try:
-        res = run_to_json(wf, Registry_from(modules_dir), ctx)
+        res = run_to_json(wf, Registry_from(modules_dir), ctx, max_rows=max_rows)
     except WorkflowError as e:
         return json.dumps({"errors": e.errors})
     except StepError as e:

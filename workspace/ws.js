@@ -6667,9 +6667,11 @@ async function readHead(d, n, step = null) {
     : { id: "head", module: "data.sample", version: defVersion("data.sample") ?? "1.0.0", inputs: { data: "src.data" }, params: { method: "first", n } };
   const wf = runnable({ schema_version: "1.0", id: "rows", title: "First rows", steps: [src, head] }, S.model, S.baseDir);
   const prep = await prepareRun(wf, { quiet: true });
+  if (n > 1000) wf.table_rows = n; // a reply holds at most 1000 rows of a table, unless the run asks for more
   const r = await (await ensurePool()).runWorkflow(JSON.stringify(wf), { label: "rows", files: prep.files });
   if (r.errors) throw new Error(r.errors.join("; "));
-  return r.tables["head.table"] ?? r.tables["head.data"];
+  // total: every row of the source, counted in the same read; num_rows counts only the first n.
+  return { ...(r.tables["head.table"] ?? r.tables["head.data"]), total: r.report?.steps?.find((s) => s.id === "head")?.rows_in ?? null };
 }
 // A source added without statistics gets its columns from its first rows, so
 // the assistant knows what it can ask for (types, and values when few).
@@ -6750,7 +6752,7 @@ function rowsView(d) {
   if (!t) return `<div class="msg-empty">Reading rows ${fmt.format(n - PAGE + 1)}–${fmt.format(n)} in a compute Worker…</div>`;
   if (t.error) return `<div class="msg-empty status-bad">${esc(t.error)}</div>`;
   const cols = t.schema.map((f) => f.name), page = t.rows.slice(n - PAGE), list = shownRows(cols, page).map(([i, r]) => [i + n - PAGE, r]);
-  const total = d.rows ?? (t.rows.length < n ? t.rows.length : t.num_rows);
+  const total = t.total ?? d.rows ?? t.num_rows;
   return pager(page.length ? n - PAGE + 1 : 0, n - PAGE + page.length, total, `read by streaming; filter and sort apply to these ${page.length} rows`).replace(/Rows [^<]* of/, (m) => (S.dataView.filter ? `${list.length} shown · ${m}` : m)) + gridRows(cols, list);
 }
 async function fetchRows(d) {
