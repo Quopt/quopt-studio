@@ -295,7 +295,7 @@
    "frequency": "yearly",
    "home": "https://data.worldbank.org",
    "api": "https://api.worldbank.org/v2",
-   "notes": "The guided form searches 2,596 indicators under CC BY: World Development Indicators, Governance, Health and Gender Statistics. Any other of the 29,544 indicators can be added by its id; check its licence.",
+   "notes": "The guided form searches 10,982 indicators under CC BY from 24 databases, among them World Development Indicators, Global Findex, Education, Gender, Health, Jobs and Disability. Any other of the 29,544 indicators can be added by its id; check its licence.",
    "adapter": "worldbank"
   },
   {
@@ -318,7 +318,8 @@
    "frequency": "yearly",
    "home": "https://ourworldindata.org",
    "api": "https://ourworldindata.org/grapher",
-   "notes": "Credit per chart; the underlying data can carry another licence."
+   "adapter": "owid",
+   "notes": "Over 12,000 charts. The figures of each chart keep the licence of their makers; the app reads it before you add a chart, and says so when it is not open."
   },
   {
    "id": "ecb",

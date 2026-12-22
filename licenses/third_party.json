@@ -459,7 +459,23 @@
    "hosts": [
     "api.worldbank.org"
    ],
-   "notes": "Indicators read over the Indicators API v2 (app/workspace/worldbank.js), and the titles of 2,596 indicators in app/data/source_index.json: only indicators whose own metadata states CC BY 4.0 or CC BY 3.0 IGO. Six SIPRI indicators in World Development Indicators have their own terms and are left out. Attribution: Source: World Bank."
+   "notes": "Indicators read over the Indicators API v2 (app/workspace/worldbank.js), and the titles of 10,982 indicators from 24 databases in app/data/source_index.json: only indicators whose own metadata states CC BY 4.0 or CC BY 3.0 IGO, and those of six databases the World Bank makes itself, which fall under its default CC BY 4.0. Indicators with other terms (six of SIPRI, four under CC BY-NC) are left out. Attribution: Source: World Bank."
+  },
+  {
+   "name": "Our World in Data",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "Global Change Data Lab, https://ourworldindata.org",
+   "terms": "https://ourworldindata.org/faqs",
+   "providers": [
+    "Our World in Data"
+   ],
+   "hosts": [
+    "ourworldindata.org",
+    "api.ourworldindata.org"
+   ],
+   "notes": "Charts read over the Chart Data API (app/workspace/owid.js). Their own work is CC BY 4.0; the original figures keep the licence of their makers, which the app reads from the metadata of each indicator before a chart is added. app/data/source_index.json holds titles only of charts whose makers all give an open licence. No code of their Grapher is used (it needs permission). Attribution: the makers named with the chart, processed by Our World in Data."
   },
   {
    "name": "ECB Data Portal",

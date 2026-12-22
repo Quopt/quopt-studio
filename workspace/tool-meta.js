@@ -143,6 +143,7 @@ export const META = {
   propose_relation: tool("Concepts and relations", "W"), confirm_relation: m("Concepts and relations", "W", { note: "a person confirms; never offered to the language model" }),
   office_search: tool("Data and sources", "L"), office_table: tool("Data and sources", "L"), add_office_data: tool("Data and sources", "W"),
   sdmx_search: m("Data and sources", "L", { via: "find_sources_for_question" }), sdmx_table: tool("Data and sources", "L"), sdmx_preview: m("Data and sources", "L", { via: "sdmx_table" }),
+  owid_search: tool("Data and sources", "L"), owid_table: tool("Data and sources", "L"), add_owid_data: tool("Data and sources", "W"),
   wb_search: tool("Data and sources", "L"), wb_table: tool("Data and sources", "L"), add_wb_data: tool("Data and sources", "W"),
   add_cbs_data: tool("Data and sources", "W"), add_sdmx_data: tool("Data and sources", "W"), add_data: tool("Data and sources", "W"), add_table_data: tool("Data and sources", "W"), embed_data: tool("Data and sources", "W"),
   list_model_file_data: tool("Data and sources", "L"), copy_model_file_data: tool("Data and sources", "W"),

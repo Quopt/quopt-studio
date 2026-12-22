@@ -21,6 +21,7 @@ import { MINIMUM, WEBGPU_FROM } from "./support.js";
 import { CBS_BASE } from "./cbs.js";
 import { PROFILES } from "./sdmx.js";
 import { WB_BASE } from "./worldbank.js";
+import { OWID_BASE } from "./owid.js";
 import { JSONSTAT_OFFICES, canChoose } from "./jsonstat.js";
 import { WIKIDATA_HOST, CROSSREF_HOST, DATACITE_HOST, DOAJ_HOST, EXPLAINED_HOST, wikiHost, customUrl, hostOf } from "./web-search.js";
 
@@ -40,6 +41,7 @@ export function outsideServices(site = {}) {
     { name: "Statistics Netherlands (CBS)", host: hostOf(CBS_BASE), sent: search },
     ...Object.values(PROFILES).map((o) => ({ name: o.name, host: hostOf(o.base), sent: data })),
     { name: "World Bank", host: hostOf(WB_BASE), sent: "Indicator, countries and years" },
+    { name: "Our World in Data", host: `${hostOf(OWID_BASE)}, api.ourworldindata.org`, sent: "Chart; search words" },
     ...Object.entries(JSONSTAT_OFFICES).map(([id, o]) => ({ name: o.name, host: hostOf(o.base), sent: canChoose(id) ? search : "Table" })),
     { name: "Wikipedia", host: `${wikiHost("en")}, ${wikiHost("nl")}`, sent: web },
     { name: "Eurostat Statistics Explained (definitions)", host: EXPLAINED_HOST, sent: web },

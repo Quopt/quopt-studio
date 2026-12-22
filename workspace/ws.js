@@ -67,7 +67,8 @@ import { describeProcesses, summaryFacts } from "./des.js";
 import { seriesFacts, categoryFacts, pointFacts, distributionFacts } from "./chart-facts.js";
 import * as Charts from "./charts.js";
 import { detectEnv, detectEnvAsync, supportReport, supportLine } from "./support.js";
-import { isWorldBank, refOf as wbRefOf, versionUrl as wbVersionUrl, versionOf as wbVersionOf, answerOf as wbAnswerOf, fetchCsv as wbFetchCsv, indicatorUrl as wbIndicatorUrl, countriesUrl as wbCountriesUrl, countriesOf as wbCountriesOf, rowsOf as wbRowsOf, searchIndicators, licenceOf as wbLicenceOf, worldBankEntry, COLUMNS as WB_COLUMNS } from "./worldbank.js";
+import { isWorldBank, refOf as wbRefOf, versionUrl as wbVersionUrl, versionOf as wbVersionOf, answerOf as wbAnswerOf, fetchCsv as wbFetchCsv, indicatorUrl as wbIndicatorUrl, countriesUrl as wbCountriesUrl, countriesOf as wbCountriesOf, rowsOf as wbRowsOf, searchIndicators, licenceOf as wbLicenceOf, worldBankEntry, databaseIn as wbDatabaseIn, COLUMNS as WB_COLUMNS } from "./worldbank.js";
+import { isOwid, chartOf, chartId, refOf as owidRefOf, fileUrl as owidFileUrl, metadataUrl as owidMetadataUrl, indicatorUrl as owidIndicatorUrl, searchUrl as owidSearchUrl, searchResults as owidSearchResults, metaOf as owidMetaOf, licenceOf as owidLicenceOf, tableOf as owidTableOf, fetchCsv as owidFetchCsv, owidEntry } from "./owid.js";
 import { PROFILES, sdmxEntry, catalogueUrl, structureUrl, dimensionsOf, definitionDiffs, hasCodes, codesUrl as sdmxCodesUrl, tableOf as sdmxTableOf, previewUrl as sdmxPreviewUrl, seriesOf as sdmxSeriesOf, describeSeries, keepOf, buildKey, profileOf } from "./sdmx.js";
 import { createRecipeUI } from "./recipe-ui.js";
 
@@ -2159,7 +2160,7 @@ const HANDLERS = {
   read_public_source: ({ id }) => {
     const s = (S.sources?.sources ?? []).find((x) => x.id === id);
     if (!s) return { error: `no source '${id}' in the catalogue; find_public_sources lists them` };
-    return { ...s, how_to_add: s.adapter?.startsWith("sdmx:") ? `${hasCodes(s.adapter.slice(5)) ? "sdmx_search, sdmx_table (main series, codes, preview), then " : ""}add_sdmx_data with provider ${s.adapter.slice(5)}` : s.adapter?.startsWith("jsonstat:") ? `office_search, office_table, then add_office_data with office ${s.adapter.slice(9)}` : s.adapter === "cbs" ? "cbs_search, cbs_table, cbs_preview, then add_cbs_data" : s.adapter === "worldbank" ? "wb_search, wb_table, then add_wb_data" : "no guided form: the person adds a file or address of it (add_data), after allowing its host", host_allowed: S.hosts.allows(s.api) };
+    return { ...s, how_to_add: s.adapter?.startsWith("sdmx:") ? `${hasCodes(s.adapter.slice(5)) ? "sdmx_search, sdmx_table (main series, codes, preview), then " : ""}add_sdmx_data with provider ${s.adapter.slice(5)}` : s.adapter?.startsWith("jsonstat:") ? `office_search, office_table, then add_office_data with office ${s.adapter.slice(9)}` : s.adapter === "cbs" ? "cbs_search, cbs_table, cbs_preview, then add_cbs_data" : s.adapter === "worldbank" ? "wb_search, wb_table, then add_wb_data" : s.adapter === "owid" ? "owid_search, owid_table, then add_owid_data" : "no guided form: the person adds a file or address of it (add_data), after allowing its host", host_allowed: S.hosts.allows(s.api) };
   },
   cbs_search: ({ words }) => cbsSearch(words),
   read_tour: () => { const tr = tourOf(); return tr ? { title: tr.title, open: !!S.tour, step: S.tour ? S.tour.i + 1 : null, steps: tr.steps.map((s, i) => ({ n: i + 1, title: s.title, action: s.action ?? null, ask: s.ask ?? null })) } : { text: "This model has no guided tour." }; },
@@ -2284,6 +2285,9 @@ const HANDLERS = {
   wb_search: ({ words }) => wbSearch(words),
   wb_table: (p) => wbPreview(p),
   add_wb_data: (p) => addWbData(p),
+  owid_search: ({ words }) => owidSearch(words),
+  owid_table: (p) => owidPreview(p),
+  add_owid_data: (p) => addOwidData(p),
   add_data: ({ name, source }) => addData(name, source).then(() => ({ ok: true, name })),
   list_model_file_data: async ({ path }) => { const { model } = parseModel(await fetchText(path)); return Object.entries(model.data ?? {}).map(([n, e]) => ({ name: n, title: e.title ?? n, kind: e.embedded ? "embedded" : isRemote(e.source) ? "remote" : isUpload(e.source) ? "file from a computer" : "workspace file", licence: e.licence })); },
   copy_model_file_data: async ({ path, name }) => { const { model } = parseModel(await fetchText(path)); const e = model.data?.[name]; if (!e) return { error: `${path} has no data '${name}'` }; await addData(name, null, JSON.parse(JSON.stringify(e)), { lenient: true }); return { ok: true, name }; },
@@ -3900,10 +3904,16 @@ async function getSourceJSON(url) {
   return r.json();
 }
 
+async function getSourceText(url) {
+  const r = await fetchSource(url, { headers: { Accept: "text/csv, */*;q=0.5" } });
+  if (!r.ok) throw Object.assign(new Error(explainFetch(null, { url, status: r.status }).message), { kind: "http", status: r.status });
+  return r.text();
+}
+
 // ---- are there newer figures than the local copy? (owner, 2026-12-22; source-version.js)
-const isMade = (url) => isCbs(url) || isJsonStat(url) || isPaged(url) || isWorldBank(url); // answers turned into one file in this page
+const isMade = (url) => isCbs(url) || isJsonStat(url) || isPaged(url) || isWorldBank(url) || isOwid(url); // answers turned into one file in this page
 const canMake = (url) => isMade(url) || isSdmx(url);
-const makerOf = (url) => (isWorldBank(url) ? "the World Bank" : isJsonStat(url) ? JSONSTAT_OFFICES[jsRefOf(url).office].name : isCbs(url) ? "CBS" : hostOf(url));
+const makerOf = (url) => (isWorldBank(url) ? "the World Bank" : isOwid(url) ? "Our World in Data" : isJsonStat(url) ? JSONSTAT_OFFICES[jsRefOf(url).office].name : isCbs(url) ? "CBS" : hostOf(url));
 const copyDate = (entry) => new Date(entry.storedAt ?? 0).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
 // The whole answer of a source as one file: {file, rows, version}.
 async function makeFile(d) {
@@ -3916,14 +3926,15 @@ async function makeFile(d) {
   const js = isJsonStat(url) ? jsRefOf(url) : null, wb = isWorldBank(url);
   const got = isPaged(url) ? await fetchPages(url, getSourceJSON, { onPage: (n, rows) => { $("run-state").textContent = `fetching ${d.name}: page ${n}, ${rows.toLocaleString("en")} records`; } }).then((x) => ({ csv: x.json, rows: x.rows, version: null, name: `${d.name}.json`, type: "application/json" }))
     : js ? await getSourceJSON(url.split("#")[0]).then((x) => { const r = jsToCsv(x); return { ...r, version: r.version ? `jsonstat:${js.office}:${js.table}:${r.version}` : null }; })
-      : wb ? await wbFetchCsv(url, getSourceJSON) : await cbsFetchCsv(url, getSourceJSON);
+      : wb ? await wbFetchCsv(url, getSourceJSON) : isOwid(url) ? await owidFetchCsv(url, getSourceText, getSourceJSON).then((x) => ({ ...x, name: `${owidRefOf(url).chart}.csv` })) : await cbsFetchCsv(url, getSourceJSON);
   return { file: new File([got.csv], got.name ?? `${wb ? wbRefOf(url).indicator : (js ?? cbsRefOf(url)).table}.csv`, { type: got.type ?? "text/csv" }), rows: got.rows, version: got.version };
 }
 // How a source is asked for the version of its figures: a function that gives the
 // fingerprint, or null for a source that states none.
 function statedVersion(url) {
   if (isCbs(url)) return async () => { const { table } = cbsRefOf(url), r = await fetchSource(cbsVersionUrl(table)), v = r.ok ? (await r.json()).value?.[0]?.Version : null; return v ? `cbs:${table}:${v}` : ""; };
-  if (isWorldBank(url)) return async () => { const { indicator } = wbRefOf(url); return wbVersionOf(indicator, wbAnswerOf(await getSourceJSON(wbVersionUrl(indicator)))[0]); };
+  if (isWorldBank(url)) return async () => { const { indicator, database } = wbRefOf(url); return wbVersionOf(indicator, wbAnswerOf(await getSourceJSON(wbVersionUrl(indicator, database)))[0]); };
+  if (isOwid(url)) return async () => { const ref = owidRefOf(url); return owidMetaOf(ref, await getSourceJSON(owidMetadataUrl(ref))).version; };
   if (isJsonStat(url)) return async () => { const { office, table } = jsRefOf(url), v = jsTableOf(office, await getSourceJSON(jsMetadataUrl(office, table))).updated; return v ? `jsonstat:${office}:${table}:${v}` : ""; };
   const q = versionRequest(url);
   // One dataflow serves many keys and runs: asked once per quarter of an hour.
@@ -4075,7 +4086,7 @@ async function prepareRun(wf, { quiet = false } = {}) {
     if (madeHere && S.cbsBusy?.[d.url]) await S.cbsBusy[d.url].catch(() => {});
     let f = await S.cache.file(d.url);
     if (!f && madeHere && S.cbsBusy?.[d.url]) { await S.cbsBusy[d.url].catch(() => {}); f = await S.cache.file(d.url); }
-    if (!f && madeHere) { // CBS (cbs.js), JSON-stat (jsonstat.js) or the World Bank (worldbank.js): turned into one long CSV here
+    if (!f && madeHere) { // CBS (cbs.js), JSON-stat (jsonstat.js), the World Bank (worldbank.js) or Our World in Data (owid.js): turned into one long CSV here
       let done; (S.cbsBusy ??= {})[d.url] = new Promise((r) => (done = r));
       try {
       const who = makerOf(d.url);
@@ -5302,17 +5313,17 @@ async function sourceIndex() {
 async function findSourcesForQuestion({ question, extra_words = [], providers = null, limit = 12 }) {
   const idx = await sourceIndex();
   const r = discover(idx, question, { extraWords: extra_words, providers, limit, perProvider: 4 });
-  const lic = (p) => (S.sources?.sources ?? []).find((s) => s.adapter === (p === "CBS" ? "cbs" : p === "WB" ? "worldbank" : `sdmx:${p}`))?.licence ?? "see the catalogue";
+  const lic = (p) => (S.sources?.sources ?? []).find((s) => s.adapter === (p === "CBS" ? "cbs" : p === "WB" ? "worldbank" : p === "OWID" ? "owid" : `sdmx:${p}`))?.licence ?? "see the catalogue";
   return {
     concepts: r.concepts,
     index_built: idx.built,
     candidates: r.candidates.map((c) => ({ ...c, provider_name: DISCOVER_PROVIDERS[c.provider], licence: lic(c.provider),
-      add_with: c.provider === "CBS" ? { tool: "add_cbs_data", table: c.id } : c.provider === "WB" ? { tool: "add_wb_data", indicator: c.id } : hasCodes(c.provider) ? { tool: "add_sdmx_data", provider: c.provider, flow: c.id, note: "sdmx_table gives its main series and codes" } : { tool: "add_sdmx_data", provider: c.provider, flow: c.id, note: "choose a key: the dimensions come from the institute's structure" } })),
+      add_with: c.provider === "CBS" ? { tool: "add_cbs_data", table: c.id } : c.provider === "WB" ? { tool: "add_wb_data", indicator: c.id } : c.provider === "OWID" ? { tool: "add_owid_data", chart: c.id } : hasCodes(c.provider) ? { tool: "add_sdmx_data", provider: c.provider, flow: c.id, note: "sdmx_table gives its main series and codes" } : { tool: "add_sdmx_data", provider: c.provider, flow: c.id, note: "choose a key: the dimensions come from the institute's structure" } })),
   };
 }
 async function discoverFacts(q) {
   const r = await findSourcesForQuestion({ question: q });
-  if (!r.candidates.length) return { text: `I found no table for “${q}” in the index of Eurostat, the OECD, the ILO, CBS, the ECB, the Australian Bureau of Statistics and the World Bank. Name the subject in other words (such as unemployment, wages, prices, emissions), or search the catalogue on the Data page.`, tables: {} };
+  if (!r.candidates.length) return { text: `I found no table for “${q}” in the index of Eurostat, the OECD, the ILO, CBS, the ECB, the Australian Bureau of Statistics, the World Bank and Our World in Data. Name the subject in other words (such as unemployment, wages, prices, emissions), or search the catalogue on the Data page.`, tables: {} };
   const by = [...new Set(r.candidates.map((c) => c.provider_name))];
   return {
     text: `For “${q}” (${r.concepts.join(", ") || "plain words"}) these tables fit best, from ${by.join(", ")}. First per provider: ${by.map((p) => { const c = r.candidates.find((x) => x.provider_name === p); return `${p}: ${c.title} (${c.id})`; }).join("; ")}. The first of each provider is usually its main table. Add one with Add data on the Data page, or ask me to add it.`,
@@ -5343,7 +5354,7 @@ const LIC_TEXT = { A: "Open licence, works straight from the browser", B: "Licen
 // Search the catalogue: words in name, maintainer, themes, protocol and notes; filters as in ADR-0037.
 function findSources({ query = "", theme = "", provider_type = "", licence_class = "", access = "" } = {}) {
   const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
-  const used = new Set(Object.values(S.model?.data ?? {}).map((d) => (d?.sdmx ? `sdmx:${d.sdmx.provider}` : d?.cbs ? "cbs" : d?.worldbank ? "worldbank" : "")).filter(Boolean));
+  const used = new Set(Object.values(S.model?.data ?? {}).map((d) => (d?.sdmx ? `sdmx:${d.sdmx.provider}` : d?.cbs ? "cbs" : d?.worldbank ? "worldbank" : d?.owid ? "owid" : "")).filter(Boolean));
   return (S.sources?.sources ?? []).filter((s) => {
     const hay = [s.id, s.name, s.maintainer, s.protocol, s.coverage, s.notes, ...(s.themes ?? [])].join(" ").toLowerCase();
     return words.every((w) => hay.includes(w)) && (!theme || s.themes.includes(theme)) && (!provider_type || s.provider_type === provider_type)
@@ -5366,7 +5377,7 @@ function catalogPanel() {
 }
 function sourceDetail(s) {
   const allowed = S.hosts.allows(s.api);
-  const how = s.adapter?.startsWith("sdmx:") ? (hasCodes(s.adapter.slice(5)) ? sdmxTableForm(s.adapter.slice(5)) : sdmxForm(s.adapter.slice(5))) : s.adapter === "cbs" ? cbsForm() : s.adapter === "worldbank" ? wbForm() : s.adapter?.startsWith("jsonstat:") ? jsonstatForm(s.adapter.slice(9))
+  const how = s.adapter?.startsWith("sdmx:") ? (hasCodes(s.adapter.slice(5)) ? sdmxTableForm(s.adapter.slice(5)) : sdmxForm(s.adapter.slice(5))) : s.adapter === "cbs" ? cbsForm() : s.adapter === "worldbank" ? wbForm() : s.adapter === "owid" ? owidForm() : s.adapter?.startsWith("jsonstat:") ? jsonstatForm(s.adapter.slice(9))
     : `<p class="small">No guided form for this source yet. Take a file or API address from its site and add it under <b>Your own web address</b>.${s.access === "key" ? " It needs a key of your own: do not put a key in a model file that you share." : s.access === "relay" ? " Its host does not let a web page read it: download the file and add it as a file from your computer." : ""}</p>
        <button data-useurl="${esc(s.api)}">Use its address</button>${allowed || s.access !== "direct" ? "" : ` <button data-allowhost="${esc(hostOfURL(s.api))}">Allow ${esc(hostOfURL(s.api))} as a data host</button>`}`;
   return `<h3>${esc(s.name)}</h3><dl class="kv">
@@ -5410,7 +5421,7 @@ async function embedData({ name } = {}) {
   const t = await readHead(d, MAX_TABLE_ROWS + 1, own);
   if (t.rows.length > MAX_TABLE_ROWS) throw new Error(`'${name}' has more than ${MAX_TABLE_ROWS} rows: too large to store in the model file. Filter it in the pipeline instead.`);
   const plain = (v) => (typeof v === "bigint" ? Number(v) : v === undefined ? null : v);
-  const { source, fingerprint, bytes, read_only, columns: _stats, sdmx, cbs, jsonstat, worldbank, ...keep } = e; // the licence, title and attribution stay
+  const { source, fingerprint, bytes, read_only, columns: _stats, sdmx, cbs, jsonstat, worldbank, owid, ...keep } = e; // the licence, title and attribution stay
   S.model.data[name] = { ...keep, embedded: { columns: t.schema.map((f) => f.name), rows: t.rows.map((r) => r.map(plain)) }, embedded_from: source };
   // The steps that read the file now read the stored table.
   for (const x of readers) { x.module = "io.embedded_source"; x.version = defVersion("io.embedded_source") ?? "1.0.0"; x.params = { data: name }; }
@@ -5453,6 +5464,7 @@ function wireAddWizard() {
         S.catPick = "cbs";
         try { S.cbsForm = { q: c.id, found: [], table: await cbsTable(c.id), sel: {} }; } catch (e) { wizMsg(e.message, true); }
       } else if (c.provider === "WB") { S.catPick = "worldbank"; S.wbForm = { q: c.id, found: [{ indicator: c.id, title: c.title }], pick: { indicator: c.id, title: c.title } }; }
+      else if (c.provider === "OWID") { S.catPick = "owid"; S.owidForm = { q: c.title, found: [{ chart: c.id, title: c.title }], pick: { chart: c.id, title: c.title } }; }
       else if (hasCodes(c.provider)) {
         S.catPick = c.provider.toLowerCase();
         S.sdmxPrefill = null;
@@ -5466,6 +5478,7 @@ function wireAddWizard() {
     if ($("cbs-q")) wireCbsForm();
     if ($("js-go")) wireJsonstatForm();
     if ($("wb-q")) wireWbForm();
+    if ($("owid-q")) wireOwidForm();
     if ($("st-q")) wireSdmxTableForm();
   }
   $("add-go")?.addEventListener("click", () => addData($("add-name").value.trim(), $("add-src").value.trim()).then(() => { S.dataView.add = false; renderData(); }).catch((e) => { $("add-msg").textContent = e.message; $("add-msg").className = "small status-bad"; }));
@@ -5642,25 +5655,25 @@ async function wbIndicator(id) {
 }
 async function wbPreview({ indicator, countries, start, end } = {}) {
   const info = await wbIndicator(indicator), codes = await wbCodes(countries);
-  const lic = wbLicenceOf(await sourceIndex(), info.indicator);
-  const url = worldBankEntry({ indicator: info.indicator, countries: codes, start, end }).source.split("#")[0].replace(/per_page=\d+/, "per_page=100");
+  const idx = await sourceIndex(), lic = wbLicenceOf(idx, info.indicator), database = wbDatabaseIn(idx, info.indicator);
+  const url = worldBankEntry({ indicator: info.indicator, database, countries: codes, start, end }).source.split("#")[0].replace(/per_page=\d+/, "per_page=100");
   const [head, recs] = wbAnswerOf(await getSourceJSON(url));
   const rows = wbRowsOf(recs, await wbCountries()), cols = ["ref_area", "country", "year", "value"].map((c) => WB_COLUMNS.indexOf(c));
   const short = (t, n) => (t.length > n ? `${t.slice(0, n)}…` : t);
-  return { indicator: info.indicator, title: info.title, database: info.database, updated: head.lastupdated, licence: lic.licence, ...(lic.restricted ? { warning: "Restricted licence: it may forbid commercial use." } : {}), definition: short(info.definition, 220), origin: short(info.origin, 100),
+  return { indicator: info.indicator, title: info.title, database: idx.databases?.WB?.[database] ?? info.database, updated: head.lastupdated, licence: lic.licence, ...(lic.restricted ? { warning: "Restricted licence: it may forbid commercial use." } : {}), definition: short(info.definition, 220), origin: short(info.origin, 100),
     figures: Number(head.total), rows: { columns: ["ref_area", "country", "year", "value"], rows: rows.slice(0, 10).map((r) => cols.map((i) => r[i])), num_rows: rows.length } };
 }
 async function addWbData({ name, indicator, countries, start, end, title } = {}) {
   const info = await wbIndicator(indicator), codes = await wbCodes(countries);
-  const lic = wbLicenceOf(await sourceIndex(), info.indicator);
-  await addData(name, null, worldBankEntry({ indicator: info.indicator, countries: codes, start, end }, { title: title || info.title, licence: lic.licence, definition: { measure: info.title, ...(info.definition ? { notes: info.definition.slice(0, 400) } : {}) } }), { lenient: true });
+  const idx = await sourceIndex(), lic = wbLicenceOf(idx, info.indicator), database = wbDatabaseIn(idx, info.indicator);
+  await addData(name, null, worldBankEntry({ indicator: info.indicator, database, countries: codes, start, end }, { title: title || info.title, licence: lic.licence, definition: { measure: info.title, ...(info.definition ? { notes: info.definition.slice(0, 400) } : {}) } }), { lenient: true });
   if (lic.restricted || !lic.checked) log("WARN", "data", `'${name}': licence ${lic.licence}. Check it before you publish or sell anything made with these figures.`);
   return { ok: true, name, title: title || info.title, licence: lic.licence };
 }
 function wbForm() {
   const f = S.wbForm ??= { q: "", found: [], pick: null };
   return `<h3>A World Bank indicator</h3><div class="addform"><input id="wb-q" type="search" placeholder="words in the title (English), such as life expectancy, or an id such as SP.POP.TOTL" aria-label="Search World Bank indicators" value="${esc(f.q)}"><button id="wb-find">Search</button></div>
-    ${f.found.length ? `<ul class="catlist">${f.found.map((x) => `<li><button data-wb="${esc(x.indicator)}" aria-pressed="${x.indicator === f.pick?.indicator}"><b>${esc(x.title)}</b><small>${esc(x.indicator)}</small></button></li>`).join("")}</ul>` : ""}
+    ${f.found.length ? `<ul class="catlist">${f.found.map((x) => `<li><button data-wb="${esc(x.indicator)}" aria-pressed="${x.indicator === f.pick?.indicator}"><b>${esc(x.title)}</b><small>${esc(x.indicator)}${x.database ? ` · ${esc(x.database)}` : ""}</small></button></li>`).join("")}</ul>` : ""}
     ${f.pick ? `<h4>${esc(f.pick.title)} <span class="mono small">${esc(f.pick.indicator)}</span></h4>
       <div class="addform"><input id="wb-countries" placeholder="countries: NLD; DEU; World (empty = all)" aria-label="Countries, separated by ;" value="${esc(f.countries ?? "")}"><input id="wb-start" placeholder="from year" aria-label="From year" size="8" value="${esc(f.start ?? "")}"><input id="wb-end" placeholder="to year" aria-label="To year" size="8" value="${esc(f.end ?? "")}">
       <input id="wb-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(f.name ?? `wb_${f.pick.indicator.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`)}"><button id="wb-preview">Preview</button><button id="wb-add">Add</button></div>
@@ -5691,6 +5704,87 @@ function wireWbForm() {
   $("wb-add")?.addEventListener("click", () => {
     const ref = keep();
     addWbData({ ...ref, name: f.name }).then(() => { S.dataView.add = false; renderData(); }).catch((e) => wizMsg(e.message, true));
+  });
+}
+// --- Our World in Data: search a chart, choose countries and years, preview, add.
+// The site's own search; without an answer the charts of the index.
+async function owidSearch(words) {
+  const q = String(words ?? "").trim();
+  if (!q) return [];
+  try { return owidSearchResults(await getSourceJSON(owidSearchUrl(q))); } catch (e) {
+    const found = discover(await sourceIndex(), q, { providers: ["OWID"], perProvider: 15, limit: 15 }).candidates.map((c) => ({ chart: c.id, title: c.title }));
+    if (found.length) return found;
+    throw e;
+  }
+}
+// What a chart holds, with the licence that each maker of its figures gives.
+async function owidChart(chart) {
+  const ref = chartOf(chart), id = chartId(ref);
+  return ((S.owidCharts ??= {})[id] ??= (async () => {
+    const meta = owidMetaOf(ref, await getSourceJSON(owidMetadataUrl(ref)));
+    // A chart of many indicators: the first 12 are asked for; more leave the licence unchecked.
+    const parts = await Promise.all(meta.indicators.slice(0, 12).map((i) => getSourceJSON(owidIndicatorUrl(i)).catch(() => null)));
+    const lic = owidLicenceOf([...parts, ...(meta.indicators.length > 12 ? [null] : [])]);
+    return { ref, ...meta, lic };
+  })().catch((e) => { delete S.owidCharts[id]; throw e; }));
+}
+const OWID_REFUSED = "Our World in Data may not pass on the figures of this chart (the terms of their maker), so they cannot be added. Look for another chart on the subject.";
+async function owidRows(c, { countries, start, end } = {}) {
+  if (c.lic.refused) throw new Error(OWID_REFUSED);
+  const list = [].concat(countries ?? []).flatMap((x) => String(x).split(";")).map((x) => x.trim()).filter((x) => x && !/^all$/i.test(x));
+  const entry = owidEntry({ ...c.ref, countries: list, start, end });
+  const text = await (c.file ??= getSourceText(owidFileUrl(c.ref)).catch((e) => { c.file = null; throw e.status === 403 ? new Error(OWID_REFUSED) : e; }));
+  return { ref: entry.owid, ...owidTableOf(text, entry.owid) };
+}
+async function owidPreview({ chart, ...choice } = {}) {
+  const c = await owidChart(chart), t = await owidRows(c, choice);
+  const newest = [...t.rows].sort((a, b) => (Number(b[3]) - Number(a[3]) || String(b[3]).localeCompare(String(a[3]))) || String(a[1]).localeCompare(String(b[1])));
+  return { chart: chartId(c.ref), title: c.title, about: c.about.slice(0, 260), origin: c.citation.slice(0, 200), updated: c.updated, licence: c.lic.licence, ...(c.lic.restricted ? { warning: "Restricted licence: it may forbid commercial use." } : {}),
+    columns: c.columns.slice(0, 12), figures: t.rows.length, rows: { columns: t.columns.slice(0, 8), rows: newest.slice(0, 10).map((r) => r.slice(0, 8)), num_rows: t.rows.length } };
+}
+async function addOwidData({ name, chart, countries, start, end, title } = {}) {
+  const c = await owidChart(chart), t = await owidRows(c, { countries, start, end });
+  if (!t.rows.length) throw new Error("the chart has no figures for this choice of countries and years");
+  const units = c.columns.filter((x) => x.unit).map((x) => `${x.title || x.name}: ${x.unit}`).slice(0, 6).join("; ");
+  await addData(name, null, owidEntry(t.ref, { title: title || c.title, licence: c.lic.licence, attribution: `Source: ${c.citation ? `${c.citation}, ` : ""}processed by Our World in Data`,
+    definition: { measure: c.title, ...(units ? { unit: units } : {}), ...(c.about ? { notes: c.about.slice(0, 400) } : {}) } }), { lenient: true });
+  if (c.lic.restricted || !c.lic.checked) log("WARN", "data", `'${name}': licence ${c.lic.licence}. Check it before you publish or sell anything made with these figures.`);
+  return { ok: true, name, title: title || c.title, licence: c.lic.licence, rows: t.rows.length, columns: t.columns };
+}
+function owidForm() {
+  const f = S.owidForm ??= { q: "", found: [], pick: null };
+  return `<h3>A chart of Our World in Data</h3><div class="addform"><input id="owid-q" type="search" placeholder="words in English, such as child mortality, or the address of a chart" aria-label="Search charts of Our World in Data" value="${esc(f.q)}"><button id="owid-find">Search</button></div>
+    ${f.found.length ? `<ul class="catlist">${f.found.map((x) => `<li><button data-owid="${esc(x.chart)}" aria-pressed="${x.chart === f.pick?.chart}"><b>${esc(x.title)}</b><small>${esc(x.origin ?? x.chart)}</small></button></li>`).join("")}</ul>` : ""}
+    ${f.pick ? `<h4>${esc(f.pick.title)} <span class="mono small">${esc(f.pick.chart)}</span></h4>
+      <div class="addform"><input id="owid-countries" placeholder="countries: Kenya; IND; World (empty = all)" aria-label="Countries, separated by ;" value="${esc(f.countries ?? "")}"><input id="owid-start" placeholder="from year" aria-label="From year" size="8" value="${esc(f.start ?? "")}"><input id="owid-end" placeholder="to year" aria-label="To year" size="8" value="${esc(f.end ?? "")}">
+      <input id="owid-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(f.name ?? `owid_${f.pick.chart.split("?")[0].toLowerCase().replace(/[^a-z0-9]+/g, "_")}`)}"><button id="owid-preview">Preview</button><button id="owid-add">Add</button></div>
+      <div id="owid-prev">${f.preview ?? ""}</div><p class="small">${f.licence ? `Licence: ${esc(f.licence)}.` : "The licence is read when you preview or add the chart."} Regions and income groups are rows too; the column is_aggregate tells them apart.</p>` : ""}`;
+}
+function wireOwidForm() {
+  const f = S.owidForm;
+  const keep = () => { for (const k of ["countries", "start", "end", "name"]) f[k] = $(`owid-${k}`).value.trim(); return { chart: f.pick.chart, countries: f.countries, start: f.start, end: f.end }; };
+  $("owid-find").onclick = async () => {
+    f.q = $("owid-q").value.trim();
+    try {
+      wizMsg("Searching Our World in Data…");
+      if (/^https:\/\//i.test(f.q)) { const c = await owidChart(f.q); f.found = [{ chart: chartId(c.ref), title: c.title }]; } else f.found = await owidSearch(f.q);
+      f.pick = null; f.preview = ""; f.licence = ""; wizMsg(`${f.found.length} chart(s) found.`); renderData();
+    } catch (e) { wizMsg(e.message, true); }
+  };
+  document.querySelectorAll("[data-owid]").forEach((b) => (b.onclick = () => { f.pick = f.found.find((x) => x.chart === b.dataset.owid); f.name = undefined; f.preview = ""; f.licence = ""; renderData(); }));
+  $("owid-preview")?.addEventListener("click", async () => {
+    const ref = keep();
+    try {
+      wizMsg("Asking Our World in Data…");
+      const r = await owidPreview(ref);
+      f.licence = r.licence;
+      f.preview = `<p class="small">${esc(r.about)} <span class="muted">${esc(r.origin)}, updated ${esc(r.updated)}.</span></p>${r.warning ? `<div class="warnbox"><b>⚠ Restriction.</b> ${esc(r.warning)}</div>` : ""}${r.rows.rows.length ? `<table class="grid"><tr>${r.rows.columns.map((x) => `<th>${esc(x)}</th>`).join("")}</tr>${r.rows.rows.map((x) => `<tr>${x.map((v, i) => `<td${i > 3 ? " class=\"n\"" : ""}>${esc(v)}</td>`).join("")}</tr>`).join("")}</table>` : `<p class="small muted">No figures for this choice.</p>`}`;
+      wizMsg(""); renderData();
+    } catch (e) { wizMsg(e.message, true); }
+  });
+  $("owid-add")?.addEventListener("click", () => {
+    const ref = keep();
+    addOwidData({ ...ref, name: f.name }).then(() => { S.dataView.add = false; renderData(); }).catch((e) => wizMsg(e.message, true));
   });
 }
 // --- An SDMX institute (Eurostat, OECD, ILO, ABS, ECB): search a dataflow, choose codes, preview, add.
@@ -5919,7 +6013,7 @@ function dataTools(d) {
 function sourceStepFor(d) {
   const p = String(d.path ?? d.source ?? "");
   if (S.model?.data?.[d.name]?.sdmx || d.sdmx) { const keep = (S.model?.data?.[d.name]?.sdmx ?? d.sdmx).keep; return { module: "io.sdmx_source", params: keep?.length ? { keep } : {} }; }
-  if (isCbs(p) || isJsonStat(p) || isWorldBank(p)) return { module: "io.csv_source", params: {} }; // the long CSV made in this page
+  if (isCbs(p) || isJsonStat(p) || isWorldBank(p) || isOwid(p)) return { module: "io.csv_source", params: {} }; // the long CSV made in this page
   if (isOData(p)) return { module: "io.odata_source", params: {} }; // all pages, stored as one JSON file (A19)
   if (isPaged(p) || /\.(json|jsonl|ndjson)$/i.test(p.split("?")[0])) return { module: "io.json_source", params: {} };
   if (/\.parquet$/i.test(p)) return { module: "io.parquet_source", params: {} };
@@ -5961,7 +6055,7 @@ async function addData(name, src, entry = null, { lenient = false } = {}) {
     const s = String(entry.source);
     if (!isRemote(s) && (/^[a-z]+:/i.test(s) || s.startsWith("/") || s.split(/[\\/]/).includes(".."))) throw new Error("Give a path relative to the workspace root (without ..) or an https:// address.");
     let r, why = "";
-    try { r = isRemote(s) ? (isSdmx(s) || isCbs(s) || isJsonStat(s) || isPaged(s) || isWorldBank(s) ? { ok: true, headers: new Headers() } : await fetchSource(s, { method: "HEAD" })) : await fetch(new URL(s, WORKSPACE), { method: "HEAD", cache: "no-store" }); }
+    try { r = isRemote(s) ? (isSdmx(s) || isCbs(s) || isJsonStat(s) || isPaged(s) || isWorldBank(s) || isOwid(s) ? { ok: true, headers: new Headers() } : await fetchSource(s, { method: "HEAD" })) : await fetch(new URL(s, WORKSPACE), { method: "HEAD", cache: "no-store" }); }
     catch (err) { if (err.kind === "not_allowed" || !lenient) throw err; r = { ok: false, status: 0, headers: new Headers() }; why = `${s}: ${err.message}`; }
     why ||= r.ok ? "" : `${s}: ${isRemote(s) ? explainFetch(null, { url: s, status: r.status }).message : `HTTP ${r.status}${r.status === 404 ? " (not found)" : ""}`}`;
     if (why && !lenient) throw new Error(why);
@@ -6357,6 +6451,7 @@ function sourceLabel(n) {
   if (d.sdmx) return PROFILES[d.sdmx.provider]?.name?.replace(/ \(.*\)$/, "") ?? d.sdmx.provider;
   if (d.cbs) return "CBS";
   if (d.worldbank) return "World Bank";
+  if (d.owid) return "Our World in Data";
   if (d.jsonstat) return JSONSTAT_OFFICES[d.jsonstat.office]?.name ?? d.jsonstat.office;
   return d.title?.split(",")[0] || n;
 }

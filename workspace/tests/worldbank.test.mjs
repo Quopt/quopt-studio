@@ -14,7 +14,7 @@
 // World Bank indicators (worldbank.js). Run: node app/workspace/tests/worldbank.test.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { dataUrl, refOf, isWorldBank, worldBankEntry, fetchCsv, answerOf, countriesOf, searchIndicators, licenceOf, versionUrl, countriesUrl, COLUMNS } from "../worldbank.js";
+import { dataUrl, refOf, isWorldBank, worldBankEntry, fetchCsv, answerOf, countriesOf, searchIndicators, licenceOf, versionUrl, countriesUrl, databaseIn, COLUMNS } from "../worldbank.js";
 import { checkModel, newModel, modelDatasets } from "../model-file.js";
 import { matchesSource } from "../source-fetch.js";
 
@@ -30,7 +30,14 @@ assert.throws(() => dataUrl({ indicator: "../x" }), /no World Bank indicator id/
 assert.throws(() => dataUrl({ indicator: "SP.POP.TOTL", countries: ["N/L"] }), /no country code/);
 assert.throws(() => dataUrl({ indicator: "SP.POP.TOTL", start: "20x0" }), /is no year/);
 assert.throws(() => dataUrl({ indicator: "SP.POP.TOTL", start: 2024, end: 2020 }), /is after end/);
-assert.ok(versionUrl("SP.POP.TOTL").includes("per_page=1"));
+assert.ok(versionUrl("SP.POP.TOTL").includes("/country/WLD/") && versionUrl("SP.POP.TOTL").includes("per_page=1"));
+// An indicator of another database: the address names it, and its date is asked of all countries.
+const findex = dataUrl({ indicator: "account.t.d", database: 28, countries: ["KEN"] });
+assert.equal(findex, "https://api.worldbank.org/v2/country/KEN/indicator/account.t.d?format=json&per_page=20000&source=28#worldbank");
+assert.deepEqual(refOf(findex), { indicator: "account.t.d", database: "28" });
+assert.equal(versionUrl("account.t.d", "28"), "https://api.worldbank.org/v2/country/all/indicator/account.t.d?format=json&per_page=1&source=28");
+assert.throws(() => dataUrl({ indicator: "account.t.d", database: "x" }), /no database number/);
+assert.deepEqual(worldBankEntry({ indicator: "account.t.d", database: "28" }).worldbank, { indicator: "account.t.d", database: "28" });
 
 // An answer becomes one CSV: missing figures left out, aggregates marked, pages followed.
 const country = (id, iso2Code, name, region) => ({ id, iso2Code, name, region: { id: region ? "ECS" : "NA", value: region || "Aggregates" }, incomeLevel: { value: "High income" } });
@@ -66,6 +73,9 @@ assert.deepEqual(licenceOf(idx, "SP.POP.TOTL"), { licence: "CC BY 4.0", checked:
 assert.ok(licenceOf(idx, "MS.MIL.XPND.GD.ZS").restricted, "military expenditure (SIPRI) has its own terms");
 assert.ok(!idx.items.some((r) => r[0] === "WB" && r[1].startsWith("MS.MIL.XPND")), "and is not offered");
 assert.equal(licenceOf(idx, "NO.SUCH").checked, false);
+assert.deepEqual([databaseIn(idx, "SP.POP.TOTL"), databaseIn(idx, "account.t.d"), databaseIn(idx, "NO.SUCH")], ["", "28", ""]);
+assert.ok(searchIndicators(idx, "account age 15").some((h) => h.indicator === "account.t.d" && /Findex/.test(h.database)));
+assert.ok(idx.items.every((r) => r[0] !== "WB" || !r[7] || idx.databases.WB[r[7]]), "every database has a name");
 
 // In a model file: the source follows from the reference.
 const m = newModel({ steps: [] }, { id: "t", title: "T" });

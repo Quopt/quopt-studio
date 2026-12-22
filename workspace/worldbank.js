@@ -15,13 +15,17 @@
 // World Bank indicators over the Indicators API v2 (ROADMAP A9c, ADR-0037).
 // The browser reads api.worldbank.org itself (CORS: *). A source is one
 // indicator for a choice of countries and years; its address ends in
-// #worldbank. The app turns the answer into one CSV (a row per country and
+// #worldbank. An indicator outside the World Development Indicators names its
+// database (database: 28 is Global Findex); the address then has source=28.
+// The app turns the answer into one CSV (a row per country and
 // year that has a figure), keeps it as the local copy and the run reads that.
 // Regions and income groups ("World", "Euro area") are rows too: is_aggregate
 // tells them apart, so nobody adds them to the countries they hold.
 //
 // Licence: CC BY 4.0 for the indicators in our index, which holds only
-// indicators whose own metadata states a CC BY licence (checked by
+// indicators whose own metadata states a CC BY licence, and those of a few
+// databases the World Bank makes itself and publishes without other terms, for
+// which its general terms give CC BY 4.0 (checked by
 // python/tools/build_source_index.py, because the page cannot read that
 // metadata: it is sent without a CORS header). Tests: tests/worldbank.test.mjs.
 
@@ -33,6 +37,7 @@ const PER_PAGE = 20000;
 const INDICATOR_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,80}$/;
 const COUNTRY_RE = /^[A-Za-z0-9]{2,3}$/;
 const YEAR_RE = /^\d{4}$/;
+const DATABASE_RE = /^\d{1,3}$/;
 export const WB_LICENCE = "CC BY 4.0";
 
 function checkIndicator(id) {
@@ -46,24 +51,35 @@ function years(ref) {
   return a || b ? `${a || "1960"}:${b || "2100"}` : "";
 }
 
-// The address of a source: {indicator, countries?: [codes], start?, end?}.
+// The number of the database that holds the indicator, or "" for the World Bank's own choice.
+function databaseOf(ref) {
+  const d = String(ref?.database ?? "").trim();
+  if (d && !DATABASE_RE.test(d)) throw new Error(`'${ref.database}' is no database number of the World Bank`);
+  return d;
+}
+const fromDatabase = (d) => (d ? `&source=${d}` : "");
+
+// The address of a source: {indicator, database?, countries?: [codes], start?, end?}.
 // No countries: every country and aggregate.
 export function dataUrl(ref) {
   const id = checkIndicator(ref?.indicator);
   const list = [].concat(ref.countries ?? []).map((c) => String(c).trim().toUpperCase()).filter(Boolean);
   for (const c of list) if (!COUNTRY_RE.test(c)) throw new Error(`'${c}' is no country code (ISO, such as NLD)`);
   const date = years(ref);
-  return `${WB_BASE}/country/${list.length ? list.join(";") : "all"}/indicator/${id}?format=json&per_page=${PER_PAGE}${date ? `&date=${date}` : ""}${WB_HINT}`;
+  return `${WB_BASE}/country/${list.length ? list.join(";") : "all"}/indicator/${id}?format=json&per_page=${PER_PAGE}${date ? `&date=${date}` : ""}${fromDatabase(databaseOf(ref))}${WB_HINT}`;
 }
-// {indicator} back from an address.
+// {indicator, database?} back from an address.
 export function refOf(url) {
   const m = /^https:\/\/api\.worldbank\.org\/v2\/country\/[A-Z0-9;]+\/indicator\/([A-Za-z0-9_.-]+)\?[^#]*#worldbank$/i.exec(String(url));
-  return m ? { indicator: m[1] } : null;
+  const d = /[?&]source=(\d+)/.exec(String(url))?.[1];
+  return m ? { indicator: m[1], ...(d ? { database: d } : {}) } : null;
 }
 export const indicatorUrl = (id) => `${WB_BASE}/indicator/${checkIndicator(id)}?format=json`;
 export const countriesUrl = () => `${WB_BASE}/country?format=json&per_page=400`;
-// One figure: the answer's header says when the database was last updated.
-export const versionUrl = (id) => `${WB_BASE}/country/WLD/indicator/${checkIndicator(id)}?format=json&per_page=1`;
+// One figure: the answer's header says when the database was last updated. Outside
+// the main database it is asked of all countries: many have no figure for the world, and then
+// state no date.
+export const versionUrl = (id, database) => `${WB_BASE}/country/${database ? "all" : "WLD"}/indicator/${checkIndicator(id)}?format=json&per_page=1${fromDatabase(databaseOf({ database }))}`;
 
 // [header, rows] of an answer. A refusal comes with HTTP 200 and a message.
 export function answerOf(doc) {
@@ -85,7 +101,8 @@ export function countriesOf(doc) {
 // A data entry for the model file. licence: as the index states it, else not checked.
 export function worldBankEntry(ref, extra = {}) {
   const countries = [].concat(ref.countries ?? []).map((c) => String(c).trim().toUpperCase()).filter(Boolean);
-  const clean = { indicator: checkIndicator(ref.indicator), ...(countries.length ? { countries } : {}), ...(ref.start ? { start: String(ref.start) } : {}), ...(ref.end ? { end: String(ref.end) } : {}) };
+  const database = databaseOf(ref);
+  const clean = { indicator: checkIndicator(ref.indicator), ...(database ? { database } : {}), ...(countries.length ? { countries } : {}), ...(ref.start ? { start: String(ref.start) } : {}), ...(ref.end ? { end: String(ref.end) } : {}) };
   return { title: `World Bank ${clean.indicator}`, worldbank: clean, source: dataUrl(clean), read_only: true, licence: WB_LICENCE, attribution: "Source: World Bank", ...extra };
 }
 
@@ -131,10 +148,12 @@ export function searchIndicators(index, words, { limit = 25 } = {}) {
   for (const r of index?.items ?? []) {
     if (r[0] !== "WB") continue;
     const t = norm(`${r[2]} ${r[1]}`);
-    if (ws.every((w) => t.includes(w))) hits.push({ indicator: r[1], title: r[2], exact: norm(r[1]) === ws.join(" ") });
+    if (ws.every((w) => t.includes(w))) hits.push({ indicator: r[1], title: r[2], ...(r[7] ? { database: index.databases?.WB?.[r[7]] ?? String(r[7]) } : {}), exact: norm(r[1]) === ws.join(" ") });
   }
-  return hits.sort((a, b) => b.exact - a.exact || a.title.length - b.title.length).slice(0, limit).map(({ indicator, title }) => ({ indicator, title }));
+  return hits.sort((a, b) => b.exact - a.exact || a.title.length - b.title.length).slice(0, limit).map(({ exact: _, ...h }) => h);
 }
+// The number of the database an indicator of the index is in; "" for the main one or an unknown indicator.
+export const databaseIn = (index, id) => String((index?.items ?? []).find((r) => r[0] === "WB" && r[1] === id)?.[7] ?? "");
 // What the index says about the licence of an indicator:
 // {licence, checked: true} | {licence, checked: true, restricted: true} | {licence: "not checked…", checked: false}.
 export function licenceOf(index, id) {

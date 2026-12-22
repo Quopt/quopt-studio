@@ -56,16 +56,16 @@ const RE_Q = PHRASES.map((ps) => new RegExp(ps.map((p) => { const b = esc(p.repl
 // Words that name an area (from the phrase packs), and the providers that cover it best.
 const area = (key) => new RegExp(`\\b(${PACKS.flatMap((p) => p.discover?.areas?.[key] ?? []).join("|")})\\b`, "i");
 const AREAS = [
-  [area("world"), { OECD: 2, ILO: 2, WB: 2.5, ESTAT: 0.5 }],
+  [area("world"), { OECD: 2, ILO: 2, WB: 2.5, OWID: 2, ESTAT: 0.5 }],
   [area("europe"), { ESTAT: 2, ECB: 1.5, OECD: 0.5 }],
   [area("netherlands"), { CBS: 2.5, ESTAT: 0.5 }],
   [area("australia"), { ABS: 2.5 }],
   [/\b(oecd)\b/i, { OECD: 3 }], [/\b(eurostat)\b/i, { ESTAT: 3 }], [/\b(ilo|ilostat)\b/i, { ILO: 3 }], [/\b(cbs|statline)\b/i, { CBS: 3 }], [/\b(ecb)\b/i, { ECB: 3 }],
   [/\babs\b|\baustralian bureau of statistics\b/i, { ABS: 3 }],
-  [/\b(world ?bank|wereldbank)\b/i, { WB: 3 }],
+  [/\b(world ?bank|wereldbank)\b/i, { WB: 3 }], [/\b(our world in data|owid)\b/i, { OWID: 3 }],
 ];
 const STOP = new Set(PACKS.flatMap((p) => p.discover?.stop ?? []));
-export const PROVIDERS = { ESTAT: "Eurostat", OECD: "OECD", ILO: "ILOSTAT", CBS: "CBS StatLine", ECB: "ECB", ABS: "Australian Bureau of Statistics", WB: "World Bank" };
+export const PROVIDERS = { ESTAT: "Eurostat", OECD: "OECD", ILO: "ILOSTAT", CBS: "CBS StatLine", ECB: "ECB", ABS: "Australian Bureau of Statistics", WB: "World Bank", OWID: "Our World in Data" };
 
 const norm = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const has = (text, word) => new RegExp(`(^|[^a-z0-9])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(text);
@@ -101,6 +101,7 @@ export function discover(index, question, { extraWords = [], perProvider = 5, li
     s += words.filter((w) => !STOP.has(w) && has(t, w)).length * (want.length ? 0.3 : 1); // other words of the question
     if (cs.length && RE[cs[0]].test(t.slice(0, 30))) s *= 1.3; // the title starts with what is asked
     if (cs.some((c) => HEADLINES[CONCEPTS[c][0]]?.includes(r[1]))) s *= 4; // a main table of what is asked (2.5 let a narrow table win once ILO was in the index)
+    if (r[7] > 3) s *= 0.5; // the World Bank's databases on one subject, next to its main ones
     if (r[0] === "ESTAT" && /^(enpe|med|cpc|eu|isoc_env)_/.test(r[1])) s *= 0.6; // neighbourhood and side tables
     if (s <= 0) continue;
     if (want.length > 1 && cs.length === want.length) s *= 1.5; // all concepts of the question

@@ -16,6 +16,7 @@
 import { PROFILES, dataUrl, SDMX_HINT } from "./sdmx.js";
 import { dataUrl as cbsDataUrl } from "./cbs.js";
 import { dataUrl as worldBankDataUrl } from "./worldbank.js";
+import { dataUrl as owidDataUrl } from "./owid.js";
 import { dataUrl as jsonstatDataUrl } from "./jsonstat.js";
 import { mappingProblems } from "./compare.js";
 
@@ -125,6 +126,11 @@ export function checkModel(m) {
         let want = null;
         try { want = worldBankDataUrl(d.worldbank); } catch (e) { errs.push(`data '${name}': ${e.message}`); }
         if (want && want !== s) errs.push(`data '${name}': source does not match its worldbank reference (expected ${want})`);
+      }
+      if (d.owid !== undefined) { // a typed reference to a chart of Our World in Data (owid.js): the source follows from it
+        let want = null;
+        try { want = owidDataUrl(d.owid); } catch (e) { errs.push(`data '${name}': ${e.message}`); }
+        if (want && want !== s) errs.push(`data '${name}': source does not match its owid reference (expected ${want})`);
       }
     } else {
       const e = d.embedded;
@@ -309,7 +315,8 @@ export function modelDatasets(model, baseDir = "") {
       ...(d.sdmx ? { sdmx: d.sdmx, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}),
       ...(d.cbs ? { cbs: d.cbs, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}),
       ...(d.jsonstat ? { jsonstat: d.jsonstat, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}),
-      ...(d.worldbank ? { worldbank: d.worldbank, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}) });
+      ...(d.worldbank ? { worldbank: d.worldbank, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}),
+      ...(d.owid ? { owid: d.owid, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}) });
   }
   return out;
 }

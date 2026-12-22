@@ -72,7 +72,7 @@ assert.ok(top("does the publication with doi 10.1038/171737a0 exist?", 3).includ
 const cat = catalogueText(rankTools("why does water rise", tools));
 assert.equal(cat.split("\n").length, 13, "twelve with one line, then the other names");
 assert.match(cat.split("\n").at(-1), /^Other tools: /);
-assert.ok(new TokenCounter().text(cat) < 925, `the catalogue is small: ${new TokenCounter().text(cat)} tokens`);
+assert.ok(new TokenCounter().text(cat) < 950, `the catalogue is small: ${new TokenCounter().text(cat)} tokens`);
 assert.deepEqual(chooseSchema(["a", "b"]).properties.tools.items.enum, ["a", "b"]);
 const rv = tools.find((t) => t.name === "read_variable"), sv = tools.find((t) => t.name === "set_variant_value");
 const cs = callSchema([rv], ["read_variable", "read_loops"]);

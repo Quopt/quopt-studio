@@ -107,6 +107,13 @@ export const NOTICES = [
   "source": "https://data-explorer.oecd.org"
  },
  {
+  "name": "Our World in Data",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://ourworldindata.org"
+ },
+ {
   "name": "palmerpenguins",
   "version": "",
   "kind": "data",
