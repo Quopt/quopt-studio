@@ -55,7 +55,7 @@ export function createRecipeUI(host) {
         tables[n] = { columns: t.schema.map((f) => ({ name: f.name, type: /int|float|double|decimal|number/i.test(f.type) ? "number" : undefined })), rows: t.rows ?? [], total: t.num_rows ?? null };
         continue;
       }
-      const t = await host.readTable(n, 200);
+      const t = await host.readTable(n, R.PROFILE_ROWS);
       tables[n] = { columns: t.schema.map((f) => ({ name: f.name, type: /int|float|double|decimal|number/i.test(f.type) ? "number" : undefined })), rows: t.rows ?? [], total: host.rowsOf(n) };
     }
     return R.profileData(tables);
@@ -96,7 +96,7 @@ export function createRecipeUI(host) {
       }
     }
     const before = { ...st.run.answers.tables };
-    const next = R.answer(st.r, st.run, value);
+    const next = R.answer(st.r, st.run, value, { profile: st.profile });
     if (next.cancelled) { host.log("INFO", "recipe", `recipe “${st.r.title}” stopped`); st.run = next; return state(); }
     st.run = next;
     if (s.ask === "data") {
@@ -116,6 +116,7 @@ export function createRecipeUI(host) {
       await begin(st.run.next, { tables: m.tables, roles: m.roles });
       st.profile = profile; st.match = m; st.text = text;
     }
+    st.run = R.fillDefaults(st.r, st.run, st.profile);
     return state();
   }
 
@@ -156,7 +157,7 @@ export function createRecipeUI(host) {
       answers: { data: st.run.answers.tables, columns: st.run.answers.roles, options: st.run.answers.options, rules: st.run.answers.rules } };
     if (s?.ask === "data") out.choices = st.r.any_tables ? { tables: dataNames() } : Object.fromEntries((st.r.tables ?? []).map((t) => [t.role, t.from_step ? stepTables().map((x) => x.name) : dataNames()]));
     if (s?.ask === "roles") out.choices = Object.fromEntries((st.r.tables ?? []).filter((t) => st.run.answers.tables[t.role]).flatMap((t) => (t.columns ?? []).map((c) => [`${t.role}.${c.role}`, `${c.title}${c.many ? " (several)" : ""}${c.optional ? " (optional)" : ""}; columns: ${columnsOf(t.role).join(", ")}`])));
-    if (s?.ask === "options") out.choices = Object.fromEntries((s.options ?? []).map((id) => st.r.options.find((o) => o.id === id)).filter((o) => R.holds(o.if, st.run.answers)).map((o) => [o.id, `${o.title} (${o.type}${o.choices ? `: ${o.choices.map((c) => c.value ?? c).join(", ")}` : ""}${o.min !== undefined ? `, ${o.min}–${o.max}` : ""}); now ${JSON.stringify(st.run.answers.options[o.id])}`]));
+    if (s?.ask === "options") out.choices = Object.fromEntries((s.options ?? []).map((id) => st.r.options.find((o) => o.id === id)).filter((o) => R.holds(o.if, st.run.answers)).map((o) => [o.id, `${o.title} (${o.type}${o.choices ? `: ${o.choices.map((c) => c.value ?? c).join(", ")}` : ""}${o.type === "value" ? valueHint(o) : o.type === "date" ? ", as 2025-12-31" : ""}${o.min !== undefined ? `, ${o.min}–${o.max}` : ""}); now ${JSON.stringify(st.run.answers.options[o.id])}`]));
     if (s?.ask === "rule") out.columns = ruleCols();
     if (s?.ask === "pick" && st.sug) out.proposals = { best: st.sug.top.map((x) => ({ recipe: x.recipe.id, title: x.recipe.title, preview: x.preview })), others: st.sug.groups.flatMap((g) => g.items).filter((x) => !st.sug.top.includes(x)).map((x) => ({ recipe: x.recipe.id, title: x.recipe.title, fits: x.fits, why_not: x.why })) };
     if (s?.type === "build") out.adds = R.materialise(st.r, st.run.answers, { existing: existingIds(), sourceFor: host.sourceFor, versionOf: host.versionOf, profile: st.profile }).steps.map((x) => `${x.id}: ${x.title} (${x.module})`);
@@ -164,6 +165,7 @@ export function createRecipeUI(host) {
     if (st.results) out.rows = Object.fromEntries(Object.entries(st.results).map(([k, t]) => [k, t.num_rows]));
     return out;
   }
+  const valueHint = (o) => { const l = R.valueChoices(st.r, o, st.run.answers, st.profile); return l.length ? `: ${l.slice(0, 30).join(", ")}${l.length > 30 ? ", …" : ""}` : ""; };
   const columnsOf = (role) => st.profile?.tables.find((t) => t.name === st.run.answers.tables[role])?.columns.map((c) => c.name) ?? [];
 
   // ------------------------------------------------------------ the language model's jobs
@@ -261,7 +263,7 @@ export function createRecipeUI(host) {
         rows.push(`<h4>${esc(t.title ?? t.role)}: ${esc(a.tables[t.role].replace(/^step:/, ""))}</h4>`);
         for (const c of t.columns ?? []) {
           const key = `${t.role}.${c.role}`, v = a.roles[key];
-          const fits = cols.filter((x) => !c.type || c.type === "any" || c.type === x.type || (c.type === "date" && x.type === "text"));
+          const fits = cols.filter((x) => R.fitsType(c.type, x));
           if (c.many) rows.push(`<fieldset class="rc-row"><legend>${esc(c.title)}${c.optional ? " <span class='muted small'>(optional)</span>" : ""}</legend>${fits.map((x) => `<label class="rc-check"><input type="checkbox" name="${esc(key)}" value="${esc(x.name)}"${[].concat(v ?? []).includes(x.name) ? " checked" : ""}> ${esc(x.name)} <span class="muted small">${esc(x.type)}</span></label>`).join("") || "<span class='muted small'>no column of this type</span>"}</fieldset>`);
           else rows.push(`<label class="rc-row"><span>${esc(c.title)}${c.optional ? " <span class='muted small'>(optional)</span>" : ""}</span><select name="${esc(key)}">${opt("", c.optional ? "none" : "choose…", !v)}${fits.map((x) => opt(x.name, `${x.name} (${x.type}; ${x.sample.slice(0, 3).join(", ")})`, v === x.name)).join("")}</select></label>`);
         }
@@ -274,7 +276,9 @@ export function createRecipeUI(host) {
         const v = a.options[o.id], name = esc(o.id), why = o.why ? `<span class="muted small">${esc(o.why)}</span>` : "";
         if (o.type === "yesno") return `<label class="rc-check"><input type="checkbox" name="${name}"${v ? " checked" : ""}> ${esc(o.title)} ${why}</label>`;
         if (o.type === "choice") return `<label class="rc-row"><span>${esc(o.title)} ${why}</span><select name="${name}">${o.choices.map((c) => opt(c.value ?? c, c.title ?? c.value ?? c, (c.value ?? c) === v)).join("")}</select></label>`;
-        return `<label class="rc-row"><span>${esc(o.title)} ${why}</span><input name="${name}" ${o.type === "number" ? `type="number" step="any"${o.min !== undefined ? ` min="${o.min}"` : ""}${o.max !== undefined ? ` max="${o.max}"` : ""}` : ""} value="${esc(v ?? "")}"></label>`;
+        const vals = o.type === "value" ? R.valueChoices(r, o, a, st.profile) : [];
+        if (vals.length) return `<label class="rc-row"><span>${esc(o.title)} ${why}</span><select name="${name}">${vals.map((x) => opt(x, x, x === v)).join("")}</select></label>`;
+        return `<label class="rc-row"><span>${esc(o.title)} ${why}</span><input name="${name}" ${o.type === "date" ? 'type="date"' : ""}${o.type === "number" ? `type="number" step="any"${o.min !== undefined ? ` min="${o.min}"` : ""}${o.max !== undefined ? ` max="${o.max}"` : ""}` : ""} value="${esc(v ?? "")}"></label>`;
       });
       return `${fields.join("")}${nav("Next ▸")}`;
     }

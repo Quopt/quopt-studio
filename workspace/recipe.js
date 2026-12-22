@@ -30,13 +30,29 @@ const ASKS = ["data", "roles", "options", "rule", "confirm", "pick"];
 const STEP_TYPES = ["ask", "build", "run"];
 const TYPES = ["any", "number", "text", "date"];
 const SIZES = ["XS", "S", "M", "L", "XL"];
-const SAMPLE = 200; // rows read per table for the profile
+const OPTION_TYPES = ["number", "choice", "yesno", "text", "columns", "value", "date"];
+const VALUE_PICKS = ["first", "last", "positive"], DATE_PICKS = ["latest", "today"];
+const MAX_VALUES = 200; // values offered for a "value" option
+// Rows read per table for the profile: all of them, up to this many. A link
+// between two tables shows only when the matching rows are among them (the
+// first 200 orders are seldom those of the first 200 payments).
+export const PROFILE_ROWS = 100000;
 
 const fold = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const words = (s) => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
 const missing = (v) => v === null || v === undefined || v === "" || (typeof v === "number" && Number.isNaN(v));
 const isNum = (v) => typeof v === "number" ? Number.isFinite(v) : typeof v === "string" && /^\s*-?\d+([.,]\d+)?\s*$/.test(v);
-const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v.trim());
+// A date as ISO text: 2025-03-31 (with or without a time) or day-month-year
+// (31-3-2025, 31/03/2025), as data.dates reads them; otherwise null.
+export function isoDate(v) {
+  if (typeof v !== "string") return null;
+  let m = v.trim().match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/);
+  if (!m) { const d = v.trim().match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/); if (d) m = [d[0], d[3], d[2].padStart(2, "0"), d[1].padStart(2, "0")]; }
+  if (!m) return null;
+  const s = `${m[1]}-${m[2]}-${m[3]}`, d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? s : null;
+}
+const isDate = (v) => isoDate(v) !== null;
 const colName = (c) => (typeof c === "string" ? c : c?.name);
 
 // ------------------------------------------------------------------ the file
@@ -65,6 +81,7 @@ export function parseRecipe(input) {
     if (tabRoles.has(t.role)) errs.push(`tables[${i}]: role ${t.role} twice`);
     tabRoles.add(t.role);
     if (t.from_step && r.kind !== "fragment") errs.push(`tables[${i}]: only a fragment reads the result of a step (from_step)`);
+    if (t.same_columns_as !== undefined && !tables.slice(0, i).some((x) => x?.role === t.same_columns_as)) errs.push(`tables[${i}]: same_columns_as must name an earlier table role`);
     if (t.any_columns) continue;
     for (const [j, c] of (t.columns ?? []).entries()) {
       if (!/^[a-z][a-z0-9_]*$/.test(String(c?.role ?? ""))) { errs.push(`tables[${i}].columns[${j}]: role must be lower-case letters, digits and _`); continue; }
@@ -73,6 +90,7 @@ export function parseRecipe(input) {
       colRoles.add(key);
       if (c.type !== undefined && !TYPES.includes(c.type)) errs.push(`${key}: type must be one of ${TYPES.join(", ")}`);
       if (c.many && c.type !== undefined && c.type !== "any" && c.type !== "number") errs.push(`${key}: a role of several columns is any or number`);
+      if (c.distinct !== undefined && !(Array.isArray(c.distinct) && c.distinct.length === 2)) errs.push(`${key}: distinct must be [fewest, most]`);
     }
   }
   for (const t of Array.isArray(tables) ? tables : []) for (const c of t.columns ?? []) {
@@ -82,7 +100,12 @@ export function parseRecipe(input) {
   for (const [i, o] of (r.options ?? []).entries()) {
     if (!/^[a-z][a-z0-9_]*$/.test(String(o?.id ?? ""))) { errs.push(`options[${i}]: id must be lower-case letters, digits and _`); continue; }
     opts.add(o.id);
-    if (!["number", "choice", "yesno", "text", "columns"].includes(o.type)) errs.push(`options.${o.id}: type must be number, choice, yesno, text or columns`);
+    if (!OPTION_TYPES.includes(o.type)) errs.push(`options.${o.id}: type must be one of ${OPTION_TYPES.join(", ")}`);
+    if (o.type === "value" && !colRoles.has(o.of)) errs.push(`options.${o.id}: of must name a column role (the value is one of that column)`);
+    if (o.type === "date" && o.of !== undefined && !colRoles.has(o.of)) errs.push(`options.${o.id}: of is not a column role`);
+    if (o.guess !== undefined && !(colRoles.has(o.guess?.of) && Array.isArray(o.guess.rules) && o.guess.rules.every((g) => (o.choices ?? []).some((c) => (c.value ?? c) === g.value)))) errs.push(`options.${o.id}: guess needs of (a column role) and rules, each with a value of the choices`);
+    const picks = o.type === "value" ? VALUE_PICKS : o.type === "date" ? DATE_PICKS : null;
+    if (picks && o.pick !== undefined && !picks.includes(o.pick)) errs.push(`options.${o.id}: pick must be one of ${picks.join(", ")}`);
     if (o.type === "choice" && !(Array.isArray(o.choices) && o.choices.length >= 2)) errs.push(`options.${o.id}: a choice needs two or more choices`);
   }
   if (!Array.isArray(r.steps) || !r.steps.length) errs.push("steps must be a non-empty list");
@@ -112,11 +135,11 @@ const colRole = (r, key) => { const [t, c] = String(key).split("."); return tabl
 export const optionDefaults = (r) => Object.fromEntries((r.options ?? []).map((o) => [o.id, o.default ?? (o.type === "yesno" ? false : o.type === "columns" ? [] : null)]));
 
 // ------------------------------------------------------------------ the data profile
-// What the app knows of a table from its first rows: per column the type,
+// What the app knows of a table from its rows (up to PROFILE_ROWS): per column the type,
 // distinct and missing counts, a few values, and whether it looks like a key.
 // t: {columns: [name | {name, type}], rows: [[...]], total?}.
 export function profileTable(name, t) {
-  const rows = (t.rows ?? []).slice(0, SAMPLE);
+  const rows = (t.rows ?? []).slice(0, PROFILE_ROWS);
   const cols = (t.columns ?? []).map((c, i) => {
     const vals = rows.map((r) => r[i]);
     const present = vals.filter((v) => !missing(v));
@@ -125,11 +148,15 @@ export function profileTable(name, t) {
     if (declared === "number" || (present.length && present.every((v) => typeof v === "number"))) type = "number";
     else if (present.length && present.filter(isDate).length >= 0.9 * present.length) type = "date";
     else if (present.length && present.filter(isNum).length >= 0.95 * present.length) type = "number";
-    const distinct = new Set(present.map(String));
+    const distinct = new Map(); // as text -> the value itself
+    for (const v of present) { const k = String(v); if (!distinct.has(k)) distinct.set(k, v); }
+    let latest = null;
+    if (type === "date") for (const v of distinct.values()) { const d = isoDate(v); if (d && (latest === null || d > latest)) latest = d; }
     return {
       name: colName(c), type, missing: vals.length - present.length, distinct: distinct.size,
       unique: present.length > 1 && distinct.size === present.length,
-      sample: [...distinct].slice(0, 5), values: [...distinct].slice(0, 2000),
+      sample: [...distinct.keys()].slice(0, 5), values: distinct, latest,
+      years: type === "number" && present.length > 0 && present.every((v) => Number.isInteger(Number(v)) && Number(v) >= 1800 && Number(v) <= 2200),
     };
   });
   return { name, rows: rows.length, total: t.total ?? null, columns: cols, sampleRows: rows };
@@ -145,9 +172,9 @@ export function profileData(tables) {
     if (a === b) continue;
     for (const ca of a.columns) for (const cb of b.columns) {
       if (!cb.unique || ca.distinct < 2 || (ca.type === "number") !== (cb.type === "number")) continue;
-      const set = new Set(cb.values);
-      const found = ca.values.filter((v) => set.has(v)).length;
-      const overlap = found / ca.values.length;
+      let found = 0;
+      for (const v of ca.values.keys()) if (cb.values.has(v)) found++;
+      const overlap = found / ca.values.size;
       if (overlap >= 0.5) links.push({ from: { table: a.name, column: ca.name }, to: { table: b.name, column: cb.name }, overlap: Math.round(overlap * 1000) / 1000 });
     }
   }
@@ -167,21 +194,44 @@ function nameScore(col, hints) {
   return best;
 }
 const typeFits = (want, have) => !want || want === "any" || want === have || (want === "date" && have === "text");
+// The same for a column of the profile: a column of years (2019, 2020) can
+// also play the part of a date.
+export const fitsType = (want, col) => typeFits(want, col.type) || (want === "date" && !!col.years);
+
+// A column a model can use: not a date, not a key or a free text, and not the
+// same value everywhere.
+const MAX_LEVELS = 30;
+const usable = (x) => x.type !== "date" && x.distinct > 1 && (x.type === "number" ? !(x.unique && /(^|[^a-z])(id|nr|no|number|code|key)$/i.test(x.name)) : x.distinct <= MAX_LEVELS);
+
+// A role may ask for a column with few or many different values (groups: [2, 30]).
+const inRange = (c, x) => !c.distinct || (x.distinct >= c.distinct[0] && x.distinct <= c.distinct[1]);
+
+// Two tables with the same columns (files of several months): at least 80% of
+// the column names of the smaller one are in the other.
+export function sameColumns(a, b) {
+  const A = a.columns.map((c) => fold(c.name)), B = new Set(b.columns.map((c) => fold(c.name)));
+  return A.filter((n) => B.has(n)).length >= 0.8 * Math.min(A.length, B.size);
+}
 
 // Propose a column for every column role of one table role. used: columns
 // already taken. Returns {roles: {"table.role": column | [columns]}, score}.
 function proposeTable(r, trole, prof, links, tableMap) {
   const t = tableRole(r, trole);
   const out = {}, used = new Set();
-  let score = 0;
+  let score = 0, keyCol = null;
   if (t.any_columns) {
     out[`${trole}.*`] = prof.columns.map((c) => c.name);
     return { roles: out, score: 1 };
   }
-  const order = [...(t.columns ?? [])].sort((a, b) => (a.optional ? 1 : 0) - (b.optional ? 1 : 0));
+  // Required roles choose first; a role marked last takes what the others left.
+  const turn = (c) => (c.last ? 2 : c.optional ? 1 : 0);
+  const order = [...(t.columns ?? [])].sort((a, b) => turn(a) - turn(b));
   for (const c of order) {
     const key = `${trole}.${c.role}`;
-    const cands = prof.columns.filter((x) => !used.has(x.name) && typeFits(c.type, x.type)).map((x) => {
+    // shared: this role may take columns that play another part too.
+    const free = prof.columns.filter((x) => (c.shared ? x.name !== keyCol : !used.has(x.name)) && fitsType(c.type, x) && (!c.model_input || usable(x)));
+    const take = (n) => { if (!c.shared) used.add(n); if (c.key) keyCol = n; };
+    const cands = free.map((x) => {
       let s = nameScore(x.name, [...(c.hints ?? []), c.role, c.title]) * 2;
       if (c.key && x.unique) s += 1;
       if (c.refers) {
@@ -192,15 +242,20 @@ function proposeTable(r, trole, prof, links, tableMap) {
       }
       if (c.type && c.type !== "any" && x.type === c.type) s += 0.5;
       return { x, s };
-    }).filter((z) => z.s >= 2).sort((a, b) => b.s - a.s);
+    }).filter((z) => z.s >= 2 && inRange(c, z.x)).sort((a, b) => b.s - a.s);
     if (c.pick) continue; // the person chooses; never proposed
+    // No name says it: take the first column of the right type and number of values.
+    if (!cands.length && c.fallback) {
+      const x = free.find((y) => (c.type !== "date" || y.type === "date" || y.years) && inRange(c, y) && (c.type || !y.unique));
+      if (x) { out[key] = c.many ? [x.name] : x.name; take(x.name); score += 0.5; continue; }
+    }
     if (c.many) {
       let all = cands.map((z) => z.x.name);
-      if (!all.length && c.default_all) all = prof.columns.filter((x) => !used.has(x.name) && typeFits(c.type, x.type)).map((x) => x.name);
-      if (all.length) { out[key] = all; all.forEach((n) => used.add(n)); score += 2; }
+      if (!all.length && c.default_all) all = free.filter((x) => inRange(c, x)).map((x) => x.name);
+      if (all.length) { out[key] = all; all.forEach(take); score += 2; }
       continue;
     }
-    if (cands.length) { out[key] = cands[0].x.name; used.add(cands[0].x.name); score += cands[0].s; }
+    if (cands.length) { out[key] = cands[0].x.name; take(cands[0].x.name); score += cands[0].s; }
   }
   return { roles: out, score };
 }
@@ -218,7 +273,8 @@ export function matchRecipe(r, profile) {
   const assign = (i, used, map) => {
     if (i === roles.length) { consider({ ...map }); return; }
     const role = roles[i];
-    for (const n of names) if (!used.has(n) && !!role.from_step === n.startsWith("step:")) { used.add(n); map[role.role] = n; assign(i + 1, used, map); used.delete(n); delete map[role.role]; }
+    const like = role.same_columns_as ? tabs.find((t) => t.name === map[role.same_columns_as]) : null;
+    for (const n of names) if (!used.has(n) && !!role.from_step === n.startsWith("step:") && (!role.same_columns_as || (like && sameColumns(tabs.find((t) => t.name === n), like)))) { used.add(n); map[role.role] = n; assign(i + 1, used, map); used.delete(n); delete map[role.role]; }
     assign(i + 1, used, map); // left out: a missing table if it is not optional
   };
   const consider = (map) => {
@@ -249,6 +305,7 @@ export function whyNot(r, match, profile) {
   if (match.missingTables.length) {
     const need = (r.tables ?? []).filter((t) => !t.optional).length;
     if (profile.tables.length < need) return `needs ${need} tables (${(r.tables ?? []).filter((t) => !t.optional).map((t) => t.title ?? t.role).join(" and ")})`;
+    if (match.missingTables.some((t) => tableRole(r, t)?.same_columns_as)) return "needs tables with the same columns";
     return `needs ${match.missingTables.map((t) => tableRole(r, t)?.title ?? t).join(" and ")}`;
   }
   if (match.missing.length) {
@@ -259,6 +316,30 @@ export function whyNot(r, match, profile) {
 }
 
 // ------------------------------------------------------------------ suggestions
+// How well a recipe fits, 0 to 1 and a little: the mean over its column roles
+// of how sure each match is (so a recipe with many roles has no head start; an
+// optional role without a column counts half), plus the share of the chosen
+// tables it uses.
+export function fitScore(r, match, profile) {
+  let sum = 0, n = 0;
+  for (const t of r.tables ?? []) {
+    if (!match.tables[t.role]) continue;
+    const prof = profile.tables.find((x) => x.name === match.tables[t.role]);
+    if (t.same_columns_as) { n += 1; sum += 1; } // the same columns: what the recipe is for
+    for (const c of t.columns ?? []) {
+      const got = match.roles[`${t.role}.${c.role}`];
+      const w = c.optional ? 0.5 : 1;
+      n += w;
+      if (got === undefined) continue;
+      const col = prof.columns.find((x) => x.name === [].concat(got)[0]);
+      const name = nameScore(col.name, [...(c.hints ?? []), c.role, c.title]);
+      sum += w * Math.min(1, name / 3 * 0.8 + (c.type && c.type !== "any" && c.type === col.type ? 0.2 : 0) + (c.refers && name ? 0.2 : 0));
+    }
+  }
+  const used = new Set(Object.values(match.tables)).size;
+  return (n ? sum / n : 0.3) + 0.5 * used / Math.max(1, profile.tables.length);
+}
+
 const wordScore = (r, text) => {
   const q = ` ${words(text).join(" ")} `;
   if (!q.trim()) return 0;
@@ -311,7 +392,7 @@ export function suggest(recipes, profile, { text = "", hasPipeline = false } = {
   const scored = usable.map((r) => {
     const match = matchRecipe(r, profile);
     const ws = wordScore(r, text);
-    return { recipe: r, match, fits: match.fits, words: ws, score: match.score + 4 * ws + (r.preview && match.fits ? 1 : 0), why: match.fits ? "" : whyNot(r, match, profile), preview: preview(r, match, profile) };
+    return { recipe: r, match, fits: match.fits, words: ws, score: fitScore(r, match, profile) + ws, why: match.fits ? "" : whyNot(r, match, profile), preview: preview(r, match, profile) };
   });
   const top = scored.filter((x) => x.fits).sort((a, b) => b.score - a.score || a.recipe.title.localeCompare(b.recipe.title)).slice(0, 3);
   const groups = [];
@@ -353,7 +434,7 @@ export function cardVars(r, run, { results = {}, profile = null } = {}) {
   for (const [k, c] of Object.entries(run.answers.roles)) v[`col:${k}`] = Array.isArray(c) ? listText(c) : c;
   for (const t of r.tables ?? []) for (const c of t.columns ?? []) if (!v[`col:${t.role}.${c.role}`]) v[`col:${t.role}.${c.role}`] = (c.title ?? c.role).toLowerCase();
   for (const [k, x] of Object.entries(run.answers.options)) v[`opt:${k}`] = Array.isArray(x) ? listText(x) : typeof x === "boolean" ? (x ? "yes" : "no") : x;
-  for (const [k, t] of Object.entries(results)) v[`rows:${k}`] = Number(t?.rows ?? t?.num_rows ?? t).toLocaleString("en");
+  for (const [k, t] of Object.entries(results)) v[`rows:${k}`] = Number(t?.num_rows ?? t?.rows?.length ?? t?.rows ?? t).toLocaleString("en");
   v.rules = String(run.answers.rules.length);
   return v;
 }
@@ -412,6 +493,9 @@ function columnsOut(step, cols) {
     case "data.window": return [...(cols(step.inputs?.data) ?? []), own(p.into || `${p.function}_${p.column}`)];
     case "stats.aggregate": return [...(p.group_by ?? []).map((g) => (cols(step.inputs?.data) ?? []).find((c) => c.name === g) ?? own(g)),
       ...(p.aggregates ?? [{ fn: "count" }]).map((a) => own(a.name || (a.column ? `${a.fn}_${a.column}` : a.fn)))];
+    case "data.rank": return [...(cols(step.inputs?.data) ?? []), own(p.into || `${p.method ?? "rank"}_${p.column}`)];
+    case "data.recode": case "data.text": return p.into ? [...(cols(step.inputs?.data) ?? []), own(p.into)] : cols(step.inputs?.data) ?? [];
+    case "data.dates": { const pre = p.prefix || `${p.column}_`; return [...(cols(step.inputs?.data) ?? []), ...(p.parts ?? []).map((x) => own(`${pre}${x}`)), ...(p.difference_to ? [own(`days_${p.column}_to_${p.difference_to}`)] : [])]; }
     case "ml.anomaly": return [...(cols(step.inputs?.data) ?? []), own("anomaly_score"), own("anomaly")];
     case "data.select": return (cols(step.inputs?.data) ?? []).filter((c) => !(p.columns ?? []).length || p.columns.includes(c.name));
     default: return cols(step.inputs?.data) ?? cols(Object.values(step.inputs ?? {})[0]) ?? [];
@@ -451,12 +535,22 @@ function fillValue(x, ctx) {
   return x;
 }
 
+const RESERVED = new Set(["and", "or", "not", "in", "if", "else", "is", "True", "False", "None", "true", "false", "null"]);
 function lookup(k, ctx) {
   if (k === "item") { if (ctx.item === undefined) throw new Error("{item} is only known inside $each"); return ctx.item; }
   const [kind, arg] = [k.slice(0, k.indexOf(":")), k.slice(k.indexOf(":") + 1)];
   const a = ctx.answers;
   if (kind === "opt") { if (!(arg in a.options)) throw new Error(`no option ${arg}`); return a.options[arg]; }
   if (kind === "data") { if (!a.tables[arg]) throw new Error(`no data for ${arg}`); return a.tables[arg]; }
+  // {columns:table}: every column of the table.
+  if (kind === "columns") return (ctx.columns(ctx.sources[arg]?.split(".")[0]) ?? []).map((c) => c.name);
+  // {expr:table.role@step}: the column as an expression names it, in backticks
+  // when its name is not a plain word ("Order amount").
+  if (kind === "expr") {
+    const q = (c) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(c) && !RESERVED.has(c) ? c : `\`${c}\``);
+    const c = lookup(`col:${arg}`, ctx);
+    return Array.isArray(c) ? c.map(q) : q(c);
+  }
   if (kind === "col") {
     const [role, at] = arg.split("@");
     const col = a.roles[role];
@@ -510,7 +604,7 @@ export function materialise(r, answers, { existing = [], sourceFor, versionOf = 
     }
     return null;
   };
-  const ctx = { answers, columns: (id) => outCols[id], idOf: (tid) => ids[tid] ?? tid };
+  const ctx = { answers, sources, columns: (id) => outCols[id], idOf: (tid) => ids[tid] ?? tid };
   for (const s of r.steps) {
     if (s.type !== "build" || !holds(s.if, answers)) continue;
     for (const t of s.pipeline) {
@@ -518,8 +612,9 @@ export function materialise(r, answers, { existing = [], sourceFor, versionOf = 
       const inputs = {};
       let skip = false;
       for (const [k, v] of Object.entries(t.inputs ?? {})) {
-        const x = ref(v);
-        if (!x) { skip = true; break; }
+        const free = String(v).endsWith("?"); // an input that may be left out
+        const x = ref(free ? v.slice(0, -1) : v);
+        if (!x) { if (free) continue; skip = true; break; }
         inputs[k] = x;
       }
       if (skip) continue; // what it reads was left out
@@ -542,11 +637,59 @@ export function ruleColumns(r, answers, opts) {
   try { return materialise(r, { ...answers, rules: [] }, opts).ruleColumns ?? []; } catch { return []; }
 }
 
+// ------------------------------------------------------------------ values and dates
+// The values a "value" option offers: those of the column it is about, numbers
+// from small to large, text by name. Empty without a profile or a column.
+export function valueChoices(r, o, answers, profile) {
+  const col = [].concat(answers.roles[o.of] ?? [])[0];
+  const c = profile?.tables.find((t) => t.name === answers.tables[o.of.split(".")[0]])?.columns.find((x) => x.name === col);
+  if (!c) return [];
+  const list = [...c.values.values()];
+  list.sort((a, b) => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), "en", { numeric: true })));
+  return list.length > MAX_VALUES ? [] : list; // too many to choose from: typed
+}
+
+// A choice may guess its default from the data: guess {of: column role, rules:
+// [{value, max_distinct?, type?, pattern?}]}; the first rule that holds for
+// the column gives the value (a pattern holds when half of the values fit it).
+function guessed(o, answers, profile) {
+  const col = [].concat(answers.roles[o.guess.of] ?? [])[0];
+  const c = profile?.tables.find((t) => t.name === answers.tables[o.guess.of.split(".")[0]])?.columns.find((x) => x.name === col);
+  if (!c) return undefined;
+  const share = (re) => { let n = 0; for (const v of c.values.keys()) if (re.test(v.trim())) n++; return n / Math.max(1, c.values.size); };
+  return o.guess.rules.find((g) => (g.max_distinct === undefined || c.distinct <= g.max_distinct) && (!g.type || g.type === c.type) && (!g.pattern || share(new RegExp(g.pattern, "i")) >= 0.5))?.value;
+}
+
+// Fill the value and date options of a question that have no answer yet, or
+// one the column does not have (another column was chosen since).
+const YES = ["1", "yes", "y", "true"]; // other languages: the option's own list `positive`
+export function fillDefaults(r, run, profile, today = new Date().toISOString().slice(0, 10)) {
+  const s = currentStep(r, run);
+  if (s?.type !== "ask" || s.ask !== "options") return run;
+  const options = { ...run.answers.options };
+  for (const id of s.options ?? []) {
+    const o = r.options.find((x) => x.id === id);
+    if (o.type === "value") {
+      const list = valueChoices(r, o, run.answers, profile);
+      if (!list.length || list.some((v) => v === options[id])) continue;
+      options[id] = o.pick === "last" ? list.at(-1) : o.pick === "positive" ? list.find((v) => [...YES, ...(o.positive ?? [])].includes(fold(v))) ?? list.at(-1) : list[0];
+    } else if (o.guess && !(run.given ?? []).includes(id)) {
+      const g = guessed(o, run.answers, profile);
+      if (g !== undefined) options[id] = g;
+    } else if (o.type === "date" && !options[id]) {
+      const col = o.of && run.answers.roles[o.of];
+      const latest = col && profile?.tables.find((t) => t.name === run.answers.tables[o.of.split(".")[0]])?.columns.find((x) => x.name === col)?.latest;
+      options[id] = (o.pick === "latest" && latest) || today;
+    }
+  }
+  return { ...run, answers: { ...run.answers, options } };
+}
+
 // ------------------------------------------------------------------ the run
 // A recipe in progress: which step, and the answers so far. Steps whose "if"
 // fails are passed over; an optional question can be skipped.
 export function startRun(r, { tables = {}, roles = {}, options = {}, rules = [] } = {}) {
-  const run = { recipe: r.id, version: r.version, at: 0, answers: { tables: { ...tables }, roles: { ...roles }, options: { ...optionDefaults(r), ...options }, rules: [...rules] }, done: false, cancelled: false, built: null, next: null };
+  const run = { recipe: r.id, version: r.version, at: 0, answers: { tables: { ...tables }, roles: { ...roles }, options: { ...optionDefaults(r), ...options }, rules: [...rules] }, given: Object.keys(options), done: false, cancelled: false, built: null, next: null };
   return skipOver(r, run);
 }
 
@@ -560,10 +703,11 @@ export const currentStep = (r, run) => (run.done || run.cancelled ? null : r.ste
 
 // Record the answer to the current question (or that a build or run step is
 // done) and move on. Throws a readable error for an answer that does not fit.
-export function answer(r, run, value) {
+// profile (optional) checks the value options against the column's own values.
+export function answer(r, run, value, { profile = null } = {}) {
   const s = currentStep(r, run);
   if (!s) throw new Error("this recipe is finished");
-  const a = structuredClone(run.answers);
+  const a = structuredClone(run.answers), given = [...(run.given ?? [])]; // given: the options the person answered
   if (s.type === "ask") {
     if (s.ask === "data" && r.any_tables) {
       const list = [].concat(value?.tables ?? value ?? []).map(String).filter(Boolean);
@@ -599,11 +743,25 @@ export function answer(r, run, value) {
           if (o.min !== undefined && v < o.min) throw new Error(`${o.title}: at least ${o.min}`);
           if (o.max !== undefined && v > o.max) throw new Error(`${o.title}: at most ${o.max}`);
         } else if (o.type === "choice") {
-          if (!o.choices.some((c) => (c.value ?? c) === v)) throw new Error(`${o.title}: choose one of ${o.choices.map((c) => c.value ?? c).join(", ")}`);
+          const hit = o.choices.find((c) => String(c.value ?? c) === String(v)); // a form gives every value as text
+          if (!hit) throw new Error(`${o.title}: choose one of ${o.choices.map((c) => c.value ?? c).join(", ")}`);
+          v = hit.value ?? hit;
         } else if (o.type === "yesno") v = v === true || v === "yes" || v === "true";
         else if (o.type === "columns") v = [].concat(v ?? []).map(String);
+        else if (o.type === "value") {
+          const list = valueChoices(r, o, a, profile);
+          const hit = list.find((x) => String(x) === String(v));
+          if (list.length && hit === undefined) throw new Error(`${o.title}: ${v === "" || v === null ? "choose a value" : `“${v}” is not a value of ${a.roles[o.of]}`}; choose one of ${list.slice(0, 12).join(", ")}${list.length > 12 ? ", …" : ""}`);
+          if (hit === undefined && (v === "" || v === null || v === undefined)) throw new Error(`${o.title}: give a value`);
+          v = hit ?? v;
+        } else if (o.type === "date") {
+          const d = isoDate(String(v ?? ""));
+          if (!d) throw new Error(`${o.title}: give a date, such as 2025-12-31`);
+          v = d;
+        }
         else v = String(v ?? "");
         a.options[id] = v;
+        if (!given.includes(id)) given.push(id);
       }
     } else if (s.ask === "rule") {
       const list = Array.isArray(value) ? value : value ? [value] : [];
@@ -622,7 +780,7 @@ export function answer(r, run, value) {
   } else if (s.type === "build") {
     return skipOver(r, { ...run, answers: a, built: value ?? run.built, at: run.at + 1 });
   }
-  return skipOver(r, { ...run, answers: a, at: run.at + 1 });
+  return skipOver(r, { ...run, answers: a, given, at: run.at + 1 });
 }
 
 // Go back one question (the answers stay, so the form shows them again).
@@ -683,7 +841,7 @@ export function applyMapping(r, run, profile, out) {
       const v = out.roles[key];
       if (v === null) { if (c.optional && roles[key] !== undefined) { delete roles[key]; changed.push(key); } continue; }
       const list = [].concat(v);
-      if (!list.every((x) => p.columns.some((y) => y.name === x && typeFits(c.type, y.type)))) continue;
+      if (!list.every((x) => p.columns.some((y) => y.name === x && fitsType(c.type, y)))) continue;
       const nv = c.many ? list : list[0];
       if (JSON.stringify(nv) !== JSON.stringify(roles[key])) { roles[key] = nv; changed.push(key); }
     }

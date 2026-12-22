@@ -7232,6 +7232,8 @@ const QS_API = window.QuoptStudio = {
   run: () => runPipeline("model"),
   model: () => JSON.parse(serializeModel(S.model)),
   ran: () => !!S.results.model && !S.results.model.errors,
+  // A whole result table of the last run ("totals.data"); the tool read_step gives its first rows.
+  table: (key) => S.results.model?.tables?.[key] ?? null,
   // Every ✦ on screen now, with the object it passes (null: a ✦ that would do nothing).
   sparks: () => [...document.querySelectorAll(SPARK_SEL)].filter((el) => el.getClientRects().length && !el.closest("#spark, .topbar, .askq"))
     .map((el) => ({ on: `${el.tagName.toLowerCase()}${el.getAttribute("class") ? `.${el.getAttribute("class").split(" ")[0]}` : ""}`, text: (el.textContent ?? "").trim().slice(0, 60), object: objectOf(el) })),
