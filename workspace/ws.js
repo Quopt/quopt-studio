@@ -6742,11 +6742,11 @@ async function readHead(d, n, step = null) {
 // A source added without statistics gets its columns from its first rows, so
 // the assistant knows what it can ask for (types, and values when few).
 async function profileSource(d) {
-  const t = await readHead(d, 1000);
+  const t = await rowsReader(d)({ from: 0, count: 1000 }); // as on the Data page: every series of a statistical source
   const names = t.schema.map((f) => f.name);
   const e = S.model.data[d.name];
   e.columns = names.map((nm, i) => colStats(nm, t.rows.map((r) => r[i])));
-  e.columns_from = t.num_rows >= 1000 ? "first 1000 rows" : "all rows";
+  e.columns_from = t.total >= 1000 ? "first 1000 rows" : "all rows";
   dataChanged();
   if (S.dirty) remember(true); // reading the columns is no change of the model
   log("INFO", "data", `Columns of '${d.name}' recorded from its ${e.columns_from}, so the assistant can use them.`);

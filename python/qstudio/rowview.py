@@ -99,6 +99,7 @@ class _Rows:
 
     def __init__(self, module, params, ctx):
         self.impl, self.params = module.impl, params
+        self.scan = getattr(module.impl, "scan_rows", module.impl.scan)  # a source may show more than it gives a pipeline
         self.batch, self.total, self.schema = None, None, None
         self.orders, self.finds = {}, {}
         if callable(getattr(self.impl, "window", None)):
@@ -108,7 +109,7 @@ class _Rows:
                 self.batch = Batch.concat([head, *self.batches(ctx)])
             return
         parts, n = [], 0
-        self.schema, it = self.impl.scan(params, ctx)
+        self.schema, it = self.scan(params, ctx)
         for b in it:
             n += b.num_rows
             if parts is not None:
@@ -122,7 +123,7 @@ class _Rows:
     def batches(self, ctx):
         if self.batch is not None:
             return iter([self.batch])
-        return self.impl.scan(self.params, ctx)[1]
+        return self.scan(self.params, ctx)[1]
 
     def order(self, ctx, text, sort):
         """The file's row numbers to show, in order; None = every row in file order."""
