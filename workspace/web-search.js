@@ -20,12 +20,21 @@
 //                     (titles and links only; GDELT allows any use with citation)
 //   search_reference  Wikipedia (MediaWiki API, origin=*): a short excerpt per page,
 //                     shown with attribution (text CC BY-SA 4.0, never stored)
+//   look_up_term  Eurostat Statistics Explained (MediaWiki API, origin=*): the
+//                     official definition of a statistical term (CC BY 4.0)
+//   check_fact      Wikidata (origin=*): one property of one subject, with the date and
+//                     the source of the value (CC0)
+//   check_paper  Crossref: does a DOI exist, or articles on a subject (public
+//                     metadata; abstracts are not asked for, they keep their copyright)
 //   web_search        a search engine the installation configures (SITE.webSearch,
 //                     a URL with {q}, e.g. a SearXNG with format=json)
 
 export const GDELT_HOST = "api.gdeltproject.org";
 export const wikiHost = (lang) => `${/^[a-z]{2,3}$/.test(lang) ? lang : "en"}.wikipedia.org`;
-export const WEB_HOSTS = [GDELT_HOST, wikiHost("en"), wikiHost("nl")];
+export const WIKIDATA_HOST = "www.wikidata.org";
+export const CROSSREF_HOST = "api.crossref.org";
+export const EXPLAINED_HOST = "ec.europa.eu"; // Eurostat's host: a trusted data host already
+export const WEB_HOSTS = [GDELT_HOST, wikiHost("en"), wikiHost("nl"), WIKIDATA_HOST, CROSSREF_HOST, EXPLAINED_HOST];
 
 const clip = (s, n) => { const t = String(s ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 // "2020", "2020-03" or "2020-03-15" -> GDELT's YYYYMMDDHHMMSS (start or end of that period).
@@ -60,6 +69,92 @@ export function wikiResults(json, query, lang = "en") {
   const pages = Object.values(json?.query?.pages ?? {}).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
   const results = pages.map((p) => ({ title: p.title, excerpt: clip(p.extract, 360), url: p.fullurl ?? `https://${wikiHost(lang)}/wiki/${encodeURIComponent(String(p.title).replace(/ /g, "_"))}` }));
   return { text: results.length ? `${results.length} Wikipedia page(s) for “${query}” (text: Wikipedia, CC BY-SA 4.0; name Wikipedia and the page when you use it):` : `No Wikipedia page found for “${query}”.`, results };
+}
+
+// ---- Eurostat Statistics Explained: definitions
+const EXPLAINED = `https://${EXPLAINED_HOST}/eurostat/statistics-explained`;
+const query = (o) => new URLSearchParams(o).toString();
+// Glossary pages (namespace 100) and articles (0); without a namespace the wiki finds almost nothing.
+export const explainedSearchUrl = (term) => `${EXPLAINED}/api.php?${query({ action: "query", format: "json", origin: "*", list: "search", srnamespace: "0|100", srlimit: "10", srsearch: String(term ?? "").trim() })}`;
+export const explainedPageUrl = (title) => `${EXPLAINED}/api.php?${query({ action: "parse", format: "json", origin: "*", redirects: "1", prop: "text", page: title })}`;
+// The English titles, the page named exactly like the term first ("/de" and "/fr" are translations).
+export function explainedTitles(json, term) {
+  const name = (t) => t.replace(/^Glossary:/, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const want = name(String(term ?? ""));
+  const titles = (json?.query?.search ?? []).map((x) => x.title).filter((t) => !/\/[a-z]{2}$/.test(t));
+  return [...titles.filter((t) => name(t) === want), ...titles.filter((t) => name(t) !== want)];
+}
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', nbsp: " " };
+const plain = (html) => String(html ?? "").replace(/<!--[\s\S]*?-->|<(style|script)\b[\s\S]*?<\/\1>/g, " ").replace(/<\/(p|li)>/g, " ").replace(/<[^>]*>/g, "")
+  .replace(/&#(x?)([0-9a-f]+);/gi, (m, x, n) => { const c = parseInt(n, x ? 16 : 10); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : " "; }).replace(/&([a-z]+);/g, (m, n) => ENTITIES[n] ?? " ");
+export function explainedResult(json, others = []) {
+  const title = json?.parse?.title;
+  if (!title) return null;
+  const intro = String(json.parse.text?.["*"] ?? "").split(/<div id="toc"|<h2\b/)[0]; // before the contents and the first heading
+  const excerpt = clip(plain(intro), 600);
+  const url = `${EXPLAINED}/index.php?title=${encodeURIComponent(title.replace(/ /g, "_")).replace(/%3A/g, ":")}`;
+  const name = title.replace(/^Glossary:/, "");
+  return { text: `${name}, by Eurostat (Statistics Explained, CC BY 4.0; name Eurostat when you use it): ${excerpt}${others.length ? ` Related: ${others.slice(0, 4).map((t) => t.replace(/^Glossary:/, "")).join(", ")}.` : ""} Page: ${url}`,
+    results: [{ title: name, excerpt, url }] };
+}
+
+// ---- Wikidata: one fact about one subject
+const wikidata = (o) => `https://${WIKIDATA_HOST}/w/api.php?${query({ format: "json", origin: "*", ...o })}`;
+export const wikidataSearchUrl = (words, type = "item") => wikidata({ action: "wbsearchentities", type, language: "en", uselang: "en", limit: type === "item" ? "3" : "5", search: String(words ?? "").trim() });
+export const wikidataClaimsUrl = (item, property) => wikidata({ action: "wbgetclaims", entity: item, property });
+export const wikidataLabelsUrl = (ids) => wikidata({ action: "wbgetentities", props: "labels", languages: "en", languagefallback: "1", ids: [...ids].slice(0, 50).join("|") });
+const idOf = (x) => /(Q\d+)$/.exec(String(x ?? ""))?.[1] ?? null;
+// "+2018-09-30T00:00:00Z" with its precision (9 year, 10 month, 11 day) -> "2018-09-30".
+export function wikidataDate(v) {
+  const m = /^([+-])(\d+)-(\d\d)-(\d\d)/.exec(String(v?.time ?? ""));
+  if (!m) return "";
+  const y = `${String(Number(m[2]))}${m[1] === "-" ? " BC" : ""}`;
+  return v.precision >= 11 ? `${y}-${m[3]}-${m[4]}` : v.precision === 10 ? `${y}-${m[3]}` : y;
+}
+// The best statements: not deprecated, the newest date first, then the preferred one. A newer
+// value may stand beside a preferred older one, so the date decides (and is always shown).
+export function wikidataFacts(json, property, max = 3) {
+  const list = (json?.claims?.[property] ?? []).filter((c) => c.rank !== "deprecated" && c.mainsnak?.snaktype === "value").map((c) => {
+    const v = c.mainsnak.datavalue.value, type = c.mainsnak.datavalue.type, ref = Object.assign({}, ...(c.references ?? []).map((r) => r.snaks ?? {}).reverse());
+    const when = c.qualifiers?.P585?.[0]?.datavalue?.value;
+    return { preferred: c.rank === "preferred", date: wikidataDate(when), sort: when ? String(when.time).slice(1) : "",
+      amount: type === "quantity" ? String(v.amount).replace(/^\+/, "") : type === "time" ? wikidataDate(v) : type === "string" ? v : type === "monolingualtext" ? v.text : "",
+      item: type === "wikibase-entityid" ? v.id : null, unit: type === "quantity" ? idOf(v.unit) : null,
+      source: ref.P854?.[0]?.datavalue?.value ?? "", stated: ref.P248?.[0]?.datavalue?.value?.id ?? null };
+  }).filter((f) => f.amount || f.item);
+  const current = list.some((f) => f.sort) ? list : list.some((f) => f.preferred) ? list.filter((f) => f.preferred) : list;
+  return current.sort((a, b) => b.sort.localeCompare(a.sort) || b.preferred - a.preferred).slice(0, max);
+}
+export const wikidataLabelIds = (facts) => new Set(facts.flatMap((f) => [f.item, f.unit, f.stated]).filter(Boolean));
+export function wikidataResult({ subject, property, facts, labels }) {
+  const name = (id) => labels?.entities?.[id]?.labels?.en?.value ?? id;
+  const url = `https://${WIKIDATA_HOST}/wiki/${subject.id}#${property.id}`;
+  const lines = facts.map((f) => `${f.item ? name(f.item) : f.amount}${f.unit ? ` ${name(f.unit)}` : ""} (${f.date ? `date: ${f.date}` : "no date given"}; source: ${f.source ? hostOf(f.source) : f.stated ? name(f.stated) : "none given"})`);
+  return { text: `${property.label} of ${subject.label}${subject.description ? ` (${subject.description})` : ""}, Wikidata: ${lines.join("; ")}. Always name the date with the value: it can be old. For current statistics use a statistical office. Page: ${url}`,
+    results: [{ title: `${property.label} of ${subject.label}`, excerpt: lines[0], date: facts[0]?.date ?? "", url }] };
+}
+
+// ---- Crossref: publications
+// "https://doi.org/10.1038/171737a0" or "doi:10.1038/171737a0" -> "10.1038/171737a0"; null when it is no DOI.
+export function doiOf(s) {
+  const m = /^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)?(10\.\d{4,9}\/\S+)$/i.exec(String(s ?? "").trim());
+  return m ? m[1].replace(/[.,;]+$/, "") : null;
+}
+export const crossrefDoiUrl = (doi) => `https://${CROSSREF_HOST}/works/${encodeURIComponent(doi)}`;
+export const crossrefSearchUrl = (words, max = 4) => `https://${CROSSREF_HOST}/works?${query({ "query.bibliographic": String(words ?? "").trim(), filter: "type:journal-article", rows: String(Math.min(5, Math.max(1, Number(max) || 4))), select: "title,author,container-title,issued,is-referenced-by-count,DOI" })}`;
+const publication = (w) => {
+  const who = (w.author ?? []).map((a) => a.family ?? a.name).filter(Boolean);
+  return { title: clip(plain(w.title?.[0] ?? "(no title)"), 140), authors: who.length > 2 ? `${who[0]} et al.` : who.join(" and "), journal: clip(plain(w["container-title"]?.[0] ?? ""), 60),
+    date: String(w.issued?.["date-parts"]?.[0]?.[0] ?? ""), cited: w["is-referenced-by-count"] ?? 0, url: `https://doi.org/${w.DOI}` };
+};
+export function crossrefWork(json, doi) {
+  if (!json?.message) return { found: false, text: `Crossref has no publication with DOI ${doi}. The reference may be wrong; a few publishers register their DOIs elsewhere (such as DataCite).`, results: [] };
+  const p = publication(json.message);
+  return { found: true, text: `DOI ${doi} exists (Crossref): “${p.title}”${p.authors ? `, ${p.authors}` : ""}${p.journal ? `, ${p.journal}` : ""}${p.date ? `, ${p.date}` : ""}; cited ${p.cited} times. ${p.url}`, results: [p] };
+}
+export function crossrefResults(json, words) {
+  const results = (json?.message?.items ?? []).map(publication);
+  return { text: results.length ? `${results.length} article(s) for “${words}” (Crossref; the order is by matching words, not by quality, and only the titles were read): ${results.map((p) => `“${p.title}”${p.authors ? `, ${p.authors}` : ""}${p.date ? `, ${p.date}` : ""}, cited ${p.cited} times, ${p.url}`).join("; ")}` : `No article found for “${words}” in Crossref.`, results };
 }
 // The installation's own search engine: a URL with {q}; SearXNG's JSON or any {results: [{title, url, content}]}.
 export function customUrl(template, query) {

@@ -21,7 +21,7 @@ import { MINIMUM, WEBGPU_FROM } from "./support.js";
 import { CBS_BASE } from "./cbs.js";
 import { PROFILES } from "./sdmx.js";
 import { JSONSTAT_OFFICES, canChoose } from "./jsonstat.js";
-import { GDELT_HOST, WEB_HOSTS, customUrl, hostOf } from "./web-search.js";
+import { GDELT_HOST, WIKIDATA_HOST, CROSSREF_HOST, EXPLAINED_HOST, wikiHost, customUrl, hostOf } from "./web-search.js";
 
 export const EXPERIMENTAL = "Quopt Studio is experimental software. Results can be wrong: check every number that matters against another source or method before you use it.";
 
@@ -40,7 +40,10 @@ export function outsideServices(site = {}) {
     ...Object.values(PROFILES).map((o) => ({ name: o.name, host: hostOf(o.base), sent: data })),
     ...Object.entries(JSONSTAT_OFFICES).map(([id, o]) => ({ name: o.name, host: hostOf(o.base), sent: canChoose(id) ? search : "Table" })),
     { name: "GDELT (news)", host: GDELT_HOST, sent: `${web}; country and period if used` },
-    { name: "Wikipedia", host: WEB_HOSTS.filter((h) => h !== GDELT_HOST).join(", "), sent: web },
+    { name: "Wikipedia", host: `${wikiHost("en")}, ${wikiHost("nl")}`, sent: web },
+    { name: "Eurostat Statistics Explained (definitions)", host: EXPLAINED_HOST, sent: web },
+    { name: "Wikidata (facts)", host: WIKIDATA_HOST, sent: web },
+    { name: "Crossref (publications)", host: CROSSREF_HOST, sent: `${web}; the DOI you check` },
     ...(engine ? [{ name: "The search engine of this website", host: engine, sent: web }] : []),
   ];
 }

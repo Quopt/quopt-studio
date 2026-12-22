@@ -93,8 +93,11 @@ export const AGENT_INTENTS = [
   // Web search (owner, 2026-12-20): opt-in, off until the person turns it on in Settings (web-search.js).
   { id: "search_news", kind: "tool", description: "Search news articles on the internet (GDELT) by words, optionally a source country (two letters, e.g. NL) and a period (from, to: 2020 or 2020-03): title, date, source and link; says so when web search is off in Settings", params: { query: S, country: S, from: S, to: S, max: I }, required: ["query"] },
   { id: "search_reference", kind: "tool", description: "Look up background, a formula or a definition on the internet (Wikipedia): a short excerpt and link per page, in the language given (en, nl); says so when web search is off in Settings", params: { query: S, lang: S, max: I }, required: ["query"] },
+  { id: "look_up_term", kind: "tool", description: "The official definition of a statistical term by Eurostat (Statistics Explained on the internet), in English: unemployment rate, at-risk-of-poverty rate, purchasing power parity; says so when web search is off in Settings", params: { term: S }, required: ["term"] },
+  { id: "check_fact", kind: "tool", description: "Look up one fact on the internet (Wikidata) to check a number: a subject (Netherlands, Amsterdam) and a property (population, area, inception, unemployment rate), in English; gives the value with its date and source, which can be old; says so when web search is off in Settings", params: { subject: S, property: S }, required: ["subject", "property"] },
+  { id: "check_paper", kind: "tool", description: "Scientific publications (Crossref on the internet): check whether a reference exists by its doi, or search journal articles by words in English (slow, up to 20 seconds); says so when web search is off in Settings", params: { doi: S, words: S, max: I }, required: [] },
   { id: "web_search", kind: "tool", description: "Search the web with the search engine this installation set up: title, short text and link; only when web search is on and the installation has one", params: { query: S }, required: ["query"] },
-  { id: "set_web_search", kind: "tool", description: "Turn web search for the assistant on or off (Settings): on, the search words of a question may go to GDELT, Wikipedia and the installation's search engine; works after a reload", params: { on: B } },
+  { id: "set_web_search", kind: "tool", description: "Turn web search for the assistant on or off (Settings): on, the search words of a question may go to GDELT, Wikipedia, Eurostat, Wikidata, Crossref and the installation's search engine; works after a reload", params: { on: B } },
 ];
 
 // Per intent: category, kind, loop, sizes, via, status. Intents that are not
@@ -165,7 +168,7 @@ export const META = {
   save_model: tool("Model", "W"), export_notebook: tool("Notebook", "W"), undo: tool("App and help", "W"), redo: tool("App and help", "W"),
   find_recipes: tool("Pipeline and steps", "L"), read_recipe: tool("Pipeline and steps", "L"), read_recipe_state: tool("Pipeline and steps", "L"),
   start_recipe: tool("Pipeline and steps", "U"), answer_recipe_question: tool("Pipeline and steps", "R"), build_recipe: tool("Pipeline and steps", "W"), rerun_recipe: tool("Pipeline and steps", "U"),
-  search_news: tool("Web search", "L"), search_reference: tool("Web search", "L"), web_search: tool("Web search", "L"), set_web_search: m("Web search", "U"),
+  search_news: tool("Web search", "L"), search_reference: tool("Web search", "L"), look_up_term: tool("Web search", "L"), check_fact: tool("Web search", "L"), check_paper: tool("Web search", "L"), web_search: tool("Web search", "L"), set_web_search: m("Web search", "U"),
 };
 
 // The loop's control steps: not intents (they have no handler), but part of the catalogue.

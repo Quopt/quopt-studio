@@ -26,7 +26,9 @@ import { rx, PACKS, words } from "../locales/index.js";
 import { META, loopAllows } from "./tool-meta.js";
 import { toolText } from "../llm/context-budget.js";
 import { estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
-import { WEB_HOSTS, GDELT_HOST, gdeltUrl, gdeltResults, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf } from "./web-search.js";
+import { WEB_HOSTS, GDELT_HOST, gdeltUrl, gdeltResults, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
+  explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
+  doiOf, crossrefDoiUrl, crossrefSearchUrl, crossrefWork, crossrefResults, WIKIDATA_HOST } from "./web-search.js";
 import { TERM_PAGES, termMatcher, linkTerms, termExplanation } from "./terms.js";
 import { normCell } from "../llm/legacy-0.1.js";
 import { createPool } from "../editor/pool.js";
@@ -1295,7 +1297,7 @@ async function askAgent(c, q) {
   let a;
   try {
     a = await assistant.agent(q, { size: S.size, tools: loopTools(S.size), card: workspaceCard(), recent: recentAnswers(),
-      runTool: (id, args) => { if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${String(args?.query ?? "").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c }); },
+      runTool: (id, args) => { if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c }); },
       onStatus: (x) => cellStatus(c, x),
       onStep: (st) => { log("INFO", "assistant", `tool ${st.tool} ${argLine(st.args)}${st.error ? `: ${st.error}` : ""}`); },
       // the loop's raw JSON is no text for a person: only that the model is at work
@@ -2801,6 +2803,33 @@ const AGENT_HANDLERS = {
     const r = wikiResults(await webFetch(wikiUrl({ query, lang, max }), "Wikipedia"), query, lang);
     return webNote(r, "Wikipedia");
   },
+  look_up_term: async ({ term } = {}) => {
+    if (!webCheck(term)) return WEB_OFF;
+    const titles = explainedTitles(await webFetch(explainedSearchUrl(term), "Eurostat"), term);
+    const r = titles.length ? explainedResult(await webFetch(explainedPageUrl(titles[0]), "Eurostat"), titles.slice(1)) : null;
+    return r ? webNote(r, "Eurostat") : { results: [], text: `No definition of “${term}” found in Eurostat's Statistics Explained. Try the full English term, or search_reference (Wikipedia).` };
+  },
+  check_fact: async ({ subject, property } = {}) => {
+    if (!webCheck(subject) || !webCheck(property)) return WEB_OFF;
+    const s = (await webFetch(wikidataSearchUrl(subject), "Wikidata")).search?.[0];
+    if (!s) return { results: [], text: `Wikidata has no subject “${subject}”. Give only its name in English.` };
+    // The first property with a value: "GDP" matches four, and not every subject has them all.
+    const props = ((await webFetch(wikidataSearchUrl(property, "property"), "Wikidata")).search ?? []).slice(0, 3);
+    for (const p of props) {
+      const facts = wikidataFacts(await webFetch(wikidataClaimsUrl(s.id, p.id), "Wikidata"), p.id);
+      if (!facts.length) continue;
+      const ids = wikidataLabelIds(facts);
+      return webNote(wikidataResult({ subject: s, property: p, facts, labels: ids.size ? await webFetch(wikidataLabelsUrl(ids), "Wikidata") : null }), "Wikidata");
+    }
+    return { results: [], text: props.length ? `Wikidata has no ${props.map((p) => p.label).join(", ")} for ${s.label}${s.description ? ` (${s.description})` : ""}.` : `Wikidata has no property “${property}”. Try a common English name, such as population, area or inception.` };
+  },
+  check_paper: async ({ doi = "", words = "", max = 4 } = {}) => {
+    if (!webCheck(doi || words)) return WEB_OFF;
+    if (!doi) return webNote(crossrefResults(await webFetch(crossrefSearchUrl(words, max), "Crossref"), words), "Crossref");
+    const id = doiOf(doi);
+    if (!id) throw new Error(`“${doi}” is no DOI; a DOI looks like 10.1038/171737a0`);
+    return webNote(crossrefWork(await webFetch(crossrefDoiUrl(id), "Crossref", { missing: null }), id), "Crossref");
+  },
   web_search: async ({ query } = {}) => {
     if (!webCheck(query)) return WEB_OFF;
     const url = customUrl(S.site.webSearch, query);
@@ -2876,8 +2905,8 @@ function setWebSearch(on) {
   try { localStorage.setItem("qs.websearch", on ? "1" : "0"); } catch { /* private mode */ }
   for (const h of webHosts()) { if (on) S.hosts.add(h); else if (S.hosts.added().includes(h)) S.hosts.remove(h); }
   if ($("set-websearch")) $("set-websearch").checked = on;
-  log("INFO", "assistant", `web search ${on ? "on: the assistant may send search words to GDELT and Wikipedia (after a reload of the page)" : "off"}`);
-  return { web_search: on, hosts: webHosts(), text: on ? "Web search is on. Reload the page once so the browser may reach GDELT and Wikipedia." : "Web search is off: no question leaves this computer." };
+  log("INFO", "assistant", `web search ${on ? "on: the assistant may send search words to the web search services listed under Help › Privacy (after a reload of the page)" : "off"}`);
+  return { web_search: on, hosts: webHosts(), text: on ? "Web search is on. Reload the page once so the browser may reach the web search services (Help › Privacy lists them)." : "Web search is off: the assistant sends no search words to the web search services." };
 }
 // Off, the web tools stay in the loop's catalogue but search nothing: they say
 // so, so the assistant tells the person how to turn it on instead of saying the
@@ -2898,7 +2927,10 @@ document.addEventListener("securitypolicyviolation", (e) => { const h = webHostO
 const WEB_GAP = { [GDELT_HOST]: 5500 };
 const webLast = {};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function webFetch(url, name) {
+// missing: what to return for HTTP 404 (a DOI that does not exist) instead of an error.
+async function webFetch(url, name, { missing } = {}) {
+  // A service added after the person turned web search on: its host is let in after a reload.
+  if (!S.hosts.allows(url)) { S.hosts.add(webHostOf(url)); throw new Error(`${name} is new in web search; reload the page once to use it`); }
   log("INFO", "assistant", `🌐 searching the web (${name}): ${url.split("?")[0]}`);
   S.webUsed = true;
   const host = webHostOf(url), gap = WEB_GAP[host] ?? 0;
@@ -2912,10 +2944,17 @@ async function webFetch(url, name) {
   try { r = await once(); }
   catch (e) {
     if (cspRefused.has(host)) throw new Error(`${name} could not be reached: web search was turned on after this page opened; reload the page once`);
-    if (!gap) throw new Error(`${name} could not be reached (${e.message})`);
-    try { r = await once(); } // busy (HTTP 429): once more after the gap
+    if (!gap && host !== WIKIDATA_HOST) throw new Error(`${name} could not be reached (${e.message})`);
+    if (gap) try { r = await once(); } // busy (HTTP 429): once more after the gap
     catch { throw new Error(`${name} is busy (it answers one request every few seconds); try again in a moment${host === GDELT_HOST ? ", or use search_reference" : ""}`); }
   }
+  // Wikidata refuses a burst of requests, with or without a readable 429, and says how long to wait.
+  if (host === WIKIDATA_HOST && (!r || r.status === 429)) {
+    await sleep(Math.min(10, Number(r?.headers.get("retry-after")) || 5) * 1000);
+    try { r = await once(); } catch { r = null; }
+    if (!r || r.status === 429) throw new Error(`${name} is busy; try again in a minute`);
+  }
+  if (r.status === 404 && missing !== undefined) return missing;
   if (!r.ok) throw new Error(`${name} answered HTTP ${r.status}`);
   try { return await r.json(); } catch { throw new Error(`${name} did not answer with JSON (too many requests? try again in a moment)`); }
 }
