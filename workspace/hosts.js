@@ -20,6 +20,18 @@
 // tests/hosts.test.mjs. python/tools/serve.py applies the same rules.
 
 export const COOKIE = "qs_hosts";
+
+// The list of trusted hosts: get() gives data/trusted_hosts.json, retry(fn) tries fn a few
+// times. A list that does not load is empty, with the reason in `problem`: until it is
+// loaded only hosts that the person added may be contacted.
+export async function loadTrusted(get, retry = (fn) => fn()) {
+  try {
+    const list = (await retry(get))?.hosts;
+    if (!Array.isArray(list) || !list.length) throw new Error("the file holds no list of hosts");
+    return { hosts: list.map((h) => String(h).toLowerCase()), problem: "" };
+  } catch (e) { return { hosts: [], problem: String(e?.message ?? e) }; }
+}
+export const listMissingText = (problem) => `The list of trusted data hosts could not be loaded (${problem}). Until it is, the browser contacts only this website and the hosts you added yourself. The app tries again at the next run; or reload the page.`;
 const MAX = 40;
 
 // Why a host may not be added, or null. Only public https host names.
@@ -45,7 +57,7 @@ export function normHost(input) {
 export const hostOfURL = (url) => { try { return new URL(url).hostname.toLowerCase(); } catch { return ""; } };
 
 // The added hosts, kept in localStorage and mirrored in the cookie.
-export function createHosts({ ls = globalThis.localStorage, doc = globalThis.document, trusted = [] } = {}) {
+export function createHosts({ ls = globalThis.localStorage, doc = globalThis.document, trusted = [], problem = "" } = {}) {
   const read = () => { try { return (JSON.parse(ls?.getItem("qs.dataHosts") ?? "[]") ?? []).filter((h) => !hostProblem(h)); } catch { return []; } };
   const write = (list) => {
     ls?.setItem("qs.dataHosts", JSON.stringify(list));
@@ -53,6 +65,8 @@ export function createHosts({ ls = globalThis.localStorage, doc = globalThis.doc
   };
   const api = {
     trusted: trusted.map((h) => h.toLowerCase()),
+    problem, // why the trusted list is missing; "" when it is loaded
+    setTrusted(r) { api.trusted = r.hosts; api.problem = r.problem; },
     added: () => read(),
     all: () => [...new Set([...api.trusted, ...read()])],
     allows: (url) => { const h = hostOfURL(url); return !!h && (h === globalThis.location?.hostname || api.all().includes(h)); },

@@ -48,7 +48,7 @@ import { loadResults, saveResults, clearResults } from "./results-store.js";
 import { createDrafts, opfsStore, localStore, draftId } from "./drafts.js";
 import { ModelClaim } from "./tab-claim.js";
 import { explainError, diagnosticsText } from "./diagnose.js";
-import { createHosts, hostOfURL } from "./hosts.js";
+import { createHosts, hostOfURL, loadTrusted, listMissingText } from "./hosts.js";
 import { isJsonStat, refOf as jsRefOf, metadataUrl as jsMetadataUrl, searchUrl as jsSearchUrl, toCsv as jsToCsv, variablesOf as jsVariablesOf, jsonstatEntry, JSONSTAT_OFFICES, canChoose as jsCanChoose, searchResults as jsSearchResults, tableOf as jsTableOf } from "./jsonstat.js";
 import { RELATIONS, RELATION_TEXT, CONCEPTS, conceptFor, relationOf, comparablePairs, storeProposal, confirmRelation, relationLine, removeRelation } from "./compare.js";
 import { readText, editText, editableTexts, learnAlias, tourFromCells, reviewList } from "./model-edit.js";
@@ -271,6 +271,16 @@ async function reloadDefs() {
   announce(text);
   return { loaded, not_loaded: left, text };
 }
+// The trusted data hosts, tried a few times (owner, 2026-12-22: one failed request at the start
+// left the list empty without a word, and every source was refused until a reload). While the
+// list is missing no host is trusted; the next fetch of a source tries to load it again.
+let trustedBusy = null;
+const loadTrustedHosts = () => (trustedBusy ??= loadTrusted(() => fetchJSON("app/data/trusted_hosts.json"), retrying).then((r) => {
+  S.trusted = r.hosts;
+  S.hosts?.setTrusted(r);
+  if (S.hostsAtLoad) S.hostsAtLoad = [...new Set([...S.hostsAtLoad, ...r.hosts])];
+  return r;
+}).finally(() => { trustedBusy = null; }));
 async function boot() {
   applyTheme(localStorage.getItem("qs.theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
   await showSupport(); // A32: say at once what this browser cannot do
@@ -283,11 +293,12 @@ async function boot() {
     S.latest = [];
     renderDefsNote();
   }
-  try { S.trusted = ((await fetchJSON("app/data/trusted_hosts.json")).hosts ?? []).map((h) => String(h).toLowerCase()); } catch { S.trusted = []; }
+  const trusted = await loadTrustedHosts();
   // A9b: the browser fetches sources itself, from trusted hosts and hosts the person added.
   // No server in between (owner, 2026-12-20): the old serve.py relay is gone.
   try { S.sources = await fetchJSON("app/data/sources.json"); } catch { S.sources = { sources: [], themes: [], provider_types: [], excluded: [] }; } // A9c
-  S.hosts = createHosts({ trusted: S.trusted });
+  S.hosts = createHosts({ trusted: trusted.hosts, problem: trusted.problem });
+  if (trusted.problem) log("WARN", "data", listMissingText(trusted.problem));
   S.hostsAtLoad = S.hosts.all(); // what this page's Content-Security-Policy lets the browser reach
   if (S.hosts.added().includes("api.gdeltproject.org")) S.hosts.remove("api.gdeltproject.org"); // left by the news search, which is gone (owner, 2026-12-22)
   S.hosts.sync();
@@ -881,7 +892,7 @@ function renderHostSettings() {
   // The hosts of web search are switched under Web search, so they are not listed twice.
   const web = webOn() ? webHosts() : [], added = S.hosts.added().filter((h) => !web.includes(h));
   el.innerHTML = `<span class="setlbl">Data hosts</span>
-    <span class="small muted">Sources the browser may read from directly. Trusted: ${esc(S.hosts.trusted.join(", ") || "none")}.</span>
+    <span class="small muted">Sources the browser may read from directly. ${S.hosts.problem ? esc(listMissingText(S.hosts.problem)) : `Trusted: ${esc(S.hosts.trusted.join(", ") || "none")}.`}</span>
     ${added.length ? `<ul class="hostlist">${added.map((h) => `<li><span class="mono">${esc(h)}</span> <button data-hostrm="${esc(h)}" aria-label="Remove host ${esc(h)}">Remove</button></li>`).join("")}</ul>` : ""}
     <div class="hostadd"><input id="host-new" placeholder="data.example.org" aria-label="Add a data host" size="18"><button id="host-add">Add</button></div>
     <span class="small" id="host-msg" role="status"></span>`;
@@ -2628,7 +2639,7 @@ const HANDLERS = {
     return { opened: name, position: $("rows-at").textContent, note: $("rows-note").textContent || undefined, search: $("find-msg").textContent || undefined };
   },
   open_add_data: ({ from } = {}) => { S.dataView = { ...(S.dataView ?? {}), add: true }; if (ADD_FROM.some(([k]) => k === from)) S.addFrom = from; location.hash = "#data"; if (current() === "data") renderData(); return { ok: true }; },
-  list_data_hosts: () => S.hosts ? ({ trusted: S.hosts.trusted, added: S.hosts.added() }) : ({ trusted: [], added: [], note: "The app is still starting; ask again in a moment." }),
+  list_data_hosts: () => S.hosts ? ({ trusted: S.hosts.trusted, added: S.hosts.added(), ...(S.hosts.problem ? { note: listMissingText(S.hosts.problem) } : {}) }) : ({ trusted: [], added: [], note: "The app is still starting; ask again in a moment." }),
   add_data_host: ({ host }) => addDataHost(host),
   remove_data_host: ({ host }) => ({ added: removeDataHost(host) }),
   open_model: async ({ path }) => {
@@ -4311,14 +4322,18 @@ function dataPanel(s) {
     ${untrusted(d) ? `<div class="warnbox"><b>⚠ Not a trusted source.</b> This data comes from <span class="mono">${esc(hostOf(d.url))}</span>, which is not in <span class="mono">app/data/trusted_hosts.json</span>. The browser fetches it read-only and sends nothing but the address, so your data cannot leak this way. But the content is whatever that host serves: it can change, be wrong or be gone. Every run checks the version; a changed file is used with a warning in the log. Add the host under Settings → Data hosts once you trust it; a model file cannot add it for you.</div>` : ""}`;
 }
 const untrusted = (d) => Boolean(d?.url) && !isUpload(d.url) && !isTrusted(d.url, S.trusted);
-const warnText = (d) => `From ${hostOf(d.url)}, which is not a trusted host (app/data/trusted_hosts.json). Check the source before you rely on results.`;
+const warnText = (d) => S.hosts?.problem ? listMissingText(S.hosts.problem) : `From ${hostOf(d.url)}, which is not a trusted host (app/data/trusted_hosts.json). Check the source before you rely on results.`;
 const stepData = (s) => { const d = datasetFor(s); return d && !d.embedded ? d : null; };
 // Fetch a source address: straight from its host (A9b), SDMX as CSV.
 // A failure throws an error whose message says what to do (source-fetch.js).
+async function needHost(url) {
+  if (!S.hosts.allows(url) && S.hosts.problem && !(await loadTrustedHosts()).problem) log("INFO", "data", "The list of trusted data hosts is loaded now.");
+  if (!S.hosts.allows(url)) throw Object.assign(new Error(explainFetch(null, { url, allowed: false, listProblem: S.hosts.problem }).message), { kind: "not_allowed" });
+}
 async function fetchSource(url, opts = {}) {
   const q = request(url), source = sourceOfUrl(url);
   if (source) needDataSource(source.id);
-  if (!S.hosts.allows(url)) throw Object.assign(new Error(explainFetch(null, { url, allowed: false }).message), { kind: "not_allowed" });
+  await needHost(url);
   let r;
   try { r = await fetch(q.url, { cache: "no-store", ...q.init, ...opts, headers: { ...(q.init.headers ?? {}), ...(opts.headers ?? {}) } }); }
   catch (e) { const x = explainFetch(e, { url, online: navigator.onLine }); throw Object.assign(new Error(x.message), { kind: x.kind }); }
@@ -4573,6 +4588,7 @@ async function prepareRun(wf, { quiet = false, look = false } = {}) {
     if (!f && !madeHere && ((e.bytes ?? Infinity) <= SMALL_BYTES || isSdmx(d.url) || !Number.isInteger(e.bytes))) {
       log("INFO", "data", `Copying '${d.name}'${Number.isInteger(e.bytes) ? ` (${fmtBytes(e.bytes)})` : ""} to this computer…`);
       say(`copying from ${hostOf(d.url)} to this computer`);
+      await needHost(d.url).catch((err) => { throw new Error(`data '${d.name}': ${err.message}`); });
       const q = request(d.url);
       // A source that sends nothing for SOURCE_IDLE_S seconds is given up: the ECB, for one, at times
       // accepts a request and never answers, and the run waited for ever (owner, 2026-12-22).

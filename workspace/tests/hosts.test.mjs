@@ -14,7 +14,9 @@
 //
 // node app/workspace/tests/hosts.test.mjs — the rules for user-added data hosts (A9b, ADR-0038 T6).
 import assert from "node:assert/strict";
-import { hostProblem, normHost, createHosts, COOKIE } from "../hosts.js";
+import { hostProblem, normHost, createHosts, loadTrusted, COOKIE } from "../hosts.js";
+import { retrying } from "../step-types.js";
+import { explainFetch } from "../source-fetch.js";
 
 for (const ok of ["data.example.org", "https://Data.Example.ORG/api/v1?x=1", "sdmx.oecd.org", "api.worldbank.org"]) assert.equal(hostProblem(ok), null, ok);
 for (const [bad, why] of [["", /Give a host/], ["http://data.example.org", /Only https/], ["ftp://x.org", /Only https/], ["*.example.org", /wildcard|not a host/i],
@@ -40,3 +42,28 @@ assert.match(doc.cookie, /Max-Age=0/, "the cookie goes when the list is empty");
 mem.set("qs.dataHosts", JSON.stringify(["ok.example.org", "127.0.0.1", "x"]));
 assert.deepEqual(h.added(), ["ok.example.org"], "a tampered list keeps only valid hosts");
 console.log("hosts: only public https host names are added, kept in this browser and in the cookie the server reads");
+
+// The trusted list (owner, 2026-12-22): one failed request does not leave it empty; a list that
+// does not load trusts nothing and says so, and it can be loaded later.
+{
+  let asked = 0;
+  const flaky = (n) => async () => { if (++asked <= n) throw new Error("Failed to fetch"); return { hosts: ["EC.europa.eu"] }; };
+  const three = (fn) => retrying(fn, [0, 0, 0]);
+  assert.deepEqual(await loadTrusted(flaky(2), three), { hosts: ["ec.europa.eu"], problem: "" });
+  assert.equal(asked, 3);
+  asked = 0;
+  const none = await loadTrusted(flaky(Infinity), three);
+  assert.deepEqual(none, { hosts: [], problem: "Failed to fetch" });
+  assert.equal(asked, 4, "a limited number of tries");
+  assert.match((await loadTrusted(async () => ({}))).problem, /no list of hosts/);
+  mem.clear(); mem.set("qs.dataHosts", JSON.stringify(["mine.example.org"]));
+  const x = createHosts({ ls, doc, trusted: none.hosts, problem: none.problem });
+  assert.equal(x.allows("https://ec.europa.eu/a"), false, "nothing is trusted while the list is missing");
+  assert.equal(x.allows("https://mine.example.org/a"), true, "a host the person added stays");
+  assert.match(explainFetch(null, { url: "https://ec.europa.eu/a", allowed: false, listProblem: x.problem }).message, /^ec\.europa\.eu was not contacted\. The list of trusted data hosts could not be loaded \(Failed to fetch\)/);
+  assert.match(explainFetch(null, { url: "https://evil.example.net/a", allowed: false }).message, /may not contact evil\.example\.net/);
+  x.setTrusted({ hosts: ["ec.europa.eu"], problem: "" });
+  assert.equal(x.allows("https://ec.europa.eu/a"), true);
+  assert.equal(x.allows("https://evil.example.net/a"), false);
+  assert.equal(x.problem, "");
+}

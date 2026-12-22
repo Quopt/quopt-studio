@@ -19,6 +19,8 @@
 // allowed host) gets a direct download link and a drop zone instead.
 // Pure apart from fetch; tested in tests/source-fetch.test.mjs.
 
+import { listMissingText } from "./hosts.js";
+
 export const SDMX_HINT = "#sdmx-csv";
 export const SDMX_ACCEPT = "application/vnd.sdmx.data+csv;version=1.0.0, text/csv;q=0.9, */*;q=0.5"; // as serve.py
 export const isSdmx = (url) => String(url).endsWith(SDMX_HINT);
@@ -30,10 +32,11 @@ export function request(url) {
 }
 
 // Why a fetch failed, in words a person can act on. kind: offline | blocked | http.
-export function explainFetch(err, { url, online = true, allowed = true, status = 0 } = {}) {
+export function explainFetch(err, { url, online = true, allowed = true, listProblem = "", status = 0 } = {}) {
   let host = ""; try { host = new URL(url).hostname; } catch { /* */ }
   if (status) return { kind: "http", message: `${host} answered HTTP ${status}${status === 403 ? " (refused: often a changed key or a blocked endpoint)" : status === 404 ? " (not found)" : status >= 500 ? " (a problem at the source; try again later)" : ""}.` };
   if (!online) return { kind: "offline", message: "There is no network connection." };
+  if (!allowed && listProblem) return { kind: "not_allowed", host, message: `${host} was not contacted. ${listMissingText(listProblem)}` };
   if (!allowed) return { kind: "not_allowed", host, message: `This browser may not contact ${host}. Add it under Settings → Data hosts if you trust it, then reload.` };
   // A trusted host that does send CORS headers may still refuse now and then (sdmx.ilo.org
   // answered 403 without them, 2026-12-19): the browser cannot tell that apart from no CORS.
