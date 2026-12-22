@@ -86,7 +86,7 @@ assert.equal(structureUrl({ provider: "ESTAT", flow: "une_rt_a" }), "https://ec.
   const t = tableOf(xml);
   assert.equal(t.title, "Exchange Rates");
   assert.deepEqual(t.dims, [{ id: "FREQ", codes: [{ id: "D", title: "Daily" }] }, { id: "CURRENCY", codes: [{ id: "USD", title: "US dollar" }, { id: "GBP", title: "UK pound & more" }] }]);
-  assert.ok(hasCodes("ecb") && !hasCodes("OECD"));
+  assert.ok(Object.keys(PROFILES).every(hasCodes));
   assert.equal(codesUrl({ provider: "ECB", flow: "EXR" }), "https://data-api.ecb.europa.eu/service/dataflow/ECB/EXR/latest?references=descendants");
   assert.throws(() => codesUrl({ provider: "ECB", flow: "../x" }), /no dataflow id/);
   assert.equal(previewUrl({ provider: "ECB", flow: "EXR", key: "D.USD", start: 2020 }), "https://data-api.ecb.europa.eu/service/data/EXR/D.USD?format=csvdata&lastNObservations=1#sdmx-csv");
@@ -104,4 +104,50 @@ assert.equal(structureUrl({ provider: "ESTAT", flow: "une_rt_a" }), "https://ec.
   assert.equal(sdmxEntry({ provider: "ECB", flow: "FM", key: "A.GB.EUR.4F.CY.EUCRBRDT.HSTA" }).licence, THIRD_PARTY);
   assert.equal(sdmxEntry({ provider: "ECB", flow: "EXR", key: "D.USD.EUR.SP00.A" }).licence, PROFILES.ECB.licence);
   console.log("sdmx: codes, preview, kept dimensions and third-party data of the ECB");
+}
+
+// Choosing codes at Eurostat, the OECD, the ILO and the ABS (2026-12-22), shaped as their answers of that day.
+{
+  const { tableOf, codesUrl, previewUrl, seriesOf, describeSeries, keepOf } = await import("../sdmx.js");
+  const q = "?references=all&detail=referencepartial";
+  assert.equal(codesUrl({ provider: "ESTAT", flow: "une_rt_m" }), "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/dataflow/ESTAT/une_rt_m/latest?references=descendants&detail=referencepartial");
+  assert.equal(codesUrl({ provider: "OECD", flow: "OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0" }), `https://sdmx.oecd.org/public/rest/dataflow/OECD.SDD.TPS/DSD_LFS@DF_IALFS_UNE_M/1.0${q}`);
+  assert.equal(codesUrl({ provider: "ILO", flow: "DF_X" }), `https://sdmx.ilo.org/rest/dataflow/ILO/DF_X/1.0${q}`);
+  assert.equal(codesUrl({ provider: "ABS", flow: "CPI" }), `https://data.api.abs.gov.au/rest/dataflow/ABS/CPI/latest${q}`);
+  assert.throws(() => codesUrl({ provider: "OECD", flow: "a/../b" }), /no dataflow id/);
+
+  // Eurostat: ids in lower case, names in three languages, annotations before the names.
+  const names = (en, de) => `<c:Name xml:lang="de">${de}</c:Name><c:Name xml:lang="en">${en}</c:Name>`;
+  const dim = (id, pos, list, scheme = "UNE") => `<s:Dimension id="${id}" position="${pos}" urn="u"><s:ConceptIdentity><Ref agencyID="E" class="Concept" id="${id}" maintainableParentID="${scheme}" package="conceptscheme" /></s:ConceptIdentity><s:LocalRepresentation><s:Enumeration><Ref agencyID="E" class="Codelist" id="${list}" package="codelist" version="1.0" /></s:Enumeration></s:LocalRepresentation></s:Dimension>`;
+  const list = (id, codes, version = "1.0") => `<s:Codelist agencyID="E" id="${id}" version="${version}">${names(`${id} list`, "Liste")}${codes.map(([c, en, de]) => `<s:Code id="${c}" urn="u"><c:Annotations><c:Annotation><c:AnnotationTitle>Y</c:AnnotationTitle></c:Annotation></c:Annotations>${names(en, de)}</s:Code>`).join("")}</s:Codelist>`;
+  const estat = `<s:Dataflow id="UNE_RT_M" agencyID="E"><c:Annotations><c:Annotation><c:AnnotationTitle>2016</c:AnnotationTitle></c:Annotation></c:Annotations>${names("Unemployment by sex &#8211; monthly", "Arbeitslosigkeit")}</s:Dataflow>
+    ${list("FREQ", [["M", "Monthly", "Monatlich"]])}${list("UNIT", [["PC_ACT", "Percentage of labour force", "Prozent"]])}${list("GEO", [["NL", "Netherlands", "Niederlande"], ["DE", "Germany", "Deutschland"]])}${list("GEO", [["X", "Other version", "X"]], "2.0")}
+    <s:ConceptScheme id="UNE"><c:Name xml:lang="en">x</c:Name><s:Concept id="geo">${names("Geopolitical entity", "Geopolitische Einheit")}</s:Concept><s:Concept id="freq">${names("Time frequency", "Frequenz")}</s:Concept></s:ConceptScheme>
+    <s:DimensionList id="DimensionDescriptor">${dim("freq", 1, "FREQ")}${dim("unit", 2, "UNIT")}${dim("geo", 3, "GEO")}<s:TimeDimension id="TIME_PERIOD" position="4"/></s:DimensionList>`;
+  const t = tableOf(estat), dims = t.dims.map((d) => d.id);
+  assert.equal(t.title, "Unemployment by sex – monthly");
+  assert.deepEqual(t.dims, [{ id: "freq", name: "Time frequency", codes: [{ id: "M", title: "Monthly" }] }, { id: "unit", codes: [{ id: "PC_ACT", title: "Percentage of labour force" }] },
+    { id: "geo", name: "Geopolitical entity", codes: [{ id: "NL", title: "Netherlands" }, { id: "DE", title: "Germany" }] }]);
+  const csv = "DATAFLOW,LAST UPDATE,freq,unit,geo,TIME_PERIOD,OBS_VALUE,OBS_FLAG\r\nE:UNE(1.0),18/12/26,M,PC_ACT,DE,2026-10,4.1,\r\nE:UNE(1.0),18/12/26,M,PC_ACT,NL,2026-11,4.2,\r\n";
+  assert.deepEqual(describeSeries(seriesOf(csv, dims), t), [{ key: "M.PC_ACT.DE", title: "Germany", unit: "Percentage of labour force", period: "2026-10", value: 4.1 }, { key: "M.PC_ACT.NL", title: "Netherlands", unit: "Percentage of labour force", period: "2026-11", value: 4.2 }]);
+  assert.equal(describeSeries(seriesOf(csv.split("\r\n").slice(0, 2).join("\n"), dims), t)[0].title, "Monthly · Percentage of labour force · Germany", "a single series is named in full");
+  assert.throws(() => seriesOf("<fault>a,b</fault>\nx,y", dims), /no SDMX-CSV/);
+  assert.deepEqual(keepOf(dims, "M..NL+DE"), ["unit"], "geo is the area, also in lower case");
+  assert.ok(previewUrl({ provider: "ESTAT", flow: "une_rt_m", key: "M.PC_ACT.NL" }).endsWith("une_rt_m/M.PC_ACT.NL?format=SDMX-CSV&lastNObservations=1#sdmx-csv"));
+
+  // The OECD, ILO and ABS say which codes hold data; the unit can be an attribute, with a multiplier.
+  const region = (codes, inc = "true") => `<s:CubeRegion include="${inc}"><c:KeyValue id="geo">${codes.map((c) => `<c:Value>${c}</c:Value>`).join("")}</c:KeyValue></s:CubeRegion>`;
+  const cons = (type, flow, body) => `<s:ContentConstraint id="C" type="${type}"><s:ConstraintAttachment><s:Dataflow><Ref id="${flow}" class="Dataflow" /></s:Dataflow></s:ConstraintAttachment>${body}</s:ContentConstraint>`;
+  const geo = (x) => tableOf(estat + x).dims[2].codes.map((c) => c.id).join();
+  assert.equal(geo(cons("Actual", "UNE_RT_M", region(["NL"]))), "NL");
+  assert.equal(geo(cons("Actual", "UNE_RT_M", region(["NL"])) + cons("Actual", "UNE_RT_M", region(["DE"]))), "NL,DE", "two releases count together");
+  assert.equal(geo(cons("Allowed", "UNE_RT_M", region(["NL"]))), "NL,DE", "allowed is not the same as in use");
+  assert.equal(geo(cons("Actual", "OTHER", region(["NL"]))), "NL,DE", "a constraint on another dataflow");
+  assert.equal(geo(cons("Actual", "UNE_RT_M", region(["NL"], "false"))), "NL,DE");
+  assert.equal(geo(cons("Actual", "UNE_RT_M", region(["ZZ"]))), "NL,DE", "never an empty list");
+  const attrUnit = estat.replace(dim("unit", 2, "UNIT"), "") + `<s:AttributeList><s:Attribute id="UNIT_MEASURE"><s:LocalRepresentation><s:Enumeration><Ref class="Codelist" agencyID="E" id="UNIT" version="1.0"/></s:Enumeration></s:LocalRepresentation></s:Attribute></s:AttributeList>`;
+  const au = tableOf(attrUnit);
+  assert.deepEqual(au.dims.map((d) => d.id), ["freq", "geo"]);
+  assert.equal(describeSeries(seriesOf("freq,geo,TIME_PERIOD,OBS_VALUE,UNIT_MEASURE,UNIT_MULT\nM,NL,2026-11,9.8,PC_ACT,3\n", ["freq", "geo"]), au)[0].unit, "thousands, Percentage of labour force");
+  console.log("sdmx: codes and names of Eurostat, the OECD, the ILO and the ABS");
 }

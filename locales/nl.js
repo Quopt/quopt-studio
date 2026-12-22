@@ -208,6 +208,7 @@ export default {
       world: ["wereld", "wereldwijde?", "landen", "internationale?"],
       europe: ["europa", "europese?"],
       netherlands: ["nederland", "nederlandse", "gemeenten?", "provincies?", "wijk", "buurt"],
+      australia: ["australie", "australi", "australische?"],
     },
     stop: ["wereldwijde", "wereldwijd", "welke", "zijn", "voor", "naar", "over", "mijn", "graag", "onderzoek", "bronnen", "landen", "studie"],
   },

@@ -14,7 +14,7 @@
 //
 // Find sources for a research question (ROADMAP A9d, ADR-0037). A rule-based
 // search over the local index data/source_index.json (dataflow and table
-// titles of Eurostat, the OECD, the ILO, CBS and the ECB, and indicators of the World Bank, with themes): the question's
+// titles of Eurostat, the OECD, the ILO, CBS, the ECB and the ABS, and indicators of the World Bank, with themes): the question's
 // words are expanded with bilingual synonyms per concept, tables are scored
 // on the concepts they name (rarer concepts weigh more) and on the area the
 // question names, and the best candidates per provider are returned. From
@@ -31,19 +31,19 @@ export const CONCEPTS = Object.keys(PACKS[0].discover.concepts).map((name) => [n
 // The main table of a concept per provider: the one an expert would start
 // with. Ranked first when the question names that concept.
 export const HEADLINES = {
-  unemployment: ["une_rt_a", "une_rt_m", "OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0", "DF_UNE_2EAP_SEX_AGE_RT", "DF_UNE_DEAP_SEX_AGE_RT", "80590ned", "SL.UEM.TOTL.ZS"],
-  wages: ["earn_nt_net", "lc_lci_r2_a", "nama_10_lp_ulc", "OECD.ELS.SAE,DSD_EARNINGS@AV_AN_WAGE,1.0", "85663NED"],
-  inflation: ["prc_hicp_manr", "prc_hicp_aind", "OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,1.0", "86141NED", "HICP", "FP.CPI.TOTL.ZG"],
-  gdp: ["nama_10_gdp", "tec00115", "OECD.SDD.NAD,DSD_NAMAIN1@DF_QNA_EXPENDITURE_GROWTH_OECD,1.1", "85879NED", "85880NED", "NY.GDP.MKTP.CD", "NY.GDP.MKTP.KD.ZG", "NY.GDP.PCAP.CD"],
+  unemployment: ["une_rt_a", "une_rt_m", "OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0", "DF_UNE_2EAP_SEX_AGE_RT", "DF_UNE_DEAP_SEX_AGE_RT", "LF", "80590ned", "SL.UEM.TOTL.ZS"],
+  wages: ["earn_nt_net", "lc_lci_r2_a", "nama_10_lp_ulc", "OECD.ELS.SAE,DSD_EARNINGS@AV_AN_WAGE,1.0", "WPI", "AWE", "85663NED"],
+  inflation: ["prc_hicp_manr", "prc_hicp_aind", "OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,1.0", "86141NED", "CPI", "HICP", "FP.CPI.TOTL.ZG"],
+  gdp: ["nama_10_gdp", "tec00115", "OECD.SDD.NAD,DSD_NAMAIN1@DF_QNA_EXPENDITURE_GROWTH_OECD,1.1", "85879NED", "85880NED", "ANA_AGG", "NY.GDP.MKTP.CD", "NY.GDP.MKTP.KD.ZG", "NY.GDP.PCAP.CD"],
   emissions: ["env_air_gge", "OECD.ENV.EPI,DSD_AIR_GHG@DF_AIR_GHG,1.0", "85669NED", "EN.GHG.CO2.PC.CE.AR5", "EN.GHG.ALL.MT.CE.AR5"],
-  houses: ["prc_hpi_a", "prc_hpi_q", "OECD.SDD.TPS,DSD_RHPI@DF_RHPI_ALL,1.1", "OECD.ECO.MPD,DSD_AN_HOUSE_PRICES@DF_HOUSE_PRICES,1.0", "85773NED", "RESR"],
+  houses: ["prc_hpi_a", "prc_hpi_q", "OECD.SDD.TPS,DSD_RHPI@DF_RHPI_ALL,1.1", "OECD.ECO.MPD,DSD_AN_HOUSE_PRICES@DF_HOUSE_PRICES,1.0", "85773NED", "RES_DWELL_ST", "RESR"],
   interest: ["FM", "MIR", "IRS", "YC"],
   exchange: ["EXR"],
   money: ["BSI"],
   life_expectancy: ["SP.DYN.LE00.IN"],
   poverty: ["SI.POV.DDAY"],
   births: ["SP.DYN.TFRT.IN"],
-  population: ["demo_pjan", "OECD.ELS.SAE,DSD_POPULATION@DF_POP_ALL,1.0", "85496NED", "SP.POP.TOTL"],
+  population: ["demo_pjan", "OECD.ELS.SAE,DSD_POPULATION@DF_POP_ALL,1.0", "85496NED", "ERP_Q", "SP.POP.TOTL"],
 };
 const PHRASES = CONCEPTS.map(([, w]) => w.split("|"));
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -59,11 +59,13 @@ const AREAS = [
   [area("world"), { OECD: 2, ILO: 2, WB: 2.5, ESTAT: 0.5 }],
   [area("europe"), { ESTAT: 2, ECB: 1.5, OECD: 0.5 }],
   [area("netherlands"), { CBS: 2.5, ESTAT: 0.5 }],
+  [area("australia"), { ABS: 2.5 }],
   [/\b(oecd)\b/i, { OECD: 3 }], [/\b(eurostat)\b/i, { ESTAT: 3 }], [/\b(ilo|ilostat)\b/i, { ILO: 3 }], [/\b(cbs|statline)\b/i, { CBS: 3 }], [/\b(ecb)\b/i, { ECB: 3 }],
+  [/\babs\b|\baustralian bureau of statistics\b/i, { ABS: 3 }],
   [/\b(world ?bank|wereldbank)\b/i, { WB: 3 }],
 ];
 const STOP = new Set(PACKS.flatMap((p) => p.discover?.stop ?? []));
-export const PROVIDERS = { ESTAT: "Eurostat", OECD: "OECD", ILO: "ILOSTAT", CBS: "CBS StatLine", ECB: "ECB", WB: "World Bank" };
+export const PROVIDERS = { ESTAT: "Eurostat", OECD: "OECD", ILO: "ILOSTAT", CBS: "CBS StatLine", ECB: "ECB", ABS: "Australian Bureau of Statistics", WB: "World Bank" };
 
 const norm = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const has = (text, word) => new RegExp(`(^|[^a-z0-9])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(text);
@@ -89,7 +91,7 @@ export function discover(index, question, { extraWords = [], perProvider = 5, li
   const df = new Map(want.map((c) => [c, 0]));
   const rows = items.map((r) => { const t = norm(`${r[2]} ${r[3]}`); const cs = want.filter((c) => RE[c].test(t)); cs.forEach((c) => df.set(c, df.get(c) + 1)); return [r, t, cs]; });
   const idf = new Map([...df].map(([c, n]) => [c, Math.log((items.length + 1) / (n + 1))]));
-  const area = {};
+  const area = { ABS: 0.4 }; // one country, with many census tables: in front only when Australia is asked for
   for (const [re, w] of AREAS) if (re.test(question)) for (const [p, x] of Object.entries(w)) area[p] = Math.max(area[p] ?? 1, x);
   const scored = [];
   for (const [r, t, cs] of rows) {

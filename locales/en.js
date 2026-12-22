@@ -189,6 +189,7 @@ export default {
       world: ["global", "world", "worldwide", "international", "countries"],
       europe: ["europe", "european", "eu", "euro area", "eurozone"],
       netherlands: ["netherlands", "dutch", "holland"],
+      australia: ["australia", "australian", "australians"],
     },
     stop: ["what", "which", "with", "from", "that", "this", "have", "does", "about", "over", "into", "trend", "trends", "data", "table", "tables", "want", "study", "global", "world", "sources", "country", "countries", "per"],
   },

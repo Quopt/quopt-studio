@@ -959,6 +959,7 @@ body.dark .card2 .cout.bad{color:#ff9a9a}body.dark .card2 .cout.wait{color:#f3cf
 .lic{display:inline-block;min-width:1.4em;text-align:center;border-radius:4px;font-weight:700;font-size:.8em;padding:0 3px;border:1px solid currentColor}
 .cbsdims{display:flex;flex-wrap:wrap;gap:10px}
 .cbsdim{display:flex;flex-direction:column;gap:2px;max-width:280px}
+.stprev{overflow-x:auto}
 @media (max-width:800px){.catgrid{grid-template-columns:1fr}}
 .discover{margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 
