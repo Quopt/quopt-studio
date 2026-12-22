@@ -142,7 +142,7 @@ export const META = {
   read_publication: tool("Output", "L"), download_publication: tool("Output", "W"),
   read_dashboard: tool("Output", "L"), set_dashboard_filter: tool("Output", "W"), download_dashboard: tool("Output", "W"), download_report: tool("Output", "W"),
   list_examples: tool("Model", "L"), read_model_texts: tool("Model", "L"), edit_model_text: tool("Model", "W"), remember_alias: tool("Model", "W"),
-  show_chart_full_size: m("Navigation", "U", { fixed: ALL }), read_assistant_size: tool("App and help", "L"), set_assistant_size: m("App and help", "U"), set_load_at_start: m("App and help", "U"),
+  show_chart_full_size: m("Navigation", "U", { fixed: ALL }), read_assistant_size: tool("App and help", "L"), set_assistant_size: m("App and help", "U"), reload_language_model: m("App and help", "U", { fixed: ALL }), set_load_at_start: m("App and help", "U"),
   set_main_variable: tool("Runs and results", "W"), read_review: tool("Concepts and relations", "L"), delete_relation: tool("Concepts and relations", "W"),
   list_terms: tool("App and help", "L"), read_term: tool("App and help", "L"), open_term: m("Navigation", "U"),
   list_concepts: tool("Concepts and relations", "L"), read_relations: tool("Concepts and relations", "L"), map_series: tool("Concepts and relations", "W"),

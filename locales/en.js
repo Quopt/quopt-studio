@@ -24,6 +24,7 @@ export default {
   detect: ["the", "a", "an", "and", "of", "why", "what", "how", "which", "is there", "are", "this", "these", "does", "do", "show", "give", "list", "how many", "per year", "average", "not"],
   words: {
     question_words: ["why","does","do","did","is","are","was","the","a","an","of","in","on","at","after","before","around","since","until","by","for","to","from","with","and","or","what","how","when","where","which","this","that","these","it","its","so","much","many","more","less","than","then","there","fall","falls","fell","falling","drop","drops","dropped","rise","rises","rose","rising","grow","grows","grew","growing","increase","increases","increased","decrease","decreases","decreased","decline","declines","peak","peaks","peaked","change","changes","changed","stay","stays","go","goes","up","down","high","low","higher","lower","year","years","model","chart"],
+    reload_llm: ["reload (?:the )?(?:language model|llm|assistant)"],
     make_tour: ["make (?:a )?tour from (?:the )?notebook", "tour from (?:the )?notebook"],
     review_concepts: ["review concepts and relations", "review concepts", "review relations"],
     // questions about data
@@ -307,6 +308,7 @@ export default {
     theme_dark: ["dark"],
     theme_light: ["light"],
     text_mode: ["text mode"],
+    reload_language_model: ["reload the language model", "reload llm", "reload the assistant"],
     make_tour: ["make tour from notebook"],
     review_concepts: ["review concepts and relations"],
     show_rows: ["show the first 20 rows", "first 1000 records"],

@@ -20,6 +20,7 @@ export default {
   detect: ["de", "het", "een", "en", "van", "waarom", "wat", "hoe", "welke", "is er", "zijn", "deze", "dit", "daalt", "stijgt", "toon", "laat", "geef", "hoeveel", "per jaar", "gemiddelde", "niet"],
   words: {
     question_words: ["waarom","hoe","komt","het","dat","de","een","van","in","op","na","voor","rond","sinds","tot","door","met","en","of","wat","wanneer","waar","welke","dit","deze","die","zo","veel","meer","minder","dan","er","daalt","dalen","daalde","zakt","stijgt","stijgen","steeg","groeit","groeien","groeide","neemt","nam","toe","af","piekt","piek","verandert","veranderen","blijft","gaat","omhoog","omlaag","hoog","laag","hoger","lager","jaar","jaren","model","grafiek","zoveel"],
+    reload_llm: ["(?:herlaad|laad) (?:het taalmodel|het llm|de llm|llm|de assistent)(?: opnieuw)?"],
     make_tour: ["maak (?:een )?rondleiding van (?:het )?notebook", "rondleiding van (?:het )?notebook"],
     review_concepts: ["begrippen en relaties nalopen", "bekijk begrippen en relaties", "begrippen nalopen", "relaties nalopen"],
     rows: ["rijen", "regels"],
@@ -318,6 +319,7 @@ export default {
     theme_dark: ["donker"],
     theme_light: ["licht"],
     text_mode: ["tekstmodus"],
+    reload_language_model: ["herlaad het taalmodel", "laad het taalmodel opnieuw", "herlaad de llm"],
     make_tour: ["maak een rondleiding van het notebook"],
     review_concepts: ["begrippen en relaties nalopen"],
     show_rows: ["geef de eerste 1000 records", "toon 20 rijen"],

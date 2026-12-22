@@ -715,6 +715,8 @@ body.dark .objchip,body.dark .ctxchip{color:#9db8ff}
 a.u{text-decoration:underline}
 .pill.llmstate.clickable{cursor:pointer;color:var(--accent);background:var(--accent-soft)}
 .pill.llmstate.clickable:hover{text-decoration:underline}
+.cmdbar .llmreload{flex:none;border:0;background:none;padding:0;min-width:24px;min-height:24px;font-size:15px;line-height:1;color:var(--muted);cursor:pointer;border-radius:6px}
+.cmdbar .llmreload:hover{color:var(--accent);background:var(--accent-soft)}
 /* Data page rows (7q) and variants (7h) */
 .rowsbar{gap:8px;flex-wrap:wrap}
 .pager{display:flex;align-items:center;gap:10px;margin:0 0 8px}

@@ -70,6 +70,7 @@ export class LanguageModel {
   #warm = new Set(); // JSON Schemas whose grammar WebLLM has compiled
   #gpu = null; // the watch on this Worker's GPU device: {error, promise, reject}
   #busy = 0; // loads and requests running now
+  #ended = false; // abort() ended a Worker that no load has followed yet
   onLost = null; // ({modelId, busy, reason, message}) when the GPU device is lost, not by unload()
 
   constructor() {
@@ -82,7 +83,8 @@ export class LanguageModel {
 
   // onProgress({progress: 0..1, text}) while downloading and compiling.
   async load(modelId, { onProgress = () => {}, contextTokens = null, gentle = false } = {}) {
-    const had = this.#engine !== null;
+    const had = this.#engine !== null || this.#ended;
+    this.#ended = false;
     await this.unload();
     // The GPU frees the previous model's memory shortly after its Worker ends.
     // Loading at once made a larger model fail on an integrated GPU (seen
@@ -157,11 +159,30 @@ export class LanguageModel {
     return Promise.race([this.#gpu.promise, p]);
   }
 
+  // Reload language model (owner, 2026-12-22): end the Worker now, also when it no longer
+  // answers. unload() asks the Worker first and would wait for it forever. A load or request
+  // at work ends at once with an error whose cause is "reloaded".
+  abort() {
+    const gpu = this.#gpu, worker = this.#worker;
+    this.#gpu = null; // from here on a lost device is this abort
+    this.#engine = null;
+    this.#worker = null;
+    this.#warm = new Set();
+    this.broken = false;
+    this.modelId = null;
+    this.#ended ||= worker !== null;
+    worker?.terminate();
+    if (gpu && !gpu.error) {
+      gpu.error = Object.assign(new Error("the language model was loaded again while it was at work"), { cause: "reloaded" });
+      gpu.reject(gpu.error);
+    }
+  }
+
   // An error from WebLLM can arrive just before the report that the device is lost, which is
   // the real cause: wait a moment for it.
   async #lostInstead(err) {
     const gpu = this.#gpu;
-    if (!gpu || err?.gpuLost) return err;
+    if (!gpu || err?.gpuLost || err?.cause === "reloaded") return err;
     await Promise.race([gpu.promise.catch(() => {}), new Promise((r) => setTimeout(r, 300))]);
     return gpu.error ?? err;
   }

@@ -1479,7 +1479,7 @@ async function askAgent(c, q) {
   try {
     // Data and no pipeline yet: the build recipe for this question, or none (SPEC-006).
     // A GPU that fails, or another tab that holds the assistant, is for the catch below.
-    const fit = await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
+    const fit = await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab", "reloaded"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
     if (fit?.recipe) { clearTries(); await askRecipe(c, q, fit); return true; }
     const hints = stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // a step to add or change: its settings and columns
     a = await assistant.agent(q, { size, tools: loopTools(size), card: [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, recent: recentAnswers(),
@@ -1490,6 +1490,7 @@ async function askAgent(c, q) {
       onText: () => cellStatus(c, "The language model is writing…") });
   } catch (e) {
     const msg = String(e?.message ?? e).split("\n")[0];
+    if (e?.cause === "reloaded") throw e; // the person reloads the language model: this question ends
     log("WARN", "assistant", `tool loop gave no answer (${msg}); the app's own route answers`);
     if (e?.cause === "other_tab") { S.aiElsewhere = true; S.failedAsk = { q, obj: null, cell: c }; renderTabNote(); }
     if (assistant.llm.broken) await assistant.unload().catch(() => {});
@@ -2316,8 +2317,9 @@ async function ask(q, obj = null) {
     if (e?.cause === "other_tab") { S.aiElsewhere = true; S.failedAsk = { q, obj, cell: c }; renderTabNote(); }
     c.text = /device (was )?lost|DEVICE_HUNG/i.test(msg)
       ? "The GPU dropped the language model (usually not enough GPU memory). Ask again, or choose a smaller size and close other GPU-heavy tabs."
+      : e?.cause === "reloaded" ? "This question stopped because the language model was reloaded. Ask it again."
       : `The assistant failed: ${msg}`;
-    log("ERROR", "assistant", msg);
+    log(e?.cause === "reloaded" ? "INFO" : "ERROR", "assistant", msg);
     if (assistant.llm.broken) await assistant.unload().catch(() => {});
   } finally {
     c.status = "";
@@ -2555,6 +2557,7 @@ const HANDLERS = {
     chooseSize(size);
     return { size: S.size, loading: true };
   },
+  reload_language_model: () => reloadLlm(),
   set_main_variable: ({ variable }) => editModelText("main_variable", variable ?? "", { label: "the main chart" }),
   read_review: () => ({ items: reviewList(S.model, relationsFacts().pairs), variables: variableChoices() }),
   delete_relation: ({ a, b }) => { const r = removeRelation(S.model, a, b); S.dirty = true; remember(); render(); return r; },
@@ -4108,11 +4111,32 @@ function paintLlm() {
   if (canPick) { el.setAttribute("role", "button"); el.setAttribute("aria-haspopup", "menu"); el.setAttribute("aria-label", `Assistant size ${S.size}: ${el.textContent.replace(" ▾", "")}. Choose a size`); }
   else { el.removeAttribute("role"); el.removeAttribute("aria-haspopup"); el.removeAttribute("aria-label"); }
   el.tabIndex = canPick ? 0 : -1;
+  // ↻ also works while a size loads: a load that hangs is one of its reasons.
+  $("llm-reload").hidden = !navigator.gpu;
   if (canLoad && S.llm.state === "idle") el.title = `Assistant size ${S.size}: choose a size or load it now (it also loads at the first question that needs it)`;
   else if (S.llm.state === "ready") el.title = `Assistant size ${S.size}: choose another size`;
 }
 $("llm-state").addEventListener("click", () => { if (!$("llm-state").classList.contains("clickable")) return; if ($("llm-menu") && !$("llm-menu").hidden) closeSizeMenu(false); else openSizeMenu(); });
 $("llm-state").addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " " || e.key === "ArrowDown") && $("llm-state").classList.contains("clickable")) { e.preventDefault(); openSizeMenu(); } });
+$("llm-reload").addEventListener("click", () => { reloadLlm().catch((e) => log("ERROR", "assistant", `not reloaded: ${e?.message ?? e}`)); });
+// ↻ next to the size (owner, 2026-12-22): load the language model again without a page
+// refresh, also when it loads or writes and no longer answers. A question at work ends and
+// says so; what waited for the old load goes on with the new one.
+async function reloadLlm() {
+  log("INFO", "assistant", `reloading the language model (size ${S.size}); it was ${S.llm.state}${S.asking ? ", with a question at work" : ""}`);
+  const noGpu = assistant.gpuInfo?.ok === false;
+  clearTries(); // asked by a person: a new set of attempts
+  if (S.asking) S.reload = true; // the question at work loads it when it ends (ask)
+  await assistant.abort();
+  if (noGpu) { assistant.gpuInfo = null; await refineHardware(); } // the browser had no GPU at the start: look again
+  if (assistant.gpuInfo?.ok === false) {
+    const text = "The browser still gives no GPU for the language model. Refresh the page, or restart the browser.";
+    toast(text); announce(text);
+    return { reloading: false, size: S.size, text };
+  }
+  if (!S.asking) preload(S.size);
+  return { reloading: true, size: S.size, text: `The language model (size ${S.size}) is loading again.` };
+}
 function shortModel(id) { return String(id ?? "").replace(/-q4f(16|32)_1-MLC$/, "").replace(/-/g, " "); }
 function llmReady() {
   if (assistant.modelId) S.llm = { state: "ready", text: `${shortModel(assistant.modelId)} ready` };
@@ -4132,6 +4156,7 @@ function preload(size) {
       log("INFO", "assistant", `size ${size} loaded${ds ? ` and prepared for ${ds.name}` : ""}`);
     } catch (e) {
       const why = e?.message ?? String(e); // WebLLM and WebGPU can reject with a value that is no Error
+      if (e?.cause === "reloaded") { S.llm = { state: "idle", text: "not loaded" }; paintLlm(); return; } // ↻: reloadLlm loads it again
       if (e?.cause === "other_tab") { S.aiElsewhere = true; renderTabNote(); S.llm = { state: "idle", text: "in another tab" }; paintLlm(); log("INFO", "assistant", why); return; }
       // Too large for the GPU, or the GPU stopped: again or a smaller size, never hanging
       // (owner, 2026-12-20 and 2026-12-22; the same safety net on every platform).

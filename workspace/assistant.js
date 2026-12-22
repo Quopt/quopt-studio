@@ -756,4 +756,13 @@ export class Assistant {
     await this.llm.unload();
     await this.budget.release();
   }
+
+  // Reload language model: let go of the model at once, also when it no longer answers.
+  async abort() {
+    this.llm.abort();
+    this.#barDone();
+    this.gpuTry.end();
+    this.conv = { key: null, turns: [] };
+    await this.budget.release();
+  }
 }

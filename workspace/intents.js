@@ -73,6 +73,7 @@ export const INTENTS = [
     params: { module: { type: "string" }, params: { type: "object" }, after: { type: "string" } }, required: ["module"], match: "^{add_step}\\s+(.+?)(?:\\s+{add_tail})?$", args: (m) => ({ module: m[1] }) },
   { id: "make_tour", changes: true, kind: "command", slash: "maketour", description: "Make tour from notebook: the notebook's questions and runs become the model's tour (it replaces the tour; Undo brings it back)", match: "^{make_tour}$" },
   { id: "review_concepts", kind: "command", slash: "review", description: "Review concepts and relations: the other names of variables, loop names, the main chart and the relations between sources; confirm, edit or delete each", match: "^{review_concepts}$" },
+  { id: "reload_language_model", kind: "command", description: "Load the language model of the assistant again at its present size, without refreshing the page (the ↻ next to the size): when it does not answer, its load hangs or the GPU stopped; a question at work ends", match: "^{reload_llm}$" },
   { id: "start_tour", kind: "command", slash: "tour", description: "Start the model's guided tour", match: "^{tour}$" },
   { id: "help", kind: "command", slash: "help", description: "List the commands", match: "^{help}$" },
   { id: "where_am_i", kind: "command", slash: "where", description: "Where am I: the model, its parts and the last run", match: "^{where}$" },
