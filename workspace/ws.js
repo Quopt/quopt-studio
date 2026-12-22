@@ -361,6 +361,7 @@ function hardwareMaxSize() {
 // ------------------------------------------------------------ model: open / save (7b)
 function openModelText(text, source, baseDir = "", quiet = false, edited = false) {
   S.edited = edited;
+  S.unrecorded = false;
   S.dirty = !!edited; // an edited copy (a restored draft) is unsaved work; a file just opened is not
   if (!S.booting) clearResults(); // opening a model file is the reset moment (owner, 2026-12-17)
   const { model, note } = parseModel(text);
@@ -4466,7 +4467,10 @@ function quietLimit(work, d) {
     work.then((v) => { end(); resolve(v); }, (e) => { end(); reject(e); });
   });
 }
-async function prepareRun(wf, { quiet = false } = {}) {
+// look: the data are only shown (the Data page, read_data_rows), not run. The version found at the
+// source is then known in the open model, but the model does not count as changed (owner, 2026-12-22:
+// whoever only looked at an example kept that copy as unsaved work, also after the example was repaired).
+async function prepareRun(wf, { quiet = false, look = false } = {}) {
   const files = {}, later = [];
   const fresh = httpDatasetResolver(WORKSPACE.href); // no memory: sees a re-made file
   const keep = new Set(S.datasets.filter((d) => d.url).map((d) => d.url));
@@ -4592,7 +4596,9 @@ async function prepareRun(wf, { quiet = false } = {}) {
     if (f) files[p] = f;
     else later.push({ d, e });
   }
-  if (changed) { dataChanged(); S.dirty = true; remember(); }
+  if (changed) dataChanged();
+  if (look && !S.dirty) S.unrecorded ||= changed; // the next run records it
+  else if (changed || S.unrecorded) { S.unrecorded = false; S.dirty = true; remember(); }
   return { files, later, keep };
 }
 // After a run that read big sets remotely: copy them in the background.
@@ -6681,7 +6687,7 @@ async function readHead(d, n, step = null) {
   const head = n <= 1000 ? { id: "head", module: "data.head", version: "1.0.0", inputs: { data: "src.data" }, params: { n } }
     : { id: "head", module: "data.sample", version: defVersion("data.sample") ?? "1.0.0", inputs: { data: "src.data" }, params: { method: "first", n } };
   const wf = runnable({ schema_version: "1.0", id: "rows", title: "First rows", steps: [src, head] }, S.model, S.baseDir);
-  const prep = await prepareRun(wf, { quiet: true });
+  const prep = await prepareRun(wf, { quiet: true, look: true });
   if (n > 1000) wf.table_rows = n; // a reply holds at most 1000 rows of a table, unless the run asks for more
   const r = await (await ensurePool()).runWorkflow(JSON.stringify(wf), { label: "rows", files: prep.files });
   if (r.errors) throw new Error(r.errors.join("; "));
@@ -6697,7 +6703,7 @@ async function profileSource(d) {
   e.columns = names.map((nm, i) => colStats(nm, t.rows.map((r) => r[i])));
   e.columns_from = t.num_rows >= 1000 ? "first 1000 rows" : "all rows";
   dataChanged();
-  remember(true);
+  if (S.dirty) remember(true); // reading the columns is no change of the model
   log("INFO", "data", `Columns of '${d.name}' recorded from its ${e.columns_from}, so the assistant can use them.`);
 }
 // Data page (ROADMAP 7q, 7h, A42): a table opens on its rows, which scroll on
@@ -6721,7 +6727,7 @@ function rowsReader(d, variant = null) {
       const k = sourceStepFor(d), at = entry() ? { data: d.name } : { path: d.path };
       const src = { id: "src", module: k.module, version: defVersion(k.module) ?? "1.0.0", params: { ...at, ...k.params } };
       const wf = runnable({ schema_version: "1.0", id: "rows", title: "Rows", steps: [src] }, S.model, S.baseDir);
-      const mine = { key: key(), prep: prepareRun(wf, { quiet: true }).then((p) => { mine.key = key(); return { wf, files: p.files, version: entry()?.fingerprint ?? "" }; }) };
+      const mine = { key: key(), prep: prepareRun(wf, { quiet: true, look: true }).then((p) => { mine.key = key(); return { wf, files: p.files, version: entry()?.fingerprint ?? "" }; }) };
       rowReaders.set(d.id, mine);
       mine.prep.catch(() => rowReaders.delete(d.id));
     }
