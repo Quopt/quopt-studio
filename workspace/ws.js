@@ -373,6 +373,7 @@ function hardwareMaxSize() {
 function openModelText(text, source, baseDir = "", quiet = false, edited = false) {
   S.edited = edited;
   S.unrecorded = false;
+  rowReaders.clear(); // rows of the model before belong to its own datasets
   S.dirty = !!edited; // an edited copy (a restored draft) is unsaved work; a file just opened is not
   if (!S.booting) clearResults(); // opening a model file is the reset moment (owner, 2026-12-17)
   const { model, note } = parseModel(text);
@@ -6737,13 +6738,15 @@ function rowsReader(d, variant = null) {
   }
   return async (view) => {
     const entry = () => S.model.data?.[d.name], c = d.url && S.cache?.entry(d.url);
-    const key = () => JSON.stringify([d.path, entry()?.source, entry()?.fingerprint, c?.stored, c?.fingerprint]);
+    const key = () => JSON.stringify([d.path, sourceStepFor(d), entry()?.source, entry()?.fingerprint, c?.stored, c?.fingerprint]);
     if (rowReaders.get(d.id)?.key !== key()) rowReaders.delete(d.id);
     if (!rowReaders.has(d.id)) { // once per version of the file: a check for newer figures at every block would be slow
       const k = sourceStepFor(d), at = entry() ? { data: d.name } : { path: d.path };
       const src = { id: "src", module: k.module, version: defVersion(k.module) ?? "1.0.0", params: { ...at, ...k.params } };
       const wf = runnable({ schema_version: "1.0", id: "rows", title: "Rows", steps: [src] }, S.model, S.baseDir);
-      const mine = { key: key(), prep: prepareRun(wf, { quiet: true, look: true }).then((p) => { mine.key = key(); return { wf, files: p.files, version: entry()?.fingerprint ?? "" }; }) };
+      // The version names the source too: two models can have a dataset with the same name, and one
+      // publication date holds for every selection of a table (owner, 2026-12-22).
+      const own = entry(), mine = { key: key(), prep: prepareRun(wf, { quiet: true, look: true }).then((p) => { mine.key = key(); return { wf, files: p.files, version: own ? refFingerprint(own) : "" }; }) };
       rowReaders.set(d.id, mine);
       mine.prep.catch(() => rowReaders.delete(d.id));
     }
