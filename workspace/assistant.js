@@ -583,22 +583,32 @@ export class Assistant {
   // Explain a computed result in words (S and up). tables: {key: {schema, rows, num_rows}}.
   // simulation: the tables come from a simulation run with its structure, so a
   // why-question can be answered from them (a table of a dataset cannot).
-  async explain(question, ds, title, tables, wf, { size, simulation = false, onText = () => {} } = {}) {
+  // basis: what the app computed for the question (ws.js addWhyFacts): "computed" (a
+  // why-analysis), "made" (how the result came about) or "source" (figures straight from a
+  // source: what they show, no causes). With one the question is answered, not refused.
+  async explain(question, ds, title, tables, wf, { size, simulation = false, basis = null, onText = () => {} } = {}) {
     const t = explainTables(tables);
     // Facts in words alone (a step, a dataset, a Help page) are enough to word an answer from.
     if (!Object.keys(t).length && !ds?.notes?.length) return { kind: "none", text: "This result is too wide to explain in words; its charts and tables are in the notebook." };
     await this.ensure(size);
-    const msgs = P.explainMessages(question, ds, title, t, { simulation });
+    const msgs = P.explainMessages(question, ds, title, t, { simulation, basis });
     let out = await this.#complete(msgs, null, { onText: (x) => onText(P.parseAnswer(x).before) });
     let a = P.parseAnswer(out.text);
     // A small model sometimes answers with nothing (XS, the bathtub, 2026-12-19): once more.
     if (!a.before) { out = await this.#complete(msgs, null, { onText: (x) => onText(P.parseAnswer(x).before) }); a = P.parseAnswer(out.text); }
     if (!a.before) { this.log("WARN", `empty answer; the model wrote: ${JSON.stringify(String(out.text ?? "").slice(0, 300))}`); throw new Error("empty answer"); }
+    let refused = false;
+    if (basis && a.kind === "not_answerable") { // the facts are there: once more, and else the app's own answer stands
+      const again = [...msgs, { role: "assistant", content: out.text }, { role: "user", content: P.ANSWER_FROM_FACTS }];
+      out = await this.#complete(again, null, { onText: (x) => onText(P.parseAnswer(x).before) });
+      const b = P.parseAnswer(out.text);
+      if (b.before && b.kind !== "not_answerable") a = b; else refused = true;
+    }
     let kind = a.kind;
-    if (!simulation && P.WHY.test(question) && kind !== "not_answerable") kind = "not_answerable"; // a table shows how, not why
-    const bad = P.checkNumbers(`${a.before} ${a.after}`, t, P.workflowNumbers(wf));
+    if (!simulation && !basis && P.WHY.test(question) && kind !== "not_answerable") kind = "not_answerable"; // a table shows how, not why
+    const bad = P.checkNumbers(`${a.before} ${a.after}`, t, [...P.workflowNumbers(wf), ...(basis ? chainNumbers([question, ...[].concat(ds?.notes ?? [])]) : [])]);
     this.log(bad.length ? "WARN" : "INFO", `explanation (${kind}) in ${out.seconds.toFixed(1)} s${bad.length ? `; numbers not in the result: ${bad.join(", ")}` : ""}`);
-    return { kind, before: a.before, after: a.after, bad, hasNumbers: /\d/.test(`${a.before} ${a.after}`) };
+    return { kind, before: a.before, after: a.after, bad, hasNumbers: /\d/.test(`${a.before} ${a.after}`), ...(basis ? { basis } : {}), ...(refused ? { refused } : {}) };
   }
 
   // Tell the computed why-chain as a short story (S and up); every number is

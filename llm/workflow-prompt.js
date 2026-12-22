@@ -993,15 +993,24 @@ export function answerLanguage(question) {
 // simulation: the tables and notes come from a simulation run (its processes or
 // equations, its results and scenarios), so a why-question may be answered from
 // them; for a table of a dataset a why-question is always not_answerable.
-function explainInstruction(ds, lang = "English", { simulation = false } = {}) {
+// basis: the app computed facts for this question, so it is answered from them:
+// "source" (figures straight from a source: what they show, causes are not in them),
+// "computed" (a why-analysis) or "made" (how the result came about).
+export const ANSWER_FROM_FACTS = "The facts above do answer this. Say in plain words what the figures show, with the years and values from the facts, and if they hold no cause, end with one sentence that says so. Write the three lines again, with ANSWER: with_numbers.";
+const BASIS_RULE = {
+  source: '- "not_answerable": only when the question is about something that is not in the facts at all. The figures come straight from a source and the app computed what they show: the periods of rise and fall, the change after a year, the other series and the other groups. Any question about the chart, also a why-question, is answered from these facts with "with_numbers": say when the series rises and falls and by how much, whether the other series and groups move the same way, and how the sources differ. End with one plain sentence that the cause is not in this data. Never name or suggest a cause yourself (no crisis, policy or event).',
+  computed: '- "not_answerable": only when the question is about something that is not in the facts at all. The app computed a why-analysis; its lines are in the notes. Explain a why-question from those lines, the largest contribution first, and add no cause of your own.',
+  made: '- "not_answerable": only when the question is about something that is not in the facts at all. The notes say how the figures came about: from which data, by which steps. Explain a why-question from those, and say plainly what they do not show. Add no cause of your own.',
+};
+function explainInstruction(ds, lang = "English", { simulation = false, basis = null } = {}) {
   return [
       `You answer the question of someone without a background in statistics, in ${lang}, using only the table below. First choose the form of the answer (ANSWER):`,
       '- "with_numbers": the question asks for numbers and the table gives them. "BEFORE" introduces the table (what was computed, what the columns mean); the table is shown after it; "AFTER" says what stands out and what the table does not show.',
       '- "in_words": the question asks for an explanation or a judgement, not for numbers. Answer in words in "BEFORE", without numbers; "AFTER" may be empty. The table is then not shown with the answer.',
-      simulation
+      BASIS_RULE[basis] ? BASIS_RULE[basis] : simulation
         ? '- "not_answerable": the data does not answer the question. The data comes from a simulation run: its structure (processes, resources or equations), its results and its scenarios are given, so explain a why-question from them, as a chain from cause to effect (for example: a resource is busy all the time, so its queue grows). Use not_answerable only when the data really does not show the cause.'
         : '- "not_answerable": the table does not answer the question (other data or another level needed). A why-question is always not_answerable: the table shows how things are, not what causes them. Say honestly in "BEFORE" why not and what the table does show; "AFTER" may be empty.',
-      "At most five short sentences in all. Use only numbers that appear literally in the table, rounded if you like. Do not compute anything yourself: no percentages, ratios, differences or totals that are not in the table.",
+      basis ? "At most seven short sentences in all. Use only numbers that appear literally in the facts or the tables, rounded if you like. Do not compute anything yourself." : "At most five short sentences in all. Use only numbers that appear literally in the table, rounded if you like. Do not compute anything yourself: no percentages, ratios, differences or totals that are not in the table.",
       "Columns: count = rows with a value, missing = rows without a value, mean = average, std = standard deviation, sum = sum.",
       ds.notes ? `About the dataset: ${[].concat(ds.notes).join(" ")}` : "",
       `Write exactly three lines, without formatting. Keep the labels ANSWER, BEFORE and AFTER as they are; write the text after BEFORE and AFTER in ${lang}:\nANSWER: with_numbers, in_words or not_answerable\nBEFORE: ...\nAFTER: ...`,

@@ -16,7 +16,7 @@
 // why-analysis, such as the walk-in clinic (discrete event). Run:
 // node app/workspace/tests/chart-facts.test.mjs
 import assert from "node:assert/strict";
-import { seriesShape, seriesFacts, categoryFacts, pointFacts, distributionFacts } from "../chart-facts.js";
+import { seriesShape, seriesFacts, categoryFacts, pointFacts, distributionFacts, seriesPeriods, sourceSeriesFacts, peersOf, isSourceData, passesOn } from "../chart-facts.js";
 
 const xs = [0, 60, 120, 180, 240, 300, 360, 420, 480];
 const base = [0, 1, 0, 2, 1, 0, 1, 0, 0];
@@ -69,5 +69,38 @@ const box = [{ group: "m", n: 4, min: 1, max: 9, median: 2, q1: 1, q3: 4, mean: 
 const dis = distributionFacts({ title: "age · m", column: "age", group: "m" }, box);
 assert.match(dis.text, /median 2.*mean 3\.5.*above the median.*1 outlier\./);
 assert.match(dis.notes[0], /f median 2, mean 2/);
+
+// A series straight from a source (owner, 2026-12-22): turning points, periods, and how it
+// relates to the other series and groups; missing years are no zeros; no cause is named.
+const yrs = [2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021];
+const rate = [6.1, 6, 6.8, 8.2, 8.4, 7.9, 7, 5.9, 4.9, 4.4, null, null], model = rate.map((v, i) => (v === null ? 4 + i / 100 : Math.round(v * 90) / 100));
+const per = seriesPeriods(yrs, rate);
+assert.deepEqual(per.map((p) => [p.from, p.to, p.direction]), [[2010, 2011, "about level"], [2011, 2014, "rises"], [2014, 2019, "falls"]]);
+assert.equal(per[2].change, -4);
+assert.deepEqual(seriesPeriods([1, 2, 3], [5, 5, 5]).map((p) => p.direction), ["level"]);
+assert.ok(seriesPeriods(yrs.concat(yrs.map((x) => x + 12)), Array.from({ length: 24 }, (_, i) => i % 2)).length <= 24);
+const src = sourceSeriesFacts({ title: "Rate A [%]", xName: "year", xs: yrs, ys: rate, year: 2015,
+  others: [{ title: "Rate B [%]", xs: yrs, ys: model, relation: "The sources A and B: Approximate." }, { title: "People [persons]", xs: yrs, ys: rate.map((v) => (v === null ? null : v * 1000)), relation: "" }],
+  peers: { by: "country", name: "Netherlands", rows: [{ name: "Spain", xs: yrs, ys: rate.map((v) => (v === null ? null : 3 * v)) }, { name: "Up", xs: yrs, ys: yrs.map((x) => x - 2000) }] } });
+assert.match(src.text, /rises from 6 in 2011 to 8\.4 in 2014 \(\+2\.4\), then falls from 8\.4 in 2014 to 4\.4 in 2019 \(-4\)/);
+assert.match(src.text, /After 2015 it goes from 7\.9 to 4\.4 in 2019 \(-3\.5\)/, "from the year the question names");
+assert.match(src.text, /Rate B \[%\] falls from 7\.11 in 2015 to 3\.96 in 2019.*the same direction; Rate A \[%\] is on average [\d.]+ higher/);
+assert.doesNotMatch(src.text, /People[^.]*on average/, "no gap between different units");
+assert.match(src.text, /1 of 2 goes the same direction as Netherlands/);
+assert.doesNotMatch(src.text, /2020|2021/, "a year without a value is left out");
+assert.match(src.notes.join(" "), /same way in 9 of 9 steps\. The sources A and B: Approximate/);
+assert.equal(src.tables.other_groups.rows[0][0], "Netherlands");
+assert.match(sourceSeriesFacts({ title: "M", xs: yrs, ys: model, now: 2020 }).text, /2020 to 2021, which are years not over yet: those are estimates/);
+const table = { columns: ["area", "year", "v", "note"], rows: [["NLD", 2010, 1, "x"], ["NLD", 2011, 2, "x"], ["DEU", 2010, 3, "x"], ["DEU", 2011, 4, "x"]] };
+assert.deepEqual(peersOf(table, "year", "v", [2010, 2011], [1, 2]), { by: "area", name: "NLD", rows: [{ name: "DEU", xs: [2010, 2011], ys: [3, 4] }] });
+assert.equal(peersOf(table, "year", "v", [2010, 2011], [1, 9]), null, "a charted series that is no group of the table");
+// Which charts show a source as it is: decided from the steps, not per model.
+const st = (id, module, params = {}) => ({ id, module, params }), io = st("a", "io.sdmx_source"), join = st("j", "data.join"), filt = st("f", "data.filter");
+assert.ok(isSourceData([filt, join, io], [io], "v"));
+assert.ok(isSourceData([filt, st("c", "data.compute", { name: "v", expr: "Value" }), io], [io], "v"), "a column passed on under another name");
+assert.ok(!isSourceData([st("c", "data.compute", { name: "v", expr: "x / 1000" }), io], [io], "v"));
+assert.ok(isSourceData([st("c", "data.compute", { name: "w", expr: "x / 1000" }), io], [io], "v"), "another computed column does not make this one computed");
+for (const mod of ["stats.aggregate", "ts.forecast", "sim.system_dynamics", "ml.score", "harm.seasonal_adjust", "data.window", "data.sql", "code.python"]) assert.ok(!isSourceData([st("s", mod), io], [io], "v"), mod);
+assert.ok(passesOn("number(substr(Perioden, 1, 4))") && passesOn("\"15-74\"") && passesOn("`Mean-income`") && !passesOn("round(x, 1)") && !passesOn("a - b"));
 
 console.log("chart-facts tests passed");

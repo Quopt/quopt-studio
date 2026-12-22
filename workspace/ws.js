@@ -67,7 +67,7 @@ import { canonicalLoop } from "./loops.js";
 import { describeModel } from "./sd.js";
 import { CATEGORIES, categoryOf, searchSteps, grouped } from "./catalog.js";
 import { describeProcesses, summaryFacts } from "./des.js";
-import { seriesFacts, categoryFacts, pointFacts, distributionFacts } from "./chart-facts.js";
+import { seriesFacts, categoryFacts, pointFacts, distributionFacts, sourceSeriesFacts, peersOf, isSourceData } from "./chart-facts.js";
 import * as Charts from "./charts.js";
 import { detectEnv, detectEnvAsync, supportReport, supportLine } from "./support.js";
 import { isWorldBank, refOf as wbRefOf, versionUrl as wbVersionUrl, versionOf as wbVersionOf, answerOf as wbAnswerOf, fetchCsv as wbFetchCsv, indicatorUrl as wbIndicatorUrl, countriesUrl as wbCountriesUrl, countriesOf as wbCountriesOf, rowsOf as wbRowsOf, searchIndicators, licenceOf as wbLicenceOf, worldBankEntry, databaseIn as wbDatabaseIn, COLUMNS as WB_COLUMNS } from "./worldbank.js";
@@ -1089,6 +1089,7 @@ const KIND_TEXT = { with_numbers: "with numbers", in_words: "in words", not_answ
 const ANSWER_HEAD = (a) => (a.kind === "why"
   ? "Written by the language model from the causes the model computed"
   : a.kind === "agent" ? `Written by the language model from ${a.steps?.length ? `${a.steps.length} tool result(s) the app computed` : "what the app shows"}`
+  : a.basis === "source" ? "Written by the language model from the figures the app computed; the cause of a change is not in this data"
   : `Answer ${KIND_TEXT[a.kind] ?? ""}, written by the language model from the computed result`);
 const OBJ_ICON = { step: "⇣", dataset: "▤", chart: "📈", log: "≡", error: "⚠", pipeline: "⇊", run: "▶", scenarios: "⇄", sources: "🌐", dominance: "⟳", runbook: "☰", notebook: "▣", model: "◇", result: "★" };
 const objChip = (c) => (c.object ? `<a class="objchip" data-goto="${c.n}" title="Go to ${esc(c.object.label)}">${OBJ_ICON[c.object.type] ?? "✦"} ${esc(c.object.label)}</a>` : "");
@@ -1114,7 +1115,7 @@ function askCellHTML(c, compactView) {
   return `<div class="askq">${objChip(c)}<i>${esc(c.question)}</i></div>
     ${c.status ? `<div class="cstatus small muted"><span class="spin"></span><span class="st">${esc(c.status)}</span></div>` : ""}
     ${c.lead ? `<div class="ans plain"><p>${terms(c.lead)}</p></div>` : ""}
-    ${a ? `<div class="ans"><div class="small muted">${esc(ANSWER_HEAD(a))}</div>${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}${check}</div>` : short ? `<div class="ans plain"><p>${terms(short)}</p></div>` : ""}
+    ${a ? `<div class="ans"><div class="small muted">${esc(ANSWER_HEAD(a))}</div>${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}${check}</div>` : short ? `<div class="ans plain">${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}</div>` : ""}
     ${!a && c.chain ? `<pre class="chainshort">${esc(c.chain.slice(0, 6).join("\n"))}</pre>` : ""}
     ${list("errs", c.errors)}${result}${showChart}
     ${more.length ? `<details class="more"><summary class="small">Details</summary>${more.join("")}</details>` : ""}`;
@@ -1458,7 +1459,7 @@ async function askTables(c, q, title, facts, { simulation = false } = {}) {
   let a;
   try {
     a = await smallerOnNoRoom(c, (size) => assistant.explain(q, { title, notes: [facts.text, ...(facts.notes ?? [])] }, title, tables, { steps: [] },
-      { size, simulation, onText: (x) => cellStatus(c, x ? `${x.slice(-160)}` : "The language model is writing…") }));
+      { size, simulation, basis: facts.basis ?? null, onText: (x) => cellStatus(c, x ? `${x.slice(-160)}` : "The language model is writing…") }));
   } catch (e) {
     // The computed facts are the answer; a language model that cannot load or answer only loses the wording.
     const msg = String(e?.message ?? e).split("\n")[0];
@@ -1468,6 +1469,7 @@ async function askTables(c, q, title, facts, { simulation = false } = {}) {
     return;
   }
   if (a.kind === "none") { c.text = facts.text; return; }
+  if (a.refused) { c.text = facts.text; c.notes = ["The language model gave no answer from these figures, so this is the app's own answer.", ...c.notes]; return; }
   c.answer = a; c.text = facts.text;
 }
 // How a step result came about (owner, 2026-12-20): which module made it from which
@@ -1591,11 +1593,67 @@ function readingNotes(st, v) {
   if (how) out.push(`How to read it: ${plain(how.text).slice(0, 500)}`);
   return out;
 }
-async function addWhyFacts(c, facts, obj) {
+// Whether a chart shows the figures of a source as they are (owner, 2026-12-22): everything
+// behind it only reads, reshapes or selects. Its ✦ then asks what it shows, not why.
+function isSourceChart(obj) {
+  if (obj?.type !== "chart") return false;
+  const { kind, chain, origin } = whySources(obj);
+  if (!origin || !chain.length) return false;
+  const byId = new Map((wfOf(kind)?.steps ?? []).map((s) => [s.id, s])), made = [], walk = (s) => { if (!s || made.includes(s)) return; made.push(s); for (const r of Object.values(s.inputs ?? {})) walk(byId.get(String(r).split(".")[0])); };
+  if (S.results[kind]?.report) walk(origin); // before a run the columns are not known: only a computed column of this name counts
+  return isSourceData(chain, made, obj.variable);
+}
+// What the figures of a time chart themselves show (chart-facts.js): its turning points and
+// periods, against the other series of the chart, with how the model relates their sources, and
+// against the same series of the other groups (countries) of the table it comes from.
+async function seriesStory(obj, q = "") {
+  const ch = chartSeries(obj), v = obj.variable ?? obj.variables?.[0] ?? ch?.cols[0];
+  if (!ch || !v || obj.view || Charts.TEXT_X.has(ch.type) || ch.type === "scatter" || ch.type === "bubble") return null;
+  const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels });
+  if (!cd.names.includes(v) || !cd.xs.every((x) => typeof x === "number" && Number.isFinite(x))) return null;
+  const { kind, origin } = whySources({ ...obj, variable: v }), xs = cd.xs, ys = cd.col(v);
+  const dataOf = (n) => { const o = whySources({ ...obj, id: obj.id, variable: n }).origin; return o ? sourcesOfStep(o, wfOf(kind).steps) : []; };
+  const mine = dataOf(v), relation = (n) => {
+    const his = dataOf(n);
+    if (mine.length !== 1 || his.length !== 1 || mine[0] === his[0] || !conceptFor(S.model, mine[0]) || conceptFor(S.model, mine[0]) !== conceptFor(S.model, his[0])) return "";
+    const r = relationOf(S.model, mine[0], his[0]);
+    const same = sourceLabel(r.a) === sourceLabel(r.b), name = (n) => (same ? S.model.data[n].title || n : sourceLabel(n));
+    return `The sources ${name(r.a)} and ${name(r.b)}: ${r.relation}${r.confirmed ? "" : ` (not confirmed; proposed ${r.proposed})`}${r.reason ? `, ${r.reason}` : ""}.${r.note ? ` ${r.note}` : ""}`;
+  };
+  const others = ch.cols.filter((n) => n !== v).map((n) => ({ title: cd.title(n), xs, ys: cd.col(n), relation: relation(n) }));
+  let peers = null;
+  if (origin && Object.keys(origin.inputs ?? {}).length + (origin.params?.data ? 1 : 0)) {
+    try {
+      const t = await wholeTable(kind, origin, ch.x);
+      peers = t && peersOf(t, ch.x, v, xs, ys);
+      if (peers) { const name = (x) => countryOf(x)?.name ?? x; if ([peers.name, ...peers.rows.map((r) => r.name)].every(countryOf)) peers.by = "country"; peers.name = name(peers.name); peers.rows.forEach((r) => { r.name = name(r.name); }); }
+    } catch (e) { log("INFO", "assistant", `no comparison with other groups for ${obj.label ?? v}: ${String(e?.message ?? e).split("\n")[0]}`); }
+  }
+  const isYear = rx("(?:^|_|\\s){time_col}$").test(ch.x) && xs.every((x) => Number.isInteger(x) && x > 1500 && x < 2500);
+  const f = sourceSeriesFacts({ title: cd.title(v), xName: ch.x, xs, ys, year: whyYear(q), others, peers, now: isYear && isSourceChart(obj) ? new Date().getFullYear() : null });
+  // several lines in one chart: the periods of the others too, not only how they compare with the first
+  const more = (obj.variables ?? []).filter((n) => n !== v && cd.names.includes(n)).slice(0, 7).map((n) => sourceSeriesFacts({ title: cd.title(n), xName: ch.x, xs, ys: cd.col(n) }).text).filter(Boolean);
+  return more.length && f.text ? { ...f, text: `${more.join("\n\n")}\n\n${f.text}` } : f;
+}
+// All rows of a step's result, up to the 1000 a run gives back; the run itself keeps only a sample.
+async function wholeTable(kind, st, x) {
+  const out = outputsOf(st)[0] || "data", t = S.results[kind]?.tables?.[`${st.id}.${out}`], n = S.results[kind]?.report?.steps?.find((r) => r.id === st.id)?.rows_out ?? 0;
+  if (t && t.rows.length === t.num_rows) return { columns: t.schema.map((f) => f.name), rows: t.rows };
+  if (!n || n > 1000 || !resultColumns(kind, st).includes(x)) return null;
+  if (S.wholeTables?.results !== S.results[kind]) S.wholeTables = { results: S.results[kind], tables: new Map() };
+  const have = S.wholeTables.tables;
+  if (!have.has(st.id)) {
+    const all = (await runExplainStep(kind, { id: "explain", module: "data.sort", inputs: { data: `${st.id}.${out}` }, params: { by: [{ column: x }] } }))["explain.data"];
+    have.set(st.id, all ? { columns: all.schema.map((f) => f.name), rows: all.rows } : null);
+  }
+  return have.get(st.id);
+}
+const NO_CAUSE = "These figures come straight from the source. The model computes no causes, so why they change is not in this data; it has to come from outside it.";
+async function addWhyFacts(c, facts, obj, q = "") {
   const { kind, self, chain, origin, list } = whySources(obj);
   if (!self || !S.results[kind]?.report) return;
-  const notes = [];
-  for (const st of list) {
+  const notes = [], raw = isSourceChart(obj);
+  for (const st of raw ? [] : list) {
     const tool = explainToolFor(st.module);
     cellStatus(c, `Computing why ${obj.label ?? obj.variable} is what it is (${tool} on step ${stepLabel(st)})…`);
     try {
@@ -1614,6 +1672,13 @@ async function addWhyFacts(c, facts, obj) {
     }
   }
   // Without a computed network: how the step behind it came about, back to the data.
+  facts.basis = notes.length ? "computed" : raw ? "source" : "made";
+  if (!notes.length && obj.type === "chart") {
+    cellStatus(c, `Computing what ${obj.label ?? obj.variable} shows…`);
+    const f = await seriesStory(obj, q);
+    if (f?.text) { facts.text = raw ? f.text : `${f.text}\n\n${facts.text ?? ""}`.trim(); facts.tables = { ...f.tables, ...(facts.tables ?? {}) }; facts.notes = [...f.notes, ...(facts.notes ?? [])]; }
+    if (raw) facts.text = `${facts.text ?? ""}\n\n${NO_CAUSE}`.trim();
+  }
   if (self !== chain[0] && chain.length) {
     if (!notes.length) { const r = stepResultFacts(kind, origin.id); notes.push(`How it came about: ${r.text}`, ...r.notes.filter((n) => /^(Input|Settings|It goes back)/.test(n)), ...readingNotes(origin, obj.variable)); facts.tables = { ...(facts.tables ?? {}), how_it_was_made: r.tables.how_it_was_made }; }
     else notes.push(`Made by the steps: ${[...chain].reverse().map((x) => stepLabel(x)).join(" → ")}.`);
@@ -1948,7 +2013,7 @@ function logFacts(text, step) {
 
 // Ask: one notebook cell per question. obj is what the question is about
 // ({type: step|dataset|chart|log|error, id, label, kind, variable}).
-const ASK_DEFAULT = { model: () => "What does this model do?", result: () => "Which group is highest and lowest?", step: () => "What does this step do?", stepresult: (o) => `How did ${o.label} come about?`, dataset: () => "Summarize this dataset and how the pipeline uses it", chart: (o) => `Why does ${o.label} ${o.still ? "look" : "change"} like this?`, log: () => "What does this message mean?", error: () => "What does this error mean?", pipeline: () => "Explain this pipeline", run: () => "Explain how this run went", scenarios: () => "Compare the scenarios with the base", sources: () => "How do these sources differ?", dominance: () => "Which feedback loops dominate when?" };
+const ASK_DEFAULT = { model: () => "What does this model do?", result: () => "Which group is highest and lowest?", step: () => "What does this step do?", stepresult: (o) => `How did ${o.label} come about?`, dataset: () => "Summarize this dataset and how the pipeline uses it", chart: (o) => (isSourceChart(o) ? "What does this chart show?" : `Why does ${o.label} ${o.still ? "look" : "change"} like this?`), log: () => "What does this message mean?", error: () => "What does this error mean?", pipeline: () => "Explain this pipeline", run: () => "Explain how this run went", scenarios: () => "Compare the scenarios with the base", sources: () => "How do these sources differ?", dominance: () => "Which feedback loops dominate when?" };
 async function ask(q, obj = null) {
   q = String(q ?? "").trim() || (obj ? ASK_DEFAULT[obj.type]?.(obj) ?? "" : "");
   if (S.asking || !q) return;
@@ -1971,6 +2036,13 @@ async function ask(q, obj = null) {
   }
   if (!obj && pattern("discover").test(q)) obj = { type: "discover", id: "discover", label: "Sources for a question" };
   if (!obj && pattern("catalogue").test(q)) obj = { type: "catalogue", id: "catalogue", module: null, label: "Step catalogue" };
+  // a why-question that names a charted series of a source ("Unemployment rate, OECD") is about that chart, not about how the sources differ
+  if (!obj && WHY_RE.test(q)) {
+    const run = [...S.cells].reverse().find((x) => x.kind === "run" && !x.errors && x.charts?.length);
+    const named = (run?.charts ?? []).flatMap((ch) => ch.cols.map((n) => ({ type: "chart", id: `cell${run.n}:${ch.step}:${n}`, step: ch.step, variable: n, label: ch.labels?.find((r) => r[0] === n)?.[1] ?? "" })))
+      .filter((o) => o.label.length >= 4 && lc(q).includes(lc(o.label))).sort((a, b) => b.label.length - a.label.length)[0];
+    if (named && isSourceChart(named)) obj = named;
+  }
   if (!obj && (sdmxSources().length > 1 || relationsFacts().pairs.length) && pattern("sources").test(q)) obj = { type: "sources", id: "sources", label: "External sources" };
   if (!obj && pattern("dominance").test(q) && S.cells.some((x) => x.dominance?.periods?.length)) { const dc = S.cells.find((x) => x.dominance?.periods?.length); obj = { type: "dominance", id: `cell${dc.n}`, cell: dc.n, label: "Loop dominance" }; }
   if (!obj && pattern("scenarios").test(q) && S.cells.some((x) => x.scenarios?.length)) { const sc = S.cells.find((x) => x.scenarios?.length); obj = { type: "scenarios", id: `cell${sc.n}`, cell: sc.n, label: "Scenarios compared" }; }
@@ -2070,7 +2142,7 @@ async function ask(q, obj = null) {
       const facts = obj.type === "run" ? runFacts() : pipelineFacts(obj.kind ?? "model");
       // why a run gives what it gives: its main result, explained as its chart is
       const mv = !isDefault && WHY_RE.test(q) && obj.kind !== "analysis" ? mainVariable() : null, mo = mv && { type: "chart", id: `chart:${mv.name}`, variable: mv.name, label: mv.title };
-      if (mo && chartSeries(mo)) { const f = chartRunFacts(mo); await addWhyFacts(c, f, mo); facts.text = `${f.text} ${facts.text}`; facts.notes = [...f.notes, ...(facts.notes ?? [])]; facts.tables = { ...f.tables, ...(facts.tables ?? {}) }; }
+      if (mo && chartSeries(mo)) { const f = chartRunFacts(mo); await addWhyFacts(c, f, mo, q); facts.basis = f.basis; facts.text = `${f.text} ${facts.text}`; facts.notes = [...f.notes, ...(facts.notes ?? [])]; facts.tables = { ...f.tables, ...(facts.tables ?? {}) }; }
       if (isDefault && !assistant.modelId) { Object.assign(c, facts); return; } // never load a model for the default question
       await askTables(c, q, obj.label, facts);
       return;
@@ -2085,7 +2157,8 @@ async function ask(q, obj = null) {
       cellStatus(c, `Looking at the columns of '${d.name}'…`);
       await profileSource(d).catch((e) => log("WARN", "data", `Could not read the columns of '${d.name}': ${e.message}`));
     }
-    const whyVar = obj?.type === "chart" && canExplain() && ((isDefault && !sdWhy()) || WHY_RE.test(q)) ? [obj.variable, ...(obj.variables ?? [])].find((v) => v && whyLabels().some((l) => l.name === v)) : null;
+    const rawChart = isSourceChart(obj); // the figures of a source: what they show, no causes
+    const whyVar = obj?.type === "chart" && !rawChart && canExplain() && ((isDefault && !sdWhy()) || WHY_RE.test(q)) ? [obj.variable, ...(obj.variables ?? [])].find((v) => v && whyLabels().some((l) => l.name === v)) : null;
     const plan = whyVar ? whyPlan(q, whyVar) : obj ? null : whyPlan(q);
     if (plan) {
       await askWhy(q, c, plan);
@@ -2100,8 +2173,8 @@ async function ask(q, obj = null) {
     if (obj?.type === "chart") {
       const facts = chartRunFacts(obj);
       if (!isSimulation()) facts.notes = [...dataOriginNotes(), ...(facts.notes ?? [])]; // a table model: say where the figures come from
-      if (isDefault || WHY_RE.test(q)) await addWhyFacts(c, facts, obj);
-      await askTables(c, q, `Chart ${obj.label}`, facts, { simulation: isSimulation() });
+      if (isDefault || rawChart || WHY_RE.test(q)) await addWhyFacts(c, facts, obj, q);
+      await askTables(c, q, `Chart ${obj.label}`, facts, { simulation: isSimulation() && !rawChart });
       return;
     }
     if (!obj && WHY_RE.test(q) && !canExplain() && S.results.model) {
@@ -2111,9 +2184,9 @@ async function ask(q, obj = null) {
         const run = [...S.cells].reverse().find((x) => x.kind === "run" && !x.errors && x.charts?.length);
         const v = run?.charts.flatMap((ch) => ch.cols).find((col) => new RegExp(`\\b${col.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/_/g, "[_ ]")}\\b`, "i").test(q));
         if (v) {
-          const facts = chartRunFacts({ type: "chart", variable: v, label: v, id: `cell${run.n}:${v}` });
+          const co = { type: "chart", variable: v, label: v, id: `cell${run.n}:${v}` }, facts = chartRunFacts(co);
           facts.notes = [...dataOriginNotes(), ...(facts.notes ?? [])];
-          await addWhyFacts(c, facts, { type: "chart", variable: v, label: v, id: `cell${run.n}:${v}` });
+          await addWhyFacts(c, facts, co, q);
           await askTables(c, q, `Chart ${v}`, facts, { simulation: false }); return;
         }
         await askTables(c, q, "The main result of the model", resultFacts(), { simulation: false }); return;
@@ -2579,7 +2652,7 @@ function valueAt(sr, x) {
   return { at: sr.xs[best], value: round(sr.ys[best]) };
 }
 function whyTargetOf(variable) {
-  if (!canExplain()) throw new Error("this model has no why-analysis (its solver has no explain module); read_series and read_variable give its values");
+  if (!canExplain()) throw new Error("this model has no why-analysis (its solver has no explain module); explain_series says what a charted series shows, read_series and read_variable give its values");
   const labels = whyLabels(), v = findVariable(variable);
   const hit = labels.find((l) => l.name === v?.name) ?? labels.find((l) => lc(l.name) === lc(variable) || lc(l.title) === lc(variable));
   if (!hit) throw new Error(`no variable “${variable}” in this model; list_variables lists them`);
@@ -2771,6 +2844,16 @@ const AGENT_HANDLERS = {
     if (!variable) return scenarioFacts(cell);
     const v = findVariable(variable);
     return chartRunFacts({ type: "chart", variable: v?.name ?? variable, label: v?.title ?? variable, id: `cell${cell.n}:${v?.name ?? variable}` });
+  },
+  explain_series: async ({ variable, year = null } = {}) => {
+    const v = findVariable(variable), run = [...S.cells].reverse().find((x) => x.kind === "run" && !x.errors && x.charts?.length);
+    if (!run) throw new Error("the model has not run yet: run_model first");
+    const want = lc(variable), title = (ch, n) => ch.labels?.find((r) => r[0] === n)?.[1] ?? n, all = run.charts.flatMap((ch) => ch.cols.map((n) => ({ step: ch.step, variable: n, label: title(ch, n) })));
+    const hit = all.find((x) => x.variable === v?.name || lc(x.variable) === want) ?? all.find((x) => lc(x.label) === want) ?? all.find((x) => want.length >= 3 && lc(x.label).includes(want));
+    if (!hit) throw new Error(`“${variable}” is in no chart of the last run; charted: ${[...new Set(all.map((x) => x.label))].slice(0, 12).join(", ")}`);
+    const obj = { type: "chart", id: `cell${run.n}:${hit.step}:${hit.variable}`, ...hit }, f = await seriesStory(obj, year === null ? "" : String(year));
+    if (!f?.text) return { text: `${hit.label} has no time axis with numbers, so there are no periods to describe; read_result gives its values.` };
+    return { text: isSourceChart(obj) ? `${NO_CAUSE} ${f.text}` : f.text, notes: f.notes, tables: f.tables };
   },
   why_chain: async ({ variable, year = null } = {}) => ({ text: (await runWhyChain(whyTargetOf(variable), year)).join("\n") }),
   ...Object.fromEntries([["why_causes", "causes"], ["why_loops", "loops"], ["why_loop_score", "loop_score"], ["why_compare", "compare"], ["why_dominance", "dominance"]].map(([id, t]) => [id,
@@ -3777,29 +3860,30 @@ function findEvents(cell) {
       const iMax = ys.indexOf(hi), iMin = ys.indexOf(lo), first = ys[0], last = ys.at(-1);
       const key = `cell${cell.n}:${ch.step}:${v}`, title = cd.title(v);
       const obj = { type: "chart", id: key, label: title, variable: v };
-      if (iMax > 0 && iMax < ys.length - 1) ev.push({ kind: "peak", score: (hi - Math.max(first, last)) / range, year: pts[iMax][0], title, obj });
-      if (iMin > 0 && iMin < ys.length - 1) ev.push({ kind: "trough", score: (Math.min(first, last) - lo) / range, year: pts[iMin][0], title, obj });
+      if (iMax > 0 && iMax < ys.length - 1) ev.push({ kind: "peak", score: (hi - Math.max(first, last)) / range, year: pts[iMax][0], title, obj, alone: ch.cols.length === 1 });
+      if (iMin > 0 && iMin < ys.length - 1) ev.push({ kind: "trough", score: (Math.min(first, last) - lo) / range, year: pts[iMin][0], title, obj, alone: ch.cols.length === 1 });
     }
   }
   return ev.filter((e) => e.score > 0.05).sort((a, b) => b.score - a.score).slice(0, 3);
 }
 const yearText = (y) => (Number.isInteger(y) ? String(y) : String(Math.floor(y)));
-const eventQuestion = (e) => (e.kind === "peak" ? `Why does ${e.title} fall after ${yearText(e.year)}?` : `Why does ${e.title} rise again after ${yearText(e.year)}?`);
+const eventQuestion = (e) => (isSourceChart(e.obj) ? `${e.alone ? `What does ${e.title} show` : `How does ${e.title} compare with the other series`} after ${yearText(e.year)}?` : e.kind === "peak" ? `Why does ${e.title} fall after ${yearText(e.year)}?` : `Why does ${e.title} rise again after ${yearText(e.year)}?`);
 function stopThinking() { if (S.suggest?.state === "thinking") { S.suggest.state = "stopped"; assistant.stop(); renderSuggest(); } }
 async function thinkAlong(cell) {
   const evs = findEvents(cell);
   if (!evs.length) { S.suggest = null; renderSuggest(); return; }
   S.suggest = { cell: cell.n, items: evs.map((e) => ({ q: eventQuestion(e), obj: e.obj })), state: "ready" };
   const tier = TIER[modelForSize(S.size, assistant.gpuInfo ?? {}).size] ?? 1;
-  if (!assistant.modelId || tier < 2 || S.asking) { renderSuggest(); return; } // never load a model just for this
+  const causal = evs.map((e, i) => ({ e, i })).filter(({ e }) => !isSourceChart(e.obj)); // figures of a source keep the app's question: the language model would ask why
+  if (!assistant.modelId || tier < 2 || S.asking || !causal.length) { renderSuggest(); return; } // never load a model just for this
   const sg = S.suggest;
   sg.state = "thinking";
   renderSuggest();
   const stop = () => stopThinking();
   addEventListener("keydown", stop, { once: true, capture: true });
   addEventListener("pointerdown", stop, { once: true, capture: true });
-  S.thinkP = assistant.suggest(evs.map((e) => ({ kind: e.kind === "peak" ? "peak" : "trough", quantity: e.title, year: Number(yearText(e.year)) })), { size: S.size, ms: THINK_MS })
-    .then((qs) => { if (sg.state === "thinking" && qs?.length === sg.items.length) qs.forEach((q, i) => (sg.items[i].q = q)); })
+  S.thinkP = assistant.suggest(causal.map(({ e }) => ({ kind: e.kind === "peak" ? "peak" : "trough", quantity: e.title, year: Number(yearText(e.year)) })), { size: S.size, ms: THINK_MS })
+    .then((qs) => { if (sg.state === "thinking" && qs?.length === causal.length) qs.forEach((q, k) => (sg.items[causal[k].i].q = q)); })
     .catch(() => {})
     .finally(() => {
       removeEventListener("keydown", stop, { capture: true });
@@ -4770,7 +4854,7 @@ function kpiTiles(c) {
   const ch = c.charts?.[0];
   if (!ch?.rows?.length) return "";
   const tiles = ch.cols.slice(0, 4).map((col, i) => {
-    const pts = ch.rows.map((r) => [r[0], Number(r[i + 1])]).filter(([, y]) => Number.isFinite(y));
+    const pts = ch.rows.filter((r) => r[i + 1] !== null && r[i + 1] !== undefined && r[i + 1] !== "").map((r) => [r[0], Number(r[i + 1])]).filter(([, y]) => Number.isFinite(y)); // a missing value is no 0: the tile shows the last year that has one
     if (!pts.length) return "";
     const [lx, last] = pts.at(-1), peak = pts.reduce((a, b) => (b[1] > a[1] ? b : a));
     const title = `${col === mainVariable()?.name ? "★ " : ""}${ch.labels?.find((r) => r[0] === col)?.[1] ?? col}`;

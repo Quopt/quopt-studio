@@ -132,6 +132,13 @@ assert.ok(calls.includes("load Qwen3-4B-q4f16_1-MLC"), "size S loads the 4B mode
   assert.ok(/always not_answerable/.test(plain));
   assert.equal((await a.explain(why, inc, "t", tables, { steps: [] }, { size: "S", simulation: true })).kind, "with_numbers");
   assert.equal((await a.explain(why, inc, "t", tables, { steps: [] }, { size: "S" })).kind, "not_answerable");
+  // Facts the app computed for the question (owner, 2026-12-22): answered, never refused beforehand.
+  for (const basis of ["source", "computed", "made"]) {
+    assert.ok(!/always not_answerable/.test(P.explainMessages(why, inc, "t", {}, { basis })[0].content), basis);
+    const r = await a.explain(why, inc, "t", tables, { steps: [] }, { size: "S", basis });
+    assert.equal(r.kind, "with_numbers"); assert.equal(r.basis, basis); assert.ok(!r.refused);
+  }
+  assert.match(P.explainMessages(why, inc, "t", {}, { basis: "source" })[0].content, /cause is not in this data/);
 }
 
 // why-questions (7k): the variable, the year, the why-analysis, the numbers

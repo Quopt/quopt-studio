@@ -40,6 +40,7 @@ export const AGENT_INTENTS = [
   { id: "read_variable", kind: "tool", description: "One variable: equation or definition, unit, what it reads and what reads it, and its value at the start, the end and a chosen year of the last run", params: { variable: S, year: N }, required: ["variable"] },
   { id: "read_loops", kind: "tool", description: "The feedback loops of the model structure (without a run), optionally through one variable, with their stocks and known names", params: { variable: S, limit: I }, required: [] },
   { id: "read_series", kind: "tool", description: "The values of a variable of the last run between two years, every n-th value", params: { variable: S, from: N, to: N, every: I }, required: ["variable"] },
+  { id: "explain_series", kind: "tool", description: "What a charted series of the last run shows: turning points, periods of rise and fall, the change after a year, compared with the other series of the chart (gaps, how the sources differ) and the same series of other groups such as countries; for figures straight from a source, where no causes are computed", params: { variable: S, year: N }, required: ["variable"] },
   { id: "read_pipeline", kind: "tool", description: "The pipeline as a short table: step, module, what it reads, state, rows and seconds of the last run", params: { pipeline: PIPE }, required: [] },
   { id: "read_module", kind: "tool", description: "One step module: title, description, inputs, outputs and its parameters with types and defaults", params: { module: S }, required: ["module"] },
   { id: "read_result", kind: "tool", description: "A result of a step from the last run: columns, row count and rows from offset (default the main result of the model)", params: { step: S, output: S, offset: I, limit: I, pipeline: PIPE }, required: [] },
@@ -161,7 +162,7 @@ export const META = {
   set_params: tool("Pipeline and steps", "W"),
   // The tool loop's own tools.
   read_workspace: tool("Model", "L", { sizes: ["XS", "S", "M", "L", "XL"] }), search_model: tool("Model", "L"), read_model: tool("Model", "L"),
-  list_variables: tool("Model", "L"), read_variable: tool("Model", "L"), read_loops: tool("Model", "L"), read_series: tool("Runs and results", "L"),
+  list_variables: tool("Model", "L"), read_variable: tool("Model", "L"), read_loops: tool("Model", "L"), read_series: tool("Runs and results", "L"), explain_series: tool("Runs and results", "L"),
   read_pipeline: tool("Pipeline and steps", "L"), read_module: tool("Pipeline and steps", "L"), read_result: tool("Runs and results", "L"),
   read_dataset: tool("Data and sources", "L"), read_run: tool("Runs and results", "L"), list_runs: tool("Runs and results", "L"),
   read_log: tool("Runs and results", "L"), list_cells: tool("Notebook", "L"), read_cell: tool("Notebook", "L"),

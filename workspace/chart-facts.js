@@ -111,3 +111,129 @@ export function distributionFacts({ title, column, group = "" }, rows) {
   const cols = Object.keys(b);
   return { text, notes, tables: { distribution: { columns: cols, rows: rows.slice(0, 40).map((r) => cols.map((c) => r[c])), num_rows: rows.length } } };
 }
+
+// ---- a series that comes straight from a data source (owner, 2026-12-22): there is no
+// computation to explain, so the app computes what the figures themselves show: when they
+// turn, the periods of rise and fall, and how they relate to the other series of the chart
+// and to the same series of the other groups (countries). It never names a cause.
+const r4 = (x) => Number(x.toPrecision(4)), diffOf = (a, b) => r4(Math.round((b - a) * 1e6) / 1e6);
+const signed = (x) => `${x > 0 ? "+" : ""}${sig(x)}`;
+const pointsOf = (xs, ys) => xs.map((x, i) => [x, ys[i]]).filter((p) => Number.isFinite(p[0]) && typeof p[1] === "number" && Number.isFinite(p[1])).sort((a, b) => a[0] - b[0]);
+const unitIn = (title) => String(title ?? "").match(/\[([^\]]+)\]\s*$/)?.[1] ?? null;
+
+// The periods between the turning points. A turn counts when the series then moves back by at
+// least `share` of its whole range, so that small wobbles stay in their period.
+export function seriesPeriods(xs, ys, share = 0.15, most = 8) {
+  const pts = pointsOf(xs, ys);
+  if (pts.length < 2) return [];
+  const vals = pts.map((p) => p[1]), range = vals.reduce((a, b) => Math.max(a, b)) - vals.reduce((a, b) => Math.min(a, b));
+  if (range === 0) return [{ from: pts[0][0], to: pts.at(-1)[0], start: vals[0], end: vals[0], change: 0, direction: "level" }];
+  const min = share * range, turns = [0];
+  let hi = 0, lo = 0, dir = 0;
+  for (let i = 1; i < pts.length; i++) {
+    if (vals[i] > vals[hi]) hi = i;
+    if (vals[i] < vals[lo]) lo = i;
+    if (dir >= 0 && vals[hi] - vals[i] >= min && hi < i) { if (hi !== turns.at(-1)) turns.push(hi); dir = -1; lo = i; hi = i; }
+    else if (dir <= 0 && vals[i] - vals[lo] >= min && lo < i) { if (lo !== turns.at(-1)) turns.push(lo); dir = 1; hi = i; lo = i; }
+  }
+  const last = dir > 0 ? hi : dir < 0 ? lo : turns.at(-1);
+  if (last !== turns.at(-1)) turns.push(last);
+  if (turns.at(-1) !== pts.length - 1) turns.push(pts.length - 1);
+  if (turns.length - 1 > most && share < 0.6) return seriesPeriods(xs, ys, share * 1.5, most);
+  return turns.slice(1).map((t, k) => {
+    const a = pts[turns[k]], b = pts[t], change = diffOf(a[1], b[1]);
+    return { from: a[0], to: b[0], start: a[1], end: b[1], change, direction: Math.abs(change) < min ? "about level" : change > 0 ? "rises" : "falls" };
+  });
+}
+
+// Two series on the points both have between from and to: the change of each, how often they
+// move the same way, and the gap (only when both are in the same unit).
+function pairOf(a, b, from, to, sameUnit) {
+  const other = new Map(b), both = a.filter((p) => other.has(p[0])).map((p) => [p[0], p[1], other.get(p[0])]);
+  const span = both.filter((p) => p[0] >= from && p[0] <= to);
+  if (span.length < 2) return null;
+  let same = 0;
+  for (let i = 1; i < both.length; i++) if (Math.sign(diffOf(both[i - 1][1], both[i][1])) === Math.sign(diffOf(both[i - 1][2], both[i][2]))) same++;
+  const gaps = both.map((p) => [p[0], diffOf(p[2], p[1])]), big = gaps.reduce((x, g) => (Math.abs(g[1]) > Math.abs(x[1]) ? g : x));
+  return { from: span[0][0], to: span.at(-1)[0], start: span[0][2], end: span.at(-1)[2], change: diffOf(span[0][2], span.at(-1)[2]), own: diffOf(span[0][1], span.at(-1)[1]), same, steps: both.length - 1,
+    ...(sameUnit ? { gap: r4(gaps.reduce((s, g) => s + g[1], 0) / gaps.length), most: big[1], mostAt: big[0] } : {}) };
+}
+
+// year: the year the question names, or null. others: the other series of the chart
+// [{title, xs, ys, relation}]; peers: {by, name, rows: [{name, xs, ys}]}, the same series for
+// the other values of a column. now: values from this year on are not measured yet (null: x is no year).
+export function sourceSeriesFacts({ title, xName = "year", xs, ys, year = null, others = [], peers = null, now = null }) {
+  const pts = pointsOf(xs, ys);
+  if (pts.length < 2) return { text: "", notes: [], tables: {} };
+  const periods = seriesPeriods(xs, ys), first = pts[0][0], last = pts.at(-1)[0];
+  const step = pts.slice(1).map((p, i) => [pts[i][0], p[0], diffOf(pts[i][1], p[1])]);
+  const say = (p) => `${p.direction === "about level" || p.direction === "level" ? "stays about level" : p.direction} from ${sig(p.start)} in ${xnum(p.from)} to ${sig(p.end)} in ${xnum(p.to)}${p.change ? ` (${signed(p.change)})` : ""}`;
+  const text = [`${title} ${periods.map(say).join(", then ")}.`], notes = [], tables = {};
+  tables.periods = { columns: [`from ${xName}`, `to ${xName}`, "start", "end", "change", "direction"], rows: periods.map((p) => [p.from, p.to, p.start, p.end, p.change, p.direction]), num_rows: periods.length };
+  const up = step.reduce((a, s) => (s[2] > a[2] ? s : a)), down = step.reduce((a, s) => (s[2] < a[2] ? s : a));
+  notes.push(`Largest moves of ${title} in one step: ${[up[2] > 0 && `${signed(up[2])} from ${xnum(up[0])} to ${xnum(up[1])}`, down[2] < 0 && `${signed(down[2])} from ${xnum(down[0])} to ${xnum(down[1])}`].filter(Boolean).join("; ") || "none"}.`);
+  // Compare from the year asked for, else from the largest turn, else from the start.
+  const turn = periods.length > 1 ? periods.slice(1).reduce((a, p) => (Math.abs(p.change) > Math.abs(a.change) ? p : a)).from : first;
+  const from = year !== null && pts.some((p) => p[0] >= year && p[0] < last) ? pts.find((p) => p[0] >= year)[0] : turn;
+  const a = pts.find((p) => p[0] === from), b = pts.at(-1);
+  if (from !== first) text.push(`After ${xnum(from)} it goes from ${sig(a[1])} to ${sig(b[1])} in ${xnum(b[0])} (${signed(diffOf(a[1], b[1]))}).`);
+  const compare = (list, sameUnit) => list.map((o) => ({ ...o, pair: pairOf(pts, pointsOf(o.xs, o.ys), from, last, sameUnit(o)) })).filter((o) => o.pair);
+  const dir = (p) => (p.change === 0 ? "does not change" : p.change > 0 ? "rises" : "falls"), way = (p) => (Math.sign(p.change) === Math.sign(p.own) ? "the same direction" : "another direction");
+  const unit = unitIn(title);
+  const paras = [text.splice(0).join(" ")];
+  const sources = compare(others, (o) => (unit && unitIn(o.title) === unit) || !!o.relation);
+  if (sources.length) {
+    for (const o of sources) {
+      const p = o.pair;
+      text.push(`${o.title} ${dir(p)} from ${sig(p.start)} in ${xnum(p.from)} to ${sig(p.end)} in ${xnum(p.to)} (${signed(p.change)}), ${way(p)}${p.gap === undefined ? "" : p.most === 0 ? "; the two are equal everywhere" : Math.abs(p.gap) < 0.01 * Math.abs(p.start || 1) ? `; the two are nearly equal, at most ${sig(Math.abs(p.most))} apart (${xnum(p.mostAt)})` : `; ${title} is on average ${sig(Math.abs(p.gap))} ${p.gap >= 0 ? "higher" : "lower"}, and they differ most in ${xnum(p.mostAt)} (${sig(Math.abs(p.most))})`}.`);
+      notes.push(`${title} and ${o.title} move the same way in ${p.same} of ${p.steps} steps.${o.relation ? ` ${o.relation}` : ""}`);
+    }
+    tables.other_series = { columns: ["series", "from", "to", "start", "end", "change", "direction", "same way (steps)", "steps", "mean gap", "largest gap", "largest gap at"],
+      rows: sources.map(({ title: t, pair: p }) => [t, p.from, p.to, p.start, p.end, p.change, dir(p), p.same, p.steps, p.gap ?? null, p.most ?? null, p.mostAt ?? null]), num_rows: sources.length };
+  }
+  if (text.length) paras.push(text.splice(0).join(" "));
+  const groups = peers ? compare(peers.rows, () => false) : [];
+  if (groups.length) {
+    const own = diffOf(a[1], b[1]), sorted = [...groups].sort((x, y) => x.pair.change - y.pair.change), alike = groups.filter((g) => Math.sign(g.pair.change) === Math.sign(own)).length;
+    const one = (g) => `${g.name} ${sig(g.pair.start)} to ${sig(g.pair.end)} (${signed(g.pair.change)})`;
+    text.push(`The same series for the other values of ${peers.by}, ${xnum(from)} to ${xnum(last)}: ${alike} of ${groups.length} ${alike === 1 ? "goes" : "go"} the same direction as ${peers.name} (${signed(own)}): ${(sorted.length > 8 ? [...sorted.slice(0, 4), ...sorted.slice(-4)] : sorted).map(one).join(", ")}${sorted.length > 8 ? "; the others lie in between" : ""}.`);
+    tables.other_groups = { columns: [peers.by, "from", "to", "start", "end", "change"], rows: [[peers.name, from, last, a[1], b[1], own], ...sorted.map((g) => [g.name, g.pair.from, g.pair.to, g.pair.start, g.pair.end, g.pair.change])].slice(0, 13), num_rows: groups.length + 1 };
+  }
+  if (text.length) paras.push(text.splice(0).join(" "));
+  const ahead = now === null ? [] : pts.filter((p) => p[0] >= now);
+  if (ahead.length) text.push(`${title} has values for ${xnum(ahead[0][0])}${ahead.length > 1 ? ` to ${xnum(ahead.at(-1)[0])}` : ""}, which ${ahead.length > 1 ? "are years" : "is a year"} not over yet: those are estimates of the source, not measurements.`);
+  return { text: [...paras, ...text].join("\n\n"), notes, tables };
+}
+
+// The same series for the other values of a text column of the table it comes from: the group
+// whose values are the charted ones is this series, the others are its peers. null when no
+// column splits the table that way.
+export function peersOf({ columns, rows }, xName, variable, xs, ys) {
+  const xi = columns.indexOf(xName), vi = columns.indexOf(variable), own = new Map(pointsOf(xs, ys));
+  if (xi < 0 || vi < 0 || own.size < 2) return null;
+  for (let k = 0; k < columns.length; k++) {
+    if (k === xi || k === vi || !rows.some((r) => typeof r[k] === "string")) continue;
+    const by = new Map();
+    let clean = true;
+    for (const r of rows) {
+      if (r[k] === null || r[k] === "" || r[xi] === null) continue;
+      const g = by.get(r[k]) ?? by.set(r[k], new Map()).get(r[k]);
+      if (g.has(r[xi])) { clean = false; break; } // more rows per x: this column alone does not tell the series apart
+      g.set(r[xi], r[vi]);
+    }
+    if (!clean || by.size < 2) continue;
+    const me = [...by].find(([, g]) => [...own].every(([x, y]) => g.get(x) === y));
+    if (me) return { by: columns[k], name: String(me[0]), rows: [...by].filter(([n]) => n !== me[0]).map(([n, g]) => ({ name: String(n), xs: [...g.keys()], ys: [...g.values()] })) };
+  }
+  return null;
+}
+
+// The steps that only read, reshape or select: figures behind them are still those of the
+// source. A computed column is one only when its expression passes a column on (no arithmetic).
+const RESHAPES = /^(io\..+|data\.(cast|dates|dedupe|distinct|filter|fuzzy_join|head|join|pivot|recode|sample|select|sort|split|stack|text|top_n|unpivot|validate))$/;
+export const passesOn = (expr) => !/[-+*/%<>=]|\b(if|and|or|not|in)\b/.test(String(expr ?? "").replace(/"[^"]*"|'[^']*'|`[^`]*`/g, "x").replace(/^\s*-/, "")) && !/\b(round|min|max|abs|sqrt|exp|log|log10|pow|floor|ceil|sum|mean)\s*\(/.test(String(expr ?? ""));
+// chain: the steps behind a chart; made: the steps the variable was made by (its origin and what that reads).
+export function isSourceData(chain, made, variable) {
+  if (!chain.some((s) => s.module.startsWith("io."))) return false;
+  return chain.every((s) => RESHAPES.test(s.module) || (s.module === "data.compute" && ((!made.includes(s) && s.params?.name !== variable) || passesOn(s.params?.expr))));
+}
