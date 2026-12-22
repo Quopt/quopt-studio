@@ -59,13 +59,13 @@ export function createDrafts(store) {
     get kind() { return store?.kind ?? "none"; },
     get pending() { return pending; },
     get lastError() { return lastError; },
-    async save(source, { text, title = "", dirty = true, at = new Date().toISOString() } = {}) {
+    async save(source, { text, title = "", dirty = true, at = new Date().toISOString(), from } = {}) {
       if (!store) return { ok: false, error: "no browser storage" };
       const id = draftId(source);
       pending++;
       const p = (chain.get(id) ?? Promise.resolve()).then(async () => {
         try {
-          await store.set(id, JSON.stringify({ source, title, dirty, savedAt: at, text }));
+          await store.set(id, JSON.stringify({ source, title, dirty, savedAt: at, text, ...(from ? { from } : {}) }));
           lastError = null;
           return { ok: true };
         } catch (e) {
@@ -80,14 +80,24 @@ export function createDrafts(store) {
       const t = await store?.get(draftId(source));
       try { return t ? JSON.parse(t) : null; } catch { return null; }
     },
+    // Opening a model afresh does not lose the work kept for it: the draft moves to a name of
+    // its own, so new changes to that model do not write over it. `from` is the model it belongs to.
+    async setAside(source) {
+      await chain.get(draftId(source));
+      const d = await api.load(source);
+      if (!d) return { ok: true };
+      const r = await api.save(`${source} (kept ${d.savedAt})`, { text: d.text, title: d.title, dirty: d.dirty, at: d.savedAt, from: source });
+      if (r.ok) await api.drop(source); // only when the copy is safe
+      return r;
+    },
     async drop(source) { await chain.get(draftId(source)); await store?.del(draftId(source)); },
-    // Every draft without its text, newest first: {id, source, title, dirty, savedAt, bytes}.
+    // Every draft without its text, newest first: {id, source, title, dirty, savedAt, bytes, from}.
     async list() {
       if (!store) return [];
       const out = [];
       for (const k of await store.keys()) {
         const t = await store.get(k);
-        try { const d = JSON.parse(t); out.push({ id: k, source: d.source, title: d.title, dirty: !!d.dirty, savedAt: d.savedAt, bytes: t.length }); } catch { /* broken: skip */ }
+        try { const d = JSON.parse(t); out.push({ id: k, source: d.source, title: d.title, dirty: !!d.dirty, savedAt: d.savedAt, bytes: t.length, ...(d.from ? { from: d.from } : {}) }); } catch { /* broken: skip */ }
       }
       return out.sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
     },

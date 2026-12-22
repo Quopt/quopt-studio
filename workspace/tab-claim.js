@@ -79,6 +79,9 @@ export class ModelClaim {
 
   // Claim the model of `source` (each time a model opens). Returns {mine}.
   async claim(source) {
+    // The same model opened again in the tab that edits it: the lock stays. Letting go of it
+    // first would make this tab wait for itself, and load the draft over what was just opened.
+    if (this.source === source && this.mine && this.#release) return { mine: true };
     this.#gen++;
     this.#reset();
     this.source = source;

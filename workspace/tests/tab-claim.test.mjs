@@ -66,6 +66,11 @@ assert.equal((await A.claim("url models/bathtub_sd.qs")).mine, true);
 assert.equal((await B.claim("url models/bathtub_sd.qs")).mine, false);
 assert.ok(lockName("url models/bathtub_sd.qs").startsWith("qs-model-d"));
 
+// The same model opened again in the tab that edits it: it still edits it, without waiting for itself.
+assert.equal((await A.claim("url models/bathtub_sd.qs")).mine, true);
+await tick();
+assert.deepEqual(events, []);
+
 // 2. Another model in the second tab: that one it edits.
 assert.equal((await B.claim("url models/penguins.qs")).mine, true);
 // and back to the bathtub: read-only again, while A edits it

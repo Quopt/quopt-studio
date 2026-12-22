@@ -44,4 +44,22 @@ const f = createDrafts(full);
 const r = await f.save("x", { text: "big" });
 assert.equal(r.ok, false); assert.equal(r.full, true); assert.equal(f.lastError.full, true);
 assert.deepEqual(await createDrafts(null).save("x", { text: "t" }), { ok: false, error: "no browser storage" });
+
+// Opening a model afresh sets its draft aside under its own name: later work does not write over it.
+const k = createDrafts(localStore(mem()));
+await k.save("url m.qs", { text: "MINE", title: "M", at: "2026-12-22T10:00:00Z" });
+assert.equal((await k.setAside("url m.qs")).ok, true);
+assert.equal(await k.load("url m.qs"), null);
+await k.save("url m.qs", { text: "NEW", title: "M", at: "2026-12-22T11:00:00Z" });
+const kept = (await k.list()).find((x) => x.from === "url m.qs");
+assert.equal((await k.load(kept.source)).text, "MINE");
+assert.equal((await k.load("url m.qs")).text, "NEW");
+assert.equal((await k.setAside("url none.qs")).ok, true, "nothing kept: nothing to do");
+// Storage full while setting aside: the draft stays where it was.
+const tight = { ...slow, v: new Map() };
+const t = createDrafts(tight);
+await t.save("x", { text: "MINE" });
+tight.set = full.set;
+assert.equal((await t.setAside("x")).ok, false);
+assert.equal((await t.load("x")).text, "MINE");
 console.log("drafts: kept per model, newest first, written in order, and a full storage is reported");

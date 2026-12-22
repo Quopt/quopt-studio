@@ -399,6 +399,7 @@ function openModelText(text, source, baseDir = "", quiet = false, edited = false
   if (!model.analyses.length) model.analyses.push({ id: "analysis", origin: "hand", pipeline: JSON.parse(JSON.stringify(model.pipeline)) });
   for (const w of [model.pipeline, ...model.analyses.map((a) => a.pipeline)]) w.__defs = S.defs;
   S.model = model; S.source = source; S.baseDir = baseDir; S.openNote = note;
+  S.setAside = edited ? null : source; // work kept for this model earlier stays on Home (keepDraft)
   // One tab edits a model (owner, 2026-12-21): claim it; another tab that edits it makes this one read-only.
   if (S.keepClaim) S.keepClaim = false;
   else { S.readOnly = false; S.claimReady = tabClaim.claim(source).then((r) => setReadOnly(!r.mine, "open")); }
@@ -544,9 +545,18 @@ async function keepDraft() {
   await S.claimReady?.catch(() => null);
   if (S.readOnly || !S.model) return; // the tab that edits this model keeps its draft, not this one
   keepLast();
-  if (!S.drafts || S.booting) return;
-  if (!S.dirty) { await S.drafts.drop(S.source); return refreshDrafts(); }
-  const r = await S.drafts.save(S.source, { text: serializeModel(S.model), title: S.model.title ?? "", dirty: true });
+  if (!S.drafts) return;
+  let r = { ok: true };
+  if (S.setAside) { // opened afresh: the work kept for it before moves aside, never away
+    const source = S.setAside;
+    S.setAside = null; // once, also when another change is kept meanwhile
+    S.asideDone = (S.asideDone ?? Promise.resolve()).then(() => S.drafts.setAside(source));
+    r = await S.asideDone;
+    if (!r.ok && S.source === source) S.setAside = source; // storage full: try again with the next change
+  } else { await S.asideDone; if (S.setAside === S.source) return; } // not moved yet: do not write over it
+  if (S.booting) return;
+  if (r.ok && !S.dirty) { await S.drafts.drop(S.source); return refreshDrafts(); }
+  if (r.ok) r = await S.drafts.save(S.source, { text: serializeModel(S.model), title: S.model.title ?? "", dirty: true });
   if (!r.ok && !S.storageWarned) {
     S.storageWarned = true;
     const msg = r.full
@@ -575,15 +585,22 @@ async function refreshDrafts() {
 }
 async function openDraft(source) {
   await S.draftKept?.catch(() => null); // a change made just now is still being kept
-  const d = await S.drafts?.load(source);
+  const aside = (await S.drafts?.list())?.find((x) => x.from === source); // the newest work set aside for this model
+  const d = (await S.drafts?.load(source)) ?? (aside && await S.drafts.load(aside.source));
   if (!d) throw new Error(`no unsaved work kept for ${source}`);
-  openModelText(d.text, d.source, "", false, true);
+  openModelText(d.text, d.from ?? d.source, "", false, true);
+  if (d.from) S.setAside = d.from; // other work kept for the same model stays too
   S.dirty = true;
   remember();
+  if (d.from) {
+    await S.draftKept?.catch(() => null);
+    if ((await S.drafts.load(d.from))?.text === serializeModel(S.model)) await S.drafts.drop(d.source); // kept as the open model now
+    await refreshDrafts();
+  }
   log("INFO", "model", `Unsaved work of “${d.title || d.source}” from ${d.savedAt?.slice(0, 16).replace("T", " ")} opened. Save it as a file to keep it for good.`);
   announce(`Unsaved work of ${d.title || "the model"} opened.`);
   location.hash = "#home";
-  return { source: d.source, title: d.title, savedAt: d.savedAt };
+  return { source: d.from ?? d.source, title: d.title, savedAt: d.savedAt };
 }
 async function discardDraft(source) {
   await S.drafts?.drop(source);
