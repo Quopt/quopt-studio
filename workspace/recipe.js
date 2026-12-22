@@ -80,7 +80,7 @@ export function parseRecipe(input) {
     if (!/^[a-z][a-z0-9_]*$/.test(String(t?.role ?? ""))) { errs.push(`tables[${i}]: role must be lower-case letters, digits and _`); continue; }
     if (tabRoles.has(t.role)) errs.push(`tables[${i}]: role ${t.role} twice`);
     tabRoles.add(t.role);
-    if (t.from_step && r.kind !== "fragment") errs.push(`tables[${i}]: only a fragment reads the result of a step (from_step)`);
+    if (t.from_step && r.kind !== "fragment") errs.push(`tables[${i}]: only a fragment can work on the result of a step (from_step)`);
     if (t.same_columns_as !== undefined && !tables.slice(0, i).some((x) => x?.role === t.same_columns_as)) errs.push(`tables[${i}]: same_columns_as must name an earlier table role`);
     if (t.any_columns) continue;
     for (const [j, c] of (t.columns ?? []).entries()) {
@@ -263,7 +263,9 @@ function proposeTable(r, trole, prof, links, tableMap) {
 // Which data table plays which table role, and which column which column
 // role: the best assignment over every way to place the tables. Returns
 // {tables: {role: name}, roles, missing: [required roles without a column],
-// missingTables, score, fits}.
+// missingTables, score, fits, open}. open: every table is there and every
+// role without a column has columns of its type to choose from, so the person
+// can fill in what the names did not say.
 export function matchRecipe(r, profile) {
   const tabs = profile.tables;
   const roles = r.tables ?? [];
@@ -274,9 +276,10 @@ export function matchRecipe(r, profile) {
     if (i === roles.length) { consider({ ...map }); return; }
     const role = roles[i];
     const like = role.same_columns_as ? tabs.find((t) => t.name === map[role.same_columns_as]) : null;
-    for (const n of names) if (!used.has(n) && !!role.from_step === n.startsWith("step:") && (!role.same_columns_as || (like && sameColumns(tabs.find((t) => t.name === n), like)))) { used.add(n); map[role.role] = n; assign(i + 1, used, map); used.delete(n); delete map[role.role]; }
+    for (const n of names) if (!used.has(n) && (role.from_step || !n.startsWith("step:")) && (!role.same_columns_as || (like && sameColumns(tabs.find((t) => t.name === n), like)))) { used.add(n); map[role.role] = n; assign(i + 1, used, map); used.delete(n); delete map[role.role]; }
     assign(i + 1, used, map); // left out: a missing table if it is not optional
   };
+  const candidates = (key, map) => { const c = colRole(r, key), t = tabs.find((x) => x.name === map[key.split(".")[0]]); return t?.columns.some((x) => fitsType(c.type, x)); };
   const consider = (map) => {
     let score = 0;
     const out = {}, miss = [];
@@ -291,11 +294,12 @@ export function matchRecipe(r, profile) {
       if (!map[t.role]) continue;
       for (const c of t.columns ?? []) if (!c.optional && !c.pick && out[`${t.role}.${c.role}`] === undefined) miss.push(`${t.role}.${c.role}`);
     }
-    const res = { tables: map, roles: out, missing: miss, missingTables, score: score - 10 * (miss.length + missingTables.length) };
+    const res = { tables: map, roles: out, missing: miss, missingTables, score: score - 100 * missingTables.length - miss.reduce((a, k) => a + (candidates(k, map) ? 5 : 10), 0) };
     if (!best || res.score > best.score) best = res;
   };
   assign(0, new Set(), {});
   best.fits = !best.missing.length && !best.missingTables.length;
+  best.open = !best.missingTables.length && best.missing.every((k) => candidates(k, best.tables));
   return best;
 }
 
@@ -383,18 +387,18 @@ export function preview(r, match, profile) {
   return null;
 }
 
-// The recipes for this data: the best three that fit, and all of them by
-// group, those that do not fit with the reason. text: what the person wrote
-// (optional). Recipes of kind "start" are left out; fragments (they add to an
-// existing pipeline) only when there is one.
-export function suggest(recipes, profile, { text = "", hasPipeline = false } = {}) {
-  const usable = recipes.filter((r) => r.kind !== "start" && (r.kind !== "fragment" || hasPipeline));
+// The recipes for this data: the best three, and all of them by group, those
+// that do not fit with the reason. text: what the person wrote (optional). A
+// recipe whose columns were not all recognised (open) can be chosen too; it is
+// among the best only when the words ask for it.
+export function suggest(recipes, profile, { text = "" } = {}) {
+  const usable = recipes.filter((r) => r.kind !== "start");
   const scored = usable.map((r) => {
     const match = matchRecipe(r, profile);
     const ws = wordScore(r, text);
-    return { recipe: r, match, fits: match.fits, words: ws, score: fitScore(r, match, profile) + ws, why: match.fits ? "" : whyNot(r, match, profile), preview: preview(r, match, profile) };
+    return { recipe: r, match, fits: match.fits, open: match.open, words: ws, score: fitScore(r, match, profile) + ws, why: match.fits ? "" : whyNot(r, match, profile), preview: preview(r, match, profile) };
   });
-  const top = scored.filter((x) => x.fits).sort((a, b) => b.score - a.score || a.recipe.title.localeCompare(b.recipe.title)).slice(0, 3);
+  const top = scored.filter((x) => x.fits || (x.open && x.words > 0)).sort((a, b) => b.score - a.score || a.recipe.title.localeCompare(b.recipe.title)).slice(0, 3);
   const groups = [];
   for (const x of [...scored].sort((a, b) => a.recipe.title.localeCompare(b.recipe.title))) {
     let g = groups.find((y) => y.group === x.recipe.group);
@@ -409,21 +413,23 @@ export function suggest(recipes, profile, { text = "", hasPipeline = false } = {
 // the optional ones apart.
 export function needs(r) {
   const names = (l) => l.map((c) => `${c.title}${c.type && c.type !== "any" ? ` (${c.type})` : ""}`).join(", ");
-  const tables = (r.tables ?? []).map((t) => {
+  return (r.tables ?? []).map((t) => {
     const cols = t.columns ?? [], must = cols.filter((c) => !c.optional), may = cols.filter((c) => c.optional);
     return `${t.title ?? t.role}${t.optional ? " (optional)" : ""}: ${[must.length ? names(must) : "", may.length ? `optional ${names(may)}` : ""].filter(Boolean).join("; ") || "any columns"}`;
   });
-  return r.kind === "fragment" ? ["A pipeline that has run", ...tables] : tables;
 }
 
+// Another form of the same word: "factuur" and "facturen".
+const alike = (w, h) => { let n = 0; while (n < w.length && w[n] === h[n]) n++; return n >= Math.max(5, Math.ceil(0.65 * w.length)); };
 // The recipes as a catalogue: all of them, or those that fit the words (a
-// search word also counts inside a title, goal or need), by group.
+// search word also counts inside a title, goal or need, and in another form),
+// by group.
 export function catalogue(recipes, text = "") {
   const q = words(text), all = recipes.filter((r) => r.kind !== "start");
   const found = new Set(q.length ? findRecipes(recipes, text).map((x) => x.recipe.id) : all.map((r) => r.id));
   if (q.length) for (const r of all) {
-    const hay = words([r.title, r.goal, r.group, ...(r.words ?? []), ...needs(r)].join(" ")).join(" ");
-    if (q.every((w) => hay.includes(w))) found.add(r.id);
+    const hay = words([r.title, r.goal, r.group, ...(r.words ?? []), ...needs(r)].join(" "));
+    if (q.every((w) => hay.some((h) => h.includes(w) || alike(w, h)))) found.add(r.id);
   }
   const groups = new Map();
   for (const r of all.filter((x) => found.has(x.id)).sort((a, b) => a.group.localeCompare(b.group) || a.title.localeCompare(b.title))) groups.set(r.group, [...(groups.get(r.group) ?? []), r]);

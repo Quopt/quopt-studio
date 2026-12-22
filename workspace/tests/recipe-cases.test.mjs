@@ -32,6 +32,11 @@ const only = process.argv.slice(2);
 const TODAY = "2025-12-31";
 if (!only.length) for (const r of recipes) assert.ok(r.kind === "start" || CASES.some((c) => c.recipe === r.id), `${r.id} has a case`);
 
+// The Python to run with: the first that has every package, else one with numpy.
+const has = (cmd, imports) => spawnSync(cmd[0], [...cmd.slice(1), "-c", `import ${imports}`]).status === 0;
+const PYTHONS = [["python3"], ["python"], ["py", "-3"], ["py", "-3.13"]];
+const python = PYTHONS.find((c) => has(c, "numpy, scipy, statsmodels, sklearn")) ?? PYTHONS.find((c) => has(c, "numpy")) ?? null;
+
 const dir = new URL("test/out/recipe-cases/", ROOT);
 mkdirSync(dir, { recursive: true });
 const csv = (t) => [t.columns, ...t.rows].map((r) => r.map((v) => (v === null || v === undefined ? "" : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))).join(",")).join("\n") + "\n";
@@ -57,9 +62,9 @@ async function test(c, k) {
   const name = `${c.recipe}_${k}`, r = recipes.find((x) => x.id === c.recipe);
   assert.ok(r, `no recipe ${c.recipe}`);
   for (const text of c.ask) assert.equal(R.findRecipes(recipes, text)[0]?.recipe.id, r.id, `“${text}” finds ${r.id}, not ${R.findRecipes(recipes, text).slice(0, 3).map((x) => `${x.recipe.id} ${x.score}`)}`);
-  const data = c.data(), profile = R.profileData(c.before ? { "step:summed.data": data[c.before.data] } : data), has = { hasPipeline: !!c.before };
-  const top = R.suggest(recipes, profile, has).top.map((x) => x.recipe.id);
-  assert.equal(R.suggest(recipes, profile, { ...has, text: c.ask[0] }).top[0].recipe.id, r.id, "first for these words and data");
+  const data = c.data(), profile = R.profileData(c.before ? { "step:earlier.data": data[c.before.data] } : data);
+  const top = R.suggest(recipes, profile).top.map((x) => x.recipe.id);
+  assert.equal(R.suggest(recipes, profile, { text: c.ask[0] }).top[0].recipe.id, r.id, "first for these words and data");
   const run = answerAll(r, profile, c);
   const before = pipelineBefore(c, "io.csv_source", (id) => meta(id).version);
   const built = R.materialise(r, run.answers, { existing: before.map((s) => s.id), sourceFor: () => ({ module: "io.csv_source", version: meta("io.csv_source").version, params: {} }), versionOf: (id) => meta(id).version, profile });
@@ -74,7 +79,7 @@ async function test(c, k) {
   const f = new URL(`${name}.json`, dir);
   writeFileSync(f, JSON.stringify({ schema_version: "0.1", id: name, title: c.name ?? r.title, steps }, null, 1));
   const out = await new Promise((done) => {
-    const p = spawn("python3", [fileURLToPath(new URL("python/tools/run_workflow.py", ROOT)), fileURLToPath(f), "--json"]);
+    const p = spawn(python[0], [...python.slice(1), fileURLToPath(new URL("python/tools/run_workflow.py", ROOT)), fileURLToPath(f), "--json"]);
     let o = "", e = "";
     p.stdout.on("data", (d) => (o += d)); p.stderr.on("data", (d) => (e += d));
     p.on("close", (code) => done({ code, o, e }));
@@ -93,17 +98,16 @@ async function test(c, k) {
   return { name, top };
 }
 
-const python = spawnSync("python3", ["-c", "import numpy"]).status === 0;
-if (!python) console.log("recipe-cases: python3 with numpy not found; the pipelines are built but not run");
+if (!python) console.log("recipe-cases: no Python with numpy found; the pipelines are built but not run");
 const list = CASES.map((c, i) => [c, i]).filter(([c]) => !only.length || only.includes(c.recipe));
 const failed = [], notTop = [], notRun = [];
 const queue = [...list];
 await Promise.all(Array.from({ length: 4 }, async () => {
   for (let x; (x = queue.shift());) {
     const [c, i] = x, label = c.name ?? c.recipe;
-    try { const o = await test(c, i); if (!c.ambiguous && !o.top.includes(c.recipe)) notTop.push(`${label} (proposed: ${o.top.join(", ")})`); else if (o.lacks) { notRun.push(label); console.log(`--  ${label}: built, not run (this python3 has no ${o.lacks})`); } else console.log(`ok  ${label}`); } catch (e) { failed.push(`${label}: ${e.message}`); }
+    try { const o = await test(c, i); if (!c.ambiguous && !o.top.includes(c.recipe)) notTop.push(`${label} (proposed: ${o.top.join(", ")})`); else if (o.lacks) { notRun.push(label); console.log(`--  ${label}: built, not run (this Python has no ${o.lacks})`); } else console.log(`ok  ${label}`); } catch (e) { failed.push(`${label}: ${e.message}`); }
   }
 }));
 if (notTop.length) failed.push(...notTop.map((x) => `not among the three proposals for its own data: ${x}`));
 if (failed.length) { console.log(`\nFAIL\n- ${failed.join("\n- ")}`); process.exit(1); }
-console.log(`recipe-cases.test: ok (${list.length} cases${notRun.length ? `, ${notRun.length} built but not run: python3 lacks a package` : ""})`);
+console.log(`recipe-cases.test: ok (${list.length} cases${notRun.length ? `, ${notRun.length} built but not run: no Python here has every package` : ""})`);

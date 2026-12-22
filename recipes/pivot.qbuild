@@ -5,13 +5,13 @@
   "version": 1,
   "kind": "fragment",
   "title": "Add a pivot table",
-  "goal": "Turn the result of a step into a cross table: rows by one or more columns, a column per value of another, with totals, subtotals and shares.",
+  "goal": "Turn a table, or the result of a step in your pipeline, into a cross table: rows by one or more columns, a column per value of another, with totals, subtotals and shares.",
   "group": "Combine and report",
   "words": ["pivot", "pivot table", "cross table", "crosstab", "draaitabel", "kruistabel", "totals", "subtotals", "percentages"],
   "min_size": "XS",
   "tables": [
     {
-      "role": "data", "title": "The result to pivot", "from_step": true,
+      "role": "data", "title": "Data or result to pivot", "from_step": true,
       "columns": [
         { "role": "rows", "title": "Rows", "many": true, "pick": true },
         { "role": "key", "title": "A column for each value of", "pick": true },
@@ -28,8 +28,8 @@
     { "id": "export", "title": "Export the pivot table", "type": "yesno", "default": false }
   ],
   "steps": [
-    { "type": "ask", "ask": "data", "title": "Which result?",
-      "card": { "in": "The steps of your pipeline.", "does": "You choose the step whose result you want as a pivot table.", "out": "{data:data}." } },
+    { "type": "ask", "ask": "data", "title": "Which data or result?",
+      "card": { "in": "Your tables, and the results of the steps in your pipeline.", "does": "You choose the table, or the step whose result you want as a pivot table.", "out": "{data:data}." } },
     { "type": "ask", "ask": "roles", "title": "Rows, columns and values",
       "card": { "in": "The columns of {data:data}.", "does": "You choose what goes down the side, which column gives the columns across, and which numbers fill the cells. Without values the cells count rows.", "out": "Rows {col:data.rows}, a column per {col:data.key}, values {col:data.values}." } },
     { "type": "ask", "ask": "options", "options": ["fn", "row_totals", "column_totals", "subtotals", "percent", "export"], "title": "Totals and shares",

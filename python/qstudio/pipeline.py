@@ -485,7 +485,7 @@ def run(workflow, registry, ctx):
     out_samples = {}
     for sid, sm in samples.items():
         names = list(sm["schema"].names) if sm["schema"] is not None else []
-        out_samples[sid] = {"columns": names, "rows": sm["rows"], "num_rows": stats[sid]["rows_out"],
+        out_samples[sid] = {"columns": names, "types": [f.type for f in sm["schema"].fields] if names else [], "rows": sm["rows"], "num_rows": stats[sid]["rows_out"],
                             "sample": "first" if sm["seed"] is None else {"random": sm["seed"]}}
     return {"tables": tables, "previews": previews, "report": report, "samples": out_samples}
 

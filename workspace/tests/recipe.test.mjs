@@ -105,8 +105,21 @@ assert.ok(sug.top.length >= 2 && sug.top.length <= 3);
 assert.ok(sug.top.every((x) => x.fits));
 assert.match(sug.top[0].preview, /^100% of the order numbers/);
 assert.ok(!sug.groups.some((g) => g.items.some((x) => x.recipe.kind === "start")), "the start recipe is not proposed");
-assert.ok(!sug.groups.some((g) => g.items.some((x) => x.recipe.id === "pivot")), "a fragment only with a pipeline");
-assert.ok(R.suggest(recipes, profile, { hasPipeline: true }).groups.some((g) => g.items.some((x) => x.recipe.id === "pivot")));
+const find = (s, id) => s.groups.flatMap((g) => g.items).find((x) => x.recipe.id === id);
+assert.equal(find(sug, "pivot").fits, true, "a pivot table works on the data itself, not only on the result of a step");
+assert.equal(R.suggest(recipes, R.profileData({ payments: tables.payments }), { text: "make a pivot table" }).top[0].recipe.id, "pivot");
+// Column names the recipe does not know: it can still be chosen, the person fills
+// in the columns; among the best only when the words ask for it.
+const strange = R.profileData({ list: { columns: ["creditor", "pay_before", "euros"], rows: [["A", "2025-01-01", 5], ["B", "2025-02-01", 6], ["A", "2025-03-01", 7]] } });
+const od = find(R.suggest(recipes, strange), "overdue_invoices");
+assert.deepEqual([od.fits, od.open, od.match.tables], [false, true, { data: "list" }]);
+assert.match(od.why, /no column found for/);
+assert.ok(R.suggest(recipes, strange, { text: "overdue invoices" }).top.some((x) => x.recipe.id === "overdue_invoices"));
+assert.ok(R.suggest(recipes, strange).top.every((x) => x.fits));
+// No column of the type it needs: then it does not fit, and cannot be chosen.
+const words1 = find(R.suggest(recipes, R.profileData({ list: { columns: ["a", "b"], rows: [["x", "y"], ["z", "w"]] } })), "overdue_invoices");
+assert.deepEqual([words1.fits, words1.open], [false, false]);
+assert.deepEqual(R.catalogue(recipes, "factuur").flatMap((g) => g.items.map((r) => r.id)), ["paid_twice", "overdue_invoices"], "another form of a word");
 // One table: payment screening does not fit, and says why.
 const one = R.profileData({ payments: tables.payments });
 const s1 = R.suggest(recipes, one);
@@ -200,7 +213,7 @@ assert.deepEqual(pb.steps.map((s) => s.id), ["pivot_2", "pivot_table", "export_p
 assert.deepEqual(pb.steps[0].inputs, { data: "sales.data" });
 assert.deepEqual(pb.steps[0].params.measures, [{ values: "revenue", fn: "sum", name: "revenue" }, { values: "units", fn: "sum", name: "units" }]);
 assert.equal(pb.steps[1].inputs.data, "pivot_2.data");
-assert.equal(R.matchRecipe(pv, R.profileData({ "step:sales.data": { columns: ["region", "year", "revenue"], rows: [["N", 2024, 1]] } })).fits, true, "a fragment fits; the person picks the columns");
+assert.equal(R.matchRecipe(pv, R.profileData({ "step:sales.data": { columns: ["region", "year", "revenue"], rows: [["N", 2024, 1]] } })).fits, true, "the result of a step fits too; the person picks the columns");
 
 // Conditions.
 const ans = { tables: { a: "x" }, roles: { "a.b": "c", "a.m": [] }, options: { y: true, n: false, ch: "none", k: "bar" }, rules: [] };

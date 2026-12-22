@@ -45,12 +45,24 @@ export function createRecipeUI(host) {
 
   // ------------------------------------------------------------ the data profile
   const dataNames = () => Object.keys(host.model().data ?? {});
-  const stepTables = () => Object.entries(host.results()?.tables ?? {}).filter(([k]) => k.includes(".")).map(([k, t]) => ({ name: `step:${k}`, title: k, t }));
+  // The results of the last run a recipe can go on with: the tables, and the
+  // steps that work row by row, of which the run keeps the columns and the
+  // first rows. A step that only reads the model's data is left out: the data
+  // itself is in the list.
+  function stepTables() {
+    const res = host.results(), out = Object.entries(res?.tables ?? {}).filter(([k]) => k.includes(".")).map(([k, t]) => ({ name: `step:${k}`, title: k, t }));
+    for (const x of res ? host.model().pipeline.steps : []) {
+      const sm = res.samples?.[x.id], key = `${x.id}.${host.outputOf(x)}`;
+      if (!sm?.columns?.length || out.some((y) => y.name.startsWith(`step:${x.id}.`)) || dataNames().includes(x.params?.data)) continue;
+      out.push({ name: `step:${key}`, title: key, t: { schema: sm.columns.map((name, i) => ({ name, type: sm.types?.[i] ?? "" })), rows: sm.rows ?? [], num_rows: sm.num_rows ?? null } });
+    }
+    return out;
+  }
   async function profileOf(names) {
     const tables = {};
     for (const n of names) {
       if (n.startsWith("step:")) {
-        const t = host.results()?.tables?.[n.slice(5)];
+        const t = stepTables().find((x) => x.name === n)?.t;
         if (!t) throw new Error(`the result ${n.slice(5)} is not there: run the pipeline first`);
         tables[n] = { columns: t.schema.map((f) => ({ name: f.name, type: /int|float|double|decimal|number/i.test(f.type) ? "number" : undefined })), rows: t.rows ?? [], total: t.num_rows ?? null };
         continue;
@@ -73,7 +85,6 @@ export function createRecipeUI(host) {
     await load();
     const r = recipe(id);
     st.r = r; st.run = R.startRun(r, preset); st.results = null; st.built = null; st.error = ""; st.note = ""; st.replace = [];
-    if (r.kind === "fragment" && !host.model().pipeline.steps.length) st.note = "This recipe adds to a pipeline; the pipeline is empty yet.";
     if (Object.keys(preset.tables ?? {}).length) await ensureProfile().catch(() => {});
     host.log("INFO", "recipe", `recipe “${r.title}” started`);
     return state();
@@ -101,7 +112,7 @@ export function createRecipeUI(host) {
     st.run = next;
     if (s.ask === "data") {
       st.profile = await profileOf(Object.values(st.run.answers.tables));
-      if (st.r.kind === "start") st.sug = R.suggest(st.recipes, st.profile, { text: st.text, hasPipeline: host.model().pipeline.steps.length > 0 });
+      if (st.r.kind === "start") st.sug = R.suggest(st.recipes, st.profile, { text: st.text });
       else {
         st.match = R.matchRecipe(st.r, st.profile);
         // A table role that got other data: its columns are proposed again.
@@ -155,11 +166,11 @@ export function createRecipeUI(host) {
       card: s ? R.stepCard(st.r, s, st.run, ctx) : R.stepCard(st.r, st.r.steps.at(-1), st.run, ctx),
       // Not named "tables": a tool result with "tables" is read as result tables (toolText).
       answers: { data: st.run.answers.tables, columns: st.run.answers.roles, options: st.run.answers.options, rules: st.run.answers.rules } };
-    if (s?.ask === "data") out.choices = st.r.any_tables ? { tables: dataNames() } : Object.fromEntries((st.r.tables ?? []).map((t) => [t.role, t.from_step ? stepTables().map((x) => x.name) : dataNames()]));
+    if (s?.ask === "data") out.choices = st.r.any_tables ? { tables: dataNames() } : Object.fromEntries((st.r.tables ?? []).map((t) => [t.role, [...dataNames(), ...(t.from_step ? stepTables().map((x) => x.name) : [])]]));
     if (s?.ask === "roles") out.choices = Object.fromEntries((st.r.tables ?? []).filter((t) => st.run.answers.tables[t.role]).flatMap((t) => (t.columns ?? []).map((c) => [`${t.role}.${c.role}`, `${c.title}${c.many ? " (several)" : ""}${c.optional ? " (optional)" : ""}; columns: ${columnsOf(t.role).join(", ")}`])));
     if (s?.ask === "options") out.choices = Object.fromEntries((s.options ?? []).map((id) => st.r.options.find((o) => o.id === id)).filter((o) => R.holds(o.if, st.run.answers)).map((o) => [o.id, `${o.title} (${o.type}${o.choices ? `: ${o.choices.map((c) => c.value ?? c).join(", ")}` : ""}${o.type === "value" ? valueHint(o) : o.type === "date" ? ", as 2025-12-31" : ""}${o.min !== undefined ? `, ${o.min}–${o.max}` : ""}); now ${JSON.stringify(st.run.answers.options[o.id])}`]));
     if (s?.ask === "rule") out.columns = ruleCols().map(R.exprName);
-    if (s?.ask === "pick" && st.sug) out.proposals = { best: st.sug.top.map((x) => ({ recipe: x.recipe.id, title: x.recipe.title, preview: x.preview })), others: st.sug.groups.flatMap((g) => g.items).filter((x) => !st.sug.top.includes(x)).map((x) => ({ recipe: x.recipe.id, title: x.recipe.title, fits: x.fits, why_not: x.why })) };
+    if (s?.ask === "pick" && st.sug) out.proposals = { best: st.sug.top.map((x) => ({ recipe: x.recipe.id, title: x.recipe.title, preview: x.preview })), others: st.sug.groups.flatMap((g) => g.items).filter((x) => !st.sug.top.includes(x)).map((x) => ({ recipe: x.recipe.id, title: x.recipe.title, fits: x.fits, why_not: x.why, ...(!x.fits && x.open ? { can_choose: "yes: the person chooses the columns" } : {}) })) };
     if (s?.type === "build") out.adds = R.materialise(st.r, st.run.answers, { existing: existingIds(), sourceFor: host.sourceFor, versionOf: host.versionOf, profile: st.profile }).steps.map((x) => `${x.id}: ${x.title} (${x.module})`);
     if (st.built) out.added = st.built.steps.map((x) => x.id);
     if (st.results) out.rows = Object.fromEntries(Object.entries(st.results).map(([k, t]) => [k, t.num_rows]));
@@ -284,9 +295,9 @@ export function createRecipeUI(host) {
           <label class="rc-wide">What do you want to do with it? <span class="muted small">(optional, in your own words)</span><input name="text" value="${esc(st.text)}" placeholder="for example: find duplicate customers"></label>${add}${nav("Look at the data ▸")}`;
       }
       return `${(r.tables ?? []).map((t) => {
-        const list = t.from_step ? stepTables() : names.map((n) => ({ name: n, title: n }));
+        const list = [...names.map((n) => ({ name: n, title: n })), ...(t.from_step ? stepTables().map((x) => ({ name: x.name, title: `Result of ${x.title}` })) : [])];
         return `<label class="rc-row"><span>${esc(t.title ?? t.role)}${t.optional ? " <span class='muted small'>(optional)</span>" : ""}</span><select name="${esc(t.role)}">${t.optional || !a.tables[t.role] ? opt("", t.optional ? "none" : "choose…", !a.tables[t.role]) : ""}${list.map((x) => opt(x.name, x.title, a.tables[t.role] === x.name)).join("")}</select></label>`;
-      }).join("")}${r.tables.some((t) => t.from_step) && !stepTables().length ? `<p class="small warn">Run the pipeline first: the recipe works on the result of a step.</p>` : add}${nav("Next ▸")}`;
+      }).join("")}${r.tables.some((t) => t.from_step) && host.model().pipeline.steps.length && !host.results() ? `<p class="small muted">To go on with the result of a step, run the pipeline first.</p>` : ""}${add}${nav("Next ▸")}`;
     }
     if (s.type === "ask" && s.ask === "roles") {
       const rows = [];
@@ -329,7 +340,7 @@ export function createRecipeUI(host) {
       if (!st.sug) return `<p class="err">Choose the data first.</p>`;
       const prof = st.profile.tables.map((t) => `<li><b>${esc(t.name)}</b>: ${t.total ?? t.rows} rows, ${t.columns.length} columns (${esc(t.columns.slice(0, 8).map((c) => `${c.name} ${c.type}${c.unique ? ", unique" : ""}`).join("; "))}${t.columns.length > 8 ? "; …" : ""})</li>`).join("");
       const links = st.profile.links.map((l) => `<li>${esc(l.from.table)}.${esc(l.from.column)} → ${esc(l.to.table)}.${esc(l.to.column)} (${Math.round(l.overlap * 100)}% found)</li>`).join("");
-      const item = (x, big) => `<button type="button" class="rc-pick${big ? " big" : ""}${x.fits ? "" : " nofit"}" data-recipe="${esc(x.recipe.id)}"${x.fits ? "" : ' aria-disabled="true"'}><b>${esc(x.recipe.title)}</b><span class="small">${esc(x.fits ? (x.preview ?? x.recipe.goal) : `Does not fit: ${x.why}`)}</span></button>`;
+      const item = (x, big) => `<button type="button" class="rc-pick${big ? " big" : ""}${x.fits || x.open ? "" : " nofit"}" data-recipe="${esc(x.recipe.id)}"${x.fits || x.open ? "" : ' aria-disabled="true"'}><b>${esc(x.recipe.title)}</b><span class="small">${esc(x.fits ? (x.preview ?? x.recipe.goal) : x.open ? `${x.recipe.goal} You choose the columns yourself: ${x.why}.` : `Does not fit: ${x.why}`)}</span></button>`;
       const ai = R.canAI("pick_recipe", host.size()) && st.text ? `<p><button type="button" class="rc-ai-pick">✦ Let the assistant choose for “${esc(st.text)}”</button></p>` : "";
       return `<details class="rc-profile"><summary>Your data</summary><ul class="small">${prof}</ul>${links ? `<p class="small">Links between the tables:</p><ul class="small">${links}</ul>` : ""}</details>
         <h4>What do you want to do with this data?</h4>${st.sug.top.length ? `<div class="rc-top">${st.sug.top.map((x) => item(x, true)).join("")}</div>` : `<p class="small muted">No recipe fits this data as it is; the list below says what each needs.</p>`}${ai}
@@ -404,7 +415,7 @@ export function createRecipeUI(host) {
       // All of them: first the ids by group, short enough for the tool loop
       // (which cuts a long result), then what each does.
       const byGroup = words.trim() ? "" : `${R.catalogue(st.recipes).map((g) => `${g.group}: ${g.items.map((r) => r.id).join(", ")}`).join("\n")}\nWhat each does (with words you get only the recipes that match):\n`;
-      return { text: `${list.length} recipe(s); read_recipe shows one, start_recipe starts one (recipe start: choose the data first, then the app proposes).\n${byGroup}${list.map((r) => `- ${r.id}: ${r.title} (${r.group}${r.kind === "fragment" ? "; adds to an existing pipeline" : ""}): ${r.goal}`).join("\n")}` };
+      return { text: `${list.length} recipe(s); read_recipe shows one, start_recipe starts one (recipe start: choose the data first, then the app proposes).\n${byGroup}${list.map((r) => `- ${r.id}: ${r.title} (${r.group}${r.kind === "fragment" ? "; also on the result of a step" : ""}): ${r.goal}`).join("\n")}` };
     },
     open_recipe_catalogue: async ({ words = "" } = {}) => {
       await openCatalogue(words);

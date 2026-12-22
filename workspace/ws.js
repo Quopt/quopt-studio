@@ -2880,6 +2880,7 @@ const recipes = createRecipeUI({
   fetchText,
   model: () => S.model,
   results: () => S.results.model,
+  outputOf: (step) => outputsOf(step)[0] ?? "data",
   size: () => S.size ?? null,
   readTable: async (name, n) => {
     const e = S.model.data?.[name];
