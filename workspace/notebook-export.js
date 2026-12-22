@@ -271,6 +271,12 @@ export function filterParts(parts, filters = {}) {
     return { ...p, table: { ...p.table, rows, num_rows: rows.length }, note: `Filtered: ${on.map(([c, v]) => `${c} = ${v}`).join(", ")}.` };
   });
 }
+// On a dashboard one chart fills its box, also a box wider than the 560px of a report (owner, 2026-12-22).
+// --k (560px / the width of the box) keeps its text, points and lines the size they have at 560px. On paper it is never taller than a page.
+const DASH_SVG_CSS = `figure{container-type:inline-size}@container (min-width:561px){figure>svg:is(.minisvg,.mapsvg):only-of-type{--k:tan(atan2(560px,100cqw));max-width:none}
+figure>svg.minisvg:only-of-type text{font-size:calc(10px*var(--k))}figure>svg.heatsvg:only-of-type text.hv{font-size:calc(9px*var(--k))}
+figure>svg.minisvg:only-of-type :is(.dotm,.pt){r:calc(2.5px*var(--k))}figure>svg.minisvg:only-of-type .end{r:calc(3px*var(--k))}figure>svg.minisvg:only-of-type :is(.pt,line){stroke-width:calc(1px*var(--k))}
+figure>svg.minisvg:only-of-type :is(.ln,.med){stroke-width:calc(2px*var(--k))}}@media print{figure>svg:only-of-type{max-height:95vh}}`;
 // A dashboard as one HTML file: the items on a grid, as the step lays them out.
 export function toDashboard(spec = {}, parts = [], meta = {}) {
   const title = spec.title || "Dashboard", cols = Math.min(3, Math.max(1, Number(spec.columns ?? 2)));
@@ -289,6 +295,7 @@ ${[1, 2, 3].map((w) => `.w${w}{grid-column:span ${w}}`).join("")}
 table{border-collapse:collapse;font-size:12px}th,td{padding:3px 8px;border-bottom:1px solid #eceef1;text-align:left}th{color:#66707c}td.r{text-align:right;font-variant-numeric:tabular-nums}
 .m{color:#66707c;font-size:12px;margin:4px 0}.e{color:#b4231f}
 ${REPORT_SVG_CSS}
+${DASH_SVG_CSS}
 @media (max-width:760px){.grid{grid-template-columns:1fr}${[1, 2, 3].map((w) => `.w${w}`).join(",")}{grid-column:span 1}}
 </style></head><body><h1>${esc(title)}</h1><p class="m">${meta.model ? `Model: ${esc(meta.model)}. ` : ""}${esc(meta.at ?? "")}${filt.length ? `. Filter: ${filt.map(([c, v]) => `${esc(c)} = ${esc(v)}`).join(", ")}` : ""}</p>
 <div class="grid">
