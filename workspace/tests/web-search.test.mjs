@@ -14,23 +14,10 @@
 // Web search tools (owner, 2026-12-20): the addresses they ask and the short,
 // cited results they make from the services' answers (no network here).
 import assert from "node:assert/strict";
-import { gdeltTime, gdeltUrl, gdeltResults, wikiUrl, wikiResults, customUrl, customResults, WEB_HOSTS,
+import { wikiUrl, wikiResults, customUrl, customResults, WEB_HOSTS,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataDate, wikidataFacts, wikidataLabelIds, wikidataResult,
   doiOf, crossrefDoiUrl, crossrefSearchUrl, crossrefWork, crossrefResults, dataciteDoiUrl, dataciteWork, doajSearchUrl, doajResults } from "../web-search.js";
 
-assert.equal(gdeltTime("2020"), "20200101000000");
-assert.equal(gdeltTime("2020", true), "20201231235959");
-assert.equal(gdeltTime("2020-02", true), "20200229235959");
-assert.equal(gdeltTime("nonsense"), null);
-const g = new URL(gdeltUrl({ query: "unemployment", country: "NL", from: "2020-03", to: "2020-06" }));
-assert.equal(g.hostname, "api.gdeltproject.org");
-assert.equal(g.searchParams.get("query"), "unemployment sourcecountry:NL");
-assert.equal(g.searchParams.get("startdatetime"), "20200301000000");
-assert.equal(g.searchParams.get("enddatetime"), "20200630235959");
-const gr = gdeltResults({ articles: [{ url: "https://news.example/a", title: "Jobless claims rise", seendate: "20200315T120000Z", domain: "news.example", sourcecountry: "Netherlands" }] }, "unemployment");
-assert.equal(gr.results[0].date, "2020-03-15");
-assert.match(gr.text, /GDELT/);
-assert.match(gdeltResults({}, "x").text, /No news/);
 const w = new URL(wikiUrl({ query: "standard deviation", lang: "nl" }));
 assert.equal(w.hostname, "nl.wikipedia.org");
 assert.equal(w.searchParams.get("origin"), "*");
@@ -42,7 +29,7 @@ assert.equal(customUrl("https://search.example.org/search?format=json&q={q}", "a
 assert.equal(customUrl("http://insecure.example/{q}", "x"), null, "only https");
 assert.equal(customUrl("", "x"), null);
 assert.equal(customResults({ results: [{ title: "T", url: "https://x.example", content: "c" }] }, "q").results[0].excerpt, "c");
-assert.deepEqual(WEB_HOSTS, ["api.gdeltproject.org", "en.wikipedia.org", "nl.wikipedia.org", "www.wikidata.org", "api.crossref.org", "api.datacite.org", "doaj.org", "ec.europa.eu"]);
+assert.deepEqual(WEB_HOSTS, ["en.wikipedia.org", "nl.wikipedia.org", "www.wikidata.org", "api.crossref.org", "api.datacite.org", "doaj.org", "ec.europa.eu"]);
 
 // Eurostat Statistics Explained (answers as seen on 2026-12-22).
 assert.equal(new URL(explainedSearchUrl("unemployment rate")).searchParams.get("srnamespace"), "0|100", "the glossary is namespace 100");
@@ -97,4 +84,4 @@ const dr = doajResults({ results: [{ bibjson: { title: "Can the Phillips curve b
 assert.match(dr.text, /DOAJ.*paywall.*prove nothing yet.*Phillips curve be applied.*10\.1\/abc/);
 assert.ok(!dr.text.includes("Secret text"), "abstracts can be copyrighted: not used");
 assert.match(doajResults({}, "x").text, /No article/);
-console.log("web-search: addresses and cited results for GDELT, Wikipedia, Statistics Explained, Wikidata, Crossref, DataCite, DOAJ and an own search engine ok");
+console.log("web-search: addresses and cited results for Wikipedia, Statistics Explained, Wikidata, Crossref, DataCite, DOAJ and an own search engine ok");

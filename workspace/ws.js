@@ -26,7 +26,7 @@ import { rx, PACKS, words } from "../locales/index.js";
 import { META, loopAllows } from "./tool-meta.js";
 import { toolText } from "../llm/context-budget.js";
 import { estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
-import { WEB_HOSTS, GDELT_HOST, gdeltUrl, gdeltResults, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
+import { WEB_HOSTS, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
   doiOf, crossrefDoiUrl, crossrefSearchUrl, crossrefWork, crossrefResults, dataciteDoiUrl, dataciteWork, doajSearchUrl, doajResults, WIKIDATA_HOST } from "./web-search.js";
 import { TERM_PAGES, termMatcher, linkTerms, termExplanation } from "./terms.js";
@@ -247,6 +247,7 @@ async function boot() {
   // No server in between (owner, 2026-12-20): the old serve.py relay is gone.
   try { S.sources = await fetchJSON("app/data/sources.json"); } catch { S.sources = { sources: [], themes: [], provider_types: [], excluded: [] }; } // A9c
   S.hosts = createHosts({ trusted: S.trusted });
+  if (S.hosts.added().includes("api.gdeltproject.org")) S.hosts.remove("api.gdeltproject.org"); // left by the news search, which is gone (owner, 2026-12-22)
   S.hosts.sync();
   // Local copies of referenced data (ADR-0022); off with localStorage qstudio.dataCache = "off".
   S.cache = localStorage.getItem("qs.dataCache") === "off" ? null : await openCache();
@@ -2800,11 +2801,6 @@ const AGENT_HANDLERS = {
     S.dirty = true; remember(); log("INFO", "model", `scenario '${name}' removed`); renderMode(current());
     return { removed: name };
   },
-  search_news: async ({ query, country = "", from = "", to = "", max = 8 } = {}) => {
-    if (!webCheck(query)) return WEB_OFF;
-    const r = gdeltResults(await webFetch(gdeltUrl({ query, country, from, to, max }), "GDELT"), query);
-    return webNote(r, "GDELT");
-  },
   search_reference: async ({ query, lang = "en", max = 3 } = {}) => {
     if (!webCheck(query)) return WEB_OFF;
     const r = wikiResults(await webFetch(wikiUrl({ query, lang, max }), "Wikipedia"), query, lang);
@@ -2845,7 +2841,7 @@ const AGENT_HANDLERS = {
   web_search: async ({ query } = {}) => {
     if (!webCheck(query)) return WEB_OFF;
     const url = customUrl(S.site.webSearch, query);
-    if (!url) throw new Error("this installation has no search engine of its own (site.json webSearch); search_news and search_reference work without one");
+    if (!url) throw new Error("this installation has no search engine of its own (site.json webSearch); search_reference works without one");
     return webNote(customResults(await webFetch(url, webHostOf(url)), query), webHostOf(url));
   },
   set_web_search: ({ on = true } = {}) => setWebSearch(!!on),
@@ -2918,7 +2914,7 @@ function setWebSearch(on) {
   for (const h of webHosts()) { if (on) S.hosts.add(h); else if (S.hosts.added().includes(h)) S.hosts.remove(h); }
   if ($("set-websearch")) $("set-websearch").checked = on;
   log("INFO", "assistant", `web search ${on ? "on: the assistant may send search words to the web search services listed under Help › Privacy (after a reload of the page)" : "off"}`);
-  return { web_search: on, hosts: webHosts(), text: on ? "Web search is on. Reload the page once so the browser may reach GDELT, Wikipedia, Eurostat, Wikidata, Crossref, DataCite and DOAJ (Help › Privacy lists what each receives)." : "Web search is off: the assistant sends no search words to the web search services." };
+  return { web_search: on, hosts: webHosts(), text: on ? "Web search is on. Reload the page once so the browser may reach Wikipedia, Eurostat, Wikidata, Crossref, DataCite and DOAJ (Help › Privacy lists what each receives)." : "Web search is off: the assistant sends no search words to the web search services." };
 }
 // Off, the web tools stay in the loop's catalogue but search nothing: they say
 // so, so the assistant tells the person how to turn it on instead of saying the
@@ -2934,10 +2930,6 @@ function webCheck(query) {
 // after the page loaded, so the browser may reach them only after a reload.
 const cspRefused = new Set();
 document.addEventListener("securitypolicyviolation", (e) => { const h = webHostOf(e.blockedURI); if (h) cspRefused.add(h); });
-// GDELT answers at most one request per 5 seconds from an address; a faster one
-// gets HTTP 429 without CORS headers, which the browser reports as "Failed to fetch".
-const WEB_GAP = { [GDELT_HOST]: 5500 };
-const webLast = {};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // missing: what to return for HTTP 404 (a DOI that does not exist) instead of an error.
 async function webFetch(url, name, { missing } = {}) {
@@ -2945,20 +2937,13 @@ async function webFetch(url, name, { missing } = {}) {
   if (!S.hosts.allows(url)) { S.hosts.add(webHostOf(url)); throw new Error(`${name} is new in web search; reload the page once to use it`); }
   log("INFO", "assistant", `🌐 searching the web (${name}): ${url.split("?")[0]}`);
   S.webUsed = true;
-  const host = webHostOf(url), gap = WEB_GAP[host] ?? 0;
-  const once = async () => {
-    const wait = (webLast[host] ?? 0) + gap - Date.now();
-    if (wait > 0) await sleep(wait);
-    webLast[host] = Date.now();
-    return fetch(url, { headers: { accept: "application/json" }, credentials: "omit", referrerPolicy: "no-referrer" });
-  };
+  const host = webHostOf(url);
+  const once = () => fetch(url, { headers: { accept: "application/json" }, credentials: "omit", referrerPolicy: "no-referrer" });
   let r;
   try { r = await once(); }
   catch (e) {
     if (cspRefused.has(host)) throw new Error(`${name} could not be reached: web search was turned on after this page opened; reload the page once`);
-    if (!gap && host !== WIKIDATA_HOST) throw new Error(`${name} could not be reached (${e.message})`);
-    if (gap) try { r = await once(); } // busy (HTTP 429): once more after the gap
-    catch { throw new Error(`${name} is busy (it answers one request every few seconds); try again in a moment${host === GDELT_HOST ? ", or use search_reference" : ""}`); }
+    if (host !== WIKIDATA_HOST) throw new Error(`${name} could not be reached (${e.message})`);
   }
   // Wikidata refuses a burst of requests, with or without a readable 429, and says how long to wait.
   if (host === WIKIDATA_HOST && (!r || r.status === 429)) {
