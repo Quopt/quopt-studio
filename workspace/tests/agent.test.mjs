@@ -34,7 +34,7 @@ for (const it of INTENTS) {
   assert.ok(row.description && row.sizes, `${it.id}: catalogue row`);
 }
 for (const id of Object.keys(META)) assert.ok(INTENTS.some((x) => x.id === id), `META ${id}: no such intent`);
-assert.equal(AGENT_INTENTS.length, 60); // 43 + the six web search tools + explain_contribution, explain_prediction, explain_spread + eight build recipe tools (SPEC-006)
+assert.equal(AGENT_INTENTS.length, 62); // 43 + the eight web search tools + explain_contribution, explain_prediction, explain_spread + eight build recipe tools (SPEC-006)
 assert.ok(loopAllows("read_variable", "M") && !loopAllows("read_variable", "S") && !loopAllows("go_log", "L") && !loopAllows("confirm_relation", "L"));
 assert.deepEqual(LOOP_CONTROLS.map((x) => x.id), ["answer", "ask_user"]);
 
@@ -66,6 +66,7 @@ assert.ok(top("can you find something about pendulums and their formulas on the 
 assert.ok(top("kun je op internet iets over slingers vinden?", 3).includes("search_reference"));
 assert.ok(top("look up the official Eurostat definition of the at-risk-of-poverty rate", 3).includes("look_up_term"), top("look up the official Eurostat definition of the at-risk-of-poverty rate"));
 assert.ok(top("check the population of the Netherlands on the internet", 4).includes("check_fact"), top("check the population of the Netherlands on the internet"));
+assert.ok(top("which web sources are switched on?", 3).includes("list_web_sources"), top("which web sources are switched on?"));
 assert.ok(top("does the publication with doi 10.1038/171737a0 exist?", 3).includes("check_paper"), top("does the publication with doi 10.1038/171737a0 exist?"));
 
 const cat = catalogueText(rankTools("why does water rise", tools));

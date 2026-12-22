@@ -58,7 +58,9 @@
       <div class="setrow"><span class="setlbl">Start</span><label><input type="checkbox" id="set-autoload"> Load assistant at start</label>
         <span class="small muted">Loads the chosen size in the background when its weights are already on this computer and no other tab uses the GPU.</span></div>
       <div class="setrow"><span class="setlbl">Web search</span><label><input type="checkbox" id="set-websearch"> Let the assistant search the web</label>
-        <span class="small muted">Off by default. When on, the search words of a question may go to Wikipedia, Eurostat (definitions), Wikidata (facts), and Crossref, DataCite and DOAJ (publications), and every answer that used them says so with its sources.</span> <span class="small" id="websearch-msg" role="status"></span></div>
+        <span class="small muted" id="websources-lbl">Off by default. When on, the search words of a question may go to these sources, and every answer that used them says so.</span>
+        <ul class="websources" id="websources" aria-labelledby="websources-lbl"></ul>
+        <span class="small" id="websearch-msg" role="status"></span></div>
       <div class="setrow"><span class="setlbl">Theme</span><button id="btn-theme" title="Light / dark">Dark</button></div>
       <div class="setrow"><span class="setlbl">Text mode</span><button id="btn-text" title="Text mode: charts as text and tables, for screen readers and keyboard use" aria-pressed="false">Aa Text</button>
         <span class="small muted">Charts as text and tables, for screen readers and keyboard use.</span></div>

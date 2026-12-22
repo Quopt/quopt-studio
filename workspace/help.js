@@ -34,7 +34,7 @@ const missing = (v, what) => (v ? v : `(${what}: not filled in yet)`);
  *  added there is listed by itself. A service with a module of its own gets a line here;
  *  help.test.mjs fails when a host of data/trusted_hosts.json is not in this list. */
 export function outsideServices(site = {}) {
-  const data = "Table and selection", search = "Table and selection; search words", web = "Search words, only with web search on";
+  const data = "Table and selection", search = "Table and selection; search words", web = "Search words, only with web search and this source on";
   const engine = customUrl(site.webSearch, "x") ? hostOf(site.webSearch) : "";
   return [
     { name: "Statistics Netherlands (CBS)", host: hostOf(CBS_BASE), sent: search },
@@ -45,7 +45,7 @@ export function outsideServices(site = {}) {
     { name: "Eurostat Statistics Explained (definitions)", host: EXPLAINED_HOST, sent: web },
     { name: "Wikidata (facts)", host: WIKIDATA_HOST, sent: web },
     { name: "Crossref (publications)", host: CROSSREF_HOST, sent: `${web}; the DOI you check` },
-    { name: "DataCite (datasets and software)", host: DATACITE_HOST, sent: "The DOI you check, when Crossref does not know it" },
+    { name: "DataCite (datasets and software)", host: DATACITE_HOST, sent: "The DOI you check, only with web search and this source on" },
     { name: "DOAJ (open access articles)", host: DOAJ_HOST, sent: web },
     ...(engine ? [{ name: "The search engine of this website", host: engine, sent: web }] : []),
   ];
@@ -129,7 +129,7 @@ When the app starts, it checks this browser and says what is missing; ask "read 
 
 **What leaves your computer.** Requests for the app itself go to this website. The language model's files come from this website too (they are not fetched from Hugging Face or anyone else), are kept in your browser and then run on your GPU, so the model reads your questions on your own computer. Search words can leave it, and they can be words from your question:
 
-- **Web search** is off until you turn it on in Settings. When it is on, the assistant may send search words to the web search services in the list below.
+- **Web search** is off until you turn it on in Settings. When it is on, the assistant may send search words to the web search services in the list below. In Settings you can switch each of them off.
 - **Searching for a table** at some statistical offices sends the search words to that office, also when web search is off.
 
 **The services the app can ask.** Your browser asks them directly, so each one sees your IP address, as with any website. A statistical office is asked when you look for or add its data, or run a model that uses it.

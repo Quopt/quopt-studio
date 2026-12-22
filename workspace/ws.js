@@ -26,7 +26,7 @@ import { rx, PACKS, words } from "../locales/index.js";
 import { META, loopAllows } from "./tool-meta.js";
 import { toolText } from "../llm/context-budget.js";
 import { estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
-import { WEB_HOSTS, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
+import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
   doiOf, crossrefDoiUrl, crossrefSearchUrl, crossrefWork, crossrefResults, dataciteDoiUrl, dataciteWork, doajSearchUrl, doajResults, WIKIDATA_HOST } from "./web-search.js";
 import { TERM_PAGES, termMatcher, linkTerms, termExplanation } from "./terms.js";
@@ -248,6 +248,7 @@ async function boot() {
   // No server in between (owner, 2026-12-20): the old serve.py relay is gone.
   try { S.sources = await fetchJSON("app/data/sources.json"); } catch { S.sources = { sources: [], themes: [], provider_types: [], excluded: [] }; } // A9c
   S.hosts = createHosts({ trusted: S.trusted });
+  S.hostsAtLoad = S.hosts.all(); // what this page's Content-Security-Policy lets the browser reach
   if (S.hosts.added().includes("api.gdeltproject.org")) S.hosts.remove("api.gdeltproject.org"); // left by the news search, which is gone (owner, 2026-12-22)
   S.hosts.sync();
   // Local copies of referenced data (ADR-0022); off with localStorage qstudio.dataCache = "off".
@@ -814,9 +815,11 @@ function renderHome() {
 function renderHostSettings() {
   const el = $("set-hosts");
   if (!el || !S.hosts) return;
+  // The hosts of web search are switched under Web search, so they are not listed twice.
+  const web = webOn() ? webHosts() : [], added = S.hosts.added().filter((h) => !web.includes(h));
   el.innerHTML = `<span class="setlbl">Data hosts</span>
     <span class="small muted">Sources the browser may read from directly. Trusted: ${esc(S.hosts.trusted.join(", ") || "none")}.</span>
-    ${S.hosts.added().length ? `<ul class="hostlist">${S.hosts.added().map((h) => `<li><span class="mono">${esc(h)}</span> <button data-hostrm="${esc(h)}" aria-label="Remove host ${esc(h)}">Remove</button></li>`).join("")}</ul>` : ""}
+    ${added.length ? `<ul class="hostlist">${added.map((h) => `<li><span class="mono">${esc(h)}</span> <button data-hostrm="${esc(h)}" aria-label="Remove host ${esc(h)}">Remove</button></li>`).join("")}</ul>` : ""}
     <div class="hostadd"><input id="host-new" placeholder="data.example.org" aria-label="Add a data host" size="18"><button id="host-add">Add</button></div>
     <span class="small" id="host-msg" role="status"></span>`;
   $("host-add").onclick = () => {
@@ -839,7 +842,7 @@ function removeDataHost(host) {
   return list;
 }
 function setSettings(open, focusBack = false) {
-  if (open) renderHostSettings();
+  if (open) { renderHostSettings(); renderWebSources(); }
   $("settings").hidden = !open;
   $("btn-settings").setAttribute("aria-expanded", String(open));
   if (open) $("settings").querySelector("button:not([disabled])")?.focus();
@@ -2806,17 +2809,20 @@ const AGENT_HANDLERS = {
   },
   search_reference: async ({ query, lang = "en", max = 3 } = {}) => {
     if (!webCheck(query)) return WEB_OFF;
+    if (!sourceOn("wikipedia")) return sourceOff("wikipedia");
     const r = wikiResults(await webFetch(wikiUrl({ query, lang, max }), "Wikipedia"), query, lang);
     return webNote(r, "Wikipedia");
   },
   look_up_term: async ({ term } = {}) => {
     if (!webCheck(term)) return WEB_OFF;
+    if (!sourceOn("eurostat")) return sourceOff("eurostat");
     const titles = explainedTitles(await webFetch(explainedSearchUrl(term), "Eurostat"), term);
     const r = titles.length ? explainedResult(await webFetch(explainedPageUrl(titles[0]), "Eurostat"), titles.slice(1)) : null;
     return r ? webNote(r, "Eurostat") : { results: [], text: `No definition of “${term}” found in Eurostat's Statistics Explained. Try the full English term, or search_reference (Wikipedia).` };
   },
   check_fact: async ({ subject, property } = {}) => {
     if (!webCheck(subject) || !webCheck(property)) return WEB_OFF;
+    if (!sourceOn("wikidata")) return sourceOff("wikidata");
     const s = (await webFetch(wikidataSearchUrl(subject), "Wikidata")).search?.[0];
     if (!s) return { results: [], text: `Wikidata has no subject “${subject}”. Give only its name in English.` };
     // The first property with a value: "GDP" matches four, and not every subject has them all.
@@ -2831,23 +2837,33 @@ const AGENT_HANDLERS = {
   },
   check_paper: async ({ doi = "", words = "", max = 4, all = false } = {}) => {
     if (!webCheck(doi || words)) return WEB_OFF;
-    if (!doi && !all && doajSearchUrl(words)) {
+    if (!doi && !sourceOn("crossref") && (all || !sourceOn("doaj"))) return all ? sourceOff("crossref") : sourceOff("doaj", "crossref");
+    if (!doi && !all && sourceOn("doaj") && doajSearchUrl(words)) {
       const r = doajResults(await webFetch(doajSearchUrl(words, max), "DOAJ"), words);
-      if (r.results.length) return webNote(r, "DOAJ");
+      if (r.results.length || !sourceOn("crossref")) return webNote(r, "DOAJ");
     }
     if (!doi) return webNote(crossrefResults(await webFetch(crossrefSearchUrl(words, max), "Crossref"), words), "Crossref");
     const id = doiOf(doi);
     if (!id) throw new Error(`“${doi}” is no DOI; a DOI looks like 10.1038/171737a0`);
-    const r = crossrefWork(await webFetch(crossrefDoiUrl(id), "Crossref", { missing: null }), id);
-    return r.found ? webNote(r, "Crossref") : webNote(dataciteWork(await webFetch(dataciteDoiUrl(id), "DataCite", { missing: null }), id), "DataCite");
+    if (!sourceOn("crossref") && !sourceOn("datacite")) return sourceOff("crossref", "datacite");
+    const r = sourceOn("crossref") ? crossrefWork(await webFetch(crossrefDoiUrl(id), "Crossref", { missing: null }), id) : null;
+    if (r?.found) return webNote(r, "Crossref");
+    if (!sourceOn("datacite")) return { ...r, text: `${r.text} DataCite, which registers datasets and software, is switched off in Settings, so it was not asked.` };
+    return webNote(dataciteWork(await webFetch(dataciteDoiUrl(id), "DataCite", { missing: null }), id, !!r), "DataCite");
   },
   web_search: async ({ query } = {}) => {
     if (!webCheck(query)) return WEB_OFF;
     const url = customUrl(S.site.webSearch, query);
     if (!url) throw new Error("this installation has no search engine of its own (site.json webSearch); search_reference works without one");
+    if (!sourceOn("engine")) return sourceOff("engine");
     return webNote(customResults(await webFetch(url, webHostOf(url)), query), webHostOf(url));
   },
   set_web_search: ({ on = true } = {}) => setWebSearch(!!on),
+  set_web_source: ({ source, on = true } = {}) => setWebSource(source, !!on),
+  list_web_sources: () => {
+    const list = webSources(S.site.webSearch).map((s) => ({ id: s.id, name: s.name, gives: s.what, on: sourceOn(s.id) }));
+    return { web_search: webOn(), sources: list, text: `Web search is ${webOn() ? "on" : "off, so none of these is asked now"}. ${list.map((s) => `${s.name} (${s.gives}): ${s.on ? "on" : "off"}`).join("; ")}. Change them in Settings › Web search.` };
+  },
   save_model: () => { saveModel(); return { file: `${S.model.id || "model"}.qs`, text: "The model file was offered as a download." }; },
   export_notebook: ({ format = "md" } = {}) => {
     const meta = { title: `${S.model.title} · notebook`, model: S.model.title, version: S.model.version, at: new Date().toLocaleString() };
@@ -2912,13 +2928,41 @@ Object.assign(HANDLERS, recipes.handlers);
 // Content-Security-Policy lets the browser reach them after a reload; off removes them.
 // function declarations: the Settings row reads webOn() at load, before this point
 function webOn() { try { return localStorage.getItem("qs.websearch") === "1"; } catch { return false; } }
-function webHosts() { return [...WEB_HOSTS, ...(customUrl(S.site.webSearch, "x") ? [webHostOf(S.site.webSearch)] : [])]; }
+// The ids of the sources the person switched off; the others are on.
+function sourcesOff() { try { const x = JSON.parse(localStorage.getItem("qs.websources.off") ?? "[]"); return Array.isArray(x) ? x : []; } catch { return []; } }
+function sourceOn(id) { return !sourcesOff().includes(id); }
+function webHosts() { return webSources(S.site.webSearch).filter((s) => sourceOn(s.id)).flatMap((s) => s.hosts); }
+function sourceOff(...ids) {
+  const names = webSources(S.site.webSearch).filter((s) => ids.includes(s.id)).map((s) => s.name).join(" and ");
+  return { results: [], text: `${names} ${ids.length > 1 ? "are" : "is"} switched off, so nothing was asked there. Tell the person: switch ${ids.length > 1 ? "one of them" : "it"} on in Settings › Web search, reload the page once, and ask again.` };
+}
+function setWebSource(words, on) {
+  const list = webSources(S.site.webSearch), s = findWebSource(list, words);
+  if (!s) throw new Error(`no web source “${words}”; the sources are ${list.map((x) => x.name).join(", ")}`);
+  const off = sourcesOff().filter((id) => id !== s.id);
+  try { localStorage.setItem("qs.websources.off", JSON.stringify(on ? off : [...off, s.id])); } catch { /* private mode */ }
+  if (webOn()) for (const h of s.hosts) { if (on) S.hosts.add(h); else if (S.hosts.added().includes(h)) S.hosts.remove(h); }
+  renderWebSources(); renderHostSettings();
+  log("INFO", "assistant", `web source ${s.name} ${on ? "on" : "off"}`);
+  const reload = on && webOn() && !s.hosts.every((h) => S.hostsAtLoad.includes(h));
+  return { source: s.id, on, web_search: webOn(), text: `${s.name} is ${on ? "on" : "off"}.${reload ? " Reload the page once to use it." : ""}${on && !webOn() ? " Web search itself is still off." : ""}` };
+}
+// Settings: the sources under the web search checkbox, each with its own checkbox.
+function renderWebSources() {
+  const el = $("websources");
+  if (!el) return;
+  const at = document.activeElement?.dataset?.websource; // a render must not lose the keyboard focus
+  el.innerHTML = webSources(S.site.webSearch).map((s) => `<li><label><input type="checkbox" data-websource="${esc(s.id)}"${sourceOn(s.id) ? " checked" : ""}${webOn() ? "" : " disabled"}> ${esc(s.name)} <span class="small muted">${esc(s.what)}</span></label></li>`).join("");
+  el.querySelectorAll("[data-websource]").forEach((b) => (b.onchange = () => { $("websearch-msg").textContent = setWebSource(b.dataset.websource, b.checked).text; }));
+  if (at) el.querySelector(`[data-websource="${at}"]`)?.focus();
+}
 function setWebSearch(on) {
   try { localStorage.setItem("qs.websearch", on ? "1" : "0"); } catch { /* private mode */ }
   for (const h of webHosts()) { if (on) S.hosts.add(h); else if (S.hosts.added().includes(h)) S.hosts.remove(h); }
   if ($("set-websearch")) $("set-websearch").checked = on;
+  renderWebSources();
   log("INFO", "assistant", `web search ${on ? "on: the assistant may send search words to the web search services listed under Help › Privacy (after a reload of the page)" : "off"}`);
-  return { web_search: on, hosts: webHosts(), text: on ? "Web search is on. Reload the page once so the browser may reach Wikipedia, Eurostat, Wikidata, Crossref, DataCite and DOAJ (Help › Privacy lists what each receives)." : "Web search is off: the assistant sends no search words to the web search services." };
+  return { web_search: on, hosts: webHosts(), text: on ? `Web search is on. Reload the page once so the browser may reach ${webSources(S.site.webSearch).filter((s) => sourceOn(s.id)).map((s) => s.name).join(", ") || "no source: all are switched off in Settings"} (Help › Privacy lists what each receives).` : "Web search is off: the assistant sends no search words to the web search services." };
 }
 // Off, the web tools stay in the loop's catalogue but search nothing: they say
 // so, so the assistant tells the person how to turn it on instead of saying the

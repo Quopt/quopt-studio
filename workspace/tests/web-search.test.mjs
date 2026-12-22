@@ -14,7 +14,7 @@
 // Web search tools (owner, 2026-12-20): the addresses they ask and the short,
 // cited results they make from the services' answers (no network here).
 import assert from "node:assert/strict";
-import { wikiUrl, wikiResults, customUrl, customResults, WEB_HOSTS,
+import { wikiUrl, wikiResults, customUrl, customResults, WEB_HOSTS, WEB_SOURCES, webSources, findWebSource,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataDate, wikidataFacts, wikidataLabelIds, wikidataResult,
   doiOf, crossrefDoiUrl, crossrefSearchUrl, crossrefWork, crossrefResults, dataciteDoiUrl, dataciteWork, doajSearchUrl, doajResults } from "../web-search.js";
 
@@ -29,7 +29,14 @@ assert.equal(customUrl("https://search.example.org/search?format=json&q={q}", "a
 assert.equal(customUrl("http://insecure.example/{q}", "x"), null, "only https");
 assert.equal(customUrl("", "x"), null);
 assert.equal(customResults({ results: [{ title: "T", url: "https://x.example", content: "c" }] }, "q").results[0].excerpt, "c");
-assert.deepEqual(WEB_HOSTS, ["en.wikipedia.org", "nl.wikipedia.org", "www.wikidata.org", "api.crossref.org", "api.datacite.org", "doaj.org", "ec.europa.eu"]);
+assert.deepEqual(WEB_HOSTS, ["en.wikipedia.org", "nl.wikipedia.org", "ec.europa.eu", "www.wikidata.org", "api.crossref.org", "api.datacite.org", "doaj.org"]);
+// The list in Settings: the fixed sources, plus the installation's own search engine.
+assert.equal(webSources("").length, WEB_SOURCES.length);
+assert.deepEqual(webSources("https://search.example.org/s?q={q}").at(-1).hosts, ["search.example.org"]);
+assert.equal(findWebSource(WEB_SOURCES, "Statistics Explained").id, "eurostat");
+assert.equal(findWebSource(WEB_SOURCES, "DOAJ").id, "doaj");
+assert.equal(findWebSource(WEB_SOURCES, "google"), undefined);
+assert.equal(findWebSource(WEB_SOURCES, ""), undefined);
 
 // Eurostat Statistics Explained (answers as seen on 2026-12-22).
 assert.equal(new URL(explainedSearchUrl("unemployment rate")).searchParams.get("srnamespace"), "0|100", "the glossary is namespace 100");
@@ -78,6 +85,7 @@ assert.equal(dataciteDoiUrl("10.5281/zenodo.3509134"), "https://api.datacite.org
 const dw = dataciteWork({ data: { attributes: { doi: "10.5281/zenodo.3509134", titles: [{ title: "pandas-dev/pandas: Pandas" }], creators: [{ name: "The pandas development team" }], publisher: "Zenodo", publicationYear: 2026, types: { resourceTypeGeneral: "Software" } } } }, "10.5281/zenodo.3509134");
 assert.match(dw.text, /exists \(DataCite, software\).*Zenodo, 2026.*not that its content is right/);
 assert.match(dataciteWork(null, "10.1/x").text, /Neither Crossref nor DataCite/);
+assert.match(dataciteWork(null, "10.1/x", false).text, /Crossref.*is switched off.*does not show that the reference is wrong/);
 assert.equal(doajSearchUrl("COVID-19: effect (review) a/b?", 50), "https://doaj.org/api/search/articles/covid%20AND%2019%20AND%20effect%20AND%20review%20AND%20a%20AND%20b?pageSize=5", "no signs its query language refuses");
 assert.equal(doajSearchUrl("?!"), "");
 const dr = doajResults({ results: [{ bibjson: { title: "Can the Phillips curve be applied?", author: [{ name: "A. Jansen" }], year: "2023", journal: { title: "J" }, identifier: [{ type: "doi", id: "10.1/abc" }], abstract: "Secret text" } }] }, "Phillips curve");

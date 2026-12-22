@@ -34,7 +34,27 @@ export const CROSSREF_HOST = "api.crossref.org";
 export const DATACITE_HOST = "api.datacite.org";
 export const DOAJ_HOST = "doaj.org";
 export const EXPLAINED_HOST = "ec.europa.eu"; // Eurostat's host: a trusted data host already
-export const WEB_HOSTS = [wikiHost("en"), wikiHost("nl"), WIKIDATA_HOST, CROSSREF_HOST, DATACITE_HOST, DOAJ_HOST, EXPLAINED_HOST];
+// The fixed list of sources, as Settings shows it: each can be switched off by itself
+// (owner, 2026-12-22). The browser keeps the ids that are off, so a new source starts on.
+export const WEB_SOURCES = [
+  { id: "wikipedia", name: "Wikipedia", what: "background and definitions", hosts: [wikiHost("en"), wikiHost("nl")] },
+  { id: "eurostat", name: "Statistics Explained", what: "Eurostat definitions", hosts: [EXPLAINED_HOST] },
+  { id: "wikidata", name: "Wikidata", what: "single facts", hosts: [WIKIDATA_HOST] },
+  { id: "crossref", name: "Crossref", what: "publications", hosts: [CROSSREF_HOST] },
+  { id: "datacite", name: "DataCite", what: "datasets and software", hosts: [DATACITE_HOST] },
+  { id: "doaj", name: "DOAJ", what: "open access articles", hosts: [DOAJ_HOST] },
+];
+export const WEB_HOSTS = WEB_SOURCES.flatMap((s) => s.hosts);
+// The fixed sources and the installation's own search engine, if it has one.
+export function webSources(template) {
+  const host = customUrl(template, "x") ? hostOf(template) : "";
+  return [...WEB_SOURCES, ...(host ? [{ id: "engine", name: "Search engine of this website", what: host, hosts: [host] }] : [])];
+}
+// "Eurostat" or "statistics explained" -> its source; undefined when none matches.
+export function findWebSource(sources, words) {
+  const w = String(words ?? "").trim().toLowerCase();
+  return w ? sources.find((s) => s.id === w || s.name.toLowerCase() === w) ?? sources.find((s) => s.name.toLowerCase().includes(w)) : undefined;
+}
 
 const clip = (s, n) => { const t = String(s ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 export function wikiUrl({ query, lang = "en", max = 3 }) {
@@ -133,9 +153,10 @@ export function crossrefWork(json, doi) {
 }
 // DataCite registers the DOIs of datasets, software and reports (Zenodo, 4TU, DANS), without checking their content.
 export const dataciteDoiUrl = (doi) => `https://${DATACITE_HOST}/dois/${encodeURIComponent(doi)}`;
-export function dataciteWork(json, doi) {
+// asked: whether Crossref was asked too (it can be switched off).
+export function dataciteWork(json, doi, asked = true) {
   const a = json?.data?.attributes;
-  if (!a) return { found: false, text: `Neither Crossref nor DataCite has DOI ${doi}, so the reference may be wrong. A few publishers register their DOIs elsewhere.`, results: [] };
+  if (!a) return { found: false, text: asked ? `Neither Crossref nor DataCite has DOI ${doi}, so the reference may be wrong. A few publishers register their DOIs elsewhere.` : `DataCite does not have DOI ${doi}. Crossref, where most papers are registered, is switched off in Settings, so this does not show that the reference is wrong.`, results: [] };
   const who = (a.creators ?? []).map((c) => c.familyName ?? c.name).filter(Boolean);
   const p = { title: clip(plain(a.titles?.[0]?.title ?? "(no title)"), 140), authors: clip(who.length > 2 ? `${who[0]} et al.` : who.join(" and "), 80), journal: clip(typeof a.publisher === "string" ? a.publisher : a.publisher?.name, 60),
     kind: String(a.types?.resourceTypeGeneral ?? "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(), date: String(a.publicationYear ?? ""), url: `https://doi.org/${a.doi ?? doi}` };

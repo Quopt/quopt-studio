@@ -98,6 +98,8 @@ export const AGENT_INTENTS = [
   { id: "check_paper", kind: "tool", description: "Scientific publications on the internet: check whether a paper, dataset or software exists by its doi (Crossref, DataCite), or search articles by words in English (DOAJ, open access journals; all: also the other journals, slow); a hit says that it exists, not that it is right; says so when web search is off in Settings", params: { doi: S, words: S, max: I, all: B }, required: [] },
   { id: "web_search", kind: "tool", description: "Search the web with the search engine this installation set up: title, short text and link; only when web search is on and the installation has one", params: { query: S }, required: ["query"] },
   { id: "set_web_search", kind: "tool", description: "Turn web search for the assistant on or off (Settings): on, the search words of a question may go to Wikipedia, Eurostat, Wikidata, Crossref, DataCite, DOAJ and the installation's search engine; works after a reload", params: { on: B } },
+  { id: "set_web_source", kind: "tool", description: "Switch one source of web search on or off (Settings): Wikipedia, Statistics Explained (Eurostat), Wikidata, Crossref, DataCite, DOAJ or the installation's search engine; a source that is off is never asked", params: { source: S, on: B }, required: ["source"] },
+  { id: "list_web_sources", kind: "tool", description: "Which internet sources web search may ask (Wikipedia, Eurostat, Wikidata, Crossref, DataCite, DOAJ), what each gives and whether it is on or off", params: {} },
 ];
 
 // Per intent: category, kind, loop, sizes, via, status. Intents that are not
@@ -170,7 +172,7 @@ export const META = {
   save_model: tool("Model", "W"), export_notebook: tool("Notebook", "W"), undo: tool("App and help", "W"), redo: tool("App and help", "W"),
   find_recipes: tool("Pipeline and steps", "L"), open_recipe_catalogue: tool("Pipeline and steps", "U"), read_recipe: tool("Pipeline and steps", "L"), read_recipe_state: tool("Pipeline and steps", "L"),
   start_recipe: tool("Pipeline and steps", "U"), answer_recipe_question: tool("Pipeline and steps", "R"), build_recipe: tool("Pipeline and steps", "W"), rerun_recipe: tool("Pipeline and steps", "U"),
-  search_reference: tool("Web search", "L"), look_up_term: tool("Web search", "L"), check_fact: tool("Web search", "L"), check_paper: tool("Web search", "L"), web_search: tool("Web search", "L"), set_web_search: m("Web search", "U"),
+  search_reference: tool("Web search", "L"), look_up_term: tool("Web search", "L"), check_fact: tool("Web search", "L"), check_paper: tool("Web search", "L"), web_search: tool("Web search", "L"), set_web_search: m("Web search", "U"), set_web_source: m("Web search", "U"), list_web_sources: tool("Web search", "L"),
 };
 
 // The loop's control steps: not intents (they have no handler), but part of the catalogue.

@@ -940,6 +940,7 @@ body.dark .card2 .cout.bad{color:#ff9a9a}body.dark .card2 .cout.wait{color:#f3cf
 .varlist{margin:0;padding-left:18px}
 /* Data hosts in Settings and the download/drop buttons (A9b) */
 .hostlist{margin:0;padding-left:16px}
+.websources{list-style:none;margin:0;padding-left:22px;display:flex;flex-direction:column;gap:4px}
 .hostadd{display:flex;gap:6px}
 .btnlike{display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);color:inherit;text-decoration:none;cursor:pointer;font:inherit}
 /* The Add data wizard (A9c) */
