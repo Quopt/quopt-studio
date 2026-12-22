@@ -18,11 +18,32 @@
 // (support address, company registration, where the source code is) come from
 // SITE in config.js, which a hosted site overrides with site.json (A26).
 import { MINIMUM, WEBGPU_FROM } from "./support.js";
+import { CBS_BASE } from "./cbs.js";
+import { PROFILES } from "./sdmx.js";
+import { JSONSTAT_OFFICES, canChoose } from "./jsonstat.js";
+import { GDELT_HOST, WEB_HOSTS, customUrl, hostOf } from "./web-search.js";
 
 export const EXPERIMENTAL = "Quopt Studio is experimental software. Results can be wrong: check every number that matters against another source or method before you use it.";
 
 const NAMES = { chrome: "Chrome", edge: "Edge", firefox: "Firefox", safari: "Safari" };
 const missing = (v, what) => (v ? v : `(${what}: not filled in yet)`);
+
+/** Every outside service the app itself can ask, for Help › Privacy: {name, host, sent}.
+ *  The statistical offices come from their registries (sdmx.js, jsonstat.js), so an office
+ *  added there is listed by itself. A service with a module of its own gets a line here;
+ *  help.test.mjs fails when a host of data/trusted_hosts.json is not in this list. */
+export function outsideServices(site = {}) {
+  const data = "Table and selection", search = "Table and selection; search words", web = "Search words, only with web search on";
+  const engine = customUrl(site.webSearch, "x") ? hostOf(site.webSearch) : "";
+  return [
+    { name: "Statistics Netherlands (CBS)", host: hostOf(CBS_BASE), sent: search },
+    ...Object.values(PROFILES).map((o) => ({ name: o.name, host: hostOf(o.base), sent: data })),
+    ...Object.entries(JSONSTAT_OFFICES).map(([id, o]) => ({ name: o.name, host: hostOf(o.base), sent: canChoose(id) ? search : "Table" })),
+    { name: "GDELT (news)", host: GDELT_HOST, sent: `${web}; country and period if used` },
+    { name: "Wikipedia", host: WEB_HOSTS.filter((h) => h !== GDELT_HOST).join(", "), sent: web },
+    ...(engine ? [{ name: "The search engine of this website", host: engine, sent: web }] : []),
+  ];
+}
 
 /** The topics: id, title, words a question may use, and a function that writes the Markdown. */
 // The maker of the software; the operator of a website (SITE.owner, site.json) may be someone else.
@@ -100,7 +121,18 @@ When the app starts, it checks this browser and says what is missing; ask "read 
 
 **What is stored on your computer.** Settings, unsaved work, the last results and downloaded public data are kept in your browser's storage (localStorage and the origin private file system) so you can continue later. You can remove them with your browser's *Clear site data*.
 
-**What leaves your computer.** Requests for the app itself go to this website; requests for public statistics go straight to the statistical office you chose (for example CBS, Eurostat, OECD), which sees your IP address as with any website. The language model's files come from this website too (they are not fetched from Hugging Face or anyone else), are kept in your browser and then run on your GPU; your questions are not sent anywhere.
+**What leaves your computer.** Requests for the app itself go to this website. The language model's files come from this website too (they are not fetched from Hugging Face or anyone else), are kept in your browser and then run on your GPU, so the model reads your questions on your own computer. Search words can leave it, and they can be words from your question:
+
+- **Web search** is off until you turn it on in Settings. When it is on, the assistant may send search words to the web search services in the list below.
+- **Searching for a table** at some statistical offices sends the search words to that office, also when web search is off.
+
+**The services the app can ask.** Your browser asks them directly, so each one sees your IP address, as with any website. A statistical office is asked when you look for or add its data, or run a model that uses it.
+
+| Service | Address | What is sent |
+|---|---|---|
+${outsideServices(s).map((x) => `| ${x.name} | ${x.host} | ${x.sent} |`).join("\n")}
+
+A model, or you, can also name a data source at another web address. Your browser fetches it only if you added that host under *Settings › Data hosts*; that host then sees the address asked for and your IP address.
 
 **Server logs.** The web server that serves the app keeps access logs (the IP address without its last part, the time and the requested file) for security and to keep the site running, for ${s.logDays} days, after which they are deleted. They are not shared or used for profiles.
 

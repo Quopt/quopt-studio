@@ -50,6 +50,7 @@ The first public version. Quopt Studio is experimental: check every number that 
 - **Web search, if you want it:** in Settings, off by default. When on, the assistant (M and L) may look up news of a period (GDELT) and background on Wikipedia, and an installation can add its own search engine. Every answer that used the web says so and lists its sources; when it is off, no question leaves your computer.
 - **Load assistant at start:** in Settings, on by default. When the weights of your size are already on this computer and no other tab uses the GPU, the language model loads in the background after the page opens, so the first question does not wait. Nothing is downloaded at start.
 - **Longer conversations fit:** the assistant counts what it sends to the language model, shortens older answers and long tables to fit, and keeps room for the answer, so a long session no longer runs out of context.
+- **Privacy says what is sent where:** Help › Privacy lists every outside service the app can ask and what each one receives, and says when search words leave your computer: with web search on, and when you search the tables of some statistical offices.
 - **Help:** Support explains community support and what to do with a support contract; the Terms of use cover personal data (GDPR), warranty and liability; Privacy says the language model comes from this website.
 - **Help:** getting started, keyboard shortcuts, system requirements, privacy, terms, source code.
 - **Accessibility:** keyboard use throughout, text mode for screen readers, tested with axe and NVDA.

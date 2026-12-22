@@ -14,8 +14,10 @@
 // Help and the legal pages (A28, A35): every topic has text, questions find
 // the right topic, site facts are filled in and empty ones say so.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { TOPICS, topicOf, helpTopicFor, helpText, EXPERIMENTAL } from "../help.js";
 import { SITE, APP_VERSION } from "../../config.js";
+import { WEB_HOSTS } from "../web-search.js";
 
 const site = { ...SITE, version: APP_VERSION };
 const want = ["about", "start", "edit", "keys", "faq", "requirements", "privacy", "terms", "imprint", "source", "licences", "changes", "support"];
@@ -35,4 +37,11 @@ const asks = { "What are the system requirements?": "requirements", "Does it run
 for (const [q, id] of Object.entries(asks)) assert.equal(helpTopicFor(q)?.id, id, q);
 for (const q of ["What is the mean of income?", "Why does the queue grow?", "Run the model", "Which group is highest and lowest?", "Compare the scenarios with the base", "Does the data support the claim?"])
   assert.equal(helpTopicFor(q), null, q);
+// Privacy names every service the app can ask, and does not promise more than is true (owner, 2026-12-22).
+const privacy = helpText("privacy", { ...site, webSearch: "" });
+const trusted = JSON.parse(readFileSync(new URL("../../data/trusted_hosts.json", import.meta.url), "utf8")).hosts;
+for (const h of [...trusted, ...WEB_HOSTS]) assert.ok(privacy.includes(h), `Help › Privacy does not name ${h}: add it to outsideServices in help.js`);
+assert.ok(!/questions are not sent anywhere/.test(privacy) && /Web search\*\* is off until you turn it on/.test(privacy));
+assert.ok(!privacy.includes("search engine of this website"), "no own search engine: not listed");
+assert.ok(helpText("privacy", { ...site, webSearch: "https://search.example.org/search?q={q}" }).includes("| search.example.org |"), "the installation's own search engine is listed");
 console.log("help tests passed");
