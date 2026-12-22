@@ -1346,8 +1346,12 @@ function nameLoops(loopNames) {
   log("INFO", "assistant", `loop(s) named: ${Object.values(add).map((n) => `“${n}”`).join(", ")}`);
   return Object.values(add);
 }
-async function askWhy(q, c, plan) {
+// obj: the chart the question is about. When it compares scenarios, the answer says
+// what each does to it next to the causes (owner, 2026-12-22); at most four.
+async function askWhy(q, c, plan, obj = null) {
   if (plan.none) { c.text = plan.none; S.aliasAsk = { q, at: Date.now() }; return; }
+  const shown = obj?.type === "chart" ? chartRunFacts(obj) : null;
+  const compared = shown?.notes.filter((n) => n.startsWith("In scenario “")).slice(0, 4) ?? [];
   learnFrom(q, plan);
   noteUse(plan.target.name, plan.target.title);
   snapshot("analysis");
@@ -1362,7 +1366,7 @@ async function askWhy(q, c, plan) {
   const tab = S.results.analysis?.tables?.["why.text"];
   if (!tab) { c.text = "The why-analysis failed; see the log and the pipeline of this answer."; return; }
   c.chain = tab.rows.map((r) => String(r[0]));
-  c.text = `The model computed which inputs changed ${plan.target.title} most (analysis “${plan.pipeline.title}”; every number is in the pipeline of this answer).`;
+  c.text = `The model computed which inputs changed ${plan.target.title} most (analysis “${plan.pipeline.title}”; every number is in the pipeline of this answer).${compared.length ? ` What the chart shows: ${[shown.text, ...compared].join(" ")}` : ""}`;
   const size = modelForSize(S.size, assistant.gpuInfo ?? {}).size;
   if (!(assistant.gpuInfo?.ok) || TIER[size] < 2) { c.notes = ["From size S the language model also tells these causes as a short story; from M it can also look at feedback loops itself."]; return; }
   const onText = (x) => cellStatus(c, x ? `${x.slice(-160)}` : "The language model is writing…");
@@ -2286,7 +2290,7 @@ async function ask(q, obj = null) {
     const whyVar = obj?.type === "chart" && !rawChart && canExplain() && ((isDefault && !sdWhy()) || WHY_RE.test(q)) ? [obj.variable, ...(obj.variables ?? [])].find((v) => v && whyLabels().some((l) => l.name === v)) : null;
     const plan = whyVar ? whyPlan(q, whyVar) : obj ? null : whyPlan(q);
     if (plan) {
-      await askWhy(q, c, plan);
+      await askWhy(q, c, plan, obj);
       if (c.chain || plan.none || obj?.type !== "chart") return;
       Object.assign(c, { errors: null, text: null }); // no causes computed (the log says why): the chart still answers from its own figures
     }
