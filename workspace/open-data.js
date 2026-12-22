@@ -51,7 +51,7 @@ export const OPEN_SOURCES = {
   USGS: { ...US, name: "USGS earthquakes", kind: "usgs", search: "list", base: "https://earthquake.usgs.gov/fdsnws/event/1", attribution: "Source: U.S. Geological Survey", example: "earthquakes" },
   TREASURY: { ...US, name: "US Treasury Fiscal Data", kind: "treasury", search: "live", base: "https://api.fiscaldata.treasury.gov/services", attribution: "Source: U.S. Treasury, Fiscal Data", example: "debt, interest rates" },
   NYFED: { ...US, licence: "Free use with the source named", name: "New York Fed reference rates", kind: "nyfed", search: "list", base: "https://markets.newyorkfed.org/api/rates", attribution: "Source: Federal Reserve Bank of New York, subject to the Terms of Use at newyorkfed.org. The New York Fed is not responsible for this publication and does not endorse it. SOFR and BGCR are calculated with data of DTCC Solutions, which has no liability for them", example: "SOFR" },
-  BLS: { ...US, name: "US Bureau of Labor Statistics", kind: "bls", search: "list", base: "https://api.bls.gov/publicAPI/v1/timeseries/data", attribution: "Source: U.S. Bureau of Labor Statistics", example: "unemployment, or a series id such as LNS14000000", notes: ["At most 25 questions a day from one network address; ten years take one question."] },
+  BLS: { ...US, name: "US Bureau of Labor Statistics", kind: "bls", search: "list", base: "https://api.bls.gov/publicAPI/v2/timeseries/data", attribution: "Source: U.S. Bureau of Labor Statistics", example: "unemployment, or a series id such as LNS14000000", notes: ["At most 25 questions a day from one network address; ten years take one question."] },
   CDC: { ...US, name: "US CDC (health)", kind: "socrata", search: "live", base: "https://data.cdc.gov", hosts: ["data.cdc.gov", "api.us.socrata.com"], licence: "Per dataset", attribution: "Source: Centers for Disease Control and Prevention", example: "life expectancy", portal: true },
   QATAR: { name: "Qatar Open Data", kind: "ods", search: "live", base: "https://www.data.gov.qa/api/explore/v2.1/catalog/datasets", licence: "Per dataset", attribution: "Source: Qatar Open Data Portal (National Planning Council)", example: "population", portal: true },
   DATAGOVIL: { name: "Israel open data (data.gov.il)", kind: "ckan", search: "live", base: "https://data.gov.il/api/3/action", licence: "Per dataset", attribution: "Source: data.gov.il", example: "Hebrew words, such as אוכלוסייה", portal: true },
@@ -453,6 +453,7 @@ const KINDS = {
     },
     async version(o, ref, io) { return (await io.json(`${o.base}/${NYFED[ref.table][0]}/${ref.table}/last/1.json`)).refRates?.[0]?.effectiveDate ?? null; },
   },
+  // Version 2 of its interface, without a key: version 1 leaves out the years that are asked and gives the last three.
   bls: {
     list: BLS,
     table: async (o, id) => { need(/^[A-Z0-9_#-]{8,30}$/.test(id), `'${id}' is no series of the BLS (such as LNS14000000)`); return { title: BLS[id] ?? `BLS series ${id}`, vars: [free("start", "From (year)", { default: String(year() - 9) }), free("end", "Up to (year)", { default: String(year()) })] }; },
@@ -485,7 +486,7 @@ const KINDS = {
       const v = await this.view(o, ref.table, io), cols = this.columns(v).map((c) => c.fieldName);
       needOpen(v.license?.name, v.name);
       for (const k of Object.keys(ref.filter ?? {})) need(cols.includes(k), `this dataset has no column '${k}'; it has ${cols.join(", ")}`);
-      const where = Object.entries(ref.filter ?? {}).map(([k, x]) => `${k} in(${x.map(q$).join(",")})`).join(" AND ");
+      const where = Object.entries(ref.filter ?? {}).map(([k, x]) => `\`${k}\` in(${x.map(q$).join(",")})`).join(" AND "); // quoted: a column may be named group
       const got = await pages(50000, async (at) => ({ items: await io.json(`${o.base}/resource/${ref.table}.json?$limit=50000&$offset=${at}&$order=:id${where ? `&$where=${enc(where)}` : ""}`) }));
       return { ...fromRecords(got, cols), version: v.rowsUpdatedAt ? String(v.rowsUpdatedAt) : null };
     },

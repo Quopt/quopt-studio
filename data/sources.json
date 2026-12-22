@@ -625,7 +625,7 @@
    "coverage": "United States: work, wages, prices",
    "frequency": "monthly to yearly",
    "home": "https://www.bls.gov",
-   "api": "https://api.bls.gov/publicAPI/v1/timeseries/data",
+   "api": "https://api.bls.gov/publicAPI/v2/timeseries/data",
    "notes": "At most 25 questions a day from one network address.",
    "adapter": "opendata:BLS"
   },
