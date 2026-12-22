@@ -1,0 +1,64 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "find_segments",
+  "version": 1,
+  "title": "Find groups that are alike",
+  "goal": "Let the numbers decide which rows belong together (clusters), and see what is typical for each group.",
+  "group": "Compare and explain",
+  "words": ["cluster", "clusters", "clustering", "segments", "alike", "groups that are alike", "similar customers", "segmentation", "clusteren", "op elkaar lijken", "soortgelijke", "groepen vinden", "typen klanten"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "data",
+      "title": "Your data",
+      "columns": [
+        { "role": "label", "title": "Name of a row", "optional": true, "hints": ["id", "name", "nr", "number", "code", "key", "naam", "nummer"] },
+        { "role": "features", "title": "Numbers that decide the groups", "many": true, "default_all": true, "model_input": true, "last": true, "type": "number" }
+      ]
+    }
+  ],
+  "options": [{ "id": "k", "title": "Number of groups (0: the app chooses)", "type": "number", "default": 0, "min": 0, "max": 20 }, { "id": "export", "title": "Export the result to Excel", "type": "yesno", "default": false }],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which data?", "card": { "in": "Your tables.", "does": "You choose the table with one row per customer, region or product.", "out": "{data:data}." } },
+    {
+      "type": "ask",
+      "ask": "roles",
+      "title": "Which numbers?",
+      "card": { "in": "The number columns of {data:data}.", "does": "Rows are alike when these numbers are alike. All numbers count equally, whatever their unit.", "out": "{col:data.features}." }
+    },
+    { "type": "ask", "ask": "options", "options": ["k", "export"], "title": "How many groups?", "card": { "in": "The numbers.", "does": "With 0 the app tries several and takes the clearest division.", "out": "{opt:k} groups." } },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds a step that makes the groups, their average numbers and a chart of their size.", "out": "Every row with its group." },
+      "pipeline": [
+        {
+          "id": "clusters",
+          "module": "ml.cluster",
+          "title": "Find the groups",
+          "inputs": { "data": "@data" },
+          "params": { "features": "{col:data.features}", "method": "kmeans", "k": "{opt:k}", "standardise": true, "into": "group_number" }
+        },
+        { "id": "profiles_table", "module": "viz.table", "title": "What is typical for each group", "inputs": { "data": "clusters.profiles" }, "params": {} },
+        { "id": "sizes", "module": "data.filter", "title": "The groups without the total", "inputs": { "data": "clusters.profiles" }, "params": { "where": [{ "column": "cluster", "op": "!=", "value": "all" }] } },
+        { "id": "size_chart", "module": "viz.chart", "title": "Rows per group", "inputs": { "data": "sizes.data" }, "params": { "x": "cluster", "type": "column", "primary": ["n"], "title": "Rows per group" } },
+        { "id": "choice_table", "module": "viz.table", "title": "How the number of groups was chosen", "inputs": { "data": "clusters.choice" }, "params": {} },
+        { "id": "rows_table", "module": "viz.table", "title": "Every row with its group", "inputs": { "data": "clusters.data" }, "params": { "max_rows": 500 } },
+        {
+          "id": "export_groups",
+          "module": "out.export",
+          "title": "Export the rows with their group",
+          "if": "opt:export",
+          "inputs": { "data": "clusters.data" },
+          "params": { "format": "xlsx", "filename": "groups", "sheet": "Groups" }
+        }
+      ]
+    },
+    {
+      "type": "run",
+      "title": "Run and look at the result",
+      "card": { "in": "{data:data}.", "does": "Runs the pipeline. Give the groups a name yourself: look at what is high and low in each.", "out": "{rows:sizes.data} groups." }
+    }
+  ]
+}

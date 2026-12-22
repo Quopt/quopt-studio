@@ -1,0 +1,97 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "what_drives",
+  "version": 1,
+  "title": "What drives an outcome?",
+  "goal": "See which columns go together with an outcome (a number, or yes or no), how strongly, and in which direction, with a regression.",
+  "group": "Compare and explain",
+  "words": ["what drives", "drivers", "influence", "effect of", "regression", "factors", "explain an outcome", "predictors", "wat bepaalt", "invloed", "oorzaken", "regressie", "factoren", "verband", "samenhang"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "data",
+      "title": "Your data",
+      "columns": [
+        { "role": "outcome", "title": "Outcome to explain", "hints": ["outcome", "result", "score", "satisfaction", "churn", "churned", "price", "target", "sales", "revenue", "uitkomst", "resultaat", "tevredenheid", "prijs", "omzet"] },
+        { "role": "features", "title": "Possible drivers", "many": true, "default_all": true, "model_input": true, "last": true }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "id": "kind",
+      "title": "What is the outcome?",
+      "type": "choice",
+      "default": "number",
+      "choices": [{ "value": "number", "title": "A number" }, { "value": "yesno", "title": "Yes or no (one value against the rest)" }],
+      "guess": { "of": "data.outcome", "rules": [{ "max_distinct": 2, "value": "yesno" }, { "type": "number", "value": "number" }, { "value": "yesno" }] }
+    },
+    { "id": "event", "title": "Explain why it is", "type": "value", "of": "data.outcome", "pick": "positive", "positive": ["ja", "j", "waar", "churned", "left", "cancelled", "bought", "opgezegd", "vertrokken", "gekocht"] },
+    { "id": "forest", "title": "Also rank the drivers with a model that finds bends and combinations", "type": "yesno", "default": true }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which data?", "card": { "in": "Your tables.", "does": "You choose the table with one row per person, sale or measurement.", "out": "{data:data}." } },
+    {
+      "type": "ask",
+      "ask": "roles",
+      "title": "Which outcome, which drivers?",
+      "card": { "in": "The columns of {data:data}.", "does": "You choose the outcome and what may drive it. Leave out columns that are only known after the outcome.", "out": "{col:data.outcome} from {col:data.features}." }
+    },
+    { "type": "ask", "ask": "options", "options": ["kind", "forest"], "title": "What kind of outcome?", "card": { "in": "{col:data.outcome}.", "does": "The app looks at the values and proposes the kind.", "out": "{opt:kind}." } },
+    {
+      "type": "ask",
+      "ask": "options",
+      "options": ["event"],
+      "if": "opt:kind=yesno",
+      "title": "Which value do you want to explain?",
+      "card": { "in": "The values of {col:data.outcome}.", "does": "The model explains the chance of this value against the rest.", "out": "{opt:event}." }
+    },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds a regression with all drivers at once, so that each effect is that of the driver itself with the others the same.", "out": "The effect of every driver, how sure it is and how well the model fits." },
+      "pipeline": [
+        {
+          "id": "regression",
+          "module": "stats.linear_regression",
+          "title": "Effect of every driver",
+          "if": "opt:kind=number",
+          "inputs": { "data": "@data" },
+          "params": { "dependent": "{col:data.outcome}", "predictors": "{col:data.features}" }
+        },
+        {
+          "id": "logistic",
+          "module": "stats.logistic_regression",
+          "title": "Effect of every driver",
+          "if": "opt:kind=yesno",
+          "inputs": { "data": "@data" },
+          "params": { "outcome": "{col:data.outcome}", "event": "{opt:event}", "predictors": "{col:data.features}", "marginal_effects": "average" }
+        },
+        { "id": "effects_table", "module": "viz.table", "title": "The effect of every driver", "inputs": { "data": "regression.coefficients|logistic.coefficients" }, "params": { "max_rows": 500 } },
+        { "id": "fit_table", "module": "viz.table", "title": "How well it fits", "inputs": { "data": "regression.fit|logistic.fit" }, "params": {} },
+        { "id": "chance_table", "module": "viz.table", "title": "Change of the chance per driver", "inputs": { "data": "logistic.marginal_effects" }, "params": { "max_rows": 500 } },
+        {
+          "id": "forest",
+          "module": "ml.train",
+          "title": "A model that finds bends and combinations",
+          "if": "opt:forest",
+          "inputs": { "data": "@data" },
+          "params": { "target": "{col:data.outcome}", "features": "{col:data.features}", "algorithm": "forest" }
+        },
+        {
+          "id": "importance_chart",
+          "module": "viz.chart",
+          "title": "How much each driver matters",
+          "inputs": { "data": "forest.importance" },
+          "params": { "x": "feature", "type": "bar", "primary": ["importance"], "title": "How much each driver matters for {col:data.outcome}" }
+        }
+      ]
+    },
+    {
+      "type": "run",
+      "title": "Run and look at the result",
+      "card": { "in": "{data:data}.", "does": "Runs the pipeline. Going together is not the same as causing: a driver may stand for something that is not in the data.", "out": "{rows:effects_table.table} effects, each with its p-value." }
+    }
+  ]
+}

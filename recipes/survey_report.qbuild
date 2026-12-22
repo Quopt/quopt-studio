@@ -1,0 +1,127 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "survey_report",
+  "version": 1,
+  "title": "Report a survey",
+  "goal": "The answers per question in percentages, in total and per group of respondents, weighted if you want.",
+  "group": "Surveys, tests and processes",
+  "words": ["survey", "questionnaire", "poll", "respondents", "answers", "percentages per question", "likert", "enquete", "enquête", "vragenlijst", "respondenten", "antwoorden", "steekproef", "peiling"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "data",
+      "title": "Answers, one row per respondent",
+      "columns": [
+        { "role": "respondent", "title": "Number of the respondent", "optional": true, "key": true, "hints": ["respondent", "respondent id", "id", "nr", "number"] },
+        { "role": "weight", "title": "Weight", "optional": true, "type": "number", "hints": ["weight", "weging", "gewicht", "wgt"] },
+        { "role": "group", "title": "Split by", "optional": true, "distinct": [2, 12], "hints": ["age group", "age", "gender", "sex", "education", "region", "leeftijd", "leeftijdsgroep", "geslacht", "opleiding", "regio", "group", "segment"] },
+        { "role": "questions", "title": "Questions", "many": true, "default_all": true, "last": true, "distinct": [2, 12] }
+      ]
+    }
+  ],
+  "options": [{ "id": "scale", "title": "The answers are numbers on a scale: give the average too", "type": "yesno", "default": false }, { "id": "export", "title": "Export the result to Excel", "type": "yesno", "default": false }],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which survey?", "card": { "in": "Your tables.", "does": "You choose the table with a row per respondent and a column per question.", "out": "{data:data}." } },
+    {
+      "type": "ask",
+      "ask": "roles",
+      "title": "Which questions?",
+      "card": { "in": "The columns of {data:data}.", "does": "You choose the questions, and if you want a group to split by (such as age) and a weight that makes the sample look like the population.", "out": "{col:data.questions}." }
+    },
+    {
+      "type": "ask",
+      "ask": "options",
+      "options": ["scale", "export"],
+      "title": "What do you want to see?",
+      "card": { "in": "The answers.", "does": "For scores such as 1 to 5 the average is useful too.", "out": "Averages: {opt:scale}." }
+    },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds steps that put all questions under each other and work out the percentages.", "out": "A table and a chart with a bar per question." },
+      "pipeline": [
+        {
+          "id": "answers",
+          "module": "data.unpivot",
+          "title": "All questions under each other",
+          "inputs": { "data": "@data" },
+          "params": {
+            "keep": [{ "if": "has:data.group", "$each": "{col:data.group}", "do": "{item}" }, { "if": "has:data.weight", "$each": "{col:data.weight}", "do": "{item}" }],
+            "columns": "{col:data.questions}",
+            "key_name": "question",
+            "value_name": "answer",
+            "drop_missing": true
+          }
+        },
+        {
+          "id": "percentages",
+          "module": "stats.crosstab",
+          "title": "Percentages per question",
+          "if": "!has:data.weight",
+          "inputs": { "data": "answers.data" },
+          "params": { "rows": "question", "columns": "answer", "show": "row_percent" }
+        },
+        {
+          "id": "percentages_w",
+          "module": "stats.crosstab",
+          "title": "Percentages per question (weighted)",
+          "if": "has:data.weight",
+          "inputs": { "data": "answers.data" },
+          "params": { "rows": "question", "columns": "answer", "show": "row_percent", "weight": "{col:data.weight}" }
+        },
+        { "id": "percentages_table", "module": "viz.table", "title": "% of the respondents per answer", "inputs": { "data": "percentages.table|percentages_w.table" }, "params": { "max_rows": 200 } },
+        { "id": "one_each", "module": "data.compute", "title": "Every respondent counts once", "if": "!has:data.weight", "inputs": { "data": "answers.data" }, "params": { "name": "counts_for", "expr": "1" } },
+        {
+          "id": "weighted",
+          "module": "data.compute",
+          "title": "Every respondent counts with the weight",
+          "if": "has:data.weight",
+          "inputs": { "data": "answers.data" },
+          "params": { "name": "counts_for", "expr": "{expr:data.weight}" }
+        },
+        {
+          "id": "for_chart",
+          "module": "data.pivot",
+          "title": "A column per answer",
+          "inputs": { "data": "one_each.data|weighted.data" },
+          "params": { "rows": ["question"], "key": "answer", "values": "counts_for", "fn": "sum", "percent": "row" }
+        },
+        {
+          "id": "questions_chart",
+          "module": "viz.chart",
+          "title": "Answers per question",
+          "inputs": { "data": "for_chart.data" },
+          "params": { "x": "question", "type": "stacked_bar", "primary": [], "title": "Share of the respondents per answer (1 is everyone)" }
+        },
+        {
+          "id": "by_group",
+          "module": "data.pivot",
+          "title": "Shares per group",
+          "if": "has:data.group",
+          "inputs": { "data": "one_each.data|weighted.data" },
+          "params": { "rows": ["question", "{col:data.group}"], "key": "answer", "values": "counts_for", "fn": "sum", "percent": "row" }
+        },
+        { "id": "by_group_table", "module": "viz.table", "title": "Share per answer, by {col:data.group} (1 is everyone)", "inputs": { "data": "by_group.data" }, "params": { "max_rows": 500 } },
+        { "id": "scores", "module": "data.compute", "title": "Answers as numbers", "if": "opt:scale", "inputs": { "data": "one_each.data|weighted.data" }, "params": { "name": "score", "expr": "number(answer)" } },
+        {
+          "id": "averages",
+          "module": "stats.aggregate",
+          "title": "Average per question",
+          "inputs": { "data": "scores.data" },
+          "params": { "group_by": ["question", { "if": "has:data.group", "$each": "{col:data.group}", "do": "{item}" }], "aggregates": [{ "fn": "mean", "column": "score", "name": "average" }], "weight": "counts_for" }
+        },
+        { "id": "averages_table", "module": "viz.table", "title": "Average per question", "inputs": { "data": "averages.data" }, "params": { "max_rows": 200 } },
+        {
+          "id": "export_survey",
+          "module": "out.export",
+          "title": "Export the percentages",
+          "if": "opt:export",
+          "inputs": { "data": "percentages.table|percentages_w.table" },
+          "params": { "format": "xlsx", "filename": "survey", "sheet": "Survey" }
+        }
+      ]
+    },
+    { "type": "run", "title": "Run and look at the result", "card": { "in": "{data:data}.", "does": "Runs the pipeline. Small groups give uncertain percentages.", "out": "{rows:answers.data} answers." } }
+  ]
+}

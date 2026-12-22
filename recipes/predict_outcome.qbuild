@@ -1,0 +1,103 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "predict_outcome",
+  "version": 1,
+  "title": "Predict who or what",
+  "goal": "Learn from rows with a known outcome (left or stayed, sold for how much) and predict it for the rows where it is not known yet.",
+  "group": "Predict",
+  "words": ["predict", "prediction", "who will", "churn", "leave", "machine learning", "classify", "probability", "voorspellen wie", "opzeggen", "vertrekken", "kans op", "churn voorspellen", "classificeren", "schatten"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "data",
+      "title": "Rows with a known outcome",
+      "columns": [
+        { "role": "target", "title": "Outcome to predict", "hints": ["churn", "churned", "left", "outcome", "target", "bought", "result", "label", "price", "opgezegd", "vertrokken", "gekocht", "uitkomst", "prijs"] },
+        { "role": "label", "title": "Name or number of a row", "optional": true, "hints": ["id", "name", "nr", "number", "code", "key", "naam", "nummer"] },
+        { "role": "features", "title": "Predict it from", "many": true, "default_all": true, "model_input": true, "last": true }
+      ]
+    },
+    { "role": "new", "title": "New rows to predict", "optional": true, "any_columns": true, "same_columns_as": "data" }
+  ],
+  "options": [
+    {
+      "id": "algorithm",
+      "title": "Method",
+      "type": "choice",
+      "default": "forest",
+      "choices": [
+        { "value": "forest", "title": "Many decision trees (a good start)" },
+        { "value": "boosting", "title": "Trees that correct each other" },
+        { "value": "linear", "title": "A straight-line model (easy to explain)" },
+        { "value": "tree", "title": "One decision tree (easy to draw)" }
+      ]
+    },
+    { "id": "test", "title": "Part of the rows kept apart to test (0.1 to 0.5)", "type": "number", "default": 0.25, "min": 0.1, "max": 0.5 },
+    { "id": "export", "title": "Export the result to Excel", "type": "yesno", "default": false }
+  ],
+  "steps": [
+    {
+      "type": "ask",
+      "ask": "data",
+      "title": "Which data?",
+      "card": { "in": "Your tables.", "does": "You choose the rows with a known outcome. Rows to predict may be in the same table, with an empty outcome, or in a second table with the same columns.", "out": "{data:data}." }
+    },
+    {
+      "type": "ask",
+      "ask": "roles",
+      "title": "Predict what, from what?",
+      "card": { "in": "The columns of {data:data}.", "does": "Leave out columns that are only known after the outcome: they make the test look too good.", "out": "{col:data.target} from {col:data.features}." }
+    },
+    {
+      "type": "ask",
+      "ask": "options",
+      "options": ["algorithm", "test", "export"],
+      "title": "Which method?",
+      "card": { "in": "The rows with a known outcome.", "does": "A part of the rows is kept apart: the model does not see them, so the test is honest.", "out": "{opt:algorithm}, tested on {opt:test} of the rows." }
+    },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds steps that train a model, test it on rows it did not see, say what it looks at, and predict the unknown outcomes.", "out": "Predictions with their probability and an honest score." },
+      "pipeline": [
+        { "id": "known", "module": "data.filter", "title": "Rows with a known outcome", "inputs": { "data": "@data" }, "params": { "where": [{ "column": "{col:data.target}", "op": "not_missing" }] } },
+        {
+          "id": "trained",
+          "module": "ml.train",
+          "title": "Train the model",
+          "inputs": { "data": "known.data" },
+          "params": { "target": "{col:data.target}", "features": "{col:data.features}", "algorithm": "{opt:algorithm}", "test_share": "{opt:test}" }
+        },
+        { "id": "score_table", "module": "viz.table", "title": "How good is it?", "inputs": { "data": "trained.metrics" }, "params": {} },
+        { "id": "unseen", "module": "data.filter", "title": "The rows it did not see", "inputs": { "data": "trained.predictions" }, "params": { "where": [{ "column": "split", "op": "==", "value": "test" }] } },
+        { "id": "tested", "module": "ml.evaluate", "title": "Right and wrong", "inputs": { "model": "trained.model", "data": "unseen.data" }, "params": {} },
+        { "id": "confusion_table", "module": "viz.table", "title": "Right and wrong", "inputs": { "data": "tested.confusion" }, "params": {} },
+        {
+          "id": "importance_chart",
+          "module": "viz.chart",
+          "title": "What it looks at",
+          "inputs": { "data": "trained.importance" },
+          "params": { "x": "feature", "type": "bar", "primary": ["importance"], "title": "What the prediction of {col:data.target} is based on" }
+        },
+        { "id": "unknown", "module": "data.filter", "title": "Rows without an outcome", "inputs": { "data": "@data" }, "params": { "where": [{ "column": "{col:data.target}", "op": "is_missing" }] } },
+        { "id": "predicted", "module": "ml.score", "title": "Predict them", "if": "!has:new", "inputs": { "model": "trained.model", "data": "unknown.data" }, "params": { "into": "prediction" } },
+        { "id": "predicted_new", "module": "ml.score", "title": "Predict the new rows", "if": "has:new", "inputs": { "model": "trained.model", "data": "@new" }, "params": { "into": "prediction" } },
+        { "id": "predicted_table", "module": "viz.table", "title": "The predictions", "inputs": { "data": "predicted_new.data|predicted.data" }, "params": { "max_rows": 500 } },
+        {
+          "id": "export_predictions",
+          "module": "out.export",
+          "title": "Export the predictions",
+          "if": "opt:export",
+          "inputs": { "data": "predicted_new.data|predicted.data" },
+          "params": { "format": "xlsx", "filename": "predictions", "sheet": "Predictions" }
+        }
+      ]
+    },
+    {
+      "type": "run",
+      "title": "Run and look at the result",
+      "card": { "in": "{data:data}.", "does": "Runs the pipeline. Trust the score on the test rows, not the one on the training rows.", "out": "{rows:known.data} rows to learn from." }
+    }
+  ]
+}

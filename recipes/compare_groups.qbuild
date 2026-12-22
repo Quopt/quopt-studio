@@ -1,0 +1,104 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "compare_groups",
+  "version": 1,
+  "title": "Compare groups",
+  "goal": "Is the difference between groups real or chance? Averages, a box plot and the test that fits.",
+  "group": "Compare and explain",
+  "words": ["compare groups", "difference between groups", "significant", "significance", "t-test", "t test", "anova", "average per group", "groepen vergelijken", "verschil tussen groepen", "significant verschil", "gemiddelde per groep"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "data",
+      "title": "Your data",
+      "columns": [
+        { "role": "value", "title": "Number to compare", "type": "number", "fallback": true, "hints": ["score", "result", "outcome", "duration", "time", "weight", "uitkomst", "resultaat", "amount", "revenue", "total", "sales", "value", "price", "turnover", "bedrag", "omzet", "totaal", "prijs"] },
+        { "role": "group", "title": "Groups", "distinct": [2, 30], "fallback": true, "type": "text", "hints": ["group", "category", "type", "region", "department", "segment", "team", "treatment", "condition", "variant", "gender", "sex", "species", "groep", "categorie", "afdeling", "regio", "geslacht"] }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "id": "groups",
+      "title": "How many groups?",
+      "type": "choice",
+      "default": "two",
+      "choices": [{ "value": "two", "title": "Two" }, { "value": "more", "title": "Three or more" }],
+      "guess": { "of": "data.group", "rules": [{ "max_distinct": 2, "value": "two" }, { "value": "more" }] }
+    },
+    {
+      "id": "test",
+      "title": "Compare",
+      "type": "choice",
+      "default": "means",
+      "choices": [{ "value": "means", "title": "The averages (t-test or ANOVA)" }, { "value": "ranks", "title": "The ranks (for skewed numbers or few rows)" }],
+      "why": "Ranks are not pulled by a few extreme values."
+    }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which data?", "card": { "in": "Your tables.", "does": "You choose the table with one row per person, order or measurement.", "out": "{data:data}." } },
+    {
+      "type": "ask",
+      "ask": "roles",
+      "title": "Compare what?",
+      "card": { "in": "The columns of {data:data}.", "does": "You choose the number and the column that says to which group a row belongs.", "out": "{col:data.value} per {col:data.group}." }
+    },
+    {
+      "type": "ask",
+      "ask": "options",
+      "options": ["groups", "test"],
+      "title": "Which test?",
+      "card": { "in": "{col:data.value} per {col:data.group}.", "does": "The app counts the groups and proposes the test.", "out": "{opt:groups} groups, compare {opt:test}." }
+    },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds steps that describe every group, draw a box plot and test the difference.", "out": "A table, a chart and the test result." },
+      "pipeline": [
+        { "id": "described", "module": "stats.describe", "title": "Describe every group", "inputs": { "data": "@data" }, "params": { "columns": ["{col:data.value}"], "group_by": "{col:data.group}" } },
+        { "id": "described_table", "module": "viz.table", "title": "The groups", "inputs": { "data": "described.table" }, "params": {} },
+        { "id": "box_plot", "module": "viz.distribution", "title": "Box plot per group", "inputs": { "data": "@data" }, "params": { "column": "{col:data.value}", "type": "box", "group_by": "{col:data.group}" } },
+        {
+          "id": "t_test",
+          "module": "stats.t_test",
+          "title": "Test the difference (t-test)",
+          "if": "opt:groups=two and opt:test=means",
+          "inputs": { "data": "@data" },
+          "params": { "type": "independent", "value": "{col:data.value}", "group": "{col:data.group}" }
+        },
+        {
+          "id": "anova",
+          "module": "stats.anova",
+          "title": "Test the differences (ANOVA)",
+          "if": "opt:groups=more and opt:test=means",
+          "inputs": { "data": "@data" },
+          "params": { "value": "{col:data.value}", "factors": ["{col:data.group}"], "posthoc": "tukey" }
+        },
+        {
+          "id": "mann_whitney",
+          "module": "stats.nonparametric",
+          "title": "Test the difference (Mann-Whitney)",
+          "if": "opt:groups=two and opt:test=ranks",
+          "inputs": { "data": "@data" },
+          "params": { "type": "mann_whitney", "value": "{col:data.value}", "group": "{col:data.group}" }
+        },
+        {
+          "id": "kruskal",
+          "module": "stats.nonparametric",
+          "title": "Test the differences (Kruskal-Wallis)",
+          "if": "opt:groups=more and opt:test=ranks",
+          "inputs": { "data": "@data" },
+          "params": { "type": "kruskal_wallis", "value": "{col:data.value}", "group": "{col:data.group}" }
+        },
+        { "id": "test_table", "module": "viz.table", "title": "The test", "inputs": { "data": "t_test.result|anova.anova|mann_whitney.result|kruskal.result" }, "params": {} },
+        { "id": "pairs_table", "module": "viz.table", "title": "Which groups differ from which", "inputs": { "data": "anova.posthoc" }, "params": { "max_rows": 500 } }
+      ]
+    },
+    {
+      "type": "run",
+      "title": "Run and look at the result",
+      "card": { "in": "{data:data}.", "does": "Runs the pipeline. A p-value below 0.05 is usually called significant: such a difference is seldom chance. Look at the size of the difference too.", "out": "{rows:described.table} groups compared." }
+    }
+  ]
+}
