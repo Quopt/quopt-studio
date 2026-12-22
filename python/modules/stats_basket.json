@@ -1,0 +1,92 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "stats.basket",
+  "version": "1.0.0",
+  "title": "Find what is bought together",
+  "description": "Finds which items occur together in a basket (an order, a visit, a person) more often than chance: for every pair the number of baskets, support, confidence and lift. Reads the table whole, up to 1,000,000 rows.",
+  "aliases": [
+    "market basket",
+    "basket analysis",
+    "association rules",
+    "bought together",
+    "cross-selling",
+    "product combinations",
+    "apriori",
+    "support",
+    "confidence",
+    "lift",
+    "frequent items"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "One row per item in a basket, for example order lines."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "rules",
+      "type": "dataset",
+      "description": "Per ordered pair (if A, then B): baskets with both, support, confidence and lift; highest lift first."
+    },
+    {
+      "name": "pairs",
+      "type": "dataset",
+      "description": "Every pair once: baskets with both, support, the number of baskets expected by chance and lift; highest lift first."
+    },
+    {
+      "name": "items",
+      "type": "dataset",
+      "description": "Every item with the number and the share of baskets that hold it, most common first."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "basket": {
+        "type": "string",
+        "format": "column",
+        "description": "The column that says which rows belong together: an order number, a visit, a person."
+      },
+      "item": {
+        "type": "string",
+        "format": "column",
+        "description": "The item: a product, a course, a symptom."
+      },
+      "min_baskets": {
+        "type": "integer",
+        "default": 3,
+        "minimum": 1,
+        "description": "Leave out pairs that occur together in fewer baskets: with one or two baskets a high lift is chance."
+      },
+      "min_confidence": {
+        "type": "number",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 1,
+        "description": "Leave out rules with a lower confidence (0 to 1)."
+      },
+      "max_items": {
+        "type": "integer",
+        "default": 200,
+        "minimum": 2,
+        "maximum": 2000,
+        "description": "Pair only this many of the most common items."
+      }
+    },
+    "required": [
+      "basket",
+      "item"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "stats_basket"
+  }
+}

@@ -83,7 +83,7 @@ export const AGENT_INTENTS = [
   { id: "redo", kind: "tool", description: "Make the last undone change again" },
   // Build recipes, "Start your own pipeline" (owner, 2026-12-21; SPEC-006): a recipe asks which
   // data and columns play which part and a few options, then adds ordinary steps to the pipeline.
-  { id: "find_recipes", kind: "tool", description: "The build recipes (ready-made pipelines for a goal: screen payments for fraud, remove duplicates, combine files into a report, make norms, add a pivot table), optionally matching words", params: { words: S }, required: [] },
+  { id: "find_recipes", kind: "tool", description: "The build recipes (ready-made pipelines for a goal: clean, combine or compare files, a report per period or on a map, customers and invoices, fraud, groups and drivers, forecast, predict, surveys), optionally matching words", params: { words: S }, required: [] },
   { id: "read_recipe", kind: "tool", description: "One build recipe: the tables and columns it needs, its options, and per step what goes in, what happens and what comes out, with the pipeline steps it adds", params: { recipe: S }, required: ["recipe"] },
   { id: "start_recipe", kind: "tool", description: "Start a build recipe in the window “Start your own pipeline” (recipe start: choose data first and get proposals); data: the data names, as a list for start or {table role: name}; words: what the person wants", params: { recipe: S, data: { type: ["array", "object"] }, words: S }, required: [] },
   { id: "read_recipe_state", kind: "tool", description: "Where the running build recipe is: the current question with its card, the choices (data, columns, options, the columns a rule may use, the proposed recipes) and the answers so far" },

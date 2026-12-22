@@ -5,7 +5,7 @@
   "version": 1,
   "title": "Screen payments for possible fraud",
   "goal": "Link payments to their orders and flag the payments that break one or more rules, with the reasons, for someone to check.",
-  "group": "Find unusual records",
+  "group": "Check and find unusual records",
   "words": ["fraud", "suspicious", "payments", "payment", "orders", "screening", "check payments", "audit", "fraude", "betalingen"],
   "min_size": "XS",
   "preview": { "kind": "link", "from": "payments.order", "to": "orders.order", "text": "{overlap} of the order numbers in the payments are found in the orders." },

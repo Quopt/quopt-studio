@@ -307,6 +307,14 @@
       "src": "python/modules/data_dedupe.py"
     },
     {
+      "dest": "modules/data_event_gaps.json",
+      "src": "python/modules/data_event_gaps.json"
+    },
+    {
+      "dest": "modules/data_event_gaps.py",
+      "src": "python/modules/data_event_gaps.py"
+    },
+    {
       "dest": "modules/data_rules.json",
       "src": "python/modules/data_rules.json"
     },
@@ -377,6 +385,14 @@
     {
       "dest": "modules/stats_anova.py",
       "src": "python/modules/stats_anova.py"
+    },
+    {
+      "dest": "modules/stats_basket.json",
+      "src": "python/modules/stats_basket.json"
+    },
+    {
+      "dest": "modules/stats_basket.py",
+      "src": "python/modules/stats_basket.py"
     },
     {
       "dest": "modules/stats_choice_regression.json",

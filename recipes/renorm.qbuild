@@ -5,7 +5,7 @@
   "version": 1,
   "title": "Make new norms for a test",
   "goal": "Turn the raw scores of a new norm sample into percentiles and norm scores (T, stanine, sten, IQ scale), per norm group or continuously by age.",
-  "group": "Tests and questionnaires",
+  "group": "Surveys, tests and processes",
   "words": ["norms", "norm", "renorm", "norm table", "raw score", "percentile", "stanine", "t score", "psychological test", "normering", "hernormeren", "normen"],
   "min_size": "XS",
   "preview": { "kind": "rows", "table": "data", "text": "A norm sample of {rows} people." },

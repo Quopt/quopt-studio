@@ -24,11 +24,11 @@ import { PACKS } from "../locales/index.js";
 export const CATEGORIES = [
   { id: "get", title: "Get data", text: "Read files, web APIs, statistical offices and the data in the model", fits: (id) => id.startsWith("io.") },
   { id: "prepare", title: "Clean and prepare", text: "Types, new columns, filters, missing values, recoding, dates, text, weights",
-    fits: (id) => ["data.cast", "data.compute", "data.filter", "data.missing", "data.recode", "data.text", "data.dates", "data.validate", "data.select", "data.sort", "data.distinct", "data.sample", "data.head", "data.bin", "data.rank", "data.weight", "data.window", "data.split", "stats.outliers", "data.dedupe", "data.rules"].includes(id) },
+    fits: (id) => ["data.cast", "data.compute", "data.filter", "data.missing", "data.recode", "data.text", "data.dates", "data.validate", "data.select", "data.sort", "data.distinct", "data.sample", "data.head", "data.bin", "data.rank", "data.weight", "data.window", "data.split", "stats.outliers", "data.dedupe", "data.rules", "data.event_gaps"].includes(id) },
   { id: "combine", title: "Combine and reshape", text: "Join, stack, pivot, group and summarise, SQL", fits: (id) => id.startsWith("data.") || id === "stats.aggregate" },
   { id: "harmonise", title: "Compare and harmonise sources", text: "Units, frequency, reference period, age groups, seasonal adjustment", fits: (id) => id.startsWith("harm.") },
   { id: "describe", title: "Describe and count", text: "Summary statistics, frequencies, crosstabs, survey estimates, indices",
-    fits: (id) => ["stats.describe", "stats.frequencies", "stats.crosstab", "stats.survey_estimate", "stats.index", "stats.composite_index", "stats.normality", "stats.small_area"].includes(id) },
+    fits: (id) => ["stats.describe", "stats.frequencies", "stats.crosstab", "stats.survey_estimate", "stats.index", "stats.composite_index", "stats.normality", "stats.small_area", "stats.basket"].includes(id) },
   { id: "test", title: "Test differences and relations", text: "t-tests, ANOVA, non-parametric tests, correlations, comparing scenarios",
     fits: (id) => ["stats.t_test", "stats.anova", "stats.nonparametric", "stats.correlation", "stats.correlation_large", "stats.scenario_compare"].includes(id) },
   { id: "regression", title: "Regression and causal effects", text: "Linear, logistic, count, panel, multilevel, quantile and IV regression; causal designs; survival",

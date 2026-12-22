@@ -1,0 +1,75 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "bought_together",
+  "version": 1,
+  "title": "Which products are bought together?",
+  "goal": "Find products that are in one order more often than chance: for offers, shelves and suggestions (market basket analysis).",
+  "group": "Customers and sales",
+  "words": ["bought together", "basket", "market basket", "basket analysis", "product combinations", "cross-selling", "cross sell", "also bought", "samen gekocht", "combinaties", "winkelmandje", "mandjesanalyse", "ook gekocht"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "data",
+      "title": "Order lines",
+      "columns": [
+        { "role": "basket", "title": "Order (or visit)", "hints": ["order id", "order", "order number", "invoice", "invoice number", "transaction", "bon", "ordernummer", "factuurnummer", "basket", "visit", "bezoek", "mandje"] },
+        { "role": "item", "title": "Product", "hints": ["product", "product name", "item", "article", "sku", "product code", "artikel", "artikelnaam", "productnaam", "description", "omschrijving"] }
+      ]
+    }
+  ],
+  "options": [
+    { "id": "least", "title": "In at least how many orders together?", "type": "number", "default": 3, "min": 1, "why": "A pair that occurs once or twice is chance." },
+    { "id": "lift", "title": "How many times as often as by chance?", "type": "number", "default": 1.2, "min": 1, "max": 100 },
+    { "id": "export", "title": "Export the result to Excel", "type": "yesno", "default": false }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which order lines?", "card": { "in": "Your tables.", "does": "You choose the table with a row per product in an order.", "out": "{data:data}." } },
+    {
+      "type": "ask",
+      "ask": "roles",
+      "title": "Which order and which product?",
+      "card": { "in": "The columns of {data:data}.", "does": "Products with the same {col:data.basket} were bought together. A product counts once per order.", "out": "{col:data.item} per {col:data.basket}." }
+    },
+    {
+      "type": "ask",
+      "ask": "options",
+      "options": ["least", "lift", "export"],
+      "title": "When is a pair interesting?",
+      "card": { "in": "All pairs of products.", "does": "You leave out rare pairs and pairs that are no more than chance.", "out": "In {opt:least} orders or more, {opt:lift} times chance or more." }
+    },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds a step that counts every pair and compares it with chance.", "out": "A list of pairs, strongest first." },
+      "pipeline": [
+        { "id": "pairs", "module": "stats.basket", "title": "Count the pairs", "inputs": { "data": "@data" }, "params": { "basket": "{col:data.basket}", "item": "{col:data.item}", "min_baskets": "{opt:least}" } },
+        { "id": "strong_both", "module": "data.filter", "title": "Pairs that are more than chance", "inputs": { "data": "pairs.rules" }, "params": { "where": [{ "column": "lift", "op": ">=", "value": "{opt:lift}" }] } },
+        { "id": "strong", "module": "data.filter", "title": "Every pair once", "inputs": { "data": "pairs.pairs" }, "params": { "where": [{ "column": "lift", "op": ">=", "value": "{opt:lift}" }] } },
+        { "id": "pairs_table", "module": "viz.table", "title": "If a basket holds the first, how often the second too?", "inputs": { "data": "strong_both.data" }, "params": { "max_rows": 500 } },
+        { "id": "top", "module": "data.top_n", "title": "The strongest pairs", "inputs": { "data": "strong.data" }, "params": { "order_by": "lift", "n": 20 } },
+        {
+          "id": "pairs_chart",
+          "module": "viz.chart",
+          "title": "The strongest pairs",
+          "inputs": { "data": "top.data" },
+          "params": { "x": "pair", "type": "bar", "primary": ["lift"], "title": "How many times as often together as by chance" }
+        },
+        { "id": "items_table", "module": "viz.table", "title": "How common is every product?", "inputs": { "data": "pairs.items" }, "params": { "max_rows": 200 } },
+        {
+          "id": "export_bought_together",
+          "module": "out.export",
+          "title": "Export the pairs",
+          "if": "opt:export",
+          "inputs": { "data": "strong_both.data" },
+          "params": { "format": "xlsx", "filename": "bought_together", "sheet": "Pairs" }
+        }
+      ]
+    },
+    {
+      "type": "run",
+      "title": "Run and look at the result",
+      "card": { "in": "{data:data}.", "does": "Runs the pipeline. Lift 2 means: twice as often together as by chance. Together is not because of: an offer or the season may be behind it.", "out": "{rows:strong.data} pairs that are more than chance." }
+    }
+  ]
+}

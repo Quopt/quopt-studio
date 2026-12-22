@@ -1,0 +1,94 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "data.event_gaps",
+  "version": "1.0.0",
+  "title": "Measure the time between events",
+  "description": "Puts the events of every case in order of time and measures the time between them: the previous event and the wait per row, which step takes longest, and the duration and the path of every case. For orders, tickets, patients or permits. Reads the table whole, up to 1,000,000 rows.",
+  "aliases": [
+    "event log",
+    "process mining",
+    "waiting time",
+    "lead time",
+    "throughput time",
+    "time between",
+    "previous event",
+    "bottleneck",
+    "process steps",
+    "paths",
+    "variants",
+    "duration per case"
+  ],
+  "kind": "combine",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "One row per event: a case, what happened and when."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "data",
+      "type": "dataset",
+      "description": "The events in order per case, with event_number, previous_event and waited (the time since the previous event)."
+    },
+    {
+      "name": "steps",
+      "type": "dataset",
+      "description": "Per pair of events that follow each other: how often, in how many cases, total, share, mean, median, 90th percentile and longest time; most time first."
+    },
+    {
+      "name": "cases",
+      "type": "dataset",
+      "description": "Per case: first and last moment, number of events, duration and path."
+    },
+    {
+      "name": "paths",
+      "type": "dataset",
+      "description": "Every path with the number and the share of cases and their median duration."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "case": {
+        "type": "string",
+        "format": "column",
+        "description": "What the events belong to: an order, a ticket, a patient."
+      },
+      "event": {
+        "type": "string",
+        "format": "column",
+        "description": "What happened: received, checked, paid."
+      },
+      "time": {
+        "type": "string",
+        "format": "column",
+        "description": "When: a date, or a date with a time of day."
+      },
+      "unit": {
+        "type": "string",
+        "enum": [
+          "days",
+          "hours",
+          "minutes"
+        ],
+        "default": "days",
+        "description": "The unit of the times in the result."
+      }
+    },
+    "required": [
+      "case",
+      "event",
+      "time"
+    ],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "data_event_gaps"
+  }
+}

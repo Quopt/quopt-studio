@@ -1,0 +1,75 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "process_times",
+  "version": 1,
+  "title": "Where does a process wait?",
+  "goal": "From a list of events per order, ticket or permit: how long each step takes, where most time is spent, and which paths the cases follow.",
+  "group": "Surveys, tests and processes",
+  "words": ["process", "where does it wait", "waiting time", "lead time", "throughput time", "bottleneck", "event log", "process mining", "time between steps", "doorlooptijd", "wachttijd", "proces", "knelpunt", "processtappen"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "data",
+      "title": "Events, one row per event",
+      "columns": [
+        { "role": "case", "title": "What it is about (order, ticket, patient)", "hints": ["case", "case id", "ticket", "ticket id", "order id", "order", "request", "application", "patient", "zaak", "zaaknummer", "dossier", "aanvraag", "id"] },
+        { "role": "event", "title": "What happened", "type": "text", "hints": ["event", "activity", "status", "step", "action", "phase", "state", "stap", "activiteit", "gebeurtenis", "fase"] },
+        { "role": "time", "title": "When", "type": "date", "hints": ["timestamp", "time", "date", "moment", "created", "datum", "tijd", "tijdstip"] }
+      ]
+    }
+  ],
+  "options": [
+    { "id": "unit", "title": "Measure in", "type": "choice", "default": "days", "choices": [{ "value": "days", "title": "Days" }, { "value": "hours", "title": "Hours" }, { "value": "minutes", "title": "Minutes" }] },
+    { "id": "export", "title": "Export the result to Excel", "type": "yesno", "default": false }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which events?", "card": { "in": "Your tables.", "does": "You choose the table with a row per event: received, checked, paid.", "out": "{data:data}." } },
+    {
+      "type": "ask",
+      "ask": "roles",
+      "title": "Which columns?",
+      "card": { "in": "The columns of {data:data}.", "does": "Three questions per row: what is it about, what happened, and when?", "out": "{col:data.event} of {col:data.case}, by {col:data.time}." }
+    },
+    {
+      "type": "ask",
+      "ask": "options",
+      "options": ["unit", "export"],
+      "title": "Which unit?",
+      "card": { "in": "The times in {col:data.time}.", "does": "Hours and minutes only make sense when the time of day is there.", "out": "Times in {opt:unit}." }
+    },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds a step that orders the events of every case and measures the time between them.", "out": "Where the time goes, how long a case takes and which paths there are." },
+      "pipeline": [
+        {
+          "id": "gaps",
+          "module": "data.event_gaps",
+          "title": "Time between the events",
+          "inputs": { "data": "@data" },
+          "params": { "case": "{col:data.case}", "event": "{col:data.event}", "time": "{col:data.time}", "unit": "{opt:unit}" }
+        },
+        { "id": "steps_table", "module": "viz.table", "title": "Where the time goes ({opt:unit})", "inputs": { "data": "gaps.steps" }, "params": { "max_rows": 200 } },
+        { "id": "named", "module": "data.compute", "title": "Name the step", "inputs": { "data": "gaps.steps" }, "params": { "name": "step", "expr": "concat(from_event, \" to \", to_event)" } },
+        { "id": "top", "module": "data.top_n", "title": "The steps that take most time", "inputs": { "data": "named.data" }, "params": { "order_by": "total", "n": 15 } },
+        {
+          "id": "steps_chart",
+          "module": "viz.chart",
+          "title": "Where the time goes",
+          "inputs": { "data": "top.data" },
+          "params": { "x": "step", "type": "bar", "primary": ["share_pct"], "title": "Share of all time spent, per step (%)" }
+        },
+        { "id": "durations", "module": "viz.distribution", "title": "How long a case takes", "inputs": { "data": "gaps.cases" }, "params": { "column": "duration", "type": "histogram" } },
+        { "id": "paths_table", "module": "viz.table", "title": "The paths", "inputs": { "data": "gaps.paths" }, "params": { "max_rows": 200 } },
+        { "id": "cases_table", "module": "viz.table", "title": "Every case", "inputs": { "data": "gaps.cases" }, "params": { "max_rows": 500 } },
+        { "id": "export_cases", "module": "out.export", "title": "Export the cases", "if": "opt:export", "inputs": { "data": "gaps.cases" }, "params": { "format": "xlsx", "filename": "cases", "sheet": "Cases" } }
+      ]
+    },
+    {
+      "type": "run",
+      "title": "Run and look at the result",
+      "card": { "in": "{data:data}.", "does": "Runs the pipeline. The largest total comes first: there an improvement helps most. Cases that are not finished look short.", "out": "{rows:gaps.cases} cases, {rows:gaps.paths} different paths." }
+    }
+  ]
+}

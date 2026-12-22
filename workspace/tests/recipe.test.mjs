@@ -36,7 +36,7 @@ const moduleVersion = (id) => {
 };
 
 // ------------------------------------------------------------------ the files
-assert.equal(recipes.length, 6);
+assert.equal(recipes.length, 26, "the start recipe and 25 to choose from");
 assert.equal(byId("start").kind, "start");
 for (const r of recipes) {
   for (const s of r.steps) for (const p of s.pipeline ?? []) {
@@ -75,14 +75,14 @@ const tables = {
 };
 
 // ------------------------------------------------------------------ the profile
-// Profile on the first 200 rows; the planted rows are at the end of the
-// payments, so the profile sees a sample, as in the app.
+// All rows count (up to PROFILE_ROWS), so the planted order that does not
+// exist shows in the overlap.
 const profile = R.profileData(tables);
 const P = (t, c) => profile.tables.find((x) => x.name === t).columns.find((x) => x.name === c);
 assert.equal(P("payments", "amount").type, "number");
 assert.equal(P("orders", "order_id").unique, true);
 assert.equal(P("payments", "card_country").type, "text");
-assert.ok(profile.links.some((l) => l.from.table === "payments" && l.from.column === "order_id" && l.to.table === "orders" && l.to.column === "order_id" && l.overlap === 1));
+assert.ok(profile.links.some((l) => l.from.table === "payments" && l.from.column === "order_id" && l.to.table === "orders" && l.to.column === "order_id" && l.overlap > 0.99 && l.overlap < 1));
 assert.ok(!profile.links.some((l) => l.to.column === "customer_id"), "customer_id is not unique in orders");
 assert.equal(R.profileTable("x", { columns: ["d"], rows: [["2025-01-02"], ["2025-03-04"]] }).columns[0].type, "date");
 
@@ -112,7 +112,8 @@ const s1 = R.suggest(recipes, one);
 const ps = s1.groups.flatMap((g) => g.items).find((x) => x.recipe.id === "payment_screening");
 assert.equal(ps.fits, false);
 assert.match(ps.why, /needs 2 tables/);
-assert.ok(s1.top.some((x) => x.recipe.id === "dedupe"), "one table: dedupe fits");
+assert.ok(s1.groups.flatMap((g) => g.items).find((x) => x.recipe.id === "dedupe").fits, "one table: dedupe fits");
+assert.equal(s1.top.length, 3, "and there are three proposals");
 assert.equal(R.findRecipes(recipes, "ontdubbelen van klanten")[0].recipe.id, "dedupe");
 assert.equal(R.findRecipes(recipes, "make a pivot table with subtotals")[0].recipe.id, "pivot");
 assert.equal(R.findRecipes(recipes, "hernormeren van een test")[0].recipe.id, "renorm");
@@ -204,6 +205,38 @@ assert.equal(R.matchRecipe(pv, R.profileData({ "step:sales.data": { columns: ["r
 const ans = { tables: { a: "x" }, roles: { "a.b": "c", "a.m": [] }, options: { y: true, n: false, ch: "none", k: "bar" }, rules: [] };
 assert.ok(R.holds("has:a and has:a.b and opt:y and !opt:n and !opt:ch and opt:k=bar and !rules and !has:a.m", ans));
 assert.throws(() => R.holds("bogus:x", ans), /unknown condition/);
+
+// ------------------------------------------------------------------ values, dates and files with the same columns
+assert.deepEqual(["2025-03-31", "2025-03-31T10:00", "31-3-2025", "31/03/2025", "31-2-2025", "2025-13-01", "x", 5].map(R.isoDate), ["2025-03-31", "2025-03-31", "2025-03-31", "2025-03-31", null, null, null, null]);
+const vp = R.profileData({ t: { columns: ["Left early", "Order date", "Score", "Year", "id"], rows: [["yes", "1-2-2025", 3, 2023, 7], ["no", "28-2-2025", 10, 2024, 8], ["no", "3-1-2025", 9, 2025, 9]] } });
+const C = (n) => vp.tables[0].columns.find((c) => c.name === n);
+assert.equal(C("Order date").type, "date"); assert.equal(C("Order date").latest, "2025-02-28");
+assert.ok(R.fitsType("date", C("Year")) && !R.fitsType("date", C("Score")), "a column of years can be the date");
+const card3 = { in: "a", does: "b", out: "c" };
+const vr = R.parseRecipe({ qs_build: "1.0", id: "vr", version: 1, title: "x", goal: "x", group: "x", words: [],
+  tables: [{ role: "t", title: "T", columns: [{ role: "left", title: "Left", hints: ["left"] }, { role: "date", title: "Date", type: "date", hints: ["date"] }, { role: "few", title: "Few", type: "number", distinct: [2, 3], fallback: true }, { role: "x", title: "X", many: true, model_input: true, last: true, default_all: true }] }],
+  options: [{ id: "event", title: "Event", type: "value", of: "t.left", pick: "positive" }, { id: "until", title: "Until", type: "date", of: "t.date", pick: "latest" }, { id: "on", title: "On", type: "date" },
+    { id: "kind", title: "Kind", type: "choice", default: "many", choices: [{ value: "two" }, { value: "many" }], guess: { of: "t.left", rules: [{ max_distinct: 2, value: "two" }] } }],
+  steps: [{ type: "ask", ask: "options", options: ["event", "until", "on", "kind"], card: card3 },
+    { type: "build", card: card3, pipeline: [{ id: "a", module: "data.compute", title: "A", inputs: { data: "@t", extra: "@none?" }, params: { name: "z", expr: "{expr:t.left} == \"{opt:event}\"", all: "{columns:t}" } }] }] });
+const vm = R.matchRecipe(vr, vp);
+assert.deepEqual(vm.roles, { "t.left": "Left early", "t.date": "Order date", "t.few": "Score", "t.x": ["Year"] }, "the id is not a model input; the last role gets what is left");
+let vrun = R.startRun(vr, { tables: vm.tables, roles: vm.roles });
+vrun = R.fillDefaults(vr, vrun, vp, "2030-01-01");
+assert.deepEqual(vrun.answers.options, { event: "yes", until: "2025-02-28", on: "2030-01-01", kind: "two" });
+assert.deepEqual(R.valueChoices(vr, vr.options[0], vrun.answers, vp), ["no", "yes"]);
+assert.throws(() => R.answer(vr, vrun, { event: "maybe" }, { profile: vp }), /not a value of Left early; choose one of no, yes/);
+assert.throws(() => R.answer(vr, vrun, { until: "soon" }, { profile: vp }), /give a date/);
+const vb = R.materialise(vr, R.answer(vr, vrun, { event: "no", until: "1-2-2025", kind: "many" }, { profile: vp }).answers, { sourceFor, versionOf: () => "1.0.0", profile: vp });
+assert.deepEqual(vb.steps.at(-1).inputs, { data: "t.data" }, "an optional input that is not there is left out");
+assert.equal(vb.steps.at(-1).params.expr, "`Left early` == \"no\"", "a name with a space goes in backticks");
+assert.deepEqual(vb.steps.at(-1).params.all, ["Left early", "Order date", "Score", "Year", "id"]);
+assert.equal(R.fillDefaults(vr, R.back(vr, R.answer(vr, vrun, { kind: "many" }, { profile: vp })), vp).answers.options.kind, "many", "an answer stays, the guess does not come back");
+assert.throws(() => R.parseRecipe({ ...vr, options: [{ id: "event", title: "E", type: "value", of: "t.nope" }] }), /of must name a column role/);
+const jan = { columns: ["a", "b", "c"], rows: [[1, 2, 3]] };
+assert.ok(R.matchRecipe(byId("stack_files"), R.profileData({ jan, feb: jan })).fits);
+const other = R.profileData({ jan, x: { columns: ["p", "q"], rows: [[1, 2]] } });
+assert.match(R.whyNot(byId("stack_files"), R.matchRecipe(byId("stack_files"), other), other), /same columns/);
 
 // AI jobs by assistant size.
 assert.equal(R.canAI("map_columns", "S"), false);
