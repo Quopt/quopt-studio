@@ -17,7 +17,7 @@
 // understood as its own intent. The examples are the test set of the matcher.
 import assert from "node:assert/strict";
 import { INTENTS, byId, matchCommand, recognise, toolList, SLASH_INTENTS, findModule, CHANGING, needsConfirmation } from "../intents.js";
-import { PACKS, examples, language, rx, alt } from "../../locales/index.js";
+import { PACKS, examples, language, rx, alt, fixedAnswer } from "../../locales/index.js";
 
 // Complete: id, kind, description; an English example; patterns build.
 const ids = new Set();
@@ -56,6 +56,10 @@ for (const [q, params] of Object.entries({ "make it bigger": { size: "larger" },
   assert.deepEqual(matchCommand(q), { id: "set_chart_size", params }, q);
 for (const q of ["show this chart full size", "full screen", "zoom in", "toon deze grafiek op volledige grootte"]) assert.deepEqual(matchCommand(q), { id: "show_chart_full_size", params: { variable: "this" } }, q);
 for (const q of ["how do I make this chart bigger", "How can I make it bigger?", "why are the charts so small?", "sometimes the graphs are big, sometimes small. How can I control that?", "hoe maak ik deze grafiek groter?", "waarom zijn de grafieken zo klein?"]) assert.equal(recognise(q)?.id, "chart_size_help", q);
+// The answer is fixed, in the language of the question, and names the three ways.
+for (const q of ["how do I make this chart bigger?", "why are the charts so small?"]) assert.match(fixedAnswer("chart_size", q, "chart_size_q"), /⤢[\s\S]*make it bigger[\s\S]*chart size[\s\S]*chart type decides/, q);
+for (const q of ["hoe maak ik deze grafiek groter?", "kan ik grafieken vergroten?", "grafiekgrootte"]) assert.match(fixedAnswer("chart_size", q, "chart_size_q"), /⤢[\s\S]*maak het groter[\s\S]*chart size[\s\S]*grafiektype/, q);
+for (const p of PACKS) for (const [q, id] of [[p.answers.chart_size.match(/[“]((?:make it|maak het) [^”]+)/)[1], "set_chart_size"], [p.answers.chart_size.match(/[“]([^”]*(?:full size|grootte))”/)[1], "show_chart_full_size"], [p.answers.chart_size.match(/[“]([^”]*(?:full width|volle breedte))”/)[1], "set_chart_size"]]) assert.equal(matchCommand(q)?.id, id, `${p.id}: the answer names “${q}”`);
 for (const q of ["why is the population larger in 2010?", "why does the graph rise so sharply?", "how did the deficit get bigger?", "waarom is het groter in 2010?", "Which charts show small firms?", "make it an area chart"]) assert.ok(!["chart_size_help", "set_chart_size", "show_chart_full_size"].includes(recognise(q)?.id), q);
 assert.deepEqual(matchCommand("verwijder cel 3"), { id: "delete_cell", params: { n: 3 } });
 assert.deepEqual(recognise("what is a standard deviation?"), { id: "explain_term", params: { term: "standard deviation" } });

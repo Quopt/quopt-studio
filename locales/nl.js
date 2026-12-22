@@ -289,6 +289,10 @@ export default {
     create: ["maak", "nieuw", "nieuwe", "voeg"],
     help: ["help", "hulp", "hoe moet", "wat is"],
   },
+  answers: {
+    chart_size: "Je kunt op drie manieren bepalen hoe groot een grafiek is:\n\n1. Eén keer groot bekijken: klik op ⤢ bij de grafiek, of typ “toon deze grafiek op volledige grootte”. Met Esc sluit je hem weer.\n\n2. Groter houden: typ “maak het groter” of “maak de grafiek op volle breedte”.\n\n3. In de pipeline: selecteer de grafiekstap en kies bij chart size: small (klein), medium (middelgroot) of full (volle breedte). De keuze wordt met het model bewaard en er is geen nieuwe run nodig.\n\nWaarom de ene grafiek klein is en de andere groot: zonder gekozen grootte bepaalt het grafiektype dat. Line, step, area, bar en scatter tekenen één kleine grafiek per kolom; typen die alle kolommen in één grafiek zetten, zoals lines, column of pie, gebruiken de volle breedte.",
+    chart_size_more: "Meer staat in Help › Charts and their size.",
+  },
   examples: {
     data_terms: ["mag ik deze data commercieel gebruiken?", "welke voorwaarden gelden er voor deze dataset?", "mag ik deze grafiek publiceren?"],
     catalogue: ["wat is er voor regressieanalyse beschikbaar?", "welke analyses zijn er voor tijdreeksen?"],

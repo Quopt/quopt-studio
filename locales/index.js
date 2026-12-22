@@ -56,6 +56,12 @@ export function toolWords() {
   for (const p of PACKS) for (const [k, list] of Object.entries(p.tool_words ?? {})) (out[k] ??= []).push(...list);
   return out;
 }
+// A fixed answer in the language of the question: the pack whose phrases for the concept
+// recognise it, else the pack with the most common words; English when a pack has none.
+export function fixedAnswer(key, question, concept) {
+  const p = PACKS.find((x) => (x.words?.[concept] ?? []).some((w) => new RegExp(w, "i").test(question))) ?? language(question);
+  return p.answers?.[key] ?? en.answers[key];
+}
 // Example phrases per intent and pack: {intent: [{lang, text}]}.
 export function examples() {
   const out = {};

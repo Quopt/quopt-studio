@@ -272,6 +272,11 @@ export default {
     create: ["make", "create", "new", "add"],
     help: ["help", "how do i", "what is"],
   },
+  // Fixed answers the app gives itself, in the language of the question (index.js fixedAnswer).
+  answers: {
+    chart_size: "Three ways to change how big a chart is:\n\n1. To see it large once: click ⤢ on the chart, or type “show this chart full size”. Esc closes it.\n\n2. To keep it bigger: type “make it bigger” or “make the chart full width”.\n\n3. In the pipeline: select the chart step and choose chart size: small, medium or full. It is saved with the model and needs no new run.\n\nWhy some charts are small and others big: without a chosen size, the chart type decides. Line, step, area, bar and scatter draw one small chart per column; types that put all columns in one chart, such as lines, column or pie, use the full width.",
+    chart_size_more: "More in Help › Charts and their size.",
+  },
   examples: {
     catalogue: ["which regression analyses are there?", "is there a step for seasonal adjustment?"],
     run_model: ["run", "run model"],

@@ -23,7 +23,7 @@ import { termsOf, termsOfSource, termsText, adapterOf } from "./data-terms.js";
 import { TOPICS, topicOf, helpTopicFor, helpText, helpPlain, licenceName } from "./help.js";
 import { NOTICES } from "./notices.js";
 import { INTENTS, byId, pattern, matchCommand, recognise, SLASH_INTENTS, toolList, LANGUAGES, findModule, needsConfirmation } from "./intents.js";
-import { rx, PACKS, words, language } from "../locales/index.js";
+import { rx, PACKS, words, language, fixedAnswer } from "../locales/index.js";
 import { META, loopAllows } from "./tool-meta.js";
 import { stepHints, settingsText, unknownSettings } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
@@ -2106,6 +2106,9 @@ async function ask(q, obj = null) {
     if (!obj && !change && asksMainResult(q)) { await askMainResult(c, q); return; }
     if (helpT) {
       c.help = helpT.id;
+      // Fixed facts about the app: the same short answer in every size, not worded by the language
+      // model, which left steps out (size S, owner 2026-12-22).
+      if (aboutSize) { Object.assign(c, { text: fixedAnswer("chart_size", q, "chart_size_q"), notes: [fixedAnswer("chart_size_more", q, "chart_size_q")] }); return; }
       const notes = [`From Help › ${helpT.title}; the Help button opens it.`], text = `${helpPlain(helpMd(helpT.id))}\n\n${notes[0]}`;
       if (!assistant.modelId) { Object.assign(c, { text, notes }); return; }
       await askTables(c, q, `Help page: ${helpT.title}`, { text, notes });
