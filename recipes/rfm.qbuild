@@ -1,0 +1,121 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "rfm",
+  "version": 1,
+  "title": "Group customers by how and when they buy",
+  "goal": "Give every customer a score for how recently, how often and for how much they bought (RFM), and name the groups: best, loyal, new, at risk, lost.",
+  "group": "Customers and sales",
+  "words": ["rfm", "customer segments", "segments", "customer value", "best customers", "loyal customers", "customers at risk", "recency", "frequency", "klantsegmenten", "klantwaarde", "beste klanten", "trouwe klanten", "klanten indelen", "segmenteren"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "data",
+      "title": "Orders or purchases",
+      "columns": [
+        { "role": "customer", "title": "Customer", "hints": ["customer", "customer id", "client", "klant", "klantnummer", "account", "member", "relatie", "user"] },
+        { "role": "date", "title": "Date of the order", "type": "date", "hints": ["date", "datum", "order date", "invoice date", "transaction date", "orderdatum", "factuurdatum", "day", "period", "month", "maand", "periode", "year", "jaar"] },
+        { "role": "amount", "title": "Amount", "type": "number", "hints": ["amount", "revenue", "total", "sales", "value", "price", "turnover", "bedrag", "omzet", "totaal", "prijs"] }
+      ]
+    }
+  ],
+  "options": [
+    { "id": "today", "title": "Count the days back from", "type": "date", "of": "data.date", "pick": "latest", "why": "The last date in the data, or today." },
+    { "id": "export", "title": "Export the result to Excel", "type": "yesno", "default": false }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which orders?", "card": { "in": "Your tables.", "does": "You choose the table with one row per order or purchase.", "out": "{data:data}." } },
+    {
+      "type": "ask",
+      "ask": "roles",
+      "title": "Who, when and how much?",
+      "card": { "in": "The columns of {data:data}.", "does": "Three questions per customer: how long ago, how often, how much?", "out": "{col:data.customer}, {col:data.date} and {col:data.amount}." }
+    },
+    {
+      "type": "ask",
+      "ask": "options",
+      "options": ["today", "export"],
+      "title": "From which day do you look back?",
+      "card": { "in": "The dates in {col:data.date}.", "does": "The days since the last order are counted back from this day.", "out": "{opt:today}." }
+    },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds steps that work out the three numbers per customer, give each a score of 1 to 5 (5 is the best fifth) and name the group.", "out": "A list of customers with their group, and the size and revenue of every group." },
+      "pipeline": [
+        { "id": "today", "module": "data.compute", "title": "The day to look back from", "inputs": { "data": "@data" }, "params": { "name": "look_back_from", "expr": "\"{opt:today}\"" } },
+        {
+          "id": "days",
+          "module": "data.dates",
+          "title": "Days since the order",
+          "inputs": { "data": "today.data" },
+          "params": { "column": "{col:data.date}", "parts": ["date"], "difference_to": "look_back_from", "prefix": "clean_" }
+        },
+        { "id": "dated", "module": "data.filter", "title": "Orders up to that day", "inputs": { "data": "days.data" }, "params": { "where": [{ "column": "days_{col:data.date}_to_look_back_from", "op": ">=", "value": 0 }] } },
+        {
+          "id": "per_customer",
+          "module": "stats.aggregate",
+          "title": "Three numbers per customer",
+          "inputs": { "data": "dated.data" },
+          "params": {
+            "group_by": ["{col:data.customer}"],
+            "aggregates": [{ "fn": "min", "column": "days_{col:data.date}_to_look_back_from", "name": "days_since_last" }, { "fn": "count", "name": "orders" }, { "fn": "sum", "column": "{col:data.amount}", "name": "spent" }]
+          }
+        },
+        {
+          "id": "score_recent",
+          "module": "data.rank",
+          "title": "Score for how recent",
+          "inputs": { "data": "per_customer.data" },
+          "params": { "column": "days_since_last", "method": "ntile", "n": 5, "descending": true, "into": "recent_score" }
+        },
+        { "id": "score_often", "module": "data.rank", "title": "Score for how often", "inputs": { "data": "score_recent.data" }, "params": { "column": "orders", "method": "ntile", "n": 5, "into": "often_score" } },
+        { "id": "score_much", "module": "data.rank", "title": "Score for how much", "inputs": { "data": "score_often.data" }, "params": { "column": "spent", "method": "ntile", "n": 5, "into": "much_score" } },
+        {
+          "id": "segments",
+          "module": "data.compute",
+          "title": "Name the group",
+          "inputs": { "data": "score_much.data" },
+          "params": { "name": "segment", "expr": "\"best\" if recent_score >= 4 and often_score >= 4 and much_score >= 4 else (\"loyal\" if recent_score >= 3 and often_score >= 4 else (\"new\" if recent_score >= 4 and often_score <= 2 else (\"at risk\" if recent_score <= 2 and often_score >= 3 else (\"lost\" if recent_score <= 2 else \"middle\"))))" }
+        },
+        { "id": "customers_table", "module": "viz.table", "title": "Customers with their group", "inputs": { "data": "segments.data" }, "params": { "max_rows": 500 } },
+        {
+          "id": "per_segment",
+          "module": "stats.aggregate",
+          "title": "Size and revenue per group",
+          "inputs": { "data": "segments.data" },
+          "params": {
+            "group_by": ["segment"],
+            "aggregates": [
+              { "fn": "count", "name": "customers" },
+              { "fn": "sum", "column": "spent", "name": "spent" },
+              { "fn": "mean", "column": "days_since_last", "name": "mean_days_since_last" },
+              { "fn": "mean", "column": "orders", "name": "mean_orders" }
+            ]
+          }
+        },
+        { "id": "segment_table", "module": "viz.table", "title": "The groups", "inputs": { "data": "per_segment.data" }, "params": {} },
+        {
+          "id": "segment_chart",
+          "module": "viz.chart",
+          "title": "Revenue per group",
+          "inputs": { "data": "per_segment.data" },
+          "params": { "x": "segment", "type": "bar", "primary": ["spent"], "title": "{col:data.amount} per customer group" }
+        },
+        {
+          "id": "export_customer_groups",
+          "module": "out.export",
+          "title": "Export the customers",
+          "if": "opt:export",
+          "inputs": { "data": "segments.data" },
+          "params": { "format": "xlsx", "filename": "customer_groups", "sheet": "Customers" }
+        }
+      ]
+    },
+    {
+      "type": "run",
+      "title": "Run and look at the result",
+      "card": { "in": "{data:data}.", "does": "Runs the pipeline. A score is relative: 5 is the best fifth of your own customers.", "out": "{rows:segments.data} customers in {rows:per_segment.data} groups." }
+    }
+  ]
+}

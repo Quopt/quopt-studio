@@ -1,0 +1,81 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "abc_analysis",
+  "version": 1,
+  "title": "Find the few that make most of the total",
+  "goal": "Rank products or customers by revenue and see which few make 80% of it (ABC or Pareto analysis).",
+  "group": "Customers and sales",
+  "words": ["abc", "abc analysis", "pareto", "80/20", "80 20", "most important products", "top products", "top customers", "biggest customers", "abc analyse", "belangrijkste producten", "grootste klanten", "best verkochte"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "data",
+      "title": "Sales or stock",
+      "columns": [
+        { "role": "item", "title": "Rank these (product, customer, ...)", "hints": ["product", "product name", "item", "article", "sku", "product code", "artikel", "artikelnaam", "productnaam", "customer", "klant", "supplier", "leverancier"] },
+        { "role": "value", "title": "By this number", "type": "number", "fallback": true, "hints": ["amount", "revenue", "total", "sales", "value", "price", "turnover", "bedrag", "omzet", "totaal", "prijs"] }
+      ]
+    }
+  ],
+  "options": [
+    { "id": "a", "title": "Class A makes this part of the total (%)", "type": "number", "default": 80, "min": 1, "max": 99 },
+    { "id": "b", "title": "Classes A and B together (%)", "type": "number", "default": 95, "min": 2, "max": 100 },
+    { "id": "export", "title": "Export the result to Excel", "type": "yesno", "default": false }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which data?", "card": { "in": "Your tables.", "does": "You choose the table with the sales.", "out": "{data:data}." } },
+    { "type": "ask", "ask": "roles", "title": "Rank what, by what?", "card": { "in": "The columns of {data:data}.", "does": "Rows with the same {col:data.item} are added up.", "out": "{col:data.item} by {col:data.value}." } },
+    {
+      "type": "ask",
+      "ask": "options",
+      "options": ["a", "b", "export"],
+      "title": "Where are the limits?",
+      "card": { "in": "The ranking.", "does": "Class A is what matters most, C is the long tail.", "out": "A up to {opt:a}%, B up to {opt:b}%." }
+    },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds steps that add up, rank, work out the running share and give every one a class.", "out": "A ranked list with class A, B or C, and a Pareto chart." },
+      "pipeline": [
+        {
+          "id": "totals",
+          "module": "stats.aggregate",
+          "title": "Total per {col:data.item}",
+          "inputs": { "data": "@data" },
+          "params": { "group_by": ["{col:data.item}"], "aggregates": [{ "fn": "sum", "column": "{col:data.value}", "name": "total" }] }
+        },
+        { "id": "ranked", "module": "data.rank", "title": "Rank by total", "inputs": { "data": "totals.data" }, "params": { "column": "total", "method": "rank", "descending": true, "ties": "first", "into": "place" } },
+        { "id": "shares", "module": "data.window", "title": "Share of the total", "inputs": { "data": "ranked.data" }, "params": { "order_by": "place", "column": "total", "function": "share_of_group", "into": "share_pct" } },
+        { "id": "running", "module": "data.window", "title": "Running share", "inputs": { "data": "shares.data" }, "params": { "order_by": "place", "column": "share_pct", "function": "running_total", "into": "running_pct" } },
+        {
+          "id": "classed",
+          "module": "data.compute",
+          "title": "Class A, B or C",
+          "inputs": { "data": "running.data" },
+          "params": { "name": "class", "expr": "\"A\" if running_pct - share_pct < {opt:a} - 0.000001 else (\"B\" if running_pct - share_pct < {opt:b} - 0.000001 else \"C\")" }
+        },
+        { "id": "sorted", "module": "data.sort", "title": "Largest first", "inputs": { "data": "classed.data" }, "params": { "by": [{ "column": "place" }] } },
+        { "id": "ranking_table", "module": "viz.table", "title": "The ranking", "inputs": { "data": "sorted.data" }, "params": { "max_rows": 500 } },
+        {
+          "id": "per_class",
+          "module": "stats.aggregate",
+          "title": "What each class makes",
+          "inputs": { "data": "sorted.data" },
+          "params": { "group_by": ["class"], "aggregates": [{ "fn": "count", "name": "items" }, { "fn": "sum", "column": "total", "name": "total" }, { "fn": "sum", "column": "share_pct", "name": "share_pct" }] }
+        },
+        { "id": "class_table", "module": "viz.table", "title": "What each class makes", "inputs": { "data": "per_class.data" }, "params": { "totals": true } },
+        { "id": "top", "module": "data.top_n", "title": "The first 30", "inputs": { "data": "sorted.data" }, "params": { "order_by": "place", "n": 30, "largest": false } },
+        {
+          "id": "pareto_chart",
+          "module": "viz.chart",
+          "title": "Pareto chart",
+          "inputs": { "data": "top.data" },
+          "params": { "x": "{col:data.item}", "type": "combo", "primary": ["total", "running_pct"], "bars": ["total"], "y2": ["running_pct"], "title": "{col:data.value} per {col:data.item}, with the running share (%)" }
+        },
+        { "id": "export_abc", "module": "out.export", "title": "Export the ranking", "if": "opt:export", "inputs": { "data": "sorted.data" }, "params": { "format": "xlsx", "filename": "abc", "sheet": "ABC" } }
+      ]
+    },
+    { "type": "run", "title": "Run and look at the result", "card": { "in": "{data:data}.", "does": "Runs the pipeline.", "out": "{rows:sorted.data} in the ranking." } }
+  ]
+}

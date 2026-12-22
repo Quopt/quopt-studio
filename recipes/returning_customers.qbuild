@@ -1,0 +1,152 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "returning_customers",
+  "version": 1,
+  "title": "How many customers come back?",
+  "goal": "Follow the customers who first bought in the same period and see which share still buys after one, two, three periods (cohort analysis).",
+  "group": "Customers and sales",
+  "words": ["come back", "cohort", "cohorts", "retention", "returning customers", "repeat purchases", "churn over time", "cohortanalyse", "terugkomen", "terugkerende klanten", "klantbehoud", "herhaalaankopen"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "data",
+      "title": "Orders or visits",
+      "columns": [
+        { "role": "customer", "title": "Customer", "hints": ["customer", "customer id", "client", "klant", "klantnummer", "account", "member", "relatie", "user"] },
+        { "role": "date", "title": "Date", "type": "date", "hints": ["date", "datum", "order date", "invoice date", "transaction date", "orderdatum", "factuurdatum", "day", "period", "month", "maand", "periode", "year", "jaar"] }
+      ]
+    }
+  ],
+  "options": [
+    { "id": "period", "title": "Follow them per", "type": "choice", "default": "month", "choices": [{ "value": "month", "title": "Month" }, { "value": "quarter", "title": "Quarter" }, { "value": "year", "title": "Year" }] },
+    { "id": "export", "title": "Export the result to Excel", "type": "yesno", "default": false }
+  ],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which orders?", "card": { "in": "Your tables.", "does": "You choose the table with one row per order, visit or login.", "out": "{data:data}." } },
+    {
+      "type": "ask",
+      "ask": "roles",
+      "title": "Who and when?",
+      "card": { "in": "The columns of {data:data}.", "does": "The first date of a customer decides the group (cohort) the customer belongs to.", "out": "{col:data.customer} and {col:data.date}." }
+    },
+    {
+      "type": "ask",
+      "ask": "options",
+      "options": ["period", "export"],
+      "title": "How long is a period?",
+      "card": { "in": "The dates.", "does": "You choose the length of a period. Take one in which a loyal customer normally comes back.", "out": "Per {opt:period}." }
+    },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds steps that find the first period of every customer and count who is back later.", "out": "A table with a row per starting period and a column per period after it, and the average curve." },
+      "pipeline": [
+        { "id": "dated", "module": "data.dates", "title": "Read the dates", "inputs": { "data": "@data" }, "params": { "column": "{col:data.date}", "parts": ["date", "year", "quarter", "month"], "prefix": "clean_" } },
+        { "id": "with_date", "module": "data.filter", "title": "Leave out rows without a date", "inputs": { "data": "dated.data" }, "params": { "where": [{ "column": "clean_date", "op": "not_missing" }] } },
+        {
+          "id": "number_m",
+          "module": "data.compute",
+          "title": "Number the periods",
+          "if": "opt:period=month",
+          "inputs": { "data": "with_date.data" },
+          "params": { "name": "period_number", "expr": "clean_year * 12 + clean_month - 1" }
+        },
+        {
+          "id": "number_q",
+          "module": "data.compute",
+          "title": "Number the periods",
+          "if": "opt:period=quarter",
+          "inputs": { "data": "with_date.data" },
+          "params": { "name": "period_number", "expr": "clean_year * 4 + clean_quarter - 1" }
+        },
+        { "id": "number_y", "module": "data.compute", "title": "Number the periods", "if": "opt:period=year", "inputs": { "data": "with_date.data" }, "params": { "name": "period_number", "expr": "clean_year" } },
+        {
+          "id": "first",
+          "module": "stats.aggregate",
+          "title": "First period of every customer",
+          "inputs": { "data": "number_m.data|number_q.data|number_y.data" },
+          "params": { "group_by": ["{col:data.customer}"], "aggregates": [{ "fn": "min", "column": "period_number", "name": "first_number" }] }
+        },
+        {
+          "id": "with_first",
+          "module": "data.join",
+          "title": "Add the first period",
+          "inputs": { "left": "number_m.data|number_q.data|number_y.data", "right": "first.data" },
+          "params": { "how": "inner", "on": ["{col:data.customer}"] }
+        },
+        { "id": "later", "module": "data.compute", "title": "Periods after the first", "inputs": { "data": "with_first.data" }, "params": { "name": "periods_later", "expr": "period_number - first_number" } },
+        {
+          "id": "named_m",
+          "module": "data.compute",
+          "title": "Name the starting period",
+          "if": "opt:period=month",
+          "inputs": { "data": "later.data" },
+          "params": { "name": "started", "expr": "concat(text(first_number // 12), if_else(first_number % 12 < 9, \"-0\", \"-\"), text(first_number % 12 + 1))" }
+        },
+        {
+          "id": "named_q",
+          "module": "data.compute",
+          "title": "Name the starting period",
+          "if": "opt:period=quarter",
+          "inputs": { "data": "later.data" },
+          "params": { "name": "started", "expr": "concat(text(first_number // 4), \"Q\", text(first_number % 4 + 1))" }
+        },
+        { "id": "named_y", "module": "data.compute", "title": "Name the starting period", "if": "opt:period=year", "inputs": { "data": "later.data" }, "params": { "name": "started", "expr": "text(first_number)" } },
+        {
+          "id": "active",
+          "module": "stats.aggregate",
+          "title": "Customers who buy, per period",
+          "inputs": { "data": "named_m.data|named_q.data|named_y.data" },
+          "params": { "group_by": ["started", "periods_later"], "aggregates": [{ "fn": "count_distinct", "column": "{col:data.customer}", "name": "customers" }] }
+        },
+        { "id": "at_start", "module": "data.filter", "title": "Size of every group", "inputs": { "data": "active.data" }, "params": { "where": [{ "column": "periods_later", "op": "==", "value": 0 }] } },
+        {
+          "id": "sizes",
+          "module": "data.select",
+          "title": "Size of every group",
+          "inputs": { "data": "at_start.data" },
+          "params": { "columns": [{ "column": "started" }, { "column": "customers", "rename": "size" }], "others": "drop" }
+        },
+        { "id": "with_size", "module": "data.join", "title": "Add the size", "inputs": { "left": "active.data", "right": "sizes.data" }, "params": { "how": "inner", "on": ["started"] } },
+        { "id": "retention", "module": "data.compute", "title": "Share that is back", "inputs": { "data": "with_size.data" }, "params": { "name": "back_pct", "expr": "100 * customers / size" } },
+        {
+          "id": "cohorts",
+          "module": "data.pivot",
+          "title": "A column per period later",
+          "inputs": { "data": "retention.data" },
+          "params": { "rows": ["started", "size"], "key": "periods_later", "values": "back_pct", "fn": "sum" }
+        },
+        { "id": "cohort_table", "module": "viz.table", "title": "% of the customers who are back, by number of periods after the first", "inputs": { "data": "cohorts.data" }, "params": { "max_rows": 200 } },
+        {
+          "id": "curve_sums",
+          "module": "stats.aggregate",
+          "title": "All groups together",
+          "inputs": { "data": "retention.data" },
+          "params": { "group_by": ["periods_later"], "aggregates": [{ "fn": "sum", "column": "customers", "name": "customers" }, { "fn": "sum", "column": "size", "name": "started_with" }] }
+        },
+        { "id": "curve", "module": "data.compute", "title": "Average share that is back", "inputs": { "data": "curve_sums.data" }, "params": { "name": "back_pct", "expr": "100 * customers / started_with" } },
+        {
+          "id": "curve_chart",
+          "module": "viz.chart",
+          "title": "Average share that is back",
+          "inputs": { "data": "curve.data" },
+          "params": { "x": "periods_later", "type": "line", "primary": ["back_pct"], "title": "% of the customers who are back, by number of periods after the first" }
+        },
+        {
+          "id": "export_returning_customers",
+          "module": "out.export",
+          "title": "Export the table",
+          "if": "opt:export",
+          "inputs": { "data": "cohorts.data" },
+          "params": { "format": "xlsx", "filename": "returning_customers", "sheet": "Cohorts" }
+        }
+      ]
+    },
+    {
+      "type": "run",
+      "title": "Run and look at the result",
+      "card": { "in": "{data:data}.", "does": "Runs the pipeline. Read a row from left to right: 100% in the first period, then who is still there. Late groups have fewer columns: their future is not there yet.", "out": "{rows:cohorts.data} starting periods." }
+    }
+  ]
+}

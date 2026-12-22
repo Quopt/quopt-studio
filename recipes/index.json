@@ -1,5 +1,6 @@
 {
   "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
   "recipes": ["start.qbuild", "payment_screening.qbuild", "join_report.qbuild", "dedupe.qbuild", "renorm.qbuild", "pivot.qbuild",
-    "quality_check.qbuild", "stack_files.qbuild", "match_names.qbuild", "period_report.qbuild", "explain_difference.qbuild", "region_map.qbuild", "reconcile.qbuild", "paid_twice.qbuild"]
+    "quality_check.qbuild", "stack_files.qbuild", "match_names.qbuild", "period_report.qbuild", "explain_difference.qbuild", "region_map.qbuild", "reconcile.qbuild", "paid_twice.qbuild",
+    "rfm.qbuild", "returning_customers.qbuild", "abc_analysis.qbuild", "overdue_invoices.qbuild"]
 }

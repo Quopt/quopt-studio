@@ -1,0 +1,96 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "qs_build": "1.0",
+  "id": "overdue_invoices",
+  "version": 1,
+  "title": "Overdue invoices by age",
+  "goal": "Sort open invoices by how long they are overdue (0, 1-30, 31-60, 61-90, more than 90 days), per customer.",
+  "group": "Customers and sales",
+  "words": ["overdue", "overdue invoices", "ageing", "aging", "receivables", "open invoices", "outstanding", "days overdue", "debtors", "openstaand", "openstaande facturen", "debiteuren", "ouderdomsanalyse", "vervallen", "te laat betaald"],
+  "min_size": "XS",
+  "tables": [
+    {
+      "role": "data",
+      "title": "Open invoices",
+      "columns": [
+        { "role": "customer", "title": "Customer", "hints": ["customer", "customer id", "client", "klant", "klantnummer", "account", "member", "relatie", "user"] },
+        { "role": "due", "title": "Due date", "type": "date", "hints": ["due date", "due", "expiry date", "payment due", "vervaldatum", "vervaldag", "date", "invoice date", "factuurdatum"] },
+        { "role": "amount", "title": "Amount", "type": "number", "hints": ["open amount", "outstanding", "balance", "openstaand", "amount due", "amount", "revenue", "total", "sales", "value", "price", "turnover", "bedrag", "omzet", "totaal", "prijs"] },
+        { "role": "paid", "title": "Amount already paid", "optional": true, "type": "number", "hints": ["paid", "amount paid", "paid amount", "betaald", "ontvangen"] }
+      ]
+    }
+  ],
+  "options": [{ "id": "today", "title": "Overdue on", "type": "date", "pick": "today" }, { "id": "export", "title": "Export the result to Excel", "type": "yesno", "default": false }],
+  "steps": [
+    { "type": "ask", "ask": "data", "title": "Which invoices?", "card": { "in": "Your tables.", "does": "You choose the table with invoices.", "out": "{data:data}." } },
+    {
+      "type": "ask",
+      "ask": "roles",
+      "title": "Which columns?",
+      "card": { "in": "The columns of {data:data}.", "does": "If there is an amount already paid, only the rest counts; invoices that are paid in full are left out.", "out": "{col:data.amount} of {col:data.customer}, due on {col:data.due}." }
+    },
+    { "type": "ask", "ask": "options", "options": ["today", "export"], "title": "On which day?", "card": { "in": "The due dates.", "does": "The days overdue are counted up to this day.", "out": "{opt:today}." } },
+    {
+      "type": "build",
+      "title": "Build the pipeline",
+      "card": { "in": "Your answers.", "does": "Adds steps that count the days, put every invoice in an age class and add up per customer.", "out": "A table with a column per age class, and a list of what is overdue." },
+      "pipeline": [
+        {
+          "id": "open_part",
+          "module": "data.compute",
+          "title": "What is still open",
+          "if": "has:data.paid",
+          "inputs": { "data": "@data" },
+          "params": { "name": "open_amount", "expr": "{expr:data.amount} - coalesce({expr:data.paid}, 0)" }
+        },
+        { "id": "open_all", "module": "data.compute", "title": "What is still open", "if": "!has:data.paid", "inputs": { "data": "@data" }, "params": { "name": "open_amount", "expr": "{expr:data.amount}" } },
+        { "id": "open_only", "module": "data.filter", "title": "Leave out what is paid", "inputs": { "data": "open_part.data|open_all.data" }, "params": { "where": [{ "column": "open_amount", "op": "!=", "value": 0 }] } },
+        { "id": "on_day", "module": "data.compute", "title": "The day to count to", "inputs": { "data": "open_only.data" }, "params": { "name": "on_day", "expr": "\"{opt:today}\"" } },
+        { "id": "counted", "module": "data.dates", "title": "Count the days", "inputs": { "data": "on_day.data" }, "params": { "column": "{col:data.due}", "parts": ["date"], "prefix": "clean_", "difference_to": "on_day" } },
+        { "id": "days", "module": "data.compute", "title": "Days overdue", "inputs": { "data": "counted.data" }, "params": { "name": "days_overdue", "expr": "`days_{col:data.due}_to_on_day`" } },
+        {
+          "id": "aged",
+          "module": "data.compute",
+          "title": "Age class",
+          "inputs": { "data": "days.data" },
+          "params": { "name": "age", "expr": "\"no due date\" if is_missing(days_overdue) else (\"0 not due yet\" if days_overdue <= 0 else (\"1-30 days\" if days_overdue <= 30 else (\"31-60 days\" if days_overdue <= 60 else (\"61-90 days\" if days_overdue <= 90 else \"91+ days\"))))" }
+        },
+        {
+          "id": "per_customer",
+          "module": "data.pivot",
+          "title": "Per customer and age",
+          "inputs": { "data": "aged.data" },
+          "params": { "rows": ["{col:data.customer}"], "key": "age", "values": "open_amount", "fn": "sum", "row_totals": true, "column_totals": true }
+        },
+        { "id": "ageing_table", "module": "viz.table", "title": "Open per customer and age", "inputs": { "data": "per_customer.data" }, "params": { "max_rows": 500 } },
+        {
+          "id": "per_age",
+          "module": "stats.aggregate",
+          "title": "Total per age",
+          "inputs": { "data": "aged.data" },
+          "params": { "group_by": ["age"], "aggregates": [{ "fn": "count", "name": "invoices" }, { "fn": "sum", "column": "open_amount", "name": "open_amount" }] }
+        },
+        { "id": "per_age_sorted", "module": "data.sort", "title": "Youngest first", "inputs": { "data": "per_age.data" }, "params": { "by": [{ "column": "age" }] } },
+        {
+          "id": "age_chart",
+          "module": "viz.chart",
+          "title": "Open amount by age",
+          "inputs": { "data": "per_age_sorted.data" },
+          "params": { "x": "age", "type": "column", "primary": ["open_amount"], "title": "Open amount by days overdue on {opt:today}" }
+        },
+        { "id": "overdue", "module": "data.filter", "title": "Only what is overdue", "inputs": { "data": "aged.data" }, "params": { "where": [{ "column": "days_overdue", "op": ">", "value": 0 }] } },
+        { "id": "overdue_sorted", "module": "data.sort", "title": "Longest overdue first", "inputs": { "data": "overdue.data" }, "params": { "by": [{ "column": "days_overdue", "descending": true }] } },
+        { "id": "overdue_table", "module": "viz.table", "title": "Overdue invoices, longest first", "inputs": { "data": "overdue_sorted.data" }, "params": { "max_rows": 500 } },
+        {
+          "id": "export_overdue_invoices",
+          "module": "out.export",
+          "title": "Export the overdue invoices",
+          "if": "opt:export",
+          "inputs": { "data": "overdue_sorted.data" },
+          "params": { "format": "xlsx", "filename": "overdue_invoices", "sheet": "Overdue" }
+        }
+      ]
+    },
+    { "type": "run", "title": "Run and look at the result", "card": { "in": "{data:data}.", "does": "Runs the pipeline.", "out": "{rows:open_only.data} open invoices, of which {rows:overdue.data} are overdue." } }
+  ]
+}
