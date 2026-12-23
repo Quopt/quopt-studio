@@ -410,7 +410,7 @@ export class Assistant {
       this.#stalled(id, e);
       try {
         await this.#gpuBack(this.#sizeOf(id) ?? id);
-        await this.llm.load(id, { onProgress: (r) => this.#bar("load", `Loading ${this.#sizeOf(id) ?? id} again · ${r.text ?? ""}`, r.progress ?? 0), contextTokens: this.#contextFor(id), gentle: this.gentle });
+        await this.llm.load(id, { onProgress: (r) => this.#bar("load", `Loading ${this.#sizeOf(id) ?? id} again · ${r.text ?? ""}`, r.progress ?? 0), contextTokens: this.#contextFor(id) });
         this.#barDone();
         return await fn();
       } catch (e2) {
@@ -470,7 +470,7 @@ export class Assistant {
       this.log("WARN", `the language model lost its state (${String(e?.message ?? e).slice(0, 80)}): reloading ${id} and asking again`);
       await this.llm.unload();
       await this.#gpuBack(this.#sizeOf(id) ?? id);
-      await this.llm.load(id, { onProgress: () => {}, contextTokens: this.#contextFor(id), gentle: this.gentle });
+      await this.llm.load(id, { onProgress: () => {}, contextTokens: this.#contextFor(id) });
       return learn(await this.llm.complete(msgs, schema, opts));
     } finally {
       this.gpuTry.end();
@@ -520,7 +520,7 @@ export class Assistant {
     const load = () => this.llm.load(m.id, { onProgress: (r) => {
       if (/^Loading (model from cache|GPU shader)/.test(r.text ?? "")) this.gpuTry.begin(size, "loading"); // on the GPU now, no longer downloading
       this.#bar("load", `Loading ${size} · ${r.text ?? ""}`, r.progress ?? 0);
-    }, contextTokens: this.#contextFor(m.id), gentle: this.gentle });
+    }, contextTokens: this.#contextFor(m.id) });
     const storageFull = (e) => /\bCache\b|quota/i.test(String(e?.message ?? e));
     try {
       try {

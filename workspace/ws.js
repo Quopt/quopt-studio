@@ -1201,8 +1201,6 @@ async function refineHardware() {
     : { ...estimateSize(card ? { ok: true, f16: true, gpu: cardMaker, card } : g, { deviceMemory: Number(q.get("ram")) || navigator.deviceMemory, platform, gpuGB }), platform };
   if (SIZES.includes(q.get("failLoad"))) assistant.failLoad = q.get("failLoad");
   S.speedOverride = q.get("speeds") ? Object.fromEntries(q.get("speeds").split(",").map((x) => x.split(":")).filter(([z, v]) => SIZES.includes(z) && Number.isFinite(Number(v))).map(([z, v]) => [z, Number(v)])) : null;
-  // Built-in and unknown GPUs in small jobs (llm-worker.js): only with ?gentle=1 until it is measured.
-  assistant.gentle = q.get("gentle") === "1";
   applyGate();
   // The largest size up to the estimate whose weights also fit in the storage the browser
   // gives this site (other sizes' weights are cleared first when a size loads; a margin of 10 %).

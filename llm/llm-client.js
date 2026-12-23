@@ -112,7 +112,7 @@ export class LanguageModel {
   }
 
   // onProgress({progress: 0..1, text}) while downloading and compiling.
-  async load(modelId, { onProgress = () => {}, contextTokens = null, gentle = false } = {}) {
+  async load(modelId, { onProgress = () => {}, contextTokens = null } = {}) {
     const aborts = this.#aborts;
     await this.unload();
     // The GPU frees the previous model's memory shortly after its Worker ends.
@@ -139,7 +139,7 @@ export class LanguageModel {
     };
     this.contextTokens = contextTokens ?? rec.overrides?.context_window_size ?? 4096;
     if (aborts !== this.#aborts) throw reloaded();
-    this.#worker = new Worker(new URL(`./llm-worker.js${gentle ? "?gentle=1" : ""}`, import.meta.url), { type: "module", name: "qs-llm" });
+    this.#worker = new Worker(new URL("./llm-worker.js", import.meta.url), { type: "module", name: "qs-llm" });
     const worker = this.#worker;
     this.#watchGpu(this.#worker, modelId);
     const failed = new Promise((_, reject) => {
