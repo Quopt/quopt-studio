@@ -412,10 +412,16 @@ export class Assistant {
         return await fn();
       } catch (e2) {
         this.#barDone();
+        this.#hung(this.#sizeOf(id), e2);
         if (!this.llm.loaded) await this.budget.release();
         throw e2;
       }
     }
+  }
+  // It hung and the browser does not give the GPU back: that was a crash of the GPU, although
+  // nobody reported the device as lost.
+  #hung(size, e) {
+    if (e?.cause === "gpu_blocked") this.onGpuLost?.({ size, busy: true, blocked: true, reason: "no answer", message: "the browser does not give the GPU back" });
   }
   #stalled(id, e) {
     this.log("WARN", `${id}: ${e.message}; it loads again by itself`);
@@ -515,7 +521,7 @@ export class Assistant {
     const storageFull = (e) => /\bCache\b|quota/i.test(String(e?.message ?? e));
     try {
       try {
-        await load().catch((e) => { if (e?.cause !== "stalled") throw e; this.#stalled(m.id, e); return this.#gpuBack(size).then(load); });
+        await load().catch((e) => { if (e?.cause !== "stalled") throw e; this.#stalled(m.id, e); return this.#gpuBack(size).catch((b) => { this.#hung(size, b); throw b; }).then(load); });
       } catch (e) {
         // The browser's storage for this site is full ("Failed to execute 'add' on 'Cache'",
         // QuotaExceededError): drop the weights of the other sizes and try once more

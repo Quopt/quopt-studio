@@ -133,7 +133,7 @@ You can also type it: "make it bigger", "make this chart smaller", "make the cha
 
 **The assistant does not answer any more, or keeps loading.** When nothing moves for a minute (five minutes during a download), the language model loads again by itself and your question runs once more. You need not wait for that: click ↻ next to the assistant size in the command bar, or type *reload the language model*. The language model then loads again without refreshing the page; your model and notebook stay as they are. The app first gives the GPU back and waits five seconds, also when you choose another size. A question that was at work stops and can be asked again.
 
-**The page says that the browser blocks the GPU.** When the GPU stops twice, Chrome and Edge give it no more to this website. Refresh the page yourself with F5 (⌘R on a Mac); a button in the page cannot do this. If that does not help, close the browser and open it again. Then use a smaller size.
+**The page says that the browser blocks the GPU.** When the GPU stops twice, or its driver crashes, Chrome and Edge give it no more to this website, or only an imitation in software that is too slow. Refresh the page yourself with F5 (⌘R on a Mac); a button in the page cannot do this. If that does not help, close the browser and open it again. Then use a smaller size.
 
 **The assistant went to a smaller size by itself.** The larger size did not fit in the GPU's memory, was too slow, or made the GPU stop (the screen may go black for a moment). A size that makes the GPU stop is not tried again by itself; a size you chose that only does not fit is tried three times. The size menu shows the reason.
 
