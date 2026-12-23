@@ -19,6 +19,7 @@
 // Pure, no DOM; tested in Node: tests/step-hints.test.mjs.
 import { PACKS, rx } from "../locales/index.js";
 import { latestDefs } from "../editor/model.js";
+import { editableTexts } from "./model-edit.js";
 
 const typeName = (p) => {
   if (p?.enum) return p.enum.map((e) => JSON.stringify(e)).join("|");
@@ -73,6 +74,24 @@ export function columnsOut(wf, model, id) {
   if (s.module === "data.compute") return before && p.name ? [...new Set([...before, p.name])] : null;
   if (s.module === "stats.aggregate") return [...(p.group_by ?? []), ...(p.aggregates?.length ? p.aggregates.map((a) => a.name || (a.column ? `${a.fn}_${a.column}` : a.fn)) : ["count"])];
   return null;
+}
+
+// For a request to change a text of the model itself ("Change the title of the model to …",
+// "Set the field to Physics"): the tool, the path and what it says now; else null. Only the part
+// before the new text counts, so that words in the new text mean nothing.
+const MODEL_TEXTS = ["title", "field", "description", "theory", "references", "exercises"];
+export function textHints(q, model) {
+  if (!rx("^(?:{change_lead}\\s+)*{text_verb}\\b").test(q)) return null;
+  const head = q.split(rx("\\s*[:“\"]|\\s+{text_to}\\s+(?!{of_model}\\b)"))[0], ofModel = rx("\\b{of_model}\\b").test(q);
+  if (rx("\\b{other_part}\\b").test(head)) return null;
+  const named = MODEL_TEXTS.filter((k) => rx(`\\b{text_${k}}\\b`).test(head));
+  if (!named.length && ofModel && rx("^(?:{change_lead}\\s+)*{rename_verb}\\b").test(q)) named.push("title");
+  if (!named.length) return null;
+  const now = Object.fromEntries(editableTexts(model).map((x) => [x.path, String(x.value)]));
+  return {
+    tools: ["edit_model_text"],
+    text: `This asks for a change of a text of the model itself: call edit_model_text with path and value, the whole new text. ${named.map((k) => `Path "${k}" says now: ${now[k] ? JSON.stringify(now[k].slice(0, 300)) : "nothing"}`).join(". ")}.`,
+  };
 }
 
 // For a request to add or change a step: { tools, text } for the tool loop, else null.

@@ -138,6 +138,20 @@ const script = (outs, seen = []) => async (msgs, schema, opts) => { seen.push({ 
   const a = await runAgent({ question: "change it", tools, complete: script([{ tools: [] }, { tool: "ask_user", question: "Which step?", options: ["filter", "sort"] }]), runTool: async () => ({}) });
   assert.deepEqual(a.asked, { question: "Which step?", options: ["filter", "sort"] });
 }
+{ // A request for a change answered without a changing tool: the model is told once, and the result says whether anything changed.
+  const edit = { tool: "edit_model_text", args: { path: "field", value: "Physics" } }, claim = { tool: "answer", text: "The field has been set to Physics." };
+  const go = (outs, more = {}, seen = []) => runAgent({ question: "Set the field to Physics", tools, prefer: ["edit_model_text"], asksChange: true, complete: script(outs, seen), runTool: async () => ({ changed: true }), ...more });
+  const seen = [];
+  const late = await go([claim, edit, claim], {}, seen);
+  assert.match(seen[1].msgs.at(-1).content, /Nothing has been changed yet/);
+  assert.deepEqual([late.changed, late.steps.length], [true, 1]);
+  assert.equal((await go([claim, claim])).changed, false, "told once, then its answer goes to the app, which knows that nothing changed");
+  assert.equal((await go([edit, claim, claim], { runTool: async () => ({ changed: false }) })).changed, false, "a tool that says nothing changed");
+  assert.equal((await go([edit, claim, claim], { runTool: async () => { throw new Error("no such text"); } })).changed, false, "a tool that failed");
+  assert.equal((await go([claim], { hasChanged: () => true })).changed, true, "what the app sees counts");
+  const no = await go([edit, { tool: "answer", text: "Not done." }], { runTool: async () => { throw Object.assign(new Error("refused"), { cause: "refused" }); } });
+  assert.deepEqual([no.changed, no.refused], [false, true], "a refusal is not asked again");
+}
 { // no usable choice: the app's two best; no usable answer: an error
   const seen = [];
   await runAgent({ question: "why does water rise", tools, complete: script(["nothing", { tool: "answer", text: "ok" }], seen), runTool: async () => ({}) });

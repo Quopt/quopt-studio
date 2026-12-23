@@ -41,6 +41,15 @@ export default {
     change_verb: ["add", "insert", "remove", "delete", "drop", "change", "set", "replace", "rename", "move", "connect", "sort", "filter", "keep", "group", "undo", "redo"],
     build_verb: ["add", "insert", "change", "set", "replace", "sort", "filter", "keep", "group"],
     edit_verb: ["change", "set", "replace"],
+    // A request to change a text of the model itself (step-hints.js textHints).
+    data_verb: ["sort", "filter", "keep", "group"], // may also ask for an analysis
+    text_verb: ["change", "set", "replace", "rename"], rename_verb: ["rename"],
+    text_title: ["title", "name"], text_field: ["field", "subject"], text_description: ["description"], text_theory: ["theory"], text_references: ["references?"], text_exercises: ["exercises?"],
+    of_model: ["(?:of|for|in) (?:the|this|my) model", "(?:the|this|my) model(?:'s)?"],
+    text_to: ["to", "into", "as", "with", "by"],
+    other_part: ["steps?", "charts?", "graphs?", "axis", "axes", "columns?", "tables?", "variables?", "scenarios?", "variants?", "tour", "dashboards?", "reports?", "cells?", "data(?:sets?)?", "sources?", "legends?", "runs?", "loops?"],
+    // An answer that says a change was made ("The title has been changed to …"); never with "not" in it.
+    claims_change: ["(?<!\\bnothing )\\b(?:has|have|is|are|was|were)(?: now| successfully| been| already)*(?: successfully)? (?:changed|set|updated|renamed|replaced|removed|deleted|added|moved|connected|inserted|sorted|filtered|grouped|edited|modified|undone|restored)\\b", "\\bi(?:'ve| have)? (?:now )?(?:changed|set|updated|renamed|replaced|removed|deleted|added|moved|connected|inserted|sorted|filtered|grouped|edited|modified|undone|restored)\\b"],
     extreme: ["highest", "lowest", "largest", "smallest", "biggest"],
     model_q: ["what\\s+does\\s+(?:this|the)\\s+model\\s+do", "what\\s+is\\s+(?:this|the)\\s+model(?:\\s+about)?\\b", "explain\\s+(?:this|the)\\s+model", "tell\\s+me\\s+about\\s+(?:this|the)\\s+model"],
     rows_q: ["rows?", "records?", "first", "show", "head", "sample"],
@@ -278,6 +287,9 @@ export default {
   answers: {
     chart_size: "Three ways to change how big a chart is:\n\n1. To see it large once: click ⤢ on the chart, or type “show this chart full size”. Esc closes it.\n\n2. To keep it bigger: type “make it bigger” or “make the chart full width”.\n\n3. In the pipeline: select the chart step and choose chart size: small, medium or full. It is saved with the model and needs no new run.\n\nWhy some charts are small and others big: without a chosen size, the chart type decides. Line, step, area, bar and scatter draw one small chart per column; types that put all columns in one chart, such as lines, column or pie, use the full width.",
     chart_size_more: "More in Help › Charts and their size.",
+    nothing_changed: "Nothing was changed.",
+    not_changed: "Nothing was changed: the language model did not carry out this request. Say exactly what to change and what it must become, or change it yourself on the page where it stands.",
+    not_allowed: "Nothing was changed, because you did not allow it. Ask it again if you do want this change.",
   },
   examples: {
     catalogue: ["which regression analyses are there?", "is there a step for seasonal adjustment?"],

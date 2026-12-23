@@ -25,7 +25,7 @@ import { NOTICES } from "./notices.js";
 import { INTENTS, byId, pattern, matchCommand, recognise, SLASH_INTENTS, toolList, LANGUAGES, findModule, needsConfirmation } from "./intents.js";
 import { rx, PACKS, words, language, fixedAnswer } from "../locales/index.js";
 import { META, loopAllows } from "./tool-meta.js";
-import { stepHints, settingsText, unknownSettings } from "./step-hints.js";
+import { stepHints, textHints, settingsText, unknownSettings } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
 import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
@@ -1544,15 +1544,16 @@ async function askAgent(c, q) {
   cellStatus(c, "The language model is choosing tools…");
   S.webUsed = false; S.webSources = [];
   S.agentQuestion = q; // a tool finds the row the question names when the call leaves it out
-  const size = S.size; // S.size changes when the GPU stops
+  const size = S.size, change = asksChange(q), before = change ? modelSnap() : ""; // S.size changes when the GPU stops
+  const hasChanged = () => change && modelSnap() !== before;
   let a;
   try {
     // Data and no pipeline yet: the build recipe for this question, or none (SPEC-006).
     // A GPU that fails, or another tab that holds the assistant, is for the catch below.
     const fit = await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
     if (fit?.recipe) { clearTries(); await askRecipe(c, q, fit); return true; }
-    const hints = stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // a step to add or change: its settings and columns
-    a = await assistant.agent(q, { size, tools: loopTools(size), card: [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, recent: recentAnswers(),
+    const hints = textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // a text of the model, or a step to add or change: its settings and columns
+    a = await assistant.agent(q, { size, tools: loopTools(size), card: [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, hasChanged, recent: recentAnswers(),
       runTool: (id, args) => { if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c }); },
       onStatus: (x) => cellStatus(c, x),
       onStep: (st) => { log("INFO", "assistant", `tool ${st.tool} ${argLine(st.args)}${st.error ? `: ${st.error}` : ""}`); },
@@ -1567,11 +1568,24 @@ async function askAgent(c, q) {
     if (assistant.llm.broken) await assistant.unload().catch(() => {});
     // The GPU failed: once more with the size to use now, when that size uses tools too.
     if (e?.cause === "gpu_memory" && nextAfter(size, e) && agentOn()) return askAgent(c, q);
+    // A request for a change that got nowhere: the routes for questions cannot change it either.
+    if (e?.cause !== "other_tab" && change && !hasChanged() && !rx("^(?:{change_lead}\\s+)*{data_verb}\\b").test(q)) { c.text = fixedAnswer("not_changed", q); return true; }
     return false;
   }
   S.agentQuestion = null;
   clearTries();
   if (!a?.before?.trim()) return false;
+  if (change && !a.changed && !a.asked) {
+    // The language model said "the title has been changed" while no tool changed anything (size M,
+    // 2026-12-23). The app knows: such an answer is not shown, and any other one starts with the fact.
+    const failed = (a.steps ?? []).findLast((s) => s.error && META[s.tool]?.kind === "W");
+    if (a.refused || rx("{claims_change}").test(a.before)) {
+      log("WARN", "assistant", `the language model's answer was not shown, because nothing was changed: ${a.before.slice(0, 200)}`);
+      Object.assign(c, { text: fixedAnswer(a.refused ? "not_allowed" : "not_changed", q), notes: failed && !a.refused ? [`${failed.tool.replace(/_/g, " ")}: ${failed.error}`] : [] });
+      return true;
+    }
+    c.lead = fixedAnswer("nothing_changed", q);
+  }
   c.answer = a;
   if (a.asked) c.notes = ["The assistant asks you something back: answer it in the command bar."];
   // what came from outside is marked, with its sources
@@ -2201,7 +2215,7 @@ async function ask(q, obj = null) {
   const isDefault = obj && q === ASK_DEFAULT[obj.type]?.(obj);
   const term = !obj ? explainTerm(q) : null;
   const aboutSize = (!obj || ["chart", "step", "stepresult", "result", "run", "pipeline"].includes(obj.type)) && pattern("chart_size_help").test(q); // "how do I make this chart bigger?" (owner, 2026-12-22)
-  const helpT = aboutSize ? topicOf("charts") : !obj && !term ? helpTopicFor(q) : null; // "what are the system requirements?": answered from Help (A35)
+  const helpT = aboutSize ? topicOf("charts") : !obj && !term && !change ? helpTopicFor(q) : null; // "what are the system requirements?": answered from Help (A35)
   try {
     if (termsQ) {
       const named = obj?.type === "dataset" ? datasetsOfModel().find((x) => x.id === obj.id)?.name : Object.keys(S.model.data).find((n) => lc(q).includes(lc(n)));
@@ -2755,7 +2769,7 @@ const HANDLERS = {
 // language model (and for scripts, QuoptStudio.do). The app computes; a tool
 // never asks the language model. Changes keep the workspace undo (tool_undo).
 const toolUndo = { done: [], undone: [] }; // model snapshots around changes made by tools
-const MODEL_KEYS = ["title", "description", "data", "catalogues", "variants", "scenarios", "mappings", "pipeline", "analyses", "recipe", "assistant", "tour", "notebook", "provenance"];
+const MODEL_KEYS = ["title", "field", "description", "data", "catalogues", "variants", "scenarios", "mappings", "pipeline", "analyses", "recipe", "assistant", "tour", "notebook", "provenance"];
 function modelSnap() {
   const m = JSON.parse(serializeModel(S.model));
   return JSON.stringify(Object.fromEntries(MODEL_KEYS.filter((k) => k in m).map((k) => [k, m[k]])));

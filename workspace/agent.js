@@ -196,7 +196,7 @@ export function checkArgs(t, args) {
 // Returns {kind: "agent", text, steps: [{tool, args, lines, error?}], seen: [text], asked?: {question, options}, chosen: [names]}.
 export async function runAgent(ctx) {
   const { question, lang = "English", card = "", recent = "", prefer = [], tools, complete, runTool, counter = new TokenCounter(), context = 4096, maxSteps = MAX_STEPS,
-    onStatus = () => {}, onStep = () => {} } = ctx;
+    onStatus = () => {}, onStep = () => {}, asksChange = false, hasChanged = () => false } = ctx;
   const byName = new Map(tools.map((t) => [t.name, t]));
   const best = prefer.filter((n) => byName.has(n)); // the tools the app is sure the request needs (step-hints.js)
   const ranked = rankTools(question, tools);
@@ -224,7 +224,7 @@ export async function runAgent(ctx) {
   // 2. Call.
   const steps = [], seen = [];
   const msgs = callMessages({ question, lang, card, recent, chosen, maxSteps });
-  let calls = 0, invalid = 0, closed = false;
+  let calls = 0, invalid = 0, closed = false, changed = false, told = false, refused = false;
   for (let turn = 0; turn < maxSteps + 4; turn++) {
     if (calls >= maxSteps && !closed && (closed = true)) msgs.push({ role: "user", content: 'No more tool calls. Write your answer now: {"tool":"answer","text":...}.' });
     // Older tool results shrink to one line: the latest stays whole.
@@ -242,7 +242,14 @@ export async function runAgent(ctx) {
     if (call.tool === "answer" || calls >= maxSteps) {
       const text = String(call.text ?? "").trim();
       if (!text) { if (++invalid > 1) break; msgs.push({ role: "user", content: 'Write your answer: {"tool":"answer","text":...}.' }); continue; }
-      return { kind: "agent", text, steps, seen, chosen: chosen.map((t) => t.name), grammar };
+      // It answers a request for a change, but no tool changed anything: once more, with that fact.
+      changed ||= hasChanged();
+      if (asksChange && !changed && !refused && !told && calls < maxSteps) {
+        told = true;
+        msgs.push({ role: "user", content: "Nothing has been changed yet: no tool that changes the model has run. Call the tool that makes this change now (more_tools gives other tools), or answer that it was not done and why." });
+        continue;
+      }
+      return { kind: "agent", text, changed, refused, steps, seen, chosen: chosen.map((t) => t.name), grammar };
     }
     if (call.tool === "ask_user") {
       const q = String(call.question ?? "").trim();
@@ -268,8 +275,11 @@ export async function runAgent(ctx) {
     if (problems.length) { body = `Not run: ${problems.join("; ")}.`; error = body; }
     else {
       onStatus(`The language model asks: ${t.name}…`);
-      try { body = toolText(await runTool(t.name, args), 300, counter); }
-      catch (e) { error = String(e?.message ?? e).split("\n")[0]; body = e?.cause === "refused" ? `The person did not allow ${t.name}. Do not try it again; answer without it.` : `Error: ${error}`; }
+      try {
+        const res = await runTool(t.name, args);
+        if (t.changes && res?.changed !== false) changed = true;
+        body = toolText(res, 300, counter);
+      } catch (e) { error = String(e?.message ?? e).split("\n")[0]; refused ||= e?.cause === "refused"; body = e?.cause === "refused" ? `The person did not allow ${t.name}. Do not try it again; answer without it.` : `Error: ${error}`; }
     }
     seen.push(body);
     const step = { tool: t.name, args, lines: body.split("\n").slice(0, 14), ...(error ? { error } : {}) };

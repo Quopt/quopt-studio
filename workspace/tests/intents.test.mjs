@@ -59,6 +59,12 @@ for (const q of ["how do I make this chart bigger", "How can I make it bigger?",
 // The answer is fixed, in the language of the question, and names the three ways.
 for (const q of ["how do I make this chart bigger?", "why are the charts so small?"]) assert.match(fixedAnswer("chart_size", q, "chart_size_q"), /⤢[\s\S]*make it bigger[\s\S]*chart size[\s\S]*chart type decides/, q);
 for (const q of ["hoe maak ik deze grafiek groter?", "kan ik grafieken vergroten?", "grafiekgrootte"]) assert.match(fixedAnswer("chart_size", q, "chart_size_q"), /⤢[\s\S]*maak het groter[\s\S]*chart size[\s\S]*grafiektype/, q);
+// What the app says itself when a request went wrong: in the language of the question, without technical text.
+assert.match(fixedAnswer("not_changed", "Change the title of the model to X"), /^Nothing was changed/);
+assert.match(fixedAnswer("not_changed", "Verander de titel van het model in X"), /^Er is niets gewijzigd/);
+// An answer that claims a change, and one that does not.
+for (const t of ["The field has been set to Physics.", "The title is now changed to X.", "I renamed the step.", "De titel van het model is veranderd in X.", "Ik heb de titel gewijzigd."]) assert.ok(rx("{claims_change}").test(t), t);
+for (const t of ["The title can be changed on the Model page.", "The title has not been changed.", "Nothing was changed.", "De titel is niet veranderd.", "Er is niets gewijzigd."]) assert.ok(!rx("{claims_change}").test(t), t);
 for (const p of PACKS) for (const [q, id] of [[p.answers.chart_size.match(/[“]((?:make it|maak het) [^”]+)/)[1], "set_chart_size"], [p.answers.chart_size.match(/[“]([^”]*(?:full size|grootte))”/)[1], "show_chart_full_size"], [p.answers.chart_size.match(/[“]([^”]*(?:full width|volle breedte))”/)[1], "set_chart_size"]]) assert.equal(matchCommand(q)?.id, id, `${p.id}: the answer names “${q}”`);
 for (const q of ["why is the population larger in 2010?", "why does the graph rise so sharply?", "how did the deficit get bigger?", "waarom is het groter in 2010?", "Which charts show small firms?", "make it an area chart"]) assert.ok(!["chart_size_help", "set_chart_size", "show_chart_full_size"].includes(recognise(q)?.id), q);
 assert.deepEqual(matchCommand("verwijder cel 3"), { id: "delete_cell", params: { n: 3 } });

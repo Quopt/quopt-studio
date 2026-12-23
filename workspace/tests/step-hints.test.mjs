@@ -15,7 +15,7 @@
 // or change a step (owner, 2026-12-22), and the settings a module does not have.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { stepHints, settingsText, unknownSettings, columnsOut } from "../step-hints.js";
+import { stepHints, textHints, settingsText, unknownSettings, columnsOut } from "../step-hints.js";
 import { addStep } from "../../editor/model.js";
 import { TokenCounter } from "../../llm/context-budget.js";
 
@@ -57,4 +57,18 @@ assert.deepEqual(addStep(wf, def("viz.chart")).inputs, { data: "pivot.data" });
 assert.deepEqual(unknownSettings(def("data.sort"), { sort_by: "total", by: [{ column: "total", order: "desc" }] }), ["sort_by", "by.order"]);
 assert.deepEqual(unknownSettings(def("io.embedded_source"), { data: "amounts" }), []);
 assert.match(settingsText(def("data.sort")), /^by: \[\{column: string, descending\?: boolean\}\]/);
+// A text of the model itself: the tool, the path and what it says now, in both languages. Only the
+// words before the new text count, and a text of a step or a chart is not one of the model.
+const texts = { title: "Bathtub", field: "Physics", description: "A bath", pipeline: { steps: [] } };
+for (const [q, path] of [
+  ["Change the title of the model to: Bathtub, tested", "title"], ["Rename the model to Bath two", "title"], ["can you change the model's title to data and charts?", "title"],
+  ["Change the description of the model to: shows the title of a chart", "description"], ["Set the field to Biology", "field"], ["please replace the references with: a book", "references"],
+  ["Verander de titel van het model in: Badkuip", "title"], ["Hernoem het model naar Bad", "title"], ["Wijzig de beschrijving van dit model naar: een stap", "description"], ["Zet het vakgebied op Natuurkunde", "field"],
+]) {
+  const t = textHints(q, texts);
+  assert.deepEqual(t?.tools, ["edit_model_text"], q);
+  assert.deepEqual([...t.text.matchAll(/Path "(\w+)"/g)].map((m) => m[1]), [path], q);
+}
+assert.match(textHints("Change the title of the model to X", texts).text, /"title" says now: "Bathtub"/);
+for (const q of ["What is the title of the model?", "How do I change the title of the model?", "Change the title of the chart to X", "Change the name of the step chart to Water level", "Set the tap flow to 6", "Change the filter to 2021 and later", "Verander de titel van de grafiek in X"]) assert.equal(textHints(q, texts), null, q);
 console.log("step hints: fitting steps with their settings and columns; settings that do not exist are named");
