@@ -17,7 +17,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { paramFields } from "../step-check.js";
-import { layout, GOALS, goalOf, chartSlots, chartStart, MAIN } from "../step-options.js";
+import { layout, GOALS, goalOf, chartSlots, chartStart, MAIN, CHOICES } from "../step-options.js";
 
 const dir = new URL("../../python/modules/", import.meta.url);
 const defs = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8"))).filter((d) => d.id && d.params);
@@ -28,6 +28,12 @@ for (const d of defs) {
   assert.equal(new Set(placed.map((f) => f.name)).size, placed.length, `${d.id}: no two settings with the same name`);
   for (const k of MAIN[d.id] ?? []) assert.ok(k in d.params.properties, `${d.id}: the main setting ${k} exists`);
   n += placed.length;
+}
+// plain words only for choices that exist, all different
+for (const [id, keys] of Object.entries(CHOICES)) for (const [k, names] of Object.entries(keys)) {
+  const e = defs.find((d) => d.id === id).params.properties[k].enum;
+  assert.ok(Object.keys(names).every((o) => e.includes(o)), `${id}.${k}: choices that exist`);
+  assert.equal(new Set(Object.values(names)).size, Object.keys(names).length, `${id}.${k}: different names`);
 }
 // every chart type can be chosen, under one goal
 for (const id of ["viz.chart", "viz.distribution"]) {

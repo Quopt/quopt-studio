@@ -38,7 +38,7 @@ import { createPool } from "../editor/pool.js";
 import { latestDefs, findDef, addStep, removeStep, moveStep, defaultParams, uniqueId, renameStep } from "../editor/model.js";
 import { explainPipeline, contributionStep, predictionStep, spreadStep, SPREAD_MODULES, scenarioSpread, toolTable, importanceText } from "./explain-tools.js";
 import { stepProblems, paramFields, readParams } from "./step-check.js";
-import { layout, GOALS, goalOf, chartSlots, chartGroups, chartStart, human, nameOf, needed, isEmpty } from "./step-options.js";
+import { layout, GOALS, goalOf, chartSlots, chartGroups, chartStart, human, nameOf, needed, isEmpty, INPUT_NAMES } from "./step-options.js";
 import { traceHTML, traceFacts, startAt } from "./code-steps.js";
 import { formHTML, readForm, valueText, firstLine, keepUntouched } from "./step-form.js";
 import { rememberColumns, columnsOfRef, inputsOf, choicesFor, upstream } from "./step-columns.js";
@@ -5647,7 +5647,7 @@ function inputPickHTML(kind, wf, s, def, more = false) {
   const say = (ref) => { const b = stepOf(ref), outs = b ? findDef(S.defs, b.module, b.version)?.outputs ?? [] : []; return `${b ? stepLabel(b) : ref}${outs.length > 1 ? `: ${human(String(ref).slice(String(ref).indexOf(".") + 1))}` : ""}`; };
   const extra = ins.filter((i) => i.optional && !s.inputs?.[i.name]), one = (inp) => {
     const opts = before.flatMap((b) => (findDef(S.defs, b.module, b.version)?.outputs ?? [{ name: "data", type: "dataset" }]).filter((o) => o.type === inp.type).map((o) => `${b.id}.${o.name}`));
-    const cur = s.inputs?.[inp.name] ?? "", name = ins.length - extra.length === 1 && !inp.optional ? "Works with" : human(inp.name), none = inp.optional || !cur;
+    const cur = s.inputs?.[inp.name] ?? "", name = ins.length - extra.length === 1 && !inp.optional ? "Works with" : INPUT_NAMES[inp.name] ?? human(inp.name), none = inp.optional || !cur;
     const all = [...(none ? [""] : []), ...opts, ...(cur && !opts.includes(cur) ? [cur] : [])], text = (o) => (o === "" ? "None" : say(o));
     if (all.length <= 1 && !inp.optional) return `<div class="inline"><span class="flab">${esc(name)}</span> <b title="${esc(cur)}">${esc(cur ? say(cur) : "—")}</b></div>`;
     return `<div class="pfield"><label class="flab" title="${esc(inp.description ?? "")}">${esc(name)}${inp.optional ? ` <span class="small muted">(not required)</span>` : ""}

@@ -35,6 +35,7 @@ export function firstLine(t) {
 const helpHTML = (f) => {
   // "trim: remove spaces; upper: capitals": the line about what is chosen now.
   const h = f.help ?? "", mine = f.options && !isEmpty(f.value ?? f.default) ? h.split(/[;.]\s+/).find((x) => x.toLowerCase().startsWith(`${String(f.value ?? f.default).toLowerCase()}:`)) : null;
+  if (f.optNames && f.options && !mine) return `<details class="fhelp small muted" data-open="?${esc(f.key)}"><summary><span class="lk">Explain</span></summary>${esc(h)} <span class="mono">(${esc(f.key)}${isEmpty(f.value ?? f.default) ? "" : `: ${esc(f.value ?? f.default)}`})</span></details>`;
   const a = mine ? `${mine.replace(/\.$/, "")}.` : firstLine(h);
   if (!h) return "";
   return a.replace(/ …$|\.$/, "") === h.replace(/\.$/, "") ? `<div class="help small muted">${esc(h)}</div>` : `<details class="fhelp small muted" data-open="?${esc(f.key)}"><summary>${esc(a)} <span class="lk">Explain more</span></summary>${esc(h)} <span class="mono">(${esc(f.key)})</span></details>`;

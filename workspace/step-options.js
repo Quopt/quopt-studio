@@ -161,6 +161,24 @@ export const MAIN = {
   "ts.var": ["series", "time"], "viz.chart": ["x", "primary", "type"], "viz.dashboard": ["title", "items"], "viz.distribution": ["type", "column"],
   "viz.map": ["region", "value"], "viz.table": ["columns"],
 };
+// The choices of a setting in plain words, where the technical word says little; the word itself
+// stays in the model and in the explanation.
+const JOIN = { inner: "Only rows found in both", left: "All rows of the first table", right: "All rows of the second table", full: "All rows of both", semi: "Rows of the first table that are in the second", anti: "Rows of the first table that are not in the second", cross: "Every row with every row" };
+export const CHOICES = {
+  "data.join": { how: JOIN }, "data.fuzzy_join": { how: { inner: JOIN.inner, left: JOIN.left }, method: { levenshtein: "Typing mistakes", jaro_winkler: "Names", token_set: "Words in another order" } },
+  "data.text": { operation: { trim: "Remove extra spaces", lower: "small letters", upper: "CAPITALS", title: "A Capital Per Word", remove_accents: "Remove accents", replace: "Replace text", extract: "Take out a part", split: "Split into columns", postcode: "Tidy postcodes", length: "Count the letters" } },
+  "data.missing": { action: { drop: "Remove the row", constant: "Fill in one value", mean: "Fill in the average", median: "Fill in the middle value", previous: "Take the value before it", next: "Take the value after it" } },
+  "data.cast": { decimal: { ".": "Point: 1.5", ",": "Comma: 1,5" }, on_failure: { missing: "Leave it empty", error: "Stop" } },
+  "data.recode": { else: { keep: "Keep it as it is", missing: "Make it empty", value: "One other value" } },
+  "data.pivot": { fn: { sum: "Total", mean: "Average", count: "How many", min: "Lowest", max: "Highest", first: "The first" }, percent: { none: "No", row: "Of the row", column: "Of the column", total: "Of everything" } },
+  "data.select": { others: { keep: "Keep them", drop: "Leave them out" } }, "data.sort": { missing: { last: "At the end", first: "At the start" } },
+  "data.bin": { method: { equal_width: "Equally wide", quantile: "Equally many rows", custom: "My own limits" } },
+  "data.dates": { format: { iso: "2025-01-31", dmy: "31-01-2025", mdy: "01/31/2025", excel: "Excel number", cbs: "CBS: 2025MM01", sdmx: "2025-Q1" } },
+  "data.stack": { match: { name: "By column name", position: "By place" } }, "data.validate": { on_failure: { warn: "Warn me", stop: "Stop" } },
+  "data.top_n": { ties: { first: "Take the first", keep_all: "Keep them all" } },
+  "io.csv_source": { delimiter: { ",": "Comma ,", ";": "Semicolon ;", "\t": "Tab", "|": "Bar |" } }, "out.export": { delimiter: { ",": "Comma ,", ";": "Semicolon ;", "\t": "Tab" }, format: { xlsx: "Excel", csv: "CSV" } },
+};
+export const INPUT_NAMES = { left: "First table", right: "Second table" };
 const SIGNS = { "==": "is", "!=": "is not", "<": "less than", "<=": "at most", ">": "more than", ">=": "at least" };
 // A value as a person reads it: no_change → No change, == → is.
 export function human(v) {
@@ -218,7 +236,7 @@ export const needed = (f) => !!f.required && f.kind !== "bool" && isEmpty(f.valu
 // {main: [field], groups: [{id, title, fields}]} for the fields of paramFields. With six or fewer
 // extra settings they are one group. Every field is in it exactly once.
 export function layout(def, fields) {
-  const named = fields.map((f) => ({ ...f, name: f.key === "data" && f.kind === "data" ? "Dataset" : nameOf(def, f.key), holds: holds(def, f.key) || (f.kind === "columns" ? "list" : "") }));
+  const named = fields.map((f) => ({ ...f, optNames: f.optNames ?? CHOICES[def?.id]?.[f.key], name: f.key === "data" && f.kind === "data" ? "Dataset" : nameOf(def, f.key), holds: holds(def, f.key) || (f.kind === "columns" ? "list" : "") }));
   const seen = new Map(); // two settings with one name: the second by its own key
   for (const f of named) { if (seen.has(f.name)) f.name = human(f.key); seen.set(f.name, f); }
   const order = MAIN[def?.id] ?? [], at = (f) => (f.kind === "data" ? -1 : order.includes(f.key) ? order.indexOf(f.key) : f.required ? 50 : 99);
