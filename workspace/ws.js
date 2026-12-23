@@ -526,9 +526,10 @@ function tabStatus() {
 function renderTabNote() {
   let box = document.getElementById("tabnote");
   const ai = S.aiElsewhere && assistant.where() === "other tab";
-  if (!S.readOnly && !ai) { box?.remove(); return; }
+  if (!S.readOnly && !ai && !S.gpuBlocked) { box?.remove(); return; }
   if (!box) { box = document.createElement("div"); box.id = "tabnote"; box.className = "supportnote"; box.setAttribute("role", "status"); document.getElementById("main")?.prepend(box); }
-  box.innerHTML = [S.readOnly ? `<p><b>Read-only in this tab.</b> This model is being edited in another Quopt Studio tab, so changes here are not kept. <button type="button" data-tn="edit">Edit here</button></p>` : "",
+  box.innerHTML = [S.gpuBlocked ? `<p><b>The browser blocks the GPU, so the assistant cannot load.</b> The GPU stopped more than once. Refresh this page yourself (F5, or ⌘R on a Mac); if that does not help, close the browser and open it again. The rest of the app keeps working.</p>` : "",
+    S.readOnly ? `<p><b>Read-only in this tab.</b> This model is being edited in another Quopt Studio tab, so changes here are not kept. <button type="button" data-tn="edit">Edit here</button></p>` : "",
     ai ? `<p><b>The assistant is in another tab.</b> One tab holds it at a time, so two language models never share the GPU. <button type="button" data-tn="ai">Use it here</button></p>` : ""].join("");
   box.querySelector('[data-tn="edit"]')?.addEventListener("click", () => takeOverEditing().catch((e) => log("ERROR", "model", e.message)));
   box.querySelector('[data-tn="ai"]')?.addEventListener("click", () => useAssistantHere().catch((e) => log("ERROR", "assistant", e.message)));
@@ -1008,6 +1009,8 @@ assistant.onSpeed = (id, tps) => onSpeed(id, tps); // size gate: the measured wr
 // ?ctx=8192: another context window for the language model on this page (measuring, llm/context-budget.js).
 // ?stall=4: seconds without progress before the language model loads again by itself (the regression test).
 { const n = Number(new URLSearchParams(location.search).get("stall")); if (n >= 1 && n <= 600) assistant.llm.stallMs = n * 1000; }
+// ?reset=1: seconds of rest for the GPU between two models (the regression test).
+{ const n = Number(new URLSearchParams(location.search).get("reset")); if (n > 0 && n <= 60) assistant.llm.resetMs = n * 1000; }
 { const n = Number(new URLSearchParams(location.search).get("ctx")); if (Number.isInteger(n) && n >= 1024 && n <= 32768) assistant.contextOverride = n; }
 function showBar(p) {
   for (const id of ["llm-bar", "pr-bar"]) {
@@ -1064,14 +1067,16 @@ assistant.modelOff = modelOff;
 const modelHere = () => !!assistant.gpuInfo?.ok && !modelOff();
 const recommendedText = () => (S.sizeEst?.noModel ? "no language model" : recommended());
 // A size failed on the GPU: no room, or the GPU stopped (owner, 2026-12-22). The app's own
-// choice goes one size lower at once. A size a person picked is tried again, and after TRIES
+// choice goes one size lower at once, and so does any size that made the GPU stop: a second stop
+// makes Chrome block the GPU for this site (owner, 2026-12-23). A size a person picked that has no
+// room is tried again, and after TRIES
 // attempts the app says that the GPU is not powerful enough and goes back to the recommended
 // size. Returns the size to use now: the same one (try again), a smaller one, or null (XS failed).
 function gpuFailed(size, crashed, detail) {
   const i = SIZES.indexOf(size), chosen = personChose(size);
   const what = crashed ? "made the GPU stop" : "does not fit in this computer's GPU memory";
   if (chosen) {
-    const n = countTry(size);
+    const n = crashed ? TRIES : countTry(size);
     if (n < TRIES) { log("WARN", "assistant", `size ${size} ${what} (${detail}); attempt ${n} of ${TRIES}, trying again`); return size; }
     clearTries(); S.sizeChosen = false;
     try { localStorage.removeItem("qs.size"); } catch { /* private mode */ }
@@ -1080,14 +1085,14 @@ function gpuFailed(size, crashed, detail) {
   rememberGpuFail(size, crashed); applyGate();
   const next = recommended();
   if (modelOff()) {
-    const msg = `This computer's GPU is not powerful enough for size ${size}: it failed ${TRIES} times. The assistant goes on without a language model.`;
+    const msg = `This computer's GPU is not powerful enough for size ${size}: it ${crashed ? "made the GPU stop" : `failed ${TRIES} times`}. The assistant goes on without a language model.`;
     S.size = next; toast(msg); announce(msg); log("WARN", "assistant", msg);
     return null;
   }
   S.size = next;
   log("WARN", "assistant", `size ${size} ${what} (${detail}); loading ${next} instead`);
   if (chosen) {
-    const msg = `This computer's GPU is not powerful enough for size ${size}: it failed ${TRIES} times. The assistant goes back to ${next}, the recommended size.`;
+    const msg = `This computer's GPU is not powerful enough for size ${size}: it ${crashed ? "made the GPU stop" : `failed ${TRIES} times`}. The assistant goes back to ${next}, the recommended size.`;
     toast(msg); announce(msg); log("WARN", "assistant", msg);
   }
   return next;
@@ -1116,11 +1121,31 @@ assistant.onGpuLost = ({ size, busy, reason, message }) => {
 // The last time the language model loaded again by itself, for read_assistant_size.
 function noteReload(why) { S.autoReload = { why, at: new Date().toISOString() }; }
 assistant.onReloading = noteReload;
+// The browser blocks the GPU: said on the page until it gives it again. It may do so by itself
+// after a while, so the page looks every 15 seconds and then loads the language model.
+let blockTimer = null;
+function setGpuBlocked(on) {
+  if (!!S.gpuBlocked === on) return;
+  S.gpuBlocked = on;
+  clearInterval(blockTimer);
+  renderTabNote();
+  if (!on) return;
+  announce("The browser blocks the GPU. Refresh the page yourself to use the assistant again.");
+  blockTimer = setInterval(async () => {
+    if (document.hidden || S.llm.state === "loading" || S.asking || !(await assistant.gpuFree().catch(() => false)) || !S.gpuBlocked) return;
+    setGpuBlocked(false);
+    log("INFO", "assistant", "the browser gives the GPU again");
+    noteReload("the browser gave the GPU back");
+    if (assistant.gpuInfo?.ok === false) { assistant.gpuInfo = null; await refineHardware(); }
+    if (!assistant.modelId) preload(S.size);
+  }, 15000);
+}
+assistant.onGpuBlocked = () => setGpuBlocked(true);
 // The size to go on with after an error of the GPU, counted once per failure.
 function nextAfter(size, e) {
   const x = S.afterLoss;
   S.afterLoss = null;
-  return e?.gpuLost && x?.size === size ? x.next : gpuFailed(size, !!e?.gpuLost, String(e?.message ?? e).slice(0, 200));
+  return e?.gpuLost && x?.size === size ? x.next : gpuFailed(size, !!e?.gpuLost || /device (was |is )?lost|DeviceLost/i.test(String(e?.message ?? e)), String(e?.message ?? e).slice(0, 200));
 }
 function applyGate() {
   const fail = [S.noRoom, gpuFail()].filter(Boolean).sort((a, b) => SIZES.indexOf(a) - SIZES.indexOf(b))[0] ?? null;
@@ -1563,7 +1588,7 @@ async function askAgent(c, q) {
   try {
     // Data and no pipeline yet: the build recipe for this question, or none (SPEC-006).
     // A GPU that fails, or another tab that holds the assistant, is for the catch below.
-    const fit = await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
+    const fit = await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
     if (fit?.recipe) { clearTries(); await askRecipe(c, q, fit); return true; }
     const hints = textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // a text of the model, or a step to add or change: its settings and columns
     a = await assistant.agent(q, { size, tools: loopTools(size), card: [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, hasChanged, recent: recentAnswers(),
@@ -1575,7 +1600,7 @@ async function askAgent(c, q) {
   } catch (e) {
     const msg = String(e?.message ?? e).split("\n")[0];
     S.agentQuestion = null;
-    if (["reloaded", "stalled"].includes(e?.cause)) throw e; // the person reloads the language model, or it hung twice: this question ends
+    if (["reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; // the person reloads the language model, it hung twice, or the browser gives no GPU: this question ends
     log("WARN", "assistant", `tool loop gave no answer (${msg}); the app's own route answers`);
     if (e?.cause === "other_tab") { S.aiElsewhere = true; S.failedAsk = { q, obj: null, cell: c }; renderTabNote(); }
     if (assistant.llm.broken) await assistant.unload().catch(() => {});
@@ -2428,6 +2453,7 @@ async function ask(q, obj = null) {
       ? "The GPU dropped the language model (usually not enough GPU memory). Ask again, or choose a smaller size and close other GPU-heavy tabs."
       : e?.cause === "reloaded" ? "This question stopped because the language model was reloaded. Ask it again."
       : e?.cause === "stalled" ? "The language model stopped responding, also after it was loaded again. Click ↻ next to the assistant size, or choose a smaller size."
+      : e?.cause === "gpu_blocked" ? "The browser blocks the GPU after it stopped. Refresh the page yourself (F5) and ask again."
       : plainReason(e) ? `The assistant could not answer: ${plainReason(e)}`
       : fixedAnswer("assistant_failed", q); // the technical text is for the log
     log(e?.cause === "reloaded" ? "INFO" : "ERROR", "assistant", msg);
@@ -2655,7 +2681,7 @@ const HANDLERS = {
   read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, recommended: recommendedText(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: S.gate?.why ?? null,
     // Per size one line: may it be chosen here, and if not why; a warning; measured speed.
     sizes: Object.fromEntries(SIZES.map((z) => { const x = S.gate?.sizes?.[z] ?? {}, off = sizeOff(z);
-      return [z, [off ? `disabled: ${off}` : z === recommendedText() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, context_tokens: assistant.contextTokens ?? null }),
+      return [z, [off ? `disabled: ${off}` : z === recommendedText() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, gpu_blocked_by_browser: !!S.gpuBlocked, context_tokens: assistant.contextTokens ?? null }),
   set_load_at_start: ({ on = true } = {}) => {
     try { localStorage.setItem("qs.autoload", on ? "1" : "0"); } catch { /* private mode */ }
     $("set-autoload").checked = !!on;
@@ -4195,11 +4221,12 @@ function chooseSize(size) {
   if (!SIZES.includes(size) || sizeOff(size)) return;
   S.size = size; S.sizeChosen = true;
   try { localStorage.setItem("qs.size", size); } catch { /* private mode */ }
-  clearTries(); // a new choice: a new set of attempts
   if (S.noRoom && SIZES.indexOf(size) >= SIZES.indexOf(S.noRoom)) S.noRoom = null;
   applyGate();
   renderOverview();
-  preload(S.size);
+  // Another model: a hard reset of the GPU first, also when the old one hangs (owner, 2026-12-23).
+  if (loadedSize() === size && S.llm.state !== "loading") { clearTries(); preload(size); }
+  else reloadLlm().catch((e) => log("ERROR", "assistant", `not loaded: ${e?.message ?? e}`));
 }
 // The size chip in the command bar opens a small menu: the four sizes (those this
 // computer can run), and loading the chosen one now.
@@ -4278,7 +4305,7 @@ $("llm-reload").addEventListener("click", () => { reloadLlm().catch((e) => log("
 // refresh, also when it loads or writes and no longer answers. A question at work ends and
 // says so; what waited for the old load goes on with the new one.
 async function reloadLlm() {
-  log("INFO", "assistant", `reloading the language model (size ${S.size}); it was ${S.llm.state}${S.asking ? ", with a question at work" : ""}`);
+  log("INFO", "assistant", `loading the language model (size ${S.size}) after a reset of the GPU; it was ${S.llm.state}${S.asking ? ", with a question at work" : ""}`);
   const noGpu = assistant.gpuInfo?.ok === false;
   clearTries(); // asked by a person: a new set of attempts
   if (S.asking) S.reload = true; // the question at work loads it when it ends (ask)
@@ -4308,6 +4335,7 @@ function preload(size) {
       if (first && !first.columns?.length) await profileSource(first).catch(() => {});
       const ds = promptDatasets(S.model, S.datasets).find((d) => d.columns?.length);
       await assistant.prepareFor(ds, size);
+      setGpuBlocked(false);
       llmReady();
       log("INFO", "assistant", `size ${size} loaded${ds ? ` and prepared for ${ds.name}` : ""}`);
     } catch (e) {

@@ -32,6 +32,13 @@ const PASSES_PER_JOB = 32;
 // for a minute (llm-client.js). Work handed to the GPU counts, at most one message a second;
 // WebLLM waits for each piece, so a GPU that hangs gets no new work. net: downloads now, which
 // give no progress between two files and so get more time.
+// Before the page ends this Worker (hard reset, owner, 2026-12-23) it gives the GPU back itself.
+const devices = [];
+self.addEventListener("message", (ev) => {
+  if (ev.data?.kind !== "qs-end") return;
+  ev.stopImmediatePropagation(); // WebLLM refuses messages it does not know
+  for (const d of devices.splice(0)) { try { d.destroy(); } catch { /* lost already */ } }
+});
 let lastBeat = 0, net = 0;
 function beat(force = false) {
   const now = performance.now();
@@ -54,6 +61,7 @@ if (adapterProto?.requestDevice) {
   const requestDevice = adapterProto.requestDevice;
   adapterProto.requestDevice = async function (...args) {
     const device = await requestDevice.apply(this, args);
+    devices.push(device);
     if (GENTLE) smallJobs(device);
     for (const name of ["submit", "writeBuffer"]) { // work for the GPU: progress
       const run = device.queue[name].bind(device.queue);

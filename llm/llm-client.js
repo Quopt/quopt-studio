@@ -68,7 +68,17 @@ export function defaultModel(gpu) {
 export const STALL_MS = 60_000;
 export const STALL_NET_MS = 300_000; // while a file downloads: a large one on a slow line takes minutes
 
+// Hard reset (owner, 2026-12-23): between the end of one model and the start of the next, so that
+// the driver has freed the memory and the browser has started its GPU process again.
+export const RESET_MS = 5000;
+const END_MS = 1000; // a Worker gets this long to give the GPU back before it is stopped
+
+export const reloaded = () => Object.assign(new Error("the language model was loaded again while it was at work"), { cause: "reloaded" });
+
 export class LanguageModel {
+  resetMs = RESET_MS;
+  endedAt = null; // when the last Worker ended, until the next load
+  #aborts = 0; // a load that has no Worker yet sees by this that it was ended
   stallMs = STALL_MS;
   stallNetMs = STALL_NET_MS;
   #engine = null;
@@ -76,7 +86,6 @@ export class LanguageModel {
   #warm = new Set(); // JSON Schemas whose grammar WebLLM has compiled
   #gpu = null; // the watch on this Worker's GPU device: {error, promise, reject}
   #busy = 0; // loads and requests running now
-  #ended = false; // abort() ended a Worker that no load has followed yet
   onLost = null; // ({modelId, busy, reason, message}) when the GPU device is lost, not by unload()
 
   constructor() {
@@ -89,13 +98,13 @@ export class LanguageModel {
 
   // onProgress({progress: 0..1, text}) while downloading and compiling.
   async load(modelId, { onProgress = () => {}, contextTokens = null, gentle = false } = {}) {
-    const had = this.#engine !== null || this.#ended;
-    this.#ended = false;
+    const aborts = this.#aborts;
     await this.unload();
     // The GPU frees the previous model's memory shortly after its Worker ends.
     // Loading at once made a larger model fail on an integrated GPU (seen
     // 2026-12-16 switching 1.7B -> 4B: the engine dropped at its first request).
-    if (had) await new Promise((r) => setTimeout(r, 2000));
+    await this.settle();
+    this.endedAt = null;
     const ready = await fetch(`${VENDOR_URL}models/${modelId}/resolve/main/mlc-chat-config.json`, { method: "HEAD" }).catch(() => null);
     if (!ready?.ok) throw new Error(`${modelId} is not in vendor/ on this server. Run python app/tools/fetch_vendor.py${modelId.startsWith("Ministral-3-14B") ? " --with-xl" : modelId.includes("8B") ? " --with-8b" : modelId.includes("9B") ? " --with-l" : modelId.includes("q4f32") ? " --f32" : modelId.startsWith("Qwen3.5-") && !modelId.includes("9B") ? " --comparison" : ""} once, then reload.`);
     const webllm = await import(llmConfig.webllmURL);
@@ -114,7 +123,9 @@ export class LanguageModel {
         ...(contextTokens ? { overrides: { ...(rec.overrides ?? {}), context_window_size: contextTokens } } : {}) }],
     };
     this.contextTokens = contextTokens ?? rec.overrides?.context_window_size ?? 4096;
+    if (aborts !== this.#aborts) throw reloaded();
     this.#worker = new Worker(new URL(`./llm-worker.js${gentle ? "?gentle=1" : ""}`, import.meta.url), { type: "module", name: "qs-llm" });
+    const worker = this.#worker;
     this.#watchGpu(this.#worker, modelId);
     const failed = new Promise((_, reject) => {
       this.#worker.addEventListener("message", (ev) => {
@@ -125,7 +136,7 @@ export class LanguageModel {
     this.#busy++;
     try {
       this.#engine = await this.#orLost(Promise.race([
-        webllm.CreateWebWorkerMLCEngine(this.#worker, modelId, { appConfig, initProgressCallback: onProgress }),
+        webllm.CreateWebWorkerMLCEngine(this.#worker, modelId, { appConfig, initProgressCallback: (r) => { if (this.#worker === worker) onProgress(r); } }),
         failed,
       ]));
     } catch (err) {
@@ -184,7 +195,8 @@ export class LanguageModel {
   // Reload language model (owner, 2026-12-22): end the Worker now, also when it no longer
   // answers. unload() asks the Worker first and would wait for it forever. A load or request
   // at work ends at once with an error whose cause is "reloaded", or "stalled" (#watchGpu).
-  abort(error = Object.assign(new Error("the language model was loaded again while it was at work"), { cause: "reloaded" })) {
+  abort(error = reloaded()) {
+    this.#aborts++;
     const gpu = this.#gpu, worker = this.#worker;
     this.#gpu = null; // from here on a lost device is this abort
     this.#engine = null;
@@ -192,8 +204,7 @@ export class LanguageModel {
     this.#warm = new Set();
     this.broken = false;
     this.modelId = null;
-    this.#ended ||= worker !== null;
-    worker?.terminate();
+    this.#end(worker);
     if (gpu && !gpu.error) {
       gpu.error = error;
       gpu.reject(gpu.error);
@@ -333,10 +344,26 @@ export class LanguageModel {
     this.#warm = new Set();
     this.broken = false;
     this.modelId = null;
-    try {
-      await e?.unload();
-    } catch { /* Worker may be gone already */ }
-    this.#worker?.terminate();
+    const worker = this.#worker;
     this.#worker = null;
+    // A Worker that hangs never answers: then it is ended without its goodbye.
+    let timer;
+    await Promise.race([Promise.resolve(e?.unload()).catch(() => { /* Worker may be gone already */ }), new Promise((r) => { timer = setTimeout(r, 2 * END_MS); })]);
+    clearTimeout(timer);
+    this.#end(worker);
+  }
+
+  // End a Worker: it destroys its GPU device first; one that hangs is stopped anyway.
+  #end(worker) {
+    if (!worker) return;
+    this.endedAt = performance.now();
+    worker.postMessage({ kind: "qs-end" });
+    setTimeout(() => worker.terminate(), Math.min(END_MS, this.resetMs / 2));
+  }
+
+  // Wait until the GPU had its rest after the last model.
+  async settle() {
+    if (this.endedAt === null) return;
+    await new Promise((r) => setTimeout(r, Math.max(0, this.resetMs - (performance.now() - this.endedAt))));
   }
 }

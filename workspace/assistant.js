@@ -26,7 +26,7 @@
 // loaded model, the GPU budget shared by all tabs and the kept conversation.
 
 import { llmConfig } from "../config.js";
-import { checkWebGPU, LanguageModel } from "../llm/llm-client.js";
+import { checkWebGPU, LanguageModel, reloaded } from "../llm/llm-client.js";
 import { GpuBudget, memoryCheck } from "../llm/gpu-budget.js";
 import { gpuMemoryError } from "../llm/size-gate.js";
 import { GpuTry } from "../llm/gpu-try.js";
@@ -325,6 +325,7 @@ export class Assistant {
     // ws.js sets onGpuLost({size, busy, reason, message}) and goes one size lower.
     this.gpuTry = new GpuTry(); // notes the size at work, for when the whole page goes down
     this.gpuLostAt = null;
+    this.aborts = 0;
     this.llm.onLost = (x) => {
       this.gpuLostAt = performance.now();
       this.onGpuLost?.({ size: this.#sizeOf(x.modelId), busy: x.busy, reason: x.reason, message: x.message });
@@ -341,15 +342,35 @@ export class Assistant {
     return Object.keys(TIER).find((z) => TIER[z] === tier) ?? null;
   }
 
-  // After the GPU stopped, the browser needs a moment to start it again, and Chrome gives no
-  // GPU to a site that lost it twice until the page is reloaded.
+  // Hard reset before a model loads after another one, or after the GPU stopped (owner,
+  // 2026-12-23): wait, then ask the browser for the GPU until it gives it. Chrome gives none to a
+  // site that lost it twice, until the person refreshes the page (a reload by the page itself does
+  // not count) or some time has passed; onGpuBlocked says so on the page.
   async #gpuBack(size) {
-    if (this.gpuLostAt === null) return;
-    await sleep(Math.max(0, 3000 - (performance.now() - this.gpuLostAt)));
-    const g = await this.gpuCheck();
-    if (!g.ok) throw Object.assign(new Error(`the GPU stopped and the browser does not give it back yet. Reload the page; ${size} is then used`), { cause: "gpu_blocked" });
-    this.gpuLostAt = null;
+    if (this.gpuLostAt === null && (this.llm.endedAt ?? null) === null) return;
+    const aborts = this.aborts;
+    this.#bar("load", `Resetting the GPU before ${size} loads`, 0);
+    try {
+      const rest = this.gpuLostAt === null ? 0 : (this.llm.resetMs ?? 0) - (performance.now() - this.gpuLostAt);
+      await Promise.all([this.llm.settle?.(), sleep(Math.max(0, rest))]);
+      for (let i = 0; ; i++) {
+        const g = await this.gpuCheck();
+        if (aborts !== this.aborts) throw reloaded(); // another size was chosen, or ↻
+        if (g.ok) { this.gpuInfo = g; break; }
+        if (i === 2) {
+          this.onGpuBlocked?.();
+          throw Object.assign(new Error("the browser blocks the GPU after it stopped. Refresh the page yourself (F5) to use the language model again"), { cause: "gpu_blocked" });
+        }
+        await sleep(2000);
+      }
+      this.gpuLostAt = null;
+    } finally {
+      this.#barDone();
+    }
   }
+
+  // Does the browser give the GPU again?
+  async gpuFree() { return (await this.gpuCheck()).ok; }
 
   get modelId() { return this.llm.loaded ? this.llm.modelId : null; }
 
@@ -385,6 +406,7 @@ export class Assistant {
       if (e?.cause !== "stalled") throw e;
       this.#stalled(id, e);
       try {
+        await this.#gpuBack(this.#sizeOf(id) ?? id);
         await this.llm.load(id, { onProgress: (r) => this.#bar("load", `Loading ${this.#sizeOf(id) ?? id} again · ${r.text ?? ""}`, r.progress ?? 0), contextTokens: this.#contextFor(id), gentle: this.gentle });
         this.#barDone();
         return await fn();
@@ -438,6 +460,7 @@ export class Assistant {
       const id = this.llm.modelId;
       this.log("WARN", `the language model lost its state (${String(e?.message ?? e).slice(0, 80)}): reloading ${id} and asking again`);
       await this.llm.unload();
+      await this.#gpuBack(this.#sizeOf(id) ?? id);
       await this.llm.load(id, { onProgress: () => {}, contextTokens: this.#contextFor(id), gentle: this.gentle });
       return learn(await this.llm.complete(msgs, schema, opts));
     } finally {
@@ -478,7 +501,6 @@ export class Assistant {
     if (this.llm.loaded || this.llm.broken) {
       await this.llm.unload();
       await this.budget.release();
-      await sleep(2000); // the GPU frees the previous model's memory shortly after (ADR-0015, addendum 4)
     }
     await this.#gpuBack(size);
     const room = await this.budget.reserve(m);
@@ -493,7 +515,7 @@ export class Assistant {
     const storageFull = (e) => /\bCache\b|quota/i.test(String(e?.message ?? e));
     try {
       try {
-        await load().catch((e) => { if (e?.cause !== "stalled") throw e; this.#stalled(m.id, e); return load(); });
+        await load().catch((e) => { if (e?.cause !== "stalled") throw e; this.#stalled(m.id, e); return this.#gpuBack(size).then(load); });
       } catch (e) {
         // The browser's storage for this site is full ("Failed to execute 'add' on 'Cache'",
         // QuotaExceededError): drop the weights of the other sizes and try once more
@@ -800,6 +822,7 @@ export class Assistant {
 
   // Reload language model: let go of the model at once, also when it no longer answers.
   async abort() {
+    this.aborts++;
     this.llm.abort();
     this.#barDone();
     this.gpuTry.end();
