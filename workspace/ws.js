@@ -2213,16 +2213,43 @@ function logFacts(text, step) {
 // Ask: one notebook cell per question. obj is what the question is about
 // ({type: step|dataset|chart|log|error, id, label, kind, variable}).
 const ASK_DEFAULT = { model: () => "What does this model do?", result: () => "Which group is highest and lowest?", step: () => "What does this step do?", stepresult: (o) => `How did ${o.label} come about?`, dataset: () => "Summarize this dataset and how the pipeline uses it", chart: (o) => (isSourceChart(o) ? "What does this chart show?" : `Why does ${o.label} ${o.still ? "look" : "change"} like this?`), log: () => "What does this message mean?", error: () => "What does this error mean?", pipeline: () => "Explain this pipeline", run: () => "Explain how this run went", scenarios: () => "Compare the scenarios with the base", sources: () => "How do these sources differ?", dominance: () => "Which feedback loops dominate when?" };
+// What the app itself says about an object, at once and without the language model: a click on ✦
+// always shows a text (owner, 2026-12-23), also while a model loads or hangs, when it fails, or
+// when another question is still being answered.
+function appAnswer(o, q = "") {
+  let f = null;
+  try {
+    const kind = o.kind ?? "model", cell = (has) => S.cells.find((x) => x.n === o.cell && has(x)) ?? S.cells.find(has);
+    const facts = { step: () => stepWithResult(kind, o.id), stepresult: () => stepResultFacts(kind, o.id, o.output), dataset: () => datasetFacts(o), chart: () => chartRunFacts(o),
+      log: () => logFacts(o.label, o.step), error: () => logFacts(o.label, o.step), pipeline: () => pipelineFacts(kind), run: runFacts, sources: sourcesFacts, model: modelFacts, result: resultFacts,
+      scenarios: () => { const c = cell((x) => x.scenarios?.length); return c && scenarioFacts(c); }, dominance: () => { const c = cell((x) => x.dominance?.periods?.length); return c && dominanceFacts(c); },
+      catalogue: () => catalogueFacts(q, o.module), runbook: runbookFacts, notebook: notebookFacts };
+    f = facts[o.type]?.() ?? null;
+  } catch (e) { log("WARN", "assistant", `no facts for ${o.type} ${o.label}: ${String(e?.message ?? e).split("\n")[0]}`); }
+  if (f?.text?.trim()) return { text: f.text, notes: f.notes ?? [], errors: f.errors ?? null };
+  return { text: `The app has no explanation of its own for ${o.label ? `“${o.label}”` : "this part of the page"}. Ask your question about it in the command bar at the top, or look in Help.`, notes: [], errors: null };
+}
+const hasAnswer = (c) => !!(c.text?.trim() || c.lead?.trim() || c.answer?.before?.trim() || c.chain?.length);
 const asksChange = (q) => agentOn() && rx("^(?:{change_lead}\\s+)*{change_verb}\\b").test(q);
 async function ask(q, obj = null) {
-  q = String(q ?? "").trim() || (obj ? ASK_DEFAULT[obj.type]?.(obj) ?? "" : "");
+  const sparked = obj, clicked = !!obj && (!String(q ?? "").trim() || obj.type === "catalogue"); // ✦ itself, not a question typed about the object
+  q = String(q ?? "").trim() || (obj ? ASK_DEFAULT[obj.type]?.(obj) ?? "What is this?" : "");
+  if (S.asking && clicked) { // the language model is at work on another question: the app answers this one
+    const c = newAskCell(q, obj), f = appAnswer(obj, q);
+    Object.assign(c, f, { status: "", notes: ["The assistant is still working on another question, so this is the app's own answer. Click ✦ again when it is done for the assistant's words.", ...f.notes] });
+    log("INFO", "assistant", `question about ${obj.type} ${obj.label}: ${q} (answered by the app; the assistant is busy)`);
+    announce(`Answer ready: ${c.text}`);
+    saveNotebook(); renderNotebooks(); showCell(c.n);
+    return;
+  }
   if (S.asking || !q) return;
-  stopThinking();
-  await S.thinkP?.catch(() => {});
-  const c = newAskCell(q, obj);
   S.asking = true;
+  stopThinking();
+  const c = newAskCell(q, obj);
   paintCmd();
-  if (S.llm.state === "loading") cellStatus(c, "Waiting for the language model to finish loading…");
+  if (clicked) { c.text = appAnswer(obj, q).text; cellStatus(c, "The app's answer is below; the assistant is looking further…"); renderNotebooks(); showCell(c.n); }
+  await S.thinkP?.catch(() => {});
+  if (S.llm.state === "loading") cellStatus(c, clicked ? "The app's answer is below; the language model is still loading…" : "Waiting for the language model to finish loading…");
   await S.preload?.catch(() => {}); // a size that is still loading finishes first
   log("INFO", "assistant", `question${obj ? ` about ${obj.type} ${obj.label}` : ""}: ${q}`);
   if (obj?.type === "chart" && obj.variable && !WHY_RE.test(q)) noteUse(obj.variable, obj.label);
@@ -2259,6 +2286,7 @@ async function ask(q, obj = null) {
   const aboutSize = (!obj || ["chart", "step", "stepresult", "result", "run", "pipeline"].includes(obj.type)) && pattern("chart_size_help").test(q); // "how do I make this chart bigger?" (owner, 2026-12-22)
   const helpT = aboutSize ? topicOf("charts") : !obj && !term && !change ? helpTopicFor(q) : null; // "what are the system requirements?": answered from Help (A35)
   try {
+    if (obj?.type === "other") { Object.assign(c, appAnswer(obj, q)); return; }
     if (termsQ) {
       const named = obj?.type === "dataset" ? datasetsOfModel().find((x) => x.id === obj.id)?.name : Object.keys(S.model.data).find((n) => lc(q).includes(lc(n)));
       const r = AGENT_HANDLERS.read_data_terms({ name: named }), notes = r.data.filter((d) => d.attribution).map((d) => d.attribution);
@@ -2457,11 +2485,16 @@ async function ask(q, obj = null) {
       : e?.cause === "gpu_blocked" ? "The browser blocks the GPU after it stopped. Refresh the page yourself (F5) and ask again."
       : plainReason(e) ? `The assistant could not answer: ${plainReason(e)}`
       : fixedAnswer("assistant_failed", q); // the technical text is for the log
+    if (clicked) { // ✦: what the app knows stays the answer, with why the assistant added nothing
+      const why = c.text, f = appAnswer(sparked, q);
+      Object.assign(c, { text: f.text, notes: [`This is the app's own answer. ${why}`, ...f.notes] });
+    }
     log(e?.cause === "reloaded" ? "INFO" : "ERROR", "assistant", msg);
     if (assistant.llm.broken) await assistant.unload().catch(() => {});
   } finally {
     c.status = "";
     S.asking = false;
+    if (clicked && !hasAnswer(c)) Object.assign(c, appAnswer(sparked, q)); // never an empty answer
     // The GPU stopped and the question was answered without the language model: load the size to use now.
     if (S.reload && !assistant.modelId) preload(S.size);
     S.reload = false;
@@ -3991,7 +4024,23 @@ function chartObject(el) {
   if (ch && (ch.type === "scatter" || ch.type === "bubble" || Charts.TEXT_X.has(ch.type))) o.still = true;
   return o;
 }
-let sparkEl = null, sparkHide = 0;
+let sparkEl = null, sparkObj = null, sparkHide = 0;
+// What a click on ✦ is about. The page may have drawn the object again since you pointed at it
+// (a new log line, a run): then it is the object as it was; one the app does not know gets its name.
+function sparkObject(el) {
+  const o = (el.isConnected ? objectOf(el) : null) ?? (el === sparkEl ? sparkObj : null);
+  if (o) return o;
+  const label = (el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 80);
+  return { type: "other", id: label, label };
+}
+// Ask what ✦ asks, with the notebook in view: closed, the answer was only a dot on its button (owner, 2026-12-23).
+function askSpark(el) {
+  const o = sparkObject(el);
+  $("spark").hidden = true; sparkEl = sparkObj = null;
+  if (current() !== "overview" && current() !== "output" && !S.nbOpen) { S.nbOpen = true; route(); }
+  S.cmdCtx = o; paintCmd();
+  ask("", o);
+}
 document.addEventListener("mouseover", (ev) => {
   const b = $("spark");
   if (ev.target === b) { clearTimeout(sparkHide); return; }
@@ -4003,7 +4052,7 @@ document.addEventListener("mouseover", (ev) => {
 });
 function showSpark(el) {
   const b = $("spark");
-  sparkEl = el;
+  sparkEl = el; sparkObj = objectOf(el);
   const r = el.getBoundingClientRect();
   b.hidden = false;
   // On a chart the ⤢ sits in the top right corner: the ✦ goes just left of it (owner, 2026-12-19).
@@ -4016,11 +4065,7 @@ function showSpark(el) {
 }
 $("spark").addEventListener("click", (ev) => {
   ev.preventDefault(); ev.stopPropagation();
-  const o = sparkEl && objectOf(sparkEl);
-  $("spark").hidden = true; sparkEl = null;
-  if (!o) return;
-  S.cmdCtx = o; paintCmd();
-  ask("", o);
+  if (sparkEl) askSpark(sparkEl);
 });
 // ------------------------------------------------------------ accessibility (7m, ADR-0029)
 // A text version of a series, computed by the app (never by the language model):
@@ -4082,9 +4127,7 @@ document.addEventListener("keydown", (ev) => {
     const el = document.activeElement?.closest?.(SPARK_SEL) ?? sparkEl;
     if (!el) return;
     ev.preventDefault();
-    const o = objectOf(el);
-    $("spark").hidden = true; sparkEl = null;
-    if (o) { S.cmdCtx = o; paintCmd(); ask("", o); }
+    askSpark(el);
     return;
   }
   if ((ev.key === "Enter" || ev.key === " ") && ev.target.dataset?.kbd && !ev.target.matches("svg")) { ev.preventDefault(); ev.target.click(); }

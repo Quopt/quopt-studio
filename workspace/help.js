@@ -71,7 +71,7 @@ Quopt Studio runs statistics, simulation models and data analysis in your browse
     md: () => `1. **Open a model.** Home lists example models; *Model › Open model…* opens a \`.qs\` file from your computer, or a link.
 2. **Run it.** *▶ Run model* (or type \`/run\` in the command bar). The first run loads Python, which takes a few seconds; later runs are quicker.
 3. **Look at the results.** Every run lands in the notebook with its charts and tables. *Pipeline* shows each step; select a step to see its result and settings, and ⓘ for what it does.
-4. **Ask.** Type a question in the command bar ("Why does the queue grow?", "What does this model do?"). The ✦ next to a chart, table or step asks about that thing.
+4. **Ask.** Type a question in the command bar ("Why does the queue grow?", "What does this model do?"). The ✦ next to a chart, table or step asks about that thing. The app's own explanation shows at once, also without a language model.
 5. **Change and compare.** *Scenarios* holds variants of the model; *Data* adds data; the pipeline takes new steps.
 6. **Keep your work.** *Model › Save model as* writes a \`.qs\` file. Unsaved changes are kept in this browser and offered again when you come back.
 
