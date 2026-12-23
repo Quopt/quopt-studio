@@ -984,9 +984,9 @@ function renderOverview() {
     const off = sizeOff(b.dataset.s);
     b.disabled = !!off;
     const warn = S.gate?.sizes?.[b.dataset.s]?.warn;
-    b.title = off || (b.dataset.s === recommended() ? "Recommended for this computer" : warn ? `You can try it. ${warn[0].toUpperCase()}${warn.slice(1)}.` : "");
+    b.title = off || (b.dataset.s === recommendedText() ? "Recommended for this computer" : warn ? `You can try it. ${warn[0].toUpperCase()}${warn.slice(1)}.` : "");
   });
-  $("sizes-rec").textContent = `Recommended for this computer: ${recommended()}.`;
+  $("sizes-rec").textContent = `Recommended for this computer: ${recommendedText()}.`;
   $("sizes").title = "Assistant size: decides what the assistant may do; it belongs to this computer, not to the model";
   renderDataBlock();
   renderOverviewFlow();
@@ -1057,6 +1057,12 @@ function clearTries() {
 }
 // The size the app itself would use: never above what is recommended or fits in the storage.
 const recommended = () => SIZES[Math.min(SIZES.indexOf(S.gate?.estimate ?? "XS"), SIZES.indexOf(S.sizeFit ?? "XL"))];
+// A graphics card with 1 GB: no language model by itself, only the default prompts and commands
+// (owner, 2026-12-23). A size a person picks is tried as on any computer. The reason, or "".
+const modelOff = () => (S.sizeEst?.noModel && !S.sizeChosen && !keptSize() ? "No language model in this browser: this computer's graphics card has 1 GB of memory, too little to load one by itself. The fixed questions and commands work without it. To try one anyway, choose a size in the assistant's size menu." : "");
+assistant.modelOff = modelOff;
+const modelHere = () => !!assistant.gpuInfo?.ok && !modelOff();
+const recommendedText = () => (S.sizeEst?.noModel ? "no language model" : recommended());
 // A size failed on the GPU: no room, or the GPU stopped (owner, 2026-12-22). The app's own
 // choice goes one size lower at once. A size a person picked is tried again, and after TRIES
 // attempts the app says that the GPU is not powerful enough and goes back to the recommended
@@ -1073,6 +1079,11 @@ function gpuFailed(size, crashed, detail) {
   if (i === 0) { S.noAutoLoad = true; log("WARN", "assistant", `XS, the smallest size, ${what} (${detail})`); return null; }
   rememberGpuFail(size, crashed); applyGate();
   const next = recommended();
+  if (modelOff()) {
+    const msg = `This computer's GPU is not powerful enough for size ${size}: it failed ${TRIES} times. The assistant goes on without a language model.`;
+    S.size = next; toast(msg); announce(msg); log("WARN", "assistant", msg);
+    return null;
+  }
   S.size = next;
   log("WARN", "assistant", `size ${size} ${what} (${detail}); loading ${next} instead`);
   if (chosen) {
@@ -1143,8 +1154,8 @@ function slowSpeed() {
 }
 async function refineHardware() {
   const g = await assistant.gpu();
-  // navigator.deviceMemory stops at 8 in Chrome and Edge, so 8 means "8 GB or
-  // more": then every size is offered, and the GPU budget shared by all tabs
+  // navigator.deviceMemory stops at 8 in Chrome and Edge before version 147, so 8
+  // can mean "8 GB or more": then every size is offered, and the GPU budget shared by all tabs
   // and the load itself are the real checks (ADR-0017).
   const mem = navigator.deviceMemory || 8;
   // Size gate (owner, 2026-12-22, size-gate.js): a careful first size; a person may pick any.
@@ -1152,10 +1163,11 @@ async function refineHardware() {
   const q = new URLSearchParams(location.search);
   const platform = platformOf({ uaPlatform: navigator.userAgentData?.platform ?? "", userAgent: navigator.userAgent, touchPoints: navigator.maxTouchPoints ?? 0 });
   const gpuGB = Object.fromEntries(SIZES.map((z) => [z, modelForSize(z, { f16: true }).model?.gpuGB ?? GPU_GB[z]]));
-  // ?gpuCard=NVIDIA GeForce GTX 1650 Ti: the estimate for that card, for a test.
-  const card = q.get("gpuCard");
+  // ?gpuCard=NVIDIA GeForce GTX 1650 Ti and ?ram=16: the estimate for that card (or built-in
+  // GPU) and memory, for a test.
+  const card = q.get("gpuCard"), cardMaker = /intel/i.test(card) ? "intel" : /amd|radeon/i.test(card) ? "amd" : "nvidia";
   S.sizeEst = SIZES.includes(q.get("sizeEst")) ? { size: q.get("sizeEst"), why: "set in the address (?sizeEst)", budgetGB: null }
-    : { ...estimateSize(card ? { ok: true, f16: true, gpu: "nvidia", card } : g, { deviceMemory: navigator.deviceMemory, platform, gpuGB }), platform };
+    : { ...estimateSize(card ? { ok: true, f16: true, gpu: cardMaker, card } : g, { deviceMemory: Number(q.get("ram")) || navigator.deviceMemory, platform, gpuGB }), platform };
   if (SIZES.includes(q.get("failLoad"))) assistant.failLoad = q.get("failLoad");
   S.speedOverride = q.get("speeds") ? Object.fromEntries(q.get("speeds").split(",").map((x) => x.split(":")).filter(([z, v]) => SIZES.includes(z) && Number.isFinite(Number(v))).map(([z, v]) => [z, Number(v)])) : null;
   // Built-in and unknown GPUs in small jobs (llm-worker.js): only with ?gentle=1 until it is measured.
@@ -1178,7 +1190,7 @@ async function refineHardware() {
   S.llm = g.ok ? { state: "idle", text: "not loaded" } : { state: "error", text: "no language model here" };
   paintLlm();
   $("llm-state").title = g.ok ? "Loads when you choose a size or ask the first question" : g.reason;
-  log(g.ok ? "INFO" : "WARN", "assistant", g.ok ? `WebGPU: ${g.gpu}, 16-bit floats ${g.f16 ? "yes" : "no"}${g.card ? `, ${g.card}` : ""}; recommended size ${S.gate.estimate} (${S.gate.why})` : `No language model in this browser: ${g.reason} Summaries and “first rows” still work.`);
+  log(g.ok ? "INFO" : "WARN", "assistant", g.ok ? `WebGPU: ${g.gpu}, 16-bit floats ${g.f16 ? "yes" : "no"}${g.card ? `, ${g.card}` : ""}; recommended size ${S.sizeEst.noModel ? "none" : S.gate.estimate} (${S.gate.why})` : `No language model in this browser: ${g.reason} Summaries and “first rows” still work.`);
   if (S.model) render();
   if (g.ok) autoLoad(g).catch((e) => log("WARN", "assistant", `not loaded at start: ${e?.message ?? e}`));
 }
@@ -1190,6 +1202,7 @@ const autoLoadOn = () => { try { return localStorage.getItem("qs.autoload") !== 
 async function autoLoad(g) {
   const p = new URLSearchParams(location.search).get("autoload");
   if (S.noAutoLoad) { log("INFO", "assistant", "not loaded at start: the GPU stopped last time; the first question loads it"); return { loaded: false, why: "gpu crash" }; }
+  if (modelOff()) return { loaded: false, why: "no model on this computer" };
   if (p === "0" || (navigator.webdriver && p !== "1") || !autoLoadOn() || assistant.modelId || S.llm.state === "loading") return { loaded: false, why: "off" };
   const m = modelForSize(S.size, g).model;
   if (!m || !(await weightsCached(globalThis.caches, m.id))) { log("INFO", "assistant", `${S.size} not loaded at start: its weights are not in this browser yet (the first question loads them)`); return { loaded: false, why: "not cached" }; }
@@ -1387,7 +1400,7 @@ async function askWhy(q, c, plan, obj = null) {
   c.chain = tab.rows.map((r) => String(r[0]));
   c.text = `The model computed which inputs changed ${plan.target.title} most (analysis “${plan.pipeline.title}”; every number is in the pipeline of this answer).${compared.length ? ` What the chart shows: ${[shown.text, ...compared].join(" ")}` : ""}`;
   const size = modelForSize(S.size, assistant.gpuInfo ?? {}).size;
-  if (!(assistant.gpuInfo?.ok) || TIER[size] < 2) { c.notes = ["From size S the language model also tells these causes as a short story; from M it can also look at feedback loops itself."]; return; }
+  if (!modelHere() || TIER[size] < 2) { c.notes = ["From size S the language model also tells these causes as a short story; from M it can also look at feedback loops itself."]; return; }
   const onText = (x) => cellStatus(c, x ? `${x.slice(-160)}` : "The language model is writing…");
   const glossary = { aliases: S.model.assistant?.aliases ?? {}, labels: plan.labels };
   c.answer = await smallerOnNoRoom(c, async (sz) => {
@@ -1514,7 +1527,7 @@ async function smallerOnNoRoom(c, fn) {
 // The tool loop (ADR-0035 layer 3): on for M and L with a GPU; ?agent=0 turns it off.
 const AGENT_PARAM = new URLSearchParams(location.search).get("agent");
 function agentOn() {
-  if (AGENT_PARAM === "0" || !(assistant.gpuInfo?.ok)) return false;
+  if (AGENT_PARAM === "0" || !modelHere()) return false;
   return AGENT_PARAM === "1" || (TIER[S.size] ?? 1) >= 3;
 }
 // A question that a build recipe answers: the language model chose it, the app fills it
@@ -1597,7 +1610,7 @@ async function askAgent(c, q) {
 const plainReason = (e) => (e?.cause === "gpu_memory" ? "it does not fit in this computer's GPU memory" : ["too_long", "storage", "other_tab", "gpu_blocked", "stalled", "reloaded"].includes(e?.cause) || /^No language model in this browser/.test(e?.message ?? "") ? String(e.message).split("\n")[0] : null);
 async function askTables(c, q, title, facts, { simulation = false } = {}) {
   Object.assign(c, { notes: facts.notes ?? [], tables: facts.tables ?? {} });
-  if (!(assistant.gpuInfo?.ok)) { c.text = facts.text; c.notes = ["No language model in this browser, so this is the app's own answer.", ...c.notes]; return; }
+  if (!modelHere()) { c.text = facts.text; c.notes = ["No language model in this browser, so this is the app's own answer.", ...c.notes]; return; }
   const tables = Object.fromEntries(Object.entries(facts.tables ?? {}).map(([k, t]) => [k, { schema: t.columns.map((name) => ({ name })), rows: t.rows.slice(0, 40), num_rows: t.num_rows }]));
   // The app's own answer shows at once; the language model then words it (owner, 2026-12-20:
   // "a default answer may come first, but I expect an AI answer after it").
@@ -1992,7 +2005,7 @@ async function askDataset(c, q, d, obj) {
     c.tables = { columns: { columns: statCols, rows: stats, num_rows: stats.length } };
     return;
   }
-  if (!(assistant.gpuInfo?.ok)) { Object.assign(c, datasetFacts(obj)); c.notes = ["No language model in this browser, so this is the app's own summary. Ask for “rows” or “columns” to see them.", ...(c.notes ?? [])]; return; }
+  if (!modelHere()) { Object.assign(c, datasetFacts(obj)); c.notes = ["No language model in this browser, so this is the app's own summary. Ask for “rows” or “columns” to see them.", ...(c.notes ?? [])]; return; }
   const tables = {
     [`${d.name}.columns`]: { schema: statCols.map((name) => ({ name })), rows: stats, num_rows: stats.length },
     ...(e ? { [`${d.name}.first_rows`]: { schema: cols.map((name) => ({ name })), rows: e.rows.slice(0, 30), num_rows: e.rows.length } } : {}),
@@ -2374,7 +2387,7 @@ async function ask(q, obj = null) {
       return;
     }
     // Tables in the model itself, which this route does not read: say so, not that there are no data.
-    if (!obj && !datasets.length && Object.keys(S.model.data ?? {}).length) { c.text = "The language model gave no usable answer to this question. The model has data but no results yet: ask for an analysis, or choose one with Start your own pipeline on the Model page."; return; }
+    if (!obj && !datasets.length && Object.keys(S.model.data ?? {}).length) { c.text = modelOff() || "The language model gave no usable answer to this question. The model has data but no results yet: ask for an analysis, or choose one with Start your own pipeline on the Model page."; return; }
     const validate = async (wf) => (await ensurePool()).validate(wf);
     const out = await assistant.ask(about, { size: S.size, datasets, modules: S.defs, validate,
       onStatus: (x) => cellStatus(c, x), onText: (x) => cellStatus(c, `The language model is writing… ${x.length} characters`) });
@@ -2639,10 +2652,10 @@ const HANDLERS = {
     return openChartZoom(hit.key);
   },
   set_chart_size: ({ size, step = null, pipeline = null } = {}) => setChartSize(size, step, pipeline),
-  read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, recommended: recommended(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: S.gate?.why ?? null,
+  read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, recommended: recommendedText(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: S.gate?.why ?? null,
     // Per size one line: may it be chosen here, and if not why; a warning; measured speed.
     sizes: Object.fromEntries(SIZES.map((z) => { const x = S.gate?.sizes?.[z] ?? {}, off = sizeOff(z);
-      return [z, [off ? `disabled: ${off}` : z === recommended() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, context_tokens: assistant.contextTokens ?? null }),
+      return [z, [off ? `disabled: ${off}` : z === recommendedText() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, context_tokens: assistant.contextTokens ?? null }),
   set_load_at_start: ({ on = true } = {}) => {
     try { localStorage.setItem("qs.autoload", on ? "1" : "0"); } catch { /* private mode */ }
     $("set-autoload").checked = !!on;
@@ -3128,7 +3141,7 @@ const AGENT_HANDLERS = {
   ask_analysis: async ({ question, dataset = null } = {}) => {
     let datasets = promptDatasets(S.model, S.datasets, sourceStep);
     if (dataset) datasets = datasets.filter((d) => lc(d.name) === lc(dataset) || lc(d.title) === lc(dataset));
-    if (!(assistant.gpuInfo?.ok)) throw new Error("no language model in this browser: ask_analysis needs one to write the analysis");
+    if (!modelHere()) throw new Error("no language model in this browser: ask_analysis needs one to write the analysis");
     if (!datasets.length) throw new Error(dataset ? `no readable data “${dataset}”` : "this model has no data file the question form can read (its tables are stored in the model file: read_dataset and read_result answer from them)");
     const validate = async (wf) => (await ensurePool()).validate(wf);
     const out = await assistant.ask(String(question ?? ""), { size: S.size, datasets, modules: S.defs, validate });
@@ -4205,17 +4218,17 @@ function openSizeMenu() {
       const b = e.target.closest("button");
       if (!b || b.disabled) return;
       closeSizeMenu(true);
-      if (b.dataset.size) chooseSize(b.dataset.size); else preload(S.size);
+      if (b.dataset.size) chooseSize(b.dataset.size); else if (modelOff()) chooseSize(S.size); else preload(S.size);
     });
   }
   const label = { XS: "short questions about one dataset", S: "longer questions", M: "free questions (dedicated GPU)", L: "free questions (GPU with 8 GB)", XL: "free questions, more careful with numbers (GPU with 8 GB, slower)" };
   const canLoad = S.llm.state === "idle" || (S.llm.state === "error" && assistant.gpuInfo?.ok);
   m.innerHTML = SIZES.map((z) => {
     const off = sizeOff(z), gz = S.gate?.sizes?.[z];
-    const extra = off ? ` · ${off}` : z === recommended() ? " · recommended for this computer" : z === S.gate?.offer ? ` · ${S.size} runs smoothly here: you can try this one` : gz?.warn ? ` · ${gz.warn}${gz.slow ? ` (${gz.tps} tokens/s)` : ""}` : "";
+    const extra = off ? ` · ${off}` : z === recommendedText() ? " · recommended for this computer" : z === S.gate?.offer ? ` · ${S.size} runs smoothly here: you can try this one` : gz?.warn ? ` · ${gz.warn}${gz.slow ? ` (${gz.tps} tokens/s)` : ""}` : "";
     return `<button role="menuitemradio" aria-checked="${z === S.size}" data-size="${z}"${off ? ` disabled title="${esc(off)}"` : ""}><b>${z}</b> <span class="small muted">${esc(label[z])}${esc(extra)}</span></button>`;
   }).join("") + (canLoad ? `<button role="menuitem" class="llmload">Load ${esc(S.size)} now</button>` : "")
-    + `<p class="small muted">${deviceSize() ? "Your choice, kept on this computer for every model" : `Not chosen yet: the recommended size (${esc(recommended())})${S.storageQuotaGB ? `, with ${S.storageQuotaGB.toFixed(1)} GB of browser storage for this site` : ""}`}; also under ⚙ Settings.</p>`;
+    + `<p class="small muted">${deviceSize() ? "Your choice, kept on this computer for every model" : `Not chosen yet: the recommended size (${esc(recommendedText())})${S.storageQuotaGB ? `, with ${S.storageQuotaGB.toFixed(1)} GB of browser storage for this site` : ""}`}; also under ⚙ Settings.</p>`;
   m.hidden = false;
   $("llm-state").setAttribute("aria-expanded", "true");
   (m.querySelector('button[aria-checked="true"]') ?? m.querySelector("button:not([disabled])"))?.focus();
@@ -4243,7 +4256,7 @@ function paintLlm() {
   }
   const canLoad = S.llm.state === "idle" || (S.llm.state === "error" && assistant.gpuInfo?.ok);
   const canPick = canLoad || S.llm.state === "ready" || (S.llm.state === "error" && assistant.gpuInfo?.ok !== false);
-  el.textContent = S.llm.state === "idle" ? `${S.size} not loaded ▾` : `${S.llm.text}${canPick ? " ▾" : ""}`;
+  el.textContent = S.llm.state === "idle" ? `${modelOff() ? "no language model" : `${S.size} not loaded`} ▾` : `${S.llm.text}${canPick ? " ▾" : ""}`;
   el.className = `pill llmstate ${S.llm.state}${canPick ? " clickable" : ""}`;
   el.hidden = !el.textContent;
   // Not a live region: a screen reader read its long tooltip (why there is no
@@ -4254,7 +4267,8 @@ function paintLlm() {
   el.tabIndex = canPick ? 0 : -1;
   // ↻ also works while a size loads: a load that hangs is one of its reasons.
   $("llm-reload").hidden = !navigator.gpu;
-  if (canLoad && S.llm.state === "idle") el.title = `Assistant size ${S.size}: choose a size or load it now (it also loads at the first question that needs it)`;
+  if (canLoad && modelOff()) el.title = modelOff();
+  else if (canLoad && S.llm.state === "idle") el.title = `Assistant size ${S.size}: choose a size or load it now (it also loads at the first question that needs it)`;
   else if (S.llm.state === "ready") el.title = `Assistant size ${S.size}: choose another size`;
 }
 $("llm-state").addEventListener("click", () => { if (!$("llm-state").classList.contains("clickable")) return; if ($("llm-menu") && !$("llm-menu").hidden) closeSizeMenu(false); else openSizeMenu(); });
@@ -4275,6 +4289,7 @@ async function reloadLlm() {
     toast(text); announce(text);
     return { reloading: false, size: S.size, text };
   }
+  if (modelOff()) { toast(modelOff()); announce(modelOff()); return { reloading: false, size: S.size, text: modelOff() }; }
   if (!S.asking) preload(S.size);
   return { reloading: true, size: S.size, text: `The language model (size ${S.size}) is loading again.` };
 }
@@ -4286,7 +4301,7 @@ function llmReady() {
 }
 function preload(size) {
   const run = async () => {
-    if (size !== S.size || S.asking) return;
+    if (size !== S.size || S.asking || modelOff()) return;
     S.llm = { state: "loading", text: `loading ${size}…` }; paintLlm();
     try {
       const first = S.datasets[0];
@@ -7404,7 +7419,7 @@ function renderModel() {
    <div class="pb"><div class="col grow1 scrollcol pad16">
     <div class="card modelcard"><h4>${ed("title", m.title, { label: "the title" })} <span class="muted small">· version ${m.version}${S.dirty ? " · unsaved changes" : ""}</span></h4>
       <dl class="kv"><dt>Opened from</dt><dd class="mono">${esc(S.source)}</dd><dt>Id</dt><dd class="mono">${lockedHTML(m.id, "The id is locked: drafts, results and links find the model by it")}</dd>
-      <dt>Assistant</dt><dd>size ${esc(S.size)} (recommended for this computer: ${esc(recommended())})</dd>
+      <dt>Assistant</dt><dd>size ${esc(S.size)} (recommended for this computer: ${esc(recommendedText())})</dd>
       ${mainChartRow()}
       <dt>Problems</dt><dd>${checkModel(m).map(esc).join("<br>") || "none"}</dd></dl></div>
     <div class="card"><h4>Data sources <span class="muted small">· the pipeline refers to these names, never to a path</span></h4>
@@ -7747,7 +7762,7 @@ function renderPrompt() {
         <li>After a model run the app marks the peaks and turning points itself and offers questions about them above the notebook.</li></ul>
         <p class="small muted">${asks} question(s) in the notebook of this model. <a class="u" href="#output">Open the notebook</a></p></div></div>
     <div class="col pane w280 pad16"><div class="card"><h4>Language model</h4>
-      <p class="small">Size ${esc(S.size)} (recommended for this computer: ${esc(recommended())})</p>
+      <p class="small">Size ${esc(S.size)} (recommended for this computer: ${esc(recommendedText())})</p>
       <p class="small">${assistant.modelId ? `Loaded: <span class="mono">${esc(assistant.modelId)}</span>` : "Not loaded; it loads at the first question that needs it."}</p>
       <p class="small muted">${g ? (g.ok ? `WebGPU: ${esc(g.gpu)} · 16-bit floats ${g.f16 ? "yes" : "no"}` : esc(g.reason)) : "checking WebGPU…"}</p>
       <p class="small muted">XS builds the pipeline; S and up also explain the result in words; M and up look into causes and feedback loops themselves. Summaries and “first N rows” need no language model.</p>

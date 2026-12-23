@@ -467,6 +467,8 @@ export class Assistant {
     if (this.failLoad && this.failLoad === size) throw Object.assign(new Error(`GPUOutOfMemoryError: ${size} simulated as not fitting (?failLoad)`), { cause: "gpu_memory" });
     const g = await this.gpu();
     if (!g.ok) throw new Error(`No language model in this browser: ${g.reason}`);
+    const off = this.modelOff?.(); // a card with 1 GB, until a person picks a size (ws.js)
+    if (off) throw new Error(off);
     const pick = modelForSize(size, g);
     const m = pick.model;
     if (pick.note) this.log("WARN", pick.note);

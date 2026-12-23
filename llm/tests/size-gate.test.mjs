@@ -23,22 +23,39 @@ const intel = { ok: true, f16: true, gpu: "intel gen-12lp", card: "ANGLE (Intel,
 const apple = { ok: true, f16: true, gpu: "apple metal-3", card: "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)" };
 
 // The card's memory by its name; the smallest where a name covers several; null when not known.
-const CARD = { 4: ["GTX 1650 Ti", "GTX 1650", "GTX 1650 with Max-Q Design", "GTX 1630", "RTX 2050", "RTX 3050 Laptop GPU", "RTX 3050 Ti Laptop GPU", "RTX 3050 4GB Laptop GPU"],
+const CARD = { 1: ["GT 710", "GT 730", "GTX 750"], 2: ["MX450", "GT 1030"],
+  4: ["GTX 1650 Ti", "GTX 1650", "GTX 1650 with Max-Q Design", "GTX 1630", "RTX 2050", "RTX 3050 Laptop GPU", "RTX 3050 Ti Laptop GPU", "RTX 3050 4GB Laptop GPU"],
   6: ["GTX 1660 Ti", "RTX 2060", "RTX 3050 6GB Laptop GPU", "RTX 3050", "RTX 3060 Laptop GPU", "RTX 4050 Laptop GPU"],
-  8: ["RTX 2060 SUPER", "RTX 2070", "RTX 2080 Ti", "RTX 3060", "RTX 3060 Ti", "RTX 3070 Laptop GPU", "RTX 3090", "RTX 4060 Laptop GPU", "RTX 4090", "RTX 5050 Laptop GPU", "RTX 5080"] };
+  8: ["RTX 2060 SUPER", "RTX 2070", "RTX 2080 SUPER", "RTX 3060", "RTX 3060 Ti", "RTX 3070 Laptop GPU", "RTX 3080 Laptop GPU", "RTX 4060 Laptop GPU", "RTX 4060 Ti", "RTX 4070 Laptop GPU", "RTX 5050 Laptop GPU", "RTX 5060 Ti", "RTX 5070 Laptop GPU"],
+  10: ["RTX 3080"], 11: ["RTX 2080 Ti"], 12: ["RTX 3080 Ti", "RTX 4070", "RTX 4070 SUPER", "RTX 4070 Ti", "RTX 4080 Laptop GPU", "RTX 5070", "RTX 5070 Ti Laptop GPU"],
+  16: ["RTX 3080 Ti Laptop GPU", "RTX 4080", "RTX 4080 SUPER", "RTX 4090 Laptop GPU", "RTX 5070 Ti", "RTX 5080", "RTX 5080 Laptop GPU"], 24: ["RTX 3090", "RTX 3090 Ti", "RTX 4090", "RTX 5090 Laptop GPU"], 32: ["RTX 5090"] };
 for (const [gb, names] of Object.entries(CARD)) for (const n of names) assert.equal(cardMemoryGB(angle(`NVIDIA GeForce ${n}`)), Number(gb), n);
-for (const [n, gb] of [["AMD Radeon RX 6500 XT", 4], ["AMD Radeon RX 6600M", 8], ["AMD Radeon RX 7600", 8], ["AMD Radeon RX 9070 XT", 8], ["AMD Radeon RX 6300M", null], ["AMD Radeon(TM) Graphics", null], ["AMD Radeon 780M Graphics", null], ["NVIDIA GeForce MX450", null], ["", null], [null, null]]) assert.equal(cardMemoryGB(n), gb, String(n));
+const RADEON = { 2: ["6300M"], 4: ["6400", "6500 XT", "6500M", "6550M", "6600S"], 8: ["6600", "6600 XT", "6600M", "6650 XT", "6700S", "6800S", "7400", "7600", "7600M XT", "7700S", "9050", "9060 XT"],
+  10: ["6700", "6700M", "6750 GRE"], 12: ["6700 XT", "6750 XT", "6800M", "6850M XT", "7700 XT", "7800M", "9070 GRE"], 16: ["6800", "6800 XT", "6950 XT", "7600 XT", "7800 XT", "7900 XTX", "7900M", "9070", "9070 XT"] };
+for (const [gb, names] of Object.entries(RADEON)) for (const n of names) assert.equal(cardMemoryGB(`ANGLE (AMD, AMD Radeon RX ${n} (0x0000) Direct3D11)`), Number(gb), n);
+for (const [n, gb] of [["Intel(R) Arc(TM) A370M Graphics", 4], ["Intel(R) Arc(TM) A750 Graphics", 8], ["Intel(R) Arc(TM) B580 Graphics", 12], ["Intel(R) Arc(TM) Graphics", null], ["Intel(R) Arc(TM) 140V GPU (16GB)", null], ["NVIDIA GeForce GTX 750 Ti", null],
+  ["AMD Radeon(TM) Graphics", null], ["AMD Radeon 780M Graphics", null], ["", null], [null, null]]) assert.equal(cardMemoryGB(n), gb, String(n));
 
-// The first size: S with 4 GB, M with 6, L with 8.
-assert.equal(estimateSize(nv("NVIDIA GeForce GTX 1650 Ti"), W).size, "S");
-assert.equal(estimateSize(nv("NVIDIA GeForce RTX 3060 Laptop GPU"), W).size, "M");
-assert.equal(estimateSize(nv("NVIDIA GeForce RTX 4060 Laptop GPU"), W).size, "L");
-assert.equal(estimateSize(nv("NVIDIA GeForce RTX 4060 Laptop GPU"), L8).size, "L");
-// Built-in or not recognised: XS, whatever the memory.
-assert.equal(estimateSize(intel, { ...W, deviceMemory: 32 }).size, "XS");
-assert.equal(estimateSize(intel, { ...L8, deviceMemory: 32 }).size, "XS");
+// The first size (owner, 2026-12-23): XS with 2 GB, S with 4 and 6, M with 8, L with more; 1 GB: no model by itself.
+for (const [n, size] of [["GeForce MX450", "XS"], ["GeForce GTX 1650 Ti", "S"], ["GeForce RTX 3060 Laptop GPU", "S"], ["GeForce RTX 4060 Laptop GPU", "M"], ["GeForce RTX 4070", "L"], ["GeForce RTX 5090", "L"]]) {
+  for (const on of [W, L8]) assert.equal(estimateSize(nv(`NVIDIA ${n}`), on).size, size, n);
+}
+const one = estimateSize({ ...nv("NVIDIA GeForce GT 710"), f16: false }, W);
+assert.ok(one.noModel && one.size === "XS" && one.xsOnly);
+assert.ok(!estimateSize(nv("NVIDIA GeForce MX450"), W).noModel);
+assert.match(sizeGate({ est: one }).sizes.XS.warn, /more than this graphics card holds/);
+// A modern built-in GPU: S when the browser reports 16 GB or more. Anything else built in, or not known: XS.
+const on = (gpu, name) => ({ ok: true, f16: true, gpu, card: `ANGLE (${name} (0x0000) Direct3D11 vs_5_0 ps_5_0, D3D11)` });
+for (const [gpu, n] of [["intel gen-12lp", "Intel, Intel(R) Iris(R) Xe Graphics"], ["intel gen-12lp", "Intel, Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)"], ["intel xe-lpg", "Intel, Intel(R) Arc(TM) Graphics"], ["intel xe-2lpg", "Intel, Intel(R) Arc(TM) 140V GPU (16GB)"], ["intel xe-3lpg", "Intel, Intel(R) Arc(TM) B390 GPU"],
+  ["amd rdna-2", "AMD, AMD Radeon(TM) 680M"], ["amd rdna-3", "AMD, AMD Radeon 780M Graphics"], ["amd rdna-3", "AMD, AMD Radeon(TM) 890M Graphics"], ["amd rdna-3", "AMD, AMD Radeon(TM) 8060S Graphics"]]) {
+  assert.equal(estimateSize(on(gpu, n), { ...W, deviceMemory: 16 }).size, "S", n);
+  assert.equal(estimateSize(on(gpu, n), { ...W, deviceMemory: 32 }).size, "S", n);
+  assert.equal(estimateSize(on(gpu, n), { ...W, deviceMemory: 8 }).size, "XS", `${n}, 8 GB or an older browser`);
+  assert.equal(estimateSize(on(gpu, n), { ...W, deviceMemory: undefined }).size, "XS", `${n}, the browser reports no memory`);
+}
+for (const [gpu, n] of [["intel gen-12lp", "Intel, Intel(R) UHD Graphics 770"], ["intel xe-lpg", "Intel, Intel(R) Graphics"], ["intel gen-11", "Intel, Intel(R) Iris(R) Plus Graphics"], ["amd rdna-2", "AMD, AMD Radeon(TM) 660M"], ["amd rdna-3", "AMD, AMD Radeon 740M Graphics"], ["amd gcn-5", "AMD, AMD Radeon(TM) Graphics"]]) assert.equal(estimateSize(on(gpu, n), { ...W, deviceMemory: 32 }).size, "XS", n);
+assert.equal(estimateSize(on("intel gen-12lp", "AMD, AMD Radeon 780M Graphics"), { ...W, deviceMemory: 32 }).size, "XS", "the name of another GPU does not count");
 assert.equal(estimateSize({ ...intel, card: angle("NVIDIA GeForce RTX 4060 Laptop GPU") }, W).size, "XS", "WebGPU runs on the built-in GPU: the other card does not count");
-assert.equal(estimateSize({ ok: true, f16: true, gpu: "amd rdna-3", card: "ANGLE (AMD, AMD Radeon 780M Graphics Direct3D11)" }, { ...W, deviceMemory: 32 }).size, "XS");
 assert.equal(estimateSize(nv(""), W).size, "XS", "the browser hides the name");
 assert.equal(estimateSize({ ok: true, f16: true, gpu: "unknown GPU" }, {}).size, "XS");
 // Apple silicon by its memory, as before.

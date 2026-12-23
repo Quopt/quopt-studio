@@ -127,7 +127,7 @@ You can also type it: "make it bigger", "make this chart smaller", "make the cha
 
 **The assistant does not answer free questions.** The language model needs WebGPU and enough GPU memory. Without it the assistant still answers fixed questions and commands. *Settings › Assistant size* shows what this computer can run.
 
-**Which size is best for this computer?** The app starts carefully: XS on a built-in GPU, S on a graphics card with 4 GB, M with 6 GB, L with 8 GB. When a size runs smoothly it offers the next one; it never goes up by itself. You can try any size.
+**Which size is best for this computer?** The app starts carefully: XS on a small or older built-in GPU, S on a modern one (Intel Iris Xe or Arc, AMD Radeon 680M or newer) when the browser reports 16 GB of memory or more. On a graphics card: XS with 2 GB, S with 4 or 6 GB, M with 8 GB, L with more. With 1 GB it loads no language model by itself; the fixed questions and commands still work. When a size runs smoothly it offers the next one; it never goes up by itself. You can try any size.
 
 **The assistant does not answer any more, or keeps loading.** When nothing moves for a minute (five minutes during a download), the language model loads again by itself and your question runs once more. You need not wait for that: click ↻ next to the assistant size in the command bar, or type *reload the language model*. The language model then loads again without refreshing the page; your model and notebook stay as they are. A question that was at work stops and can be asked again.
 

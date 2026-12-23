@@ -44,36 +44,72 @@ export function platformOf({ uaPlatform = "", userAgent = "", touchPoints = 0 } 
 // GPU memory each size needs (config.js gpuGB of the 16-bit models).
 export const GPU_GB = { XS: 2.0, S: 3.4, M: 5.7, L: 6.4, XL: 6.9 };
 // A web page cannot read a card's memory, but the browser gives the card's name (llm-client.js).
-// The memory each card comes with; where one name covers several, the smallest (nvidia.com
-// comparison tables and Wikipedia's Radeon tables, 2026-12-22). Null: not known.
+// The memory each card comes with; where one name covers several, the smallest (nvidia.com,
+// amd.com, Intel and Wikipedia tables, 2026-12-23). The first line that fits counts. Null: not known.
 const CARDS = [
+  [/\bgt 7[13]0\b|\bgtx (650|750)\b(?! ti)/, 1],
+  [/\bmx\d{3}\b|\bgt 1030\b|\bgtx 1050\b(?! ti)|\brx 6300m?\b/, 2],
   [/\bgtx 16[35]0\b|\brtx 2050\b|\brtx 3050( ti| a)?( 4gb)? laptop/, 4],
   [/\bgtx 1660\b|\brtx 2060\b(?! super)|\brtx 3050\b|\brtx 3060\b.*laptop|\brtx 4050\b/, 6],
-  [/\brtx (20[678]0|30[6-9]0|40[6-9]0|50[5-9]0)\b/, 8],
+  [/\brtx (3080 ti|4090|5080)\b.*laptop/, 16],
+  [/\brtx 5090\b.*laptop/, 24],
+  [/\brtx (4080|5070 ti)\b.*laptop/, 12],
+  [/\brtx (3080|4070|5070)\b.*laptop/, 8],
+  [/\brtx 2080 ti\b/, 11],
+  [/\brtx 3080\b(?! ti)/, 10],
+  [/\brtx (3080 ti|4070|5070)\b(?! ti)/, 12],
+  [/\brtx 4070 ti\b/, 12],
+  [/\brtx (4080|5070 ti|5080)\b/, 16],
+  [/\brtx (3090|4090)\b/, 24],
+  [/\brtx 5090\b/, 32],
+  [/\brtx (20[678]0|30[67]0|4060|50[56]0)\b/, 8],
   [/\brx (6400|6450m|6500|6500m|6550[ms]|6600s)\b/, 4],
-  [/\brx (6[6-9][05]0[ms]?|7[6-9]00[ms]?|90[67]0)\b/, 8],
+  [/\brx (6700|6700m|6750 gre)\b(?! xt)/, 10],
+  [/\brx (6[78]50m|6[78]00m|6[78]50|6700|7700) xt\b|\brx (6800m|7800m)\b|\brx 9070 gre\b/, 12],
+  [/\brx (6[89][05]0|7[89]00|7900m|9070)\b|\brx 7600 xt\b/, 16],
+  [/\brx (66[05]0[ms]?|6[78]00s|7400|76[05]0[ms]?|7700s?|90[56]0)\b/, 8],
+  [/\barc\S* (a310|a350m|a370m|a530m|a570m)\b/, 4],
+  [/\barc\S* a380\b/, 6],
+  [/\barc\S* (a550m|a580|a750|a770)\b/, 8],
+  [/\barc\S* b570\b/, 10],
+  [/\barc\S* (a730m|b580)\b/, 12],
+  [/\barc\S* a770m\b/, 16],
 ];
+// Built-in GPUs that count as modern (owner, 2026-12-23), by the name the browser gives: Intel
+// Iris Xe and Intel Arc, AMD Radeon 680M and newer with 8 or more compute units. Small ones
+// (Intel UHD, "Intel(R) Graphics", Radeon 660M/740M/840M) and names that say nothing
+// ("AMD Radeon(TM) Graphics") do not count.
+const MODERN = /\biris\S* xe\b|\barc\S* (graphics|1[34]0[tv]|b3[79]0)\b|\bradeon\S* (680m|7[68]0m|8[689]0m|80[456]0s)\b/;
+export const modernBuiltIn = (name) => MODERN.test(String(name ?? "").toLowerCase());
+// The first size by the card's memory (owner, 2026-12-23): 8 GB gets M, not L, for room to spare.
+const cardSize = (gb) => (gb > 8 ? "L" : gb >= 8 ? "M" : gb >= 4 ? "S" : "XS");
 export function cardMemoryGB(name) {
   const n = String(name ?? "").toLowerCase();
   return CARDS.find(([re]) => re.test(n))?.[1] ?? null;
 }
 
-// The size the app starts with, before any speed is measured (owner, 2026-12-22):
-//   a graphics card known by name: S with 4 GB, M with 6 GB, L with 8 GB or more;
-//   a built-in GPU, or a GPU that is not recognised: XS, however much memory is free. It also
-//     draws the screen, so a job that takes too long is seen at once;
+// The size the app starts with, before any speed is measured (owner, 2026-12-22 and 23; the
+// table with the reasons: Docs/01-architecture/ASSISTANT_SIZES.md):
+//   a graphics card known by name: no model with 1 GB (noModel: the default prompts, until a
+//     person picks a size), XS with 2 GB, S with 4 or 6 GB, M with 8 GB, L with more;
+//   a modern built-in GPU in a computer that reports 16 GB of memory or more: S;
+//   any other built-in GPU, or a GPU that is not recognised: XS;
 //   Apple silicon: by its shared memory (its GPU is fast enough);
 //   iPhone, iPad and Android: XS, or what a third of the memory holds.
+// deviceMemory: Chrome and Edge report up to 32 GB from version 147; before that at most 8,
+// and Firefox and Safari report nothing. Then "16 GB or more" is not known: XS.
 export function estimateSize(g, { deviceMemory = 8, platform = "other", gpuGB = GPU_GB } = {}) {
   if (!g?.ok) return { size: "XS", why: "no WebGPU in this browser", budgetGB: 0, xsOnly: true };
-  if (!g.f16) return { size: "XS", why: "this GPU has no 16-bit floats", budgetGB: 0, xsOnly: true };
-  const gpu = String(g.gpu ?? "").toLowerCase();
-  let ram = deviceMemory || 8;
+  const gpu = String(g.gpu ?? "").toLowerCase(), name = String(g.card ?? "");
   // The card's name counts only when WebGPU runs on that maker's GPU: a laptop with two GPUs
   // may give the browser the built-in one.
-  const maker = ["nvidia", "amd"].find((m) => gpu.includes(m));
-  const cardGB = maker && (maker === "nvidia") === /nvidia|geforce/i.test(g.card ?? "") ? cardMemoryGB(g.card) : null;
-  if (cardGB) return { size: cardGB >= 8 ? "L" : cardGB >= 6 ? "M" : "S", why: `a graphics card with ${cardGB} GB${cardGB >= 8 ? " or more" : ""}`, budgetGB: cardGB, cardGB };
+  const maker = ["nvidia", "amd", "intel"].find((m) => gpu.includes(m));
+  const same = !!maker && { nvidia: /nvidia|geforce/i, amd: /amd|radeon/i, intel: /intel/i }[maker].test(name);
+  const cardGB = same ? cardMemoryGB(name) : null;
+  if (cardGB === 1) return { size: "XS", why: "a graphics card with 1 GB, too little for a language model", budgetGB: 1, cardGB, noModel: true, xsOnly: !g.f16 };
+  if (!g.f16) return { size: "XS", why: "this GPU has no 16-bit floats", budgetGB: 0, xsOnly: true };
+  let ram = deviceMemory || 8;
+  if (cardGB) return { size: cardSize(cardGB), why: `a graphics card with ${cardGB} GB`, budgetGB: cardGB, cardGB };
   let budgetGB, why;
   if (platform === "ios") return { size: "XS", why: "iPhone or iPad: a strict memory limit per tab", budgetGB: 3.5 };
   if (platform === "android") { budgetGB = ram * 0.35; why = `Android: about a third of ${ram} GB, Android closes background work`; }
@@ -83,7 +119,9 @@ export function estimateSize(g, { deviceMemory = 8, platform = "other", gpuGB = 
     // Macs (ASSISTANT_SIZES); a failed load falls back anyway.
     if (g.maxBufferMB >= 4096) ram = Math.max(ram, Math.round((g.maxBufferMB / 1024) * 2));
     budgetGB = ram * 0.7 - 1; why = `a Mac: about 70 % of ${ram} GB shared memory for the GPU, minus what else is open`;
-  } else return { size: "XS", why: maker || !gpu.includes("intel") ? "a built-in GPU, or a graphics card this app does not know" : "a built-in GPU, which also draws the screen", budgetGB: null };
+  } else if (same && modernBuiltIn(name)) return ram >= 16 ? { size: "S", why: `a modern built-in GPU, and ${ram} GB of memory or more`, budgetGB: null }
+    : { size: "XS", why: "a modern built-in GPU, but the browser does not report 16 GB of memory or more", budgetGB: null };
+  else return { size: "XS", why: maker === "intel" ? "a small or older built-in GPU" : "a built-in GPU, or a graphics card this app does not know", budgetGB: null };
   // XL is never the first estimate (owner, 2026-12-21): a person chooses it.
   const fit = SIZES.filter((z) => SIZES.indexOf(z) <= SIZES.indexOf(AUTO_MAX) && gpuGB[z] <= budgetGB);
   return { size: fit.length ? fit[fit.length - 1] : "XS", why, budgetGB: Math.round(budgetGB * 10) / 10 };
@@ -112,6 +150,7 @@ export function sizeGate({ est, speeds = {}, noRoom = null, crashed = false, siz
       : i > failed ? `larger than ${noRoom}, which failed here`
       : known && tps < FLOOR_TPS ? "very slow here"
       : known && tps < SLOW_TPS ? "slow here"
+      : est?.noModel && !known ? "more than this graphics card holds: it may be slow or make the screen go black for a moment"
       : i > e && !known ? "larger than recommended: it may be slow or make the screen go black for a moment" : "";
     sizes[z] = { allowed: !reason, reason, warn, tps: known ? round(tps) : null, slow: known && tps < SLOW_TPS, above: i > e && !reason };
   }
