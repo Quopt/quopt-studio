@@ -301,6 +301,9 @@ export function resolveVariable(arg, labels, aliases = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Whether an answer says anything: "{}" or "..." is no answer (owner, 2026-12-23), a number or one word is.
+export const hasWords = (t) => /[\p{L}\p{N}]/u.test(String(t ?? ""));
+
 export class Assistant {
   // engine / gpuCheck: a fake language model for the page tests.
   constructor({ log = () => {}, progress = () => {}, engine = null, gpuCheck = null } = {}) {
@@ -664,14 +667,14 @@ export class Assistant {
     let out = await this.#complete(msgs, null, { onText: (x) => onText(P.parseAnswer(x).before) });
     let a = P.parseAnswer(out.text);
     // A small model sometimes answers with nothing (XS, the bathtub, 2026-12-19): once more.
-    if (!a.before) { out = await this.#complete(msgs, null, { onText: (x) => onText(P.parseAnswer(x).before) }); a = P.parseAnswer(out.text); }
-    if (!a.before) { this.log("WARN", `empty answer; the model wrote: ${JSON.stringify(String(out.text ?? "").slice(0, 300))}`); throw new Error("empty answer"); }
+    if (!hasWords(a.before)) { out = await this.#complete(msgs, null, { onText: (x) => onText(P.parseAnswer(x).before) }); a = P.parseAnswer(out.text); }
+    if (!hasWords(a.before)) { this.log("WARN", `empty answer; the model wrote: ${JSON.stringify(String(out.text ?? "").slice(0, 300))}`); throw new Error("empty answer"); }
     let refused = false;
     if (basis && a.kind === "not_answerable") { // the facts are there: once more, and else the app's own answer stands
       const again = [...msgs, { role: "assistant", content: out.text }, { role: "user", content: P.ANSWER_FROM_FACTS }];
       out = await this.#complete(again, null, { onText: (x) => onText(P.parseAnswer(x).before) });
       const b = P.parseAnswer(out.text);
-      if (b.before && b.kind !== "not_answerable") a = b; else refused = true;
+      if (hasWords(b.before) && b.kind !== "not_answerable") a = b; else refused = true;
     }
     let kind = a.kind;
     if (!simulation && !basis && P.WHY.test(question) && kind !== "not_answerable") kind = "not_answerable"; // a table shows how, not why
@@ -693,7 +696,7 @@ export class Assistant {
       out = await this.#complete(msgs, null, { onText, task: "story" });
       text = clean(out.text) || text;
     }
-    if (!text) throw new Error("empty answer");
+    if (!hasWords(text)) throw new Error("empty answer");
     const bad = P.checkNumbers(text, {}, chainNumbers(lines));
     this.log(bad.length ? "WARN" : "INFO", `why-explanation in ${out.seconds.toFixed(1)} s${bad.length ? `; numbers not in the chain: ${bad.join(", ")}` : ""}`);
     return { kind: "why", before: text, after: "", bad, hasNumbers: /\d/.test(text) };
