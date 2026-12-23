@@ -64,6 +64,28 @@ const wf = toModelPipeline({ id: "X Y", title: "t", steps: [{ id: "source", modu
 assert.deepEqual(wf.steps[0].params, { data: "income_86161NED", columns: ["a"] });
 assert.equal(wf.id, "x-y");
 assert.ok(wf.description.includes("vraag"));
+// The step of the dataset's own kind reads it: an SDMX answer has OBS_VALUE, only io.sdmx_source makes it value.
+{
+  const src = { steps: [{ id: "source", module: "io.csv_source", version: "1.0.0", params: { path: "x", columns: ["value"] } }] };
+  const sdmx = toModelPipeline(src, { name: "ecb", step: { module: "io.sdmx_source", version: "1.2.0", params: { keep: ["currency"] } } }, "q").steps[0];
+  assert.deepEqual([sdmx.module, sdmx.version, sdmx.params], ["io.sdmx_source", "1.2.0", { data: "ecb", keep: ["currency"] }]);
+  const xlsx = toModelPipeline(src, { name: "book", step: { module: "io.excel_source", version: "1.0.0", params: { header_row: 4 } } }, "q").steps[0];
+  assert.deepEqual([xlsx.module, xlsx.params], ["io.excel_source", { data: "book", header_row: 4, columns: ["value"] }]);
+  // Every kind of file: the step it gets exists, and so does each of its settings.
+  for (const kind of ["parquet", "stat_file", "json", "odata", "sdmx", "excel"]) {
+    const id = `io.${kind}_source`, def = defs.find((d) => d.id === id);
+    const st = toModelPipeline(src, { name: "d", step: { module: id, version: def.version, params: {} } }, "q").steps[0];
+    assert.deepEqual([st.module, st.version, st.params.data, "path" in st.params], [id, def.version, "d", false], kind);
+    for (const k of Object.keys(st.params)) if (k !== "data") assert.ok(k in def.params.properties, `${id} knows ${k}`);
+  }
+  // A CSV keeps what it had, also a file from the computer (its own delimiter), and without a step nothing changes.
+  const csv = { steps: [{ id: "source", module: "io.csv_source", version: "1.0.0", params: { path: "x", delimiter: ";", columns: ["a"] } }] };
+  for (const step of [undefined, { module: "io.csv_source", version: "1.0.0", params: { delimiter: ";" } }])
+    assert.deepEqual(toModelPipeline(csv, { name: "own", step }, "q").steps[0], { id: "source", module: "io.csv_source", version: "1.0.0", params: { data: "own", delimiter: ";", columns: ["a"] } });
+  // Several sources: each keeps its own step.
+  const two = promptDatasets({ data: {} }, [{ name: "a", columns: [{ name: "x" }] }, { name: "b", columns: [{ name: "x" }] }], (d) => ({ module: d.name === "a" ? "io.sdmx_source" : "io.csv_source", version: "1.0.0", params: {} }));
+  assert.deepEqual(two.map((d) => d.step.module), ["io.sdmx_source", "io.csv_source"]);
+}
 
 assert.deepEqual(Object.keys(explainTables({ a: { schema: [{ name: "x" }], rows: [] }, b: { schema: Array(50).fill({ name: "y" }), rows: [] } })), ["a"]);
 

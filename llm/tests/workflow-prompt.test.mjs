@@ -363,3 +363,12 @@ test("Parquet dataset (step 4): complete() switches the source to io.parquet_sou
   assert.ok(!p.includes("io.parquet_source") && !p.includes(multi.path));
   assert.ok(Math.ceil(p.length / 3.2) < 2800);
 });
+
+test("the form always has a measure to choose: an empty enum stops WebLLM", async () => {
+  const { formSchema } = await import("../workflow-prompt.js");
+  const items = (columns) => formSchema({ id: "t", title: "t", columns }).properties.measures.items;
+  // 12 provinces: every number column has its few values listed (excel_in_out.qs, 2026-12-22).
+  assert.deepEqual(items([{ name: "Region", type: "string", values: ["A", "B"] }, { name: "income", type: "number", values: [1, 2] }]), { enum: ["income"] });
+  assert.deepEqual(items([{ name: "year", type: "number", values: [1, 2] }, { name: "income", type: "number" }]), { enum: ["income"] });
+  assert.deepEqual(items([{ name: "Region", type: "string", values: ["A", "B"] }]), { type: "string" });
+});

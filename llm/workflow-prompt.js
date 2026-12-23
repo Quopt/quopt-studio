@@ -496,7 +496,10 @@ export function formSchema(ds) {
   const order = ds.form?.measure_order ?? [];
   const rank = (n) => (order.includes(n) ? order.indexOf(n) : order.length);
   // Preferred measures first: a small model leans toward the first enum value.
-  const numeric = cols.filter((c) => c.type === NUMBER && !c.values).map((c) => c.name).sort((a, b) => rank(a) - rank(b));
+  // In a small table every number column can have its values listed (12 provinces, 12 incomes):
+  // then those are the measures. An empty enum stops WebLLM ("GrammarMatcherInitError ... Aborted()").
+  const numbers = cols.filter((c) => c.type === NUMBER), free = numbers.filter((c) => !c.values);
+  const numeric = (free.length ? free : numbers).map((c) => c.name).sort((a, b) => rank(a) - rank(b));
   const groupable = cols.filter((c) => c.type === STRING || c.values).map((c) => c.name);
   const filters = {};
   for (const c of filterColumns(ds)) {
@@ -506,7 +509,7 @@ export function formSchema(ds) {
   return {
     type: "object",
     properties: {
-      measures: { type: "array", items: { enum: numeric }, minItems: 1, maxItems: 3 },
+      measures: { type: "array", items: numeric.length ? { enum: numeric } : { type: "string" }, minItems: 1, maxItems: 3 },
       group_by: { anyOf: [{ enum: [...new Set([...Object.keys(ds.form?.group_aliases ?? {}), ...groupable])] }, { type: "null" }] },
       filters: { type: "object", properties: filters, additionalProperties: false },
     },

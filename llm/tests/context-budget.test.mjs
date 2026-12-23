@@ -26,6 +26,20 @@ assert.equal(c.ratio, r0);
 c.calibrate(10, 5); // too small to learn from
 assert.equal(c.ratio, r0);
 
+// Every digit is a token of its own: a table of long numbers is far longer than its length says.
+{
+  const d = new TokenCounter();
+  assert.equal(d.text("1234567890"), 10);
+  const rows = Array.from({ length: 400 }, (_, i) => `${i} | 0.0480871${i} | 18250.5`).join("\n");
+  assert.ok(d.text(rows) > rows.length / 2, "digits are counted one by one");
+  assert.ok(d.text(shortenText(rows, 200, d)) <= 215, "a table of numbers is cut to its real length");
+  d.calibrate(3000, 1600, 1000); // 1,000 digits and 2,000 other characters in 600 tokens
+  assert.ok(d.ratio > 3.2 && d.ratio < 3.4, `learns from the other characters only: ${d.ratio}`);
+}
+
+// One tool result is cut by its length: a table of numbers keeps its rows.
+assert.equal(toolText({ text: "1234567890".repeat(80) }, 300), "1234567890".repeat(80));
+
 // 3. Room for the answer per task.
 assert.ok(promptLimit("choose") > promptLimit("form"), "a tool choice leaves more room for the prompt than a form");
 assert.equal(promptLimit("tool", 4096), Math.floor((4096 - ANSWER_RESERVE.tool) * 0.95));

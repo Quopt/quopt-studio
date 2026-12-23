@@ -32,15 +32,20 @@ export const MESSAGE_OVERHEAD = 8;
 
 // Characters per token, learnt per model from WebLLM's own count. Starts at a
 // value measured on the app's prompts (English with numbers and JSON: ~3.2).
+// These models read every digit as a token of its own (the \p{N} in their tokenizer.json), so
+// a table of long numbers holds far more tokens than its length says: 7,978 tokens in a prompt
+// estimated under 3,463 (vaccination.qs at size S, 2026-12-22). Digits are counted one by one.
+export const digitsIn = (s) => (String(s ?? "").match(/\d/g) ?? []).length;
+
 export class TokenCounter {
   constructor(ratio = 3.2) { this.ratio = ratio; this.samples = 0; }
-  text(s) { return Math.ceil(String(s ?? "").length / this.ratio); }
+  text(s) { const d = digitsIn(s); return Math.ceil((String(s ?? "").length - d) / this.ratio + d); }
   messages(msgs) { return (msgs ?? []).reduce((n, m) => n + this.text(m.content) + MESSAGE_OVERHEAD, 0); }
   // After a call: the characters sent and the prompt tokens WebLLM counted.
   // A moving average, so one odd prompt does not throw the estimate off.
-  calibrate(chars, promptTokens) {
+  calibrate(chars, promptTokens, digits = 0) {
     if (!(chars > 200) || !(promptTokens > 50)) return this.ratio;
-    const r = chars / promptTokens;
+    const r = (chars - digits) / Math.max(1, promptTokens - digits);
     if (r < 1.5 || r > 6) return this.ratio; // not a plausible tokenisation: ignore
     this.samples += 1;
     const w = Math.max(0.2, 1 / this.samples);
@@ -68,7 +73,7 @@ export function shortenLines(text, maxLines) {
 export function shortenText(text, maxTokens, counter = new TokenCounter()) {
   const s = String(text ?? "");
   if (counter.text(s) <= maxTokens) return s;
-  const maxChars = Math.max(40, Math.floor(maxTokens * counter.ratio) - 40);
+  const maxChars = Math.max(40, Math.floor((s.length * maxTokens) / counter.text(s)) - 40);
   const cut = s.slice(0, maxChars), nl = cut.lastIndexOf("\n");
   return `${nl > maxChars * 0.6 ? cut.slice(0, nl) : cut} … (shortened: ${s.length - maxChars} more characters)`;
 }
@@ -168,5 +173,7 @@ export function toolText(value, maxTokens = 300, counter = new TokenCounter()) {
   };
   walk(value);
   if (!lines.length) lines.push(Array.isArray(value) ? "Nothing found (an empty list)." : "Done; the tool returned nothing to read.");
-  return shortenText(lines.join("\n"), maxTokens, counter);
+  // By its length alone, digits included: a table of numbers keeps its rows. The whole prompt is
+  // still made to fit with the digits counted (fitMessages).
+  return shortenText(lines.join("\n"), maxTokens, { text: (s) => Math.ceil(String(s ?? "").length / counter.ratio) });
 }

@@ -669,7 +669,8 @@ async function checkSources() {
   S.lastMissing = missing.join();
   renderDataBlock();
   if (current() === "model") renderModel();
-  if (current() === "data") renderData();
+  // Not under someone who is adding data: a redraw takes the focus and what was typed in the form.
+  if (current() === "data" && !S.dataView.add) renderData();
 }
 
 // ------------------------------------------------------------ notebook (belongs to the user, ADR-0019)
@@ -2339,7 +2340,7 @@ async function ask(q, obj = null) {
       }
       await askTables(c, q, "The last model run", modelRunFacts(), { simulation: true }); return;
     }
-    let datasets = promptDatasets(S.model, S.datasets);
+    let datasets = promptDatasets(S.model, S.datasets, sourceStep);
     if (obj?.type === "dataset") datasets = datasets.filter((d) => d.id === obj.id || d.name === obj.name);
     // No source the assistant can read (embedded tables), but the model ran: a
     // free question is about its result, so answer from that (A6b benchmark).
@@ -3066,7 +3067,7 @@ const AGENT_HANDLERS = {
     return { text: out.text, tables: { scenarios: out.table } };
   },
   ask_analysis: async ({ question, dataset = null } = {}) => {
-    let datasets = promptDatasets(S.model, S.datasets);
+    let datasets = promptDatasets(S.model, S.datasets, sourceStep);
     if (dataset) datasets = datasets.filter((d) => lc(d.name) === lc(dataset) || lc(d.title) === lc(dataset));
     if (!(assistant.gpuInfo?.ok)) throw new Error("no language model in this browser: ask_analysis needs one to write the analysis");
     if (!datasets.length) throw new Error(dataset ? `no readable data “${dataset}”` : "this model has no data file the question form can read (its tables are stored in the model file: read_dataset and read_result answer from them)");
@@ -6666,6 +6667,7 @@ function dataTools(d) {
 }
 // The step that reads a data source, by its kind: SDMX answer, Parquet, Excel
 // (.xlsx, A6) or CSV. {module, params}: the params besides data/path.
+const sourceStep = (d) => { const k = sourceStepFor(d); return { ...k, version: defVersion(k.module) }; }; // with the version, for a pipeline the assistant writes
 function sourceStepFor(d) {
   const p = String(d.path ?? d.source ?? "");
   if (S.model?.data?.[d.name]?.sdmx || d.sdmx) { const keep = (S.model?.data?.[d.name]?.sdmx ?? d.sdmx).keep; return { module: "io.sdmx_source", params: keep?.length ? { keep } : {} }; }

@@ -32,7 +32,7 @@ import { gpuMemoryError } from "../llm/size-gate.js";
 import { GpuTry } from "../llm/gpu-try.js";
 import { pruneWeights } from "../llm/weights-cache.js";
 import * as P from "../llm/workflow-prompt.js";
-import { TokenCounter, fitMessages, promptLimit, ANSWER_RESERVE, digest } from "../llm/context-budget.js";
+import { digitsIn, TokenCounter, fitMessages, promptLimit, ANSWER_RESERVE, digest } from "../llm/context-budget.js";
 import { runAgent, resultNumbers } from "./agent.js";
 
 export const TIER = { XS: 1, S: 2, M: 3, L: 4, XL: 5 };
@@ -55,22 +55,30 @@ export function modelForSize(size, gpu = { f16: true }) {
 // (modelDatasets) plus the assistant hints a model file may carry per source
 // (data.<name>.assistant: form, examples, keywords, notes, ...; SPEC-004 §2c).
 // Only sources with known columns can be asked about.
-export function promptDatasets(model, list) {
+// stepFor(d): the step that reads this kind of source ({module, version, params}), for toModelPipeline.
+export function promptDatasets(model, list, stepFor = null) {
   return list.map((d) => {
     const a = model?.data?.[d.name]?.assistant ?? {};
-    return { ...d, ...a, id: d.name, name: d.name, title: d.title, path: d.path, format: d.format ?? "csv", delimiter: d.delimiter ?? ",",
+    return { ...d, ...a, ...(stepFor ? { step: stepFor(d) } : {}), id: d.name, name: d.name, title: d.title, path: d.path, format: d.format ?? "csv", delimiter: d.delimiter ?? ",",
       notes: a.notes ?? (d.notes?.length ? d.notes : d.description ? [d.description] : []) };
   }).filter((d) => d.columns?.length);
 }
 
 // A workflow written for a dataset (path in its source step) as a pipeline of
 // this model (the source names the data; runnable() puts the path back).
+// The language model and the forms write io.csv_source for every source; the step of the
+// dataset's own kind takes its place, because only that one gives the columns the question
+// was asked with (an SDMX answer has OBS_VALUE, io.sdmx_source makes it value).
+const TAKES_COLUMNS = ["io.csv_source", "io.parquet_source", "io.excel_source", "io.stat_file_source"];
 export function toModelPipeline(wf, ds, question) {
   const out = JSON.parse(JSON.stringify(wf));
   for (const s of out.steps ?? []) {
-    if (!["io.csv_source", "io.parquet_source", "io.excel_source", "io.stat_file_source"].includes(s.module)) continue;
+    if (!TAKES_COLUMNS.includes(s.module)) continue;
     const { path, ...rest } = s.params ?? {}; // eslint-disable-line no-unused-vars
-    s.params = { data: ds.name, ...rest };
+    if (ds.step?.module && ds.step.module !== s.module) {
+      Object.assign(s, { module: ds.step.module, version: ds.step.version });
+      s.params = { data: ds.name, ...ds.step.params, ...(TAKES_COLUMNS.includes(s.module) && rest.columns ? { columns: rest.columns } : {}) };
+    } else s.params = { data: ds.name, ...rest };
   }
   out.id = String(out.id || "question").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 48) || "question";
   if (question) out.description = `From the question: ${question.trim()}`;
@@ -398,16 +406,22 @@ export class Assistant {
   async #complete(msgs, schema, opts = {}) {
     const task = opts.task ?? (schema ? "form" : "explain");
     const counter = this.counter();
-    const fit = fitMessages(msgs, promptLimit(task, this.contextTokens), counter);
+    const limit = opts.limit ?? promptLimit(task, this.contextTokens), fit = fitMessages(msgs, limit, counter);
     if (!fit.fits) throw Object.assign(new Error(`this question is about ${fit.tokens} tokens long even when shortened; ${this.llm.modelId} reads at most ${this.contextTokens} in this browser`), { cause: "too_long" });
-    if (fit.trimmed) this.log("INFO", `the prompt was shortened to fit the context (${fit.tokens} of ${promptLimit(task, this.contextTokens)} tokens)`);
+    if (fit.trimmed) this.log("INFO", `the prompt was shortened to fit the context (${fit.tokens} of ${limit} tokens)`);
     msgs = fit.msgs;
     opts = { ...opts, maxTokens: opts.maxTokens ?? ANSWER_RESERVE[task] ?? llmConfig.maxTokens };
     this.gpuTry.begin(this.#sizeOf(this.llm.modelId), "writing");
-    const learn = (res) => { if (res?.usage?.prompt_tokens) counter.calibrate(msgs.reduce((n, x) => n + String(x.content ?? "").length, 0), res.usage.prompt_tokens); this.#speed(res?.usage?.extra?.decode_tokens_per_s, res?.usage?.completion_tokens); return res; };
+    const learn = (res) => { if (res?.usage?.prompt_tokens) counter.calibrate(msgs.reduce((n, x) => n + String(x.content ?? "").length, 0), res.usage.prompt_tokens, msgs.reduce((n, x) => n + digitsIn(x.content), 0)); this.#speed(res?.usage?.extra?.decode_tokens_per_s, res?.usage?.completion_tokens); return res; };
     try {
       return learn(await this.#again(() => this.llm.complete(msgs, schema, opts)));
     } catch (e) {
+      // The estimate was too low: WebLLM says how long the prompt really is. Once more, shorter by that much.
+      const real = Number(/number of prompt tokens: (\d+)/.exec(String(e?.message ?? e))?.[1]);
+      if (real && !opts.limit) {
+        this.log("INFO", `the prompt has ${real} tokens, more than estimated (${fit.tokens}): shortened and asked again`);
+        return await this.#complete(msgs, schema, { ...opts, task, limit: Math.floor((limit * fit.tokens * 0.9) / real) });
+      }
       // With L (Qwen3.5) the grammar of a JSON answer breaks this way, and a reload in the same
       // page then fails on its shaders (2026-12-19). Plain text still works: the caller falls
       // back to an answer without a JSON format (see "grammar" in ws.js).
