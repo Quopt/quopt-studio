@@ -528,7 +528,7 @@ function renderTabNote() {
   const ai = S.aiElsewhere && assistant.where() === "other tab";
   if (!S.readOnly && !ai && !S.gpuBlocked) { box?.remove(); return; }
   if (!box) { box = document.createElement("div"); box.id = "tabnote"; box.className = "supportnote"; box.setAttribute("role", "status"); document.getElementById("main")?.prepend(box); }
-  box.innerHTML = [S.gpuBlocked ? `<p><b>The browser blocks the GPU, so the assistant cannot load.</b> The GPU stopped more than once. Refresh this page yourself (F5, or ⌘R on a Mac); if that does not help, close the browser and open it again. The rest of the app keeps working.</p>` : "",
+  box.innerHTML = [S.gpuBlocked ? `<p><b>The browser blocks the GPU, so the assistant cannot load.</b> The GPU stopped. Refresh this page yourself (F5, or ⌘R on a Mac); if that does not help, close the browser and open it again. The rest of the app keeps working.</p>` : "",
     S.readOnly ? `<p><b>Read-only in this tab.</b> This model is being edited in another Quopt Studio tab, so changes here are not kept. <button type="button" data-tn="edit">Edit here</button></p>` : "",
     ai ? `<p><b>The assistant is in another tab.</b> One tab holds it at a time, so two language models never share the GPU. <button type="button" data-tn="ai">Use it here</button></p>` : ""].join("");
   box.querySelector('[data-tn="edit"]')?.addEventListener("click", () => takeOverEditing().catch((e) => log("ERROR", "model", e.message)));
@@ -1107,9 +1107,9 @@ function lastGpuCrash() {
 // The GPU stopped (llm-client.js). At work: decided here, so that also a job whose error nobody
 // shows counts; whoever waits for the answer asks nextAfter(). Not at work (sleep, a driver
 // update, another program): the same size loads again when needed.
-assistant.onGpuLost = ({ size, busy, reason, message }) => {
+assistant.onGpuLost = ({ size, busy, blocked = false, reason, message }) => {
   const detail = `${reason}${message ? `: ${message.slice(0, 120)}` : ""}`;
-  if (busy && size) { noteCrash(size, "gpu"); S.afterLoss = { size, next: gpuFailed(size, true, detail) }; S.reload = true; renderOverview(); return; }
+  if (busy && size) { noteCrash(size, "gpu"); const next = gpuFailed(size, true, detail); S.afterLoss = blocked ? null : { size, next }; S.reload = true; renderOverview(); return; }
   S.llm = { state: "idle", text: "not loaded" };
   // Loads again at once (owner, 2026-12-22), not over and over: a second loss within ten minutes waits for a question.
   const again = !S.asking && !(S.idleLoss && Date.now() - S.idleLoss < 6e5);
@@ -1217,6 +1217,7 @@ async function refineHardware() {
   $("llm-state").title = g.ok ? "Loads when you choose a size or ask the first question" : g.reason;
   log(g.ok ? "INFO" : "WARN", "assistant", g.ok ? `WebGPU: ${g.gpu}, 16-bit floats ${g.f16 ? "yes" : "no"}${g.card ? `, ${g.card}` : ""}; recommended size ${S.sizeEst.noModel ? "none" : S.gate.estimate} (${S.gate.why})` : `No language model in this browser: ${g.reason} Summaries and “first rows” still work.`);
   if (S.model) render();
+  if (g.software && g.hasCard) setGpuBlocked(true); // a GPU this browser does not use now, as after a crash
   if (g.ok) autoLoad(g).catch((e) => log("WARN", "assistant", `not loaded at start: ${e?.message ?? e}`));
 }
 // Load assistant at start (⚙ Settings, on unless switched off; owner, 2026-12-20): the

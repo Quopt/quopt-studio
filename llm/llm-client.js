@@ -37,6 +37,14 @@ export async function checkWebGPU() {
     return { ok: false, reason: "WebGPU is present, but the browser offers no GPU adapter. The GPU or its driver may be blocked; in Chrome or Edge, open chrome://gpu (edge://gpu) and look at the WebGPU line." };
   }
   const info = adapter.info ?? {};
+  // After the GPU's driver crashed, Chrome can hand out a GPU made of software (SwiftShader, on
+  // the processor): far too slow for a language model, so the GPU is not back (2026-12-23).
+  // hasCard: this computer does have a GPU, the browser only does not use it now.
+  if (softwareGpu(adapter)) {
+    const card = cardName();
+    return { ok: false, software: true, card, hasCard: !!card && !SOFTWARE.test(card),
+      reason: "The browser runs WebGPU in software on the processor, not on a GPU, which is too slow for a language model. After a GPU crash: refresh the page, or close the browser and open it again." };
+  }
   return {
     ok: true,
     f16: adapter.features.has("shader-f16"),
@@ -45,6 +53,13 @@ export async function checkWebGPU() {
     maxStorageMB: Math.round(adapter.limits.maxStorageBufferBindingSize / 2 ** 20),
     card: cardName(),
   };
+}
+
+const SOFTWARE = /swiftshader|basic render|llvmpipe|softpipe/i;
+// Does the browser offer a GPU made of software? isFallbackAdapter moved from the adapter to its info.
+export function softwareGpu(adapter) {
+  const info = adapter.info ?? {};
+  return !!(info.isFallbackAdapter ?? adapter.isFallbackAdapter) || SOFTWARE.test([info.vendor, info.architecture, info.device, info.description].join(" "));
 }
 
 // The graphics card's name, as WebGL gives it ("ANGLE (NVIDIA, NVIDIA GeForce GTX 1650 Ti
