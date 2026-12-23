@@ -572,7 +572,7 @@ body.dark .warnbox { background: #3a2e14; border-color: #8a6a20; }
 .chartpick .opts{max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:2px}
 .chartpick .opts label{display:flex;gap:6px;align-items:center;font-size:12px;cursor:pointer}
 .chartpick .opts .grp{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-top:6px}
-.secchart .mk{margin-left:auto;cursor:pointer;color:var(--muted);border:0;background:none;padding:0 2px}
+.secchart .mk{margin-left:auto;cursor:pointer;color:var(--muted);border:0;background:none;padding:0 2px;min-width:24px;min-height:24px}
 .secchart .mt{display:flex;gap:4px;align-items:baseline}
 .minisvg .cross{stroke:var(--muted);stroke-width:1;stroke-dasharray:2 2}
 .minisvg .hov{fill:var(--series);stroke:var(--panel);stroke-width:2}
@@ -1279,3 +1279,6 @@ button.chip{cursor:pointer}button.chip:hover{border-color:var(--accent)}
 .codelines li{counter-increment:cl;padding:1px 8px 1px 0;white-space:pre;width:max-content;min-width:100%;border-left:3px solid transparent}.codelines li:before{content:counter(cl);display:inline-block;width:32px;margin-right:10px;text-align:right;color:var(--muted)}
 .codelines li.off{opacity:.55}.codelines li.here{background:var(--accent-soft);border-left-color:var(--accent);opacity:1}.codelines li.bad{border-left-color:#c23b3b;background:rgba(194,59,59,.14)}
 .walkvars td:last-child{white-space:normal;overflow-wrap:anywhere}.walkvars tr.now td{font-weight:600;background:var(--accent-soft)}
+/* The round and square boxes of a list of columns keep their own size; a long name wraps beside them, a row never shrinks */
+.pfield input[type=radio],.rowcard .rc input[type=radio],.rowcard .rc input[type=checkbox]{width:auto;flex:none}
+.slot>.opts>.opt{flex:none}.slot .opt .ol{min-width:0}.slot .opt .ol~*{flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

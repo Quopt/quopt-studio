@@ -122,7 +122,9 @@ export function inputsOf(s, ctx) {
 // Every column the step can choose from: of all its inputs, or of its own dataset for a step that reads data.
 export function choicesFor(s, ctx) {
   const out = new Map(), ins = inputsOf(s, ctx);
-  for (const i of ins) for (const c of i.columns ?? []) if (!out.has(c.name)) out.set(c.name, { ...c, from: i.input });
+  // The columns of the main table are not known yet: only those of a second table (titles, a code list) would mislead.
+  const main = ins.find((i) => i.input === "data") ?? ins[0];
+  if (!main || main.columns) for (const i of ins) for (const c of i.columns ?? []) if (!out.has(c.name)) out.set(c.name, { ...c, from: i.input });
   if (!ins.length) for (const c of derive(s, () => null, ctx.model) ?? []) out.set(c.name, c);
   return { columns: [...out.values()], known: ins.every((i) => i.columns) , how: ins.some((i) => i.how === "earlier") ? "earlier" : ins[0]?.how ?? null };
 }

@@ -154,7 +154,7 @@ def simulate(params, ctx, inputs=None):
         if dates is None and per in PERIODS:
             raise ValueError(f"one point per {per} needs dates, and x column {x!r} holds something else (first value: {xs[0] if len(xs) else None!r})")
         if dates is None:
-            raise ValueError(f"x column {x!r} holds text that is no date, so a {kind} chart does not fit: it needs numbers or dates on the x axis (bars, parts of a whole, heatmap, pyramid and waterfall can have text on the x axis)")
+            raise ValueError(f"x column {x!r} must be numeric or a date for a {kind} chart, and it holds text (bars, parts of a whole, heatmap, pyramid and waterfall can have text on the x axis)")
     primary = list(params.get("primary") or [])
     unknown = [c for c in primary if c not in numeric]
     if unknown:

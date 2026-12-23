@@ -18,6 +18,7 @@
 // step-check.js gives, and tests/step-options.test.mjs checks that for every step.
 // Pure, no DOM; the HTML is in step-form.js.
 import { SMALL } from "./charts.js";
+import { rx } from "../locales/index.js";
 
 // What a setting is called in the form: per key, and per step where a key means something else.
 // The technical name stays the name in the model file, for the assistant and in JSON.
@@ -296,7 +297,7 @@ export function chartGroups(type) {
 
 // The columns to start a new chart with, so that it draws at once: a date, time or year along the
 // bottom, else the first text; and the first number that is not that column or a year.
-const TIMEY = /^(time|date|datum|day|dag|week|month|maand|quarter|kwartaal|year|jaar|period|periode)s?$/i;
+const TIMEY = rx("^(?:{time_col}|{date_col})s?$");
 export function chartStart(columns) {
   const nums = columns.filter((c) => c.type === "number"), txt = columns.filter((c) => c.type === "text");
   const x = columns.find((c) => c.type === "date") ?? columns.find((c) => TIMEY.test(c.name)) ?? txt[0] ?? nums[0];

@@ -65,6 +65,7 @@ export default {
     runbook_q: ["draaiboek"],
     notebook_q: ["cellen", "antwoorden tot nu"],
     time_col: ["jaar", "periode"],
+    date_col: ["datum", "dag", "maand", "kwartaal"],
     bar: ["staaf", "staven"],
     line: ["lijn"],
     scatter: ["spreidings", "stippen", "punten"],

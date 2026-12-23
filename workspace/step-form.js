@@ -19,6 +19,7 @@
 // the form's element; tested in Node: tests/step-form.test.mjs.
 import { human, isEmpty, needed, holds, nameOf } from "./step-options.js";
 import { COLOURS } from "./charts.js";
+import { rx } from "../locales/index.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const TAG = { number: "123", date: "Date", text: "Text" };
@@ -60,7 +61,7 @@ const colInfo = (c) => `${c?.type ? `<span class="ctag t-${c.type}">${TAG[c.type
 function pickHTML(f, id, columns, many, open) {
   const vals = many ? (Array.isArray(f.value) ? f.value : []) : isEmpty(f.value) ? [] : [f.value], one = many && f.one;
   const shown = isEmpty(f.value) && !isEmpty(f.default) && !many ? [f.default] : vals; // the default of the step, when nothing is chosen
-  const known = new Map(columns.map((c) => [c.name, c])), fits = (c) => !f.want || c.type === f.want || (f.want === "text" && c.type === "date") || (f.want === "date" && c.type === "number" && /year|jaar|time/i.test(c.name));
+  const known = new Map(columns.map((c) => [c.name, c])), fits = (c) => !f.want || c.type === f.want || (f.want === "text" && c.type === "date") || (f.want === "date" && c.type === "number" && rx("{time_col}").test(c.name));
   const list = [...columns.filter(fits), ...columns.filter((c) => !fits(c))], lost = vals.filter((v) => !known.has(v));
   const missing = shown.filter((v) => !known.has(v)), todo = needed(f) || (f.must && !shown.length) || missing.length;
   const head = shown.length ? shown.slice(0, one ? 1 : undefined).map((v) => `<b>${esc(v)}</b>${known.has(v) ? (shown.length === 1 || one ? colInfo(known.get(v)) : "") : ` <span class="perr small">not in the table</span>`}`).join(`<span class="muted">, </span>`)

@@ -68,6 +68,7 @@ export default {
     runbook_q: ["runbook"],
     notebook_q: ["notebook", "cells?", "answers so far"],
     time_col: ["year", "period", "time"],
+    date_col: ["date", "day", "week", "month", "quarter"],
     // chart types
     bar: ["bar", "bars"],
     line: ["line"],
