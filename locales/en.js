@@ -290,6 +290,7 @@ export default {
     nothing_changed: "Nothing was changed.",
     not_changed: "Nothing was changed: the language model did not carry out this request. Say exactly what to change and what it must become, or change it yourself on the page where it stands.",
     not_allowed: "Nothing was changed, because you did not allow it. Ask it again if you do want this change.",
+    assistant_failed: "The assistant could not answer this question: something went wrong while it was working on it. Ask it again, or in other words. If it keeps going wrong, choose another assistant size or reload the page.",
   },
   examples: {
     catalogue: ["which regression analyses are there?", "is there a step for seasonal adjustment?"],

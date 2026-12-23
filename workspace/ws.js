@@ -1592,6 +1592,9 @@ async function askAgent(c, q) {
   if (S.webUsed) c.notes = [...(c.notes ?? []), `🌐 This answer used the web${S.webSources.length ? `: ${S.webSources.length} result(s)` : ""}. Check what comes from outside.`, ...S.webSources.slice(0, 8)];
   return true;
 }
+// Why the language model could not be used, in words for a person; null: only the log says it.
+// The errors the app makes itself carry a cause or a plain sentence; any other is the engine's own text.
+const plainReason = (e) => (e?.cause === "gpu_memory" ? "it does not fit in this computer's GPU memory" : ["too_long", "storage", "other_tab", "gpu_blocked", "stalled", "reloaded"].includes(e?.cause) || /^No language model in this browser/.test(e?.message ?? "") ? String(e.message).split("\n")[0] : null);
 async function askTables(c, q, title, facts, { simulation = false } = {}) {
   Object.assign(c, { notes: facts.notes ?? [], tables: facts.tables ?? {} });
   if (!(assistant.gpuInfo?.ok)) { c.text = facts.text; c.notes = ["No language model in this browser, so this is the app's own answer.", ...c.notes]; return; }
@@ -1609,7 +1612,7 @@ async function askTables(c, q, title, facts, { simulation = false } = {}) {
     // The computed facts are the answer; a language model that cannot load or answer only loses the wording.
     const msg = String(e?.message ?? e).split("\n")[0];
     log("WARN", "assistant", `language model not used: ${msg}`);
-    c.text = facts.text; c.notes = [`The language model could not be used (${msg}), so this is the app's own answer.`, ...c.notes];
+    c.text = facts.text; c.notes = [`The language model could not be used${plainReason(e) ? ` (${plainReason(e)})` : ""}, so this is the app's own answer.`, ...c.notes];
     if (assistant.llm.broken) await assistant.unload().catch(() => {});
     return;
   }
@@ -2398,14 +2401,22 @@ async function ask(q, obj = null) {
       cellStatus(c, "Explaining the result…");
       c.answer = await assistant.explain(q, out.ds, out.workflow.title ?? "", reply.tables, out.workflow, { size: S.size, onText: (x) => cellStatus(c, x ? `${x.slice(-160)}` : "The language model is writing…") });
     }
-  } catch (e) {
+  } catch (err) {
+    let e = err;
+    // The engine could not make its JSON format, but it can still write plain text: the answer
+    // comes from the results of the last run (seen with M after a tool loop without an answer).
+    if (e?.cause === "grammar" && !obj && S.results.model && !S.results.model.errors) {
+      log("WARN", "assistant", `${String(e.message).split("\n")[0]}; the answer comes from the results, without a JSON format`);
+      try { await askTables(c, q, "The main result of the model", resultFacts(), { simulation: isSimulation() }); return; } catch (e2) { e = e2; }
+    }
     const msg = String(e?.message ?? e);
     if (e?.cause === "other_tab") { S.aiElsewhere = true; S.failedAsk = { q, obj, cell: c }; renderTabNote(); }
     c.text = /device (was )?lost|DEVICE_HUNG/i.test(msg)
       ? "The GPU dropped the language model (usually not enough GPU memory). Ask again, or choose a smaller size and close other GPU-heavy tabs."
       : e?.cause === "reloaded" ? "This question stopped because the language model was reloaded. Ask it again."
       : e?.cause === "stalled" ? "The language model stopped responding, also after it was loaded again. Click ↻ next to the assistant size, or choose a smaller size."
-      : `The assistant failed: ${msg}`;
+      : plainReason(e) ? `The assistant could not answer: ${plainReason(e)}`
+      : fixedAnswer("assistant_failed", q); // the technical text is for the log
     log(e?.cause === "reloaded" ? "INFO" : "ERROR", "assistant", msg);
     if (assistant.llm.broken) await assistant.unload().catch(() => {});
   } finally {

@@ -304,6 +304,7 @@ export default {
     nothing_changed: "Er is niets gewijzigd.",
     not_changed: "Er is niets gewijzigd: het taalmodel heeft dit verzoek niet uitgevoerd. Zeg precies wat er moet veranderen en wat het moet worden, of pas het zelf aan op de pagina waar het staat.",
     not_allowed: "Er is niets gewijzigd, omdat je het niet hebt toegestaan. Vraag het opnieuw als je deze wijziging toch wilt.",
+    assistant_failed: "De assistent kon deze vraag niet beantwoorden: er ging iets mis terwijl hij ermee bezig was. Stel de vraag opnieuw, of in andere woorden. Blijft het misgaan, kies dan een andere grootte voor de assistent of laad de pagina opnieuw.",
   },
   examples: {
     data_terms: ["mag ik deze data commercieel gebruiken?", "welke voorwaarden gelden er voor deze dataset?", "mag ik deze grafiek publiceren?"],

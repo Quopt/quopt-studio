@@ -62,6 +62,8 @@ for (const q of ["hoe maak ik deze grafiek groter?", "kan ik grafieken vergroten
 // What the app says itself when a request went wrong: in the language of the question, without technical text.
 assert.match(fixedAnswer("not_changed", "Change the title of the model to X"), /^Nothing was changed/);
 assert.match(fixedAnswer("not_changed", "Verander de titel van het model in X"), /^Er is niets gewijzigd/);
+assert.match(fixedAnswer("assistant_failed", "What is the mean of the sales?"), /could not answer this question.*Ask it again/);
+assert.match(fixedAnswer("assistant_failed", "Wat is het gemiddelde van de verkoop?"), /kon deze vraag niet beantwoorden.*opnieuw/);
 // An answer that claims a change, and one that does not.
 for (const t of ["The field has been set to Physics.", "The title is now changed to X.", "I renamed the step.", "De titel van het model is veranderd in X.", "Ik heb de titel gewijzigd."]) assert.ok(rx("{claims_change}").test(t), t);
 for (const t of ["The title can be changed on the Model page.", "The title has not been changed.", "Nothing was changed.", "De titel is niet veranderd.", "Er is niets gewijzigd."]) assert.ok(!rx("{claims_change}").test(t), t);
