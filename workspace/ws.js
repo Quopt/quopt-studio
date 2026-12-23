@@ -27,6 +27,7 @@ import { rx, PACKS, words, language, fixedAnswer } from "../locales/index.js";
 import { META, loopAllows } from "./tool-meta.js";
 import { stepHints, settingsText, unknownSettings } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
+import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
 import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
@@ -1542,6 +1543,7 @@ async function askRecipe(c, q, { recipe, title }) {
 async function askAgent(c, q) {
   cellStatus(c, "The language model is choosing tools…");
   S.webUsed = false; S.webSources = [];
+  S.agentQuestion = q; // a tool finds the row the question names when the call leaves it out
   const size = S.size; // S.size changes when the GPU stops
   let a;
   try {
@@ -1558,6 +1560,7 @@ async function askAgent(c, q) {
       onText: () => cellStatus(c, "The language model is writing…") });
   } catch (e) {
     const msg = String(e?.message ?? e).split("\n")[0];
+    S.agentQuestion = null;
     if (["reloaded", "stalled"].includes(e?.cause)) throw e; // the person reloads the language model, or it hung twice: this question ends
     log("WARN", "assistant", `tool loop gave no answer (${msg}); the app's own route answers`);
     if (e?.cause === "other_tab") { S.aiElsewhere = true; S.failedAsk = { q, obj: null, cell: c }; renderTabNote(); }
@@ -1566,6 +1569,7 @@ async function askAgent(c, q) {
     if (e?.cause === "gpu_memory" && nextAfter(size, e) && agentOn()) return askAgent(c, q);
     return false;
   }
+  S.agentQuestion = null;
   clearTries();
   if (!a?.before?.trim()) return false;
   c.answer = a;
@@ -2872,6 +2876,7 @@ function workspaceCard() {
     `Data: ${data.slice(0, 8).join(", ") || "none"}${data.length > 8 ? ", …" : ""}.`,
     `Variants: ${Object.keys(m.variants ?? {}).join(", ") || "none"}; scenarios: ${Object.keys(m.scenarios ?? {}).join(", ") || "none"}.`,
     last ? `Last run: cell [${last.n}] at ${last.at}${last.errors ? ", failed" : `, ${Number(last.seconds ?? 0).toFixed(1)} s`}${last.scenarios?.length ? `, with ${last.scenarios.length} scenario(s)` : ""}.` : "The model has not run in this session.",
+    ...(S.results.model && !S.results.model.errors ? [resultCard(S.results.model.tables)].filter(Boolean) : []),
     `Notebook: ${runs.length} run(s), ${asks.length} answer(s). Language model: ${assistant.modelId ? `${S.size} loaded` : "not loaded"}.`,
     ...(S.defs?.failed?.length ? [`${notLoadedText(S.defs.failed)} reload_step_types tries again.`] : []),
   ].join("\n");
@@ -2883,6 +2888,16 @@ function recentAnswers(n = 2) {
 }
 const scenarioCell = () => S.cells.find((x) => x.kind === "run" && x.scenarios?.length);
 function variantCheck(name) { if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(name ?? ""))) throw new Error("a name is letters, digits and _, not starting with a digit"); }
+
+// A figure of the last run by the names a person uses (result-lookup.js); null when nothing fits.
+const variableTitles = () => Object.fromEntries(modelVariables().map((v) => [v.name, v.title]));
+// A column by name; a year that is not in the table is said, so its last value is not taken for that year.
+function columnFigure(column, year = null) {
+  if (S.results.model?.tables?.[column]) throw new Error(`“${column}” is a result table, not a variable: read_result with output “${column}”, column and row reads a figure from it`);
+  const r = (year !== null ? inResults({ column, row: year }) : null) ?? inResults({ column });
+  return r && year !== null && !r.text.includes(String(year)) ? { ...r, text: `No row ${year} with this column. ${r.text}` } : r;
+}
+const inResults = (ask, kind = "model", limit = 10) => lookUp(S.results[kind]?.tables, ask, { titles: variableTitles(), show: (x) => (typeof x === "number" ? String(round(x)) : String(x ?? "none")), value: round, limit, question: S.agentQuestion ?? "" });
 
 const AGENT_HANDLERS = {
   read_workspace: () => ({ text: workspaceCard() }),
@@ -2910,7 +2925,11 @@ const AGENT_HANDLERS = {
   },
   read_variable: ({ variable, year = null } = {}) => {
     const v = findVariable(variable);
-    if (!v) throw new Error(`no variable “${variable}” in this model; list_variables or search_model find it`);
+    if (!v) { // no variable of a simulation: a column of a result table
+      const r = columnFigure(variable, year);
+      if (r) return r;
+      throw new Error(`no variable “${variable}” in this model; list_variables or search_model find it, read_result finds a row or column of the results`);
+    }
     const readers = modelVariables().filter((x) => x.reads.map(lc).includes(lc(v.name))).map((x) => x.name);
     const sr = seriesOf(v.name);
     const vals = sr ? { start: { [sr.x]: sr.xs[0], value: round(sr.ys[0]) }, end: { [sr.x]: sr.xs.at(-1), value: round(sr.ys.at(-1)) },
@@ -2931,8 +2950,13 @@ const AGENT_HANDLERS = {
   },
   read_series: ({ variable, from = null, to = null, every = null } = {}) => {
     const v = findVariable(variable), sr = seriesOf(v?.name ?? variable);
-    if (!sr) throw new Error(S.results.model ? `“${variable}” is not in the output of the last run; list_variables lists the variables` : "the model has not run yet: run_model first");
+    if (!sr) {
+      const r = columnFigure(variable, from !== null && from === to ? to : null);
+      if (r) return r;
+      throw new Error(S.results.model ? `“${variable}” is not in the output of the last run; list_variables lists the variables, read_result finds a row or column of the results` : "the model has not run yet: run_model first");
+    }
     const idx = sr.xs.map((x, i) => i).filter((i) => (from === null || sr.xs[i] >= from) && (to === null || sr.xs[i] <= to));
+    if (!idx.length) throw new Error(`no values between ${from ?? "the start"} and ${to ?? "the end"}: ${sr.x} runs from ${sr.xs[0]} (${variable} ${round(sr.ys[0])}) to ${sr.xs.at(-1)} (${variable} ${round(sr.ys.at(-1))})`);
     const step = Math.max(1, every ?? Math.ceil(idx.length / 12));
     const pick = idx.filter((_, k) => k % step === 0 || k === idx.length - 1);
     return { text: `${v?.title ?? variable}${v?.units && !String(v?.title ?? "").includes(`[${v.units}]`) ? ` [${v.units}]` : ""} from ${sr.xs[idx[0]]} to ${sr.xs[idx.at(-1)]}, every ${step}th of ${idx.length} values.`, tables: { series: { columns: [sr.x, v?.name ?? variable], rows: pick.map((i) => [sr.xs[i], round(sr.ys[i])]), num_rows: pick.length } } };
@@ -2949,11 +2973,21 @@ const AGENT_HANDLERS = {
     const params = Object.entries(d.params?.properties ?? {}).map(([k, p]) => ({ name: k, type: p.enum ? p.enum.join("|") : p.type ?? "any", default: p.default ?? null, required: (d.params?.required ?? []).includes(k), about: String(p.description ?? p.title ?? "").slice(0, 100) }));
     return { id: d.id, version: d.version, title: d.title, description: String(d.description ?? "").slice(0, 300), inputs: (d.inputs ?? []).map((i) => `${i.name} (${i.type})`).join(", ") || "none", outputs: (d.outputs ?? []).map((o) => `${o.name} (${o.type})`).join(", ") || "none", params };
   },
-  read_result: ({ step = null, output = null, offset = 0, limit = 10, pipeline = "model" } = {}) => {
+  read_result: ({ step = null, output = null, row = null, column = null, offset = 0, limit = 10, pipeline = "model" } = {}) => {
     const kind = toolKind(pipeline), res = S.results[kind];
-    if (!step) return resultFacts();
+    if (!step && !output && row === null && !column) return resultFacts();
     if (!res) throw new Error(`the ${kind} pipeline has not run yet: run_model first`);
-    const keys = Object.keys(res.tables ?? {}).filter((k) => k.startsWith(`${step}.`));
+    const whole = Object.keys(res.tables ?? {}).find((k) => k === output); // “mass.data”, as the workspace facts name it
+    if (whole) [step, output] = [whole.split(".")[0], whole.slice(whole.indexOf(".") + 1)];
+    const keys = Object.keys(res.tables ?? {}).filter((k) => !step || k.startsWith(`${step}.`));
+    // A row or a column by name, also when the name of a column was given as the output.
+    const named = output && !keys.some((k) => k.slice(k.indexOf(".") + 1) === output);
+    if (row !== null || column || named || !step) {
+      const col = column ?? (named ? output : null), out = named ? null : output;
+      const hit = inResults({ step, output: out, row, column: col }, kind, Math.min(40, limit)) ?? inResults({ row, column: col }, kind, Math.min(40, limit));
+      if (hit) return hit;
+      if (row !== null || column || !step) throw new Error(`no ${[row !== null && `row “${row}”`, col && `column “${col}”`].filter(Boolean).join(" with ") || `output ${output}`} in the last ${kind} run. ${rowHint(res.tables, { step, output: out, row, column: col }, labelsOf(res.tables, variableTitles())) || resultCard(res.tables)}`);
+    }
     const key = output ? `${step}.${output}` : keys[0];
     const t = res.tables?.[key];
     if (!t) throw new Error(keys.length ? `step ${step} has no output ${output}; it has ${keys.map((k) => k.slice(step.length + 1)).join(", ")}` : `no result of step “${step}” in the last ${kind} run`);
