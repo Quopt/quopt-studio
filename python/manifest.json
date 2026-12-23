@@ -35,6 +35,10 @@
       "src": "python/qstudio/rowview.py"
     },
     {
+      "dest": "core/qstudio/steptrace.py",
+      "src": "python/qstudio/steptrace.py"
+    },
+    {
       "dest": "core/qstudio/local_io.py",
       "src": "python/qstudio/local_io.py"
     },

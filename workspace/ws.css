@@ -1274,3 +1274,8 @@ button.chip{cursor:pointer}button.chip:hover{border-color:var(--accent)}
 .chartpick .opts input{width:auto;margin:0}.chartpick>summary{cursor:pointer}
 .charts+.small,.chartpick{margin-bottom:12px}.pform{margin-top:12px}
 .todobox{border:1px solid #e0a36a;background:var(--chg);border-radius:8px;padding:6px 10px;margin:6px 0}
+.codewalk{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0}.codewalk input[type=range]{width:100%;margin:8px 0}
+.codelines{max-height:260px;overflow:auto;margin:8px 0;padding:6px 0;border:1px solid var(--line);border-radius:6px;list-style:none;counter-reset:cl;position:relative}
+.codelines li{counter-increment:cl;padding:1px 8px 1px 0;white-space:pre;width:max-content;min-width:100%;border-left:3px solid transparent}.codelines li:before{content:counter(cl);display:inline-block;width:32px;margin-right:10px;text-align:right;color:var(--muted)}
+.codelines li.off{opacity:.55}.codelines li.here{background:var(--accent-soft);border-left-color:var(--accent);opacity:1}.codelines li.bad{border-left-color:#c23b3b;background:rgba(194,59,59,.14)}
+.walkvars td:last-child{white-space:normal;overflow-wrap:anywhere}.walkvars tr.now td{font-weight:600;background:var(--accent-soft)}

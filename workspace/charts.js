@@ -434,6 +434,8 @@ const LIGHT = ["#2457c5", "#c2410c", "#2e9d5b", "#8a5cd1", "#c0396b", "#0e8a8f",
 const DIV = ["hsl(4 70% 38%)", "hsl(4 62% 52%)", "hsl(4 60% 68%)", "hsl(4 55% 84%)", "hsl(0 0% 94%)", "hsl(212 55% 84%)", "hsl(212 58% 66%)", "hsl(212 64% 48%)", "hsl(212 70% 32%)"];
 export const EXPORT_CSS = [
   LIGHT.map((c, i) => `svg.combosvg .ks${i}{stroke:${c}}svg.combosvg .kf${i}{fill:${c}}.chlegend i.ks${i},.chlegend i.kf${i}{background:${c}}`).join(""),
+  // a small chart with a colour of its own (viz.chart, colours)
+  LIGHT.map((c, i) => `svg.minisvg:not(.combosvg) .ln.ks${i}{stroke:${c}}svg.minisvg:not(.combosvg) :is(.bm,.dotm,.end,.areafill).ks${i}{fill:${c}}`).join(""),
   "svg.combosvg .grid{stroke:#eceef1;fill:none}svg.combosvg .ln{fill:none;stroke-width:2}svg.combosvg .ln.dash{stroke-dasharray:5 3}svg.combosvg .area{fill-opacity:.85;stroke:#fff;stroke-width:.5}",
   "svg.combosvg .band{stroke:none}svg.combosvg .band.b0{fill-opacity:.16}svg.combosvg .band.b1{fill-opacity:.26}svg.combosvg .band.b2{fill-opacity:.36}svg.combosvg .bub{fill-opacity:.5;stroke:#fff}",
   "svg.combosvg .radar{fill-opacity:.14;stroke-width:2}svg.combosvg .slice{stroke:#fff;stroke-width:1.5}svg.combosvg .pt{stroke:#fff}svg.combosvg .hitp{fill:transparent}svg.combosvg .up{fill:#2e9d5b}svg.combosvg .down{fill:#c23b3b}",

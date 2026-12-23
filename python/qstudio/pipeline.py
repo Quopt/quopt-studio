@@ -156,6 +156,8 @@ class Context:
         self.dataset_fp = dataset_fp  # path -> fingerprint (step 5), or None
         self.step_id = None
         self.notes = {}
+        self.follow = None  # id of the code step to follow line by line (steptrace.py), and what came of it
+        self.trace = None
 
     def open_file(self, path):
         """A file object with read(n) and, if known, `size`; read front to back."""
@@ -533,6 +535,7 @@ def worker_run(workflow_json, modules_dir, base_url, progress):
     ctx = Context(opener(base_url), lambda info: progress(json.dumps(info)), local_path=mounter(base_url),
                   dataset_fp=dataset_fp(base_url))
     view = wf.pop("rows_view", None) if isinstance(wf, dict) else None
+    ctx.follow = wf.pop("follow_code", None) if isinstance(wf, dict) else None
     try:
         if view is not None:  # the Data page: rows of one source, nothing is computed (rowview.py)
             return json.dumps({"rows_view": worker_rows(wf, view, Registry_from(modules_dir), ctx)}, allow_nan=False)
@@ -540,7 +543,9 @@ def worker_run(workflow_json, modules_dir, base_url, progress):
     except WorkflowError as e:
         return json.dumps({"errors": e.errors})
     except StepError as e:
-        return json.dumps({"errors": [str(e)], "step": e.step_id})
+        return json.dumps({"errors": [str(e)], "step": e.step_id, **({"trace": ctx.trace} if ctx.trace else {})})
+    if ctx.trace:
+        res["trace"] = ctx.trace
     return json.dumps(res, allow_nan=False)
 
 

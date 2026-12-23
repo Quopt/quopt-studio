@@ -26,6 +26,7 @@ import math
 
 import numpy as np
 
+from qstudio import steptrace
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
 
 ALLOWED = {"math", "statistics", "random", "re", "json", "datetime", "collections", "itertools", "functools", "operator", "decimal",
@@ -89,15 +90,32 @@ def combine(params, ctx, inputs=None):
     for name in INPUTS:
         if inputs and inputs.get(name) is not None:
             ns[name] = columns_of(inputs[name])
+    def run():
+        exec(compile(code, steptrace.FILE, "exec"), ns)  # noqa: S102 - approved by the person, see the docstring
+
+    followed = getattr(ctx, "follow", None) is not None and ctx.follow == ctx.step_id  # the page asked to go through the code line by line
+    if followed:
+        ctx.trace = {"inputs": {k: inputs[k].to_json(max_rows=5) for k in INPUTS if inputs and inputs.get(k) is not None}}
     try:
-        exec(compile(code, "<code step>", "exec"), ns)  # noqa: S102 - approved by the person, see the docstring
+        if followed:
+            ctx.trace.update(steptrace.follow(run, code))
+        else:
+            run()
     except Exception as e:  # report the line of the person's code
         import traceback
         tb = [f for f in traceback.extract_tb(e.__traceback__) if f.filename == "<code step>"]
         where = f" (line {tb[-1].lineno})" if tb else ""
+        if followed:
+            ctx.trace.update(getattr(e, "trace", {"code": code, "lines": [], "times": {}, "cut": False}), printed="\n".join(printed)[:2000],
+                             error={"line": tb[-1].lineno if tb else getattr(e, "lineno", None), "text": f"{type(e).__name__}: {e}"})
         raise ValueError(f"code{where}: {type(e).__name__}: {e}") from None
+    if followed:
+        ctx.trace["printed"] = "\n".join(printed)[:2000]
     if ns.get("result") is None:
         raise ValueError("code: the code did not set result")
     if printed:
         ctx.note(printed="\n".join(printed)[:2000])
-    return {"data": to_table(ns["result"])}
+    out = to_table(ns["result"])
+    if followed:
+        ctx.trace["output"] = out.to_json(max_rows=5)
+    return {"data": out}

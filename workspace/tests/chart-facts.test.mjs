@@ -107,4 +107,6 @@ assert.ok(isSourceData([st("c", "data.compute", { name: "w", expr: "x / 1000" })
 for (const mod of ["stats.aggregate", "ts.forecast", "sim.system_dynamics", "ml.score", "harm.seasonal_adjust", "data.window", "data.sql", "code.python"]) assert.ok(!isSourceData([st("s", mod), io], [io], "v"), mod);
 assert.ok(passesOn("number(substr(Perioden, 1, 4))") && passesOn("\"15-74\"") && passesOn("`Mean-income`") && !passesOn("round(x, 1)") && !passesOn("a - b"));
 
+// a date on the x axis is told as it is (owner, 2026-12-23)
+assert.match(seriesFacts({ title: "Sun", xName: "date", xs: ["2025-01-01", "2025-06-15"], ys: [1, 5] }).text, /highest at 5 at date 2025-06-15/);
 console.log("chart-facts tests passed");

@@ -160,6 +160,7 @@ export const META = {
   read_version: tool("App and help", "L"), list_help: tool("App and help", "L"), read_help: tool("App and help", "L"), open_help: m("Navigation", "U"),
   read_support: tool("App and help", "L"), storage_status: tool("App and help", "L"), find_steps: tool("Pipeline and steps", "L"),
   list_modules: tool("Pipeline and steps", "L"), explain_step_result: tool("Pipeline and steps", "L"), read_step: tool("Pipeline and steps", "L"),
+  debug_code: tool("Pipeline and steps", "R"),
   set_params: tool("Pipeline and steps", "W"),
   // The tool loop's own tools.
   read_workspace: tool("Model", "L", { sizes: ["XS", "S", "M", "L", "XL"] }), search_model: tool("Model", "L"), read_model: tool("Model", "L"),

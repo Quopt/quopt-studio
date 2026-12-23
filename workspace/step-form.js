@@ -26,12 +26,16 @@ const example = (c) => (c.ex === null || c.ex === undefined ? "" : String(typeof
 
 // The first sentence of an explanation; the rest opens with a click.
 export function firstLine(t) {
-  const s = String(t ?? ""), i = s.search(/[.;](\s|$)/);
+  const s = String(t ?? ""), open = (n) => s.slice(0, n).split("(").length > s.slice(0, n).split(")").length;
+  let i = -1;
+  for (const m of s.matchAll(/[.;](\s|$)/g)) if (!open(m.index)) { i = m.index; break; }
   if (i >= 0 && i <= 150) return `${s.slice(0, i)}.`;
   return s.length > 150 ? `${s.slice(0, s.lastIndexOf(" ", 140))} …` : s;
 }
 const helpHTML = (f) => {
-  const h = f.help ?? "", a = firstLine(h);
+  // "trim: remove spaces; upper: capitals": the line about what is chosen now.
+  const h = f.help ?? "", mine = f.options && !isEmpty(f.value ?? f.default) ? h.split(/[;.]\s+/).find((x) => x.toLowerCase().startsWith(`${String(f.value ?? f.default).toLowerCase()}:`)) : null;
+  const a = mine ? `${mine.replace(/\.$/, "")}.` : firstLine(h);
   if (!h) return "";
   return a.replace(/ …$|\.$/, "") === h.replace(/\.$/, "") ? `<div class="help small muted">${esc(h)}</div>` : `<details class="fhelp small muted" data-open="?${esc(f.key)}"><summary>${esc(a)} <span class="lk">Explain more</span></summary>${esc(h)} <span class="mono">(${esc(f.key)})</span></details>`;
 };

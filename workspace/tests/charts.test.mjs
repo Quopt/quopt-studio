@@ -58,4 +58,14 @@ assert.deepEqual(C.columnsFor("pie", ["a", "b"], []), ["a"]);
 // a stepped line
 assert.equal(C.linePath([0, 1, 2], [1, 2, null], (v) => v * 10, (v) => v, true), "M0.0,1.0H10.0V2.0");
 assert.deepEqual(C.ticks(0, 7), [0, 2, 4, 6]);
+// dates along the bottom (owner, 2026-12-23): whole dates, months, weeks; not codes that look like one
+const days = ["2025-01-01", "2025-06-15", "2025-12-31"];
+assert.equal(C.dateAxis(days).nums.length, 3); assert.ok(C.dateAxis(["2025-01", "2025-02"])); assert.ok(C.dateAxis(["2025-W05", "2025-W06"]));
+assert.equal(C.dateAxis(["0-9", "10-19"]), null); assert.equal(C.dateAxis(["North", "2025-01-01"]), null);
+const dated = C.render("lines", { ...opts(days, ["a", "b"]), xs: days });
+assert.ok(!/NaN|undefined/.test(dated.svg + dated.text));
+// an own colour, a legend that is off
+assert.equal(C.colourMap([{ name: "a", colour: "pink" }]).size, 1);
+assert.equal(C.render("lines", opts(xsN, ["a", "b"], { legend: "hide" })).legend, "");
+for (let i = 0; i < 8; i++) assert.ok(C.EXPORT_CSS.includes(`.ln.ks${i}{`), "own colours of small charts in an exported file");
 console.log(`charts: ${Object.keys(CASES).length} combined chart types draw an svg, a text line, a legend and hover titles`);

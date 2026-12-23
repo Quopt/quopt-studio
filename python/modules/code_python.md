@@ -29,6 +29,10 @@ The code runs in the compute Worker with a fence around it: `import` is limited 
 
 Start with a small input (*Keep first rows* before the step), print intermediate values, and compare the output with a hand calculation. Errors name the line of your code.
 
+### Going through the code line by line
+
+After the approval, *Go through the code line by line* runs the steps above and this one, and shows for every line which variables it made or changed, with the table that goes in and the one that comes out. When the code fails, it opens at the line that went wrong. *Back* and *Next line* walk through it. A line in a loop is shown its first twenty times. It changes nothing in what the code computes.
+
 ### The licence rule for packages
 
 Only the packages that ship with the app can be imported; every one of them is on the licence list of the project (MIT, BSD, Apache-2.0 and similar).

@@ -40,6 +40,14 @@ A screen is about a thousand pixels wide, so a line with a million points draws 
 
 *chart size* sets how large the charts are drawn: **small** (side by side), **medium** (two on a row) or **full** (one per row, over the full width). Left on *automatic*, the chart type decides: types with one chart per column (line, step, area, bar, scatter) are small, types with all columns in one chart use the full width. The size changes only how the page draws the charts, not the figures, so no new run is needed. In the command bar, "make it bigger" and "make the charts full width" set it too; ⤢ on a chart shows it large once.
 
+### Dates along the bottom
+
+A column with dates (2025-01-31, or 20250131) can go straight on the x axis: the rows are put in time order and the axis shows months or years. *One point per* gives one point per day, week, month, quarter or year, and *calculate* says how the values in it become one: the mean, the sum, the lowest, the highest, the middle one or how many there are. The mean suits a temperature, the sum suits rain or sales.
+
+### Your own names, colours and axis
+
+*Own names* gives a column a readable title. *Own colours* gives a series or a category a colour from a fixed set that is readable in light and dark. The *legend* can be hidden, and the y axis can start at zero or at the data. All of these change only how the chart looks, so no new run is needed.
+
 ### Honest charts
 
 Start the y axis at zero when the size of a value matters (bars, totals); a line chart may zoom in when the change matters, but say so. Label axes with units. Do not smooth away what does not fit.

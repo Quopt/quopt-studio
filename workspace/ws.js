@@ -39,7 +39,8 @@ import { latestDefs, findDef, addStep, removeStep, moveStep, defaultParams, uniq
 import { explainPipeline, contributionStep, predictionStep, spreadStep, SPREAD_MODULES, scenarioSpread, toolTable, importanceText } from "./explain-tools.js";
 import { stepProblems, paramFields, readParams } from "./step-check.js";
 import { layout, GOALS, goalOf, chartSlots, chartGroups, chartStart, human, nameOf, needed, isEmpty } from "./step-options.js";
-import { formHTML, readForm, valueText, keepUntouched } from "./step-form.js";
+import { traceHTML, traceFacts, startAt } from "./code-steps.js";
+import { formHTML, readForm, valueText, firstLine, keepUntouched } from "./step-form.js";
 import { rememberColumns, columnsOfRef, inputsOf, choicesFor, upstream } from "./step-columns.js";
 import { loadStepTypes, retrying, notLoadedText, ALL_TYPES } from "./step-types.js";
 import { mdToHTML, mdSections } from "./markdown.js";
@@ -1989,7 +1990,7 @@ function chartRunFacts(obj) {
   const about = ch.title ? [`The chart “${ch.title}” shows ${names.map((n) => cd.title(n)).join(", ")} against ${ch.x}.`] : [];
   const one = names.length === 1, titleOf = (n) => (one ? obj.label || cd.title(n) : cd.title(n));
   const f = ch.type === "scatter" || ch.type === "bubble" ? names.map((n) => pointFacts({ title: titleOf(n), xName: ch.x, xs: cd.xs, ys: cd.col(n) }))
-    : Charts.TEXT_X.has(ch.type) || !cd.xs.every((x) => Number.isFinite(x)) ? names.map((n) => categoryFacts({ title: titleOf(n), xName: ch.x, xs: cd.xs, ys: cd.col(n), share: ["pie", "doughnut", "polar"].includes(ch.type) },
+    : Charts.TEXT_X.has(ch.type) || !(cd.xs.every((x) => Number.isFinite(x)) || Charts.dateAxis(cd.xs)) ? names.map((n) => categoryFacts({ title: titleOf(n), xName: ch.x, xs: cd.xs, ys: cd.col(n), share: ["pie", "doughnut", "polar"].includes(ch.type) },
       ch.scenarios.map((s) => ({ title: s.title, xs: s.rows.map((r) => r[0]), ys: s.rows.map((r) => r[ch.cols.indexOf(n) + 1]) }))))
     : names.map((n) => seriesFacts({ title: titleOf(n), xName: ch.x, xs: cd.xs, ys: cd.col(n) }, ch.scenarios.map((s) => ({ title: s.title, ys: s.rows.map((r) => r[ch.cols.indexOf(n) + 1]) }))));
   return done({ text: f.map((x) => x.text).join(" "), notes: [...about, ...f.flatMap((x) => x.notes)],
@@ -2794,7 +2795,8 @@ const HANDLERS = {
   },
   list_modules: () => S.latest.map((d) => ({ id: d.id, version: d.version, title: d.title, aliases: d.aliases ?? [], description: d.description, kind: d.kind, params: d.params, page: S.pageFile[d.id] ?? null })),
   explain_step_result: ({ step, output = null, pipeline = "model" } = {}) => stepResultFacts(pipeline === "analysis" ? "analysis" : "model", step, output),
-  read_step: ({ step, pipeline = "model" } = {}) => {
+  read_step: ({ step, pipeline = "model", options = false, words = "" } = {}) => {
+    if (options || words) return stepOptions({ step, words, pipeline });
     const wf = wfOf(pipeline), s = wf?.steps.find((x) => x.id === step);
     if (!s) throw new Error(`no step “${step}” in the ${pipeline} pipeline; steps: ${(wf?.steps ?? []).map((x) => x.id).join(", ")}`);
     const tables = Object.entries(S.results[pipeline]?.tables ?? {}).filter(([k]) => k.startsWith(`${s.id}.`))
@@ -2804,6 +2806,12 @@ const HANDLERS = {
       problems: stepProblems(wf, S.defs, S.model)[s.id] ?? [], results: tables, ran: !!S.results[pipeline],
       // A source or transform that streams keeps no whole table: give the rows the run sampled (first rows, row count).
       ...(sm && !tables.length ? { sample: { columns: sm.columns, rows: (sm.rows ?? []).slice(0, 20), num_rows: sm.num_rows } } : {}) };
+  },
+  debug_code: async ({ step, pipeline = "model" } = {}) => {
+    const x = await walkCode(pipeline, step);
+    if (!x.ok) throw new Error(x.error);
+    if (S.sel[pipeline] === step) drawInspector(pipeline);
+    return { step, ...traceFacts(x.trace) };
   },
   set_params: ({ step, params = {}, pipeline = "model" } = {}) => {
     const wf = wfOf(pipeline), s = wf?.steps.find((x) => x.id === step);
@@ -5684,6 +5692,56 @@ function codeApprovalHTML(s, pre) {
     <p class="small">${yes ? "This exact code runs when the pipeline runs. Any change to it needs a new approval." : "Code steps run only after you have read the code and approved it here. A model file cannot approve its own code, and an assistant cannot approve it for you."}</p>
     ${code.trim() ? `<button id="${pre}btn-approve">${yes ? "Withdraw approval" : "Approve code"}</button>` : `<span class="small muted">Write the code first, then press Apply.</span>`}</div>`;
 }
+// What a step can be set to: every setting in the order of the page, its name there, what it
+// holds now, and the columns to choose from, with or without a run.
+async function stepOptions({ step, words = "", pipeline = "model" } = {}) {
+  const wf = wfOf(pipeline), s = wf?.steps.find((x) => x.id === step), def = s && findDef(S.defs, s.module, s.version);
+  if (!def) throw new Error(`no step “${step}” in the ${pipeline} pipeline; steps: ${(wf?.steps ?? []).map((x) => x.id).join(", ")}`);
+  let c = choicesFor(s, colCtx(pipeline)), why = null;
+  if (!c.known && !S.running) { const x = await peekColumns(pipeline, s); if (!x.ok) why = x.error; c = choicesFor(s, colCtx(pipeline)); }
+  const fields = paramFields(def, s.params ?? {}, { datasets: Object.keys(S.model?.data ?? {}), columns: columnsFor(pipeline, s), usesData: "data" in (s.params ?? {}) });
+  const l = layout(def, fields), slots = s.module === "viz.chart" ? chartSlots(s.params?.type ?? "line", { per: s.params?.per }) : null, w = lc(words).split(/\s+/).filter(Boolean);
+  const one = (f, group) => ({ param: f.key, name: nameOf(def, f.key), group, ...(isEmpty(f.value) ? { now: null } : { now: f.value }), ...(needed(f) ? { still_to_choose: true } : {}), ...(isEmpty(f.default) ? {} : { default: f.default }), ...(f.options?.length ? { options: f.options.filter((o) => o !== "").slice(0, 40) } : {}), help: firstLine(f.help) });
+  const all = [...l.main.map((f) => one(f, "main")), ...l.groups.flatMap((g) => g.fields.map((f) => one(f, g.title)))].filter((o) => !w.length || w.some((x) => lc(`${o.param} ${o.name} ${o.help}`).includes(x)));
+  return { step: s.id, does: def.title, settings: all, ...(slots ? { this_chart_type_uses: slots.map((x) => x.key ?? x) } : {}), 
+    columns: c.columns.slice(0, 100).map((k) => ({ name: k.name, type: k.type, ...(k.ex === undefined || k.ex === null ? {} : { example: k.ex }), ...(k.from ? { from: s.inputs?.[k.from] ?? k.from } : {}) })),
+    ...(c.known ? {} : { columns_not_known: why ?? "a run is going" }), ...(c.how === "earlier" ? { columns_note: "as they were before the last change of a step above" } : {}), next: "set_params changes the settings." };
+}
+// Through the code line by line (code-steps.js): the steps above and this one run once more, and
+// the Worker keeps what every line did. Only approved code runs, as in a run of the pipeline.
+async function walkCode(kind, id) {
+  const wf = wfOf(kind), s = wf?.steps.find((x) => x.id === id);
+  if (!s) return { ok: false, error: `no step “${id}”` };
+  if (!CODE_MODULES.has(s.module)) return { ok: false, error: `“${stepLabel(s)}” has no Python code of its own` };
+  await refreshCodeApprovals();
+  const code = s.params?.code ?? "", probs = problemsOf(kind), steps = [...upstream(wf, id), s], bad = steps.find((x) => probs[x.id]);
+  if (bad) return { ok: false, error: `The step “${stepLabel(bad)}” is not ready yet: ${probs[bad.id][0]}` };
+  if (!codeApprovals.has(code)) return { ok: false, error: "The code is not approved on this computer yet. Read it and press Approve code first." };
+  if (S.running) return { ok: false, error: "The pipeline is running. Try again when it is done." };
+  const reply = await runPart(kind, steps, `line by line through ${id}`, { follow_code: id }).catch((e) => ({ errors: [e.message] }));
+  if (!reply.trace) return { ok: false, error: reply.errors?.[0] ?? "the code did not run" };
+  S.walk = { key: `${kind}:${id}`, code, trace: reply.trace, at: startAt(reply.trace) };
+  log("INFO", "code", `went line by line through the code of step ${id}: ${reply.trace.lines.length} lines${reply.trace.error ? `, ${reply.trace.error.text}` : ""}`, id);
+  return { ok: true, trace: reply.trace };
+}
+const walkOf = (kind, s) => (S.walk?.key === `${kind}:${s.id}` && S.walk.code === (s.params?.code ?? "") ? S.walk : null);
+function walkHTML(kind, s) {
+  if (!codeApprovals.has(s.params?.code ?? "")) return "";
+  const w = walkOf(kind, s);
+  return w ? traceHTML(w.trace, w.at) : `<div class="row small"><button type="button" data-walkstart>▶ Go through the code line by line</button><span class="muted">See what every line does, and where it goes wrong.</span></div>`;
+}
+function walkTo(kind, s, to) {
+  const w = walkOf(kind, s), el = $(`i-${kind}`)?.querySelector("[data-walk]");
+  if (!w || !el) return;
+  if (to === "end") { S.walk = null; drawInspector(kind); $(`i-${kind}`)?.querySelector("[data-walkstart]")?.focus(); return; }
+  w.at = Math.max(0, Math.min(w.trace.lines.length - 1, Number(to)));
+  const back = document.activeElement?.closest?.("[data-walkrange]") ? "[data-walkrange]" : Number(document.activeElement?.dataset?.walkto) < Number(to) && document.activeElement?.textContent.startsWith("←") ? "button" : "button.primary";
+  el.outerHTML = walkHTML(kind, s);
+  const now = $(`i-${kind}`).querySelector("[data-walk]"), f = now.querySelector(back);
+  (f?.disabled ? now.querySelector("button:not([disabled])") : f)?.focus();
+  const list = now.querySelector(".codelines"), li = now.querySelector(".here");
+  if (list && li) list.scrollTop = li.offsetTop - list.clientHeight / 2; // inside the code only, the page stays where it is
+}
 // ------------------------------------------------------------ the form of a step (owner, 2026-12-23)
 // The controls are in step-form.js, the names and the order in step-options.js. A click is saved
 // at once and the form is drawn again, so what depends on it (the columns, the chart) follows;
@@ -5841,14 +5899,14 @@ const colCtx = (kind) => ({ wf: wfOf(kind), model: S.model, defs: S.defs, mem: c
 const learnColumns = (kind, wf, reply) => { if (wf && reply && !reply.errors) rememberColumns(colMem(kind), wf, reply, S.defs); };
 // Run a few steps apart, without a cell in the notebook: the steps above a step (to know its
 // columns), or those and the step itself (a preview of a chart).
-async function runPart(kind, steps, label) {
+async function runPart(kind, steps, label, extra = null) {
   const src = JSON.parse(JSON.stringify(stripPriv(wfOf(kind)))), ids = new Set(steps.map((x) => x.id));
   src.steps = src.steps.filter((x) => ids.has(x.id));
   await refreshCodeApprovals();
   const wf = runnable(src, S.model, S.baseDir);
   delete wf.__defs;
   const pool = await ensurePool(), prep = await prepareRun(wf, { quiet: true });
-  const reply = await pool.runWorkflow(JSON.stringify(wf), { label, files: prep.files });
+  const reply = await pool.runWorkflow(JSON.stringify({ ...wf, ...extra }), { label, files: prep.files, ...(extra ? { cache: false } : {}) });
   learnColumns(kind, src, reply);
   return reply;
 }
@@ -6003,7 +6061,7 @@ function drawInspector(kind) {
     ${SIZED.includes(s.module) ? panel : ""}
     ${fields.length ? `<div class="pform" id="${pre}pform">${stepFormHTML(kind, s, def, fields, pre)}</div>` : `<p class="small muted">${def ? "This step needs no settings." : `${S.defs.failed?.some((f) => f.id === s.module) ? "This step type is not loaded" : "Unknown module"}: edit the parameters as JSON.`}</p>`}
     <div class="row small"><button id="${pre}btn-apply">Apply</button><span id="${pre}apply-msg" class="small" role="status">${esc(S.applied === s ? "Saved in the model." : "")}</span></div>
-    ${CODE_MODULES.has(s.module) ? codeApprovalHTML(s, pre) : ""}
+    ${CODE_MODULES.has(s.module) ? codeApprovalHTML(s, pre) + walkHTML(kind, s) : ""}
     ${SIZED.includes(s.module) ? "" : panel}
     ${inputPickHTML(kind, wf, s, def, true)}
     ${inputTables(kind, s)}
@@ -6049,6 +6107,13 @@ function drawInspector(kind) {
   box.onclick = (e) => {
     const goal = e.target.closest("[data-goal]"), ct = e.target.closest("[data-ctype]"), done = e.target.closest("[data-slotdone]"), ins = e.target.closest("[data-ins]"), get = e.target.closest("[data-getcols]");
     if (S.readOnly && (goal || ct)) { refuseEdit(); return; }
+    const walk = e.target.closest("[data-walkto]"), begin = e.target.closest("[data-walkstart]");
+    if (walk) { walkTo(kind, s, walk.dataset.walkto); return; }
+    if (begin) {
+      begin.disabled = true; begin.textContent = "Running the code…";
+      walkCode(kind, s.id).then((x) => { if (!x.ok) toast(x.error); if (S.sel[kind] === s.id) { drawInspector(kind); if (x.ok) walkTo(kind, s, S.walk.at); } });
+      return;
+    }
     const at = goal ? `[data-goal="${goal.dataset.goal}"]` : ct ? `[data-ctype="${ct.dataset.ctype}"]` : null;
     if (goal) setChartGoal(kind, s, goal.dataset.goal);
     else if (ct) setChartGoal(kind, s, goalOf(s.module, ct.dataset.ctype).id, ct.dataset.ctype);
@@ -6061,6 +6126,7 @@ function drawInspector(kind) {
     else if (e.target.closest("[data-drawchart]")) { e.target.closest("[data-drawchart]").disabled = true; previewStep(kind, s.id).then((x) => { if (!x.ok) toast(`The chart could not be drawn. ${x.error}`); }); paintPreview(kind); }
     if (at) $(`i-${kind}`)?.querySelector(at)?.focus();
   };
+  box.oninput = (e) => { if (e.target.matches("[data-walkrange]")) walkTo(kind, s, e.target.value); };
   box.querySelectorAll("select[data-inp]").forEach((el) => (el.onchange = () => {
     snapshot(kind);
     if (el.value) (s.inputs ??= {})[el.dataset.inp] = el.value; else delete s.inputs?.[el.dataset.inp];

@@ -18,8 +18,8 @@
 // the scenarios and the step results, never "no data source".
 // Pure functions; tests: tests/chart-facts.test.mjs.
 
-// Positions on the x axis (years, times) are written plainly: 2024, not 2,024.
-const xnum = (x) => (x === null || x === undefined || !Number.isFinite(x) ? "?" : Number.isInteger(x) ? String(x) : String(Math.round(x * 100) / 100));
+// Positions on the x axis (years, times) are written plainly: 2024, not 2,024; a date as it is.
+const xnum = (x) => (typeof x === "string" ? x : x === null || x === undefined || !Number.isFinite(x) ? "?" : Number.isInteger(x) ? String(x) : String(Math.round(x * 100) / 100));
 const num = (x) => (x === null || x === undefined || !Number.isFinite(x) ? "?" : Math.abs(x) >= 100 ? Math.round(x).toLocaleString("en-US") : String(Math.round(x * 100) / 100));
 
 // The shape of one series: start, end, highest, lowest, mean, and when.
