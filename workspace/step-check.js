@@ -104,7 +104,7 @@ export function paramFields(def, params = {}, ctx = {}) {
     if (p.enum) fields.push({ ...base, kind: "enum", value: v ?? p.default ?? "", options: p.default === undefined && !base.required ? ["", ...p.enum] : p.enum });
     else if (t === "boolean") fields.push({ ...base, kind: "bool", value: v ?? p.default ?? false });
     else if (t === "number" || t === "integer") fields.push({ ...base, kind: "number", integer: t === "integer", value: v ?? null, min: p.minimum ?? (p.exclusiveMinimum !== undefined ? p.exclusiveMinimum : undefined), max: p.maximum });
-    else if (t === "array" && (typeOf(p.items) === "string" || !p.items)) fields.push({ ...base, kind: "columns", value: Array.isArray(v) ? v : [], options: ctx.columns ?? [] });
+    else if (t === "array" && (typeOf(p.items) === "string" || !p.items)) fields.push({ ...base, kind: "columns", value: Array.isArray(v) ? v : [], options: ctx.columns ?? [], ...(p.items?.enum ? { itemOptions: p.items.enum } : {}) });
     else if (t === "array" && rowSubs(p.items, ctx)) fields.push({ ...base, kind: "rows", subs: rowSubs(p.items, ctx), value: Array.isArray(v) ? v : [] });
     else if (t === "string") fields.push({ ...base, kind: "text", expr: p.format === "expression" || p.format === "code", code: p.format === "code", value: v ?? "", options: COLUMN_KEYS.test(k) || p.format === "column" ? ctx.columns ?? [] : [] });
     else fields.push({ ...base, kind: "json", value: v });

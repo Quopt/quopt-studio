@@ -22,9 +22,22 @@ The module only prepares the data: the x column and every numeric column,
 thinned evenly to at most max_points rows (first and last row kept). Which
 columns are shown right away is params.primary; the page can show any other
 column on demand from the same result, without another run.
+
+Dates (owner, 2026-12-23): a text x column that holds dates or periods
+(2025-01-31, 31-1-2025, 20250131, 2025-03, 2025-Q1, 2025MM03) goes on a time
+axis for every type that needs numbers; the rows are put in time order. `per`
+makes one point per value of x or per day, week, month, quarter or year, with
+`calc` saying how the rows of one point are put together. For a band or a
+floating bar without low and high, `per` also adds the lowest and the highest
+value of each point as <column>_min and <column>_max. names, colours, legend
+and axis_start are read by the page only.
 """
+import datetime as dt
+import re
+
 import numpy as np
 
+from data_dates import parse
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
 
 
@@ -40,13 +53,73 @@ TEXT_X = {"bar", "column", "stacked_bar", "floating_bar", "combo", "radar", "pie
 TYPES = {"line", "step", "area", "scatter", "lines", "stacked_area", "band", "bubble"} | TEXT_X
 
 
+PERIODS = ("day", "week", "month", "quarter", "year")
+CALC = {"sum": np.sum, "mean": np.mean, "min": np.min, "max": np.max, "median": np.median}
+
+
+def as_date(v):
+    """parse() of data.dates, and the compact form 20250131 that many APIs write."""
+    if isinstance(v, (float, np.floating)) and float(v).is_integer():
+        v = int(v)
+    s = str(v).strip()
+    if re.fullmatch(r"(1[5-9]|20|21)\d{6}", s):
+        try:
+            d = dt.date(int(s[:4]), int(s[4:6]), int(s[6:]))
+        except ValueError:
+            return None
+        return ("day", d, d)
+    return parse(v)
+
+
+def dates_of(values):
+    """Every value as a period, None for an empty one; None when a value is no date."""
+    out = [None if v is None or v == "" or v != v else as_date(v) for v in values]
+    filled = [v for v in values if not (v is None or v == "" or v != v)]
+    return out if filled and sum(p is not None for p in out) == len(filled) else None
+
+
+def period_text(p, per=None):
+    """A period as text that sorts in time order: 2025, 2025-Q1, 2025-03, 2025-W05 or 2025-03-31."""
+    kind, d = per or p[0], p[1]
+    if kind == "year":
+        return f"{d.year:04d}"
+    if kind == "quarter":
+        return f"{d.year:04d}-Q{(d.month - 1) // 3 + 1}"
+    if kind == "month":
+        return f"{d.year:04d}-{d.month:02d}"
+    if kind == "week":
+        y, w, _ = d.isocalendar()
+        return f"{y:04d}-W{w:02d}"
+    return d.isoformat()
+
+
+def one_per(keys, cols, calc, spread):
+    """One row per key, in the order of first appearance; empty values do not count."""
+    groups = {}
+    for i, k in enumerate(keys):
+        if k is not None:
+            groups.setdefault(k, []).append(i)
+    out = {n: [] for n in cols}
+    for n in spread:
+        out[f"{n}_min"], out[f"{n}_max"] = [], []
+    for ii in groups.values():
+        for n, v in cols.items():
+            w = v[ii]
+            w = w[~np.isnan(w)]
+            out[n].append(float(len(w)) if calc == "count" else float(CALC[calc](w)) if len(w) else np.nan)
+            if n in spread:
+                out[f"{n}_min"].append(float(w.min()) if len(w) else np.nan)
+                out[f"{n}_max"].append(float(w.max()) if len(w) else np.nan)
+    return list(groups), {n: np.array(v, dtype=float) for n, v in out.items()}
+
+
 def check_columns(kind, params, numeric, primary):
     """The columns a type reads, beyond primary: they must be numeric columns of the table."""
     need = []
     if kind == "floating_bar":
-        if not params.get("low") or not params.get("high"):
+        if (not params.get("low") or not params.get("high")) and not params.get("per"):
             raise ValueError("a floating_bar chart needs low and high: the columns with the lower and the upper value")
-        need += [params["low"], params["high"]]
+        need += [c for c in (params.get("low"), params.get("high")) if c]
     if kind == "band":
         need += [c for c in (params.get("low"), params.get("high")) if c]
     if kind == "bubble":
@@ -72,18 +145,40 @@ def simulate(params, ctx, inputs=None):
     kind = params.get("type", "line")
     if kind not in TYPES:
         raise ValueError(f"type must be one of {', '.join(sorted(TYPES))}")
-    if x not in numeric and kind not in TEXT_X:
-        raise ValueError(f"x column {x!r} must be numeric for a {kind} chart (bars, parts of a whole, heatmap, pyramid and waterfall can have text on the x axis)")
+    per, calc = params.get("per"), params.get("calc") or "mean"
+    x_num = x in numeric
+    xs = np.asarray(b[x], dtype=float) if x_num else np.array([None if v is None else str(v) for v in np.asarray(b[x], dtype=object)], dtype=object)
+    dates = None
+    if per in PERIODS or (not x_num and kind not in TEXT_X):
+        dates = dates_of(xs.tolist())
+        if dates is None and per in PERIODS:
+            raise ValueError(f"one point per {per} needs dates, and x column {x!r} holds something else (first value: {xs[0] if len(xs) else None!r})")
+        if dates is None:
+            raise ValueError(f"x column {x!r} holds text that is no date, so a {kind} chart does not fit: it needs numbers or dates on the x axis (bars, parts of a whole, heatmap, pyramid and waterfall can have text on the x axis)")
     primary = list(params.get("primary") or [])
     unknown = [c for c in primary if c not in numeric]
     if unknown:
         raise ValueError(f"primary columns not in the table or not numeric: {unknown}")
     check_columns(kind, params, numeric, primary)
-    idx = thin(b.num_rows, int(params["max_points"]))
-    names = [x] + [c for c in numeric if c != x]
-    cols = {n: np.asarray(b[n], dtype=float)[idx] for n in names if n != x}
-    x_num = x in numeric
-    cols[x] = np.asarray(b[x], dtype=float)[idx] if x_num else np.array([None if v is None else str(v) for v in np.asarray(b[x], dtype=object)[idx]], dtype=object)
+    cols = {n: np.asarray(b[n], dtype=float) for n in numeric if n != x}
+    if dates is not None:  # in time order; rows without a date have no place on the axis
+        order = sorted((i for i, p in enumerate(dates) if p is not None), key=lambda i: dates[i][1])
+        finest = "day" if len({dates[i][0] for i in order}) > 1 else None
+        xs = np.array([period_text(dates[i], per if per in PERIODS else finest) for i in order], dtype=object)
+        cols = {n: v[order] for n, v in cols.items()}
+        x_num = False
+    if per:
+        spread = [c for c in (primary or list(cols)[:1]) if c in cols] if kind in ("band", "floating_bar") and not (params.get("low") and params.get("high")) else []
+        keys = [None if v is None or v != v else v for v in xs.tolist()]
+        keys, cols = one_per(keys, cols, calc, spread)
+        xs = np.array(keys, dtype=float if x_num else object)
+        if x_num:  # a number line runs from low to high
+            up = np.argsort(xs, kind="stable")
+            xs, cols = xs[up], {n: v[up] for n, v in cols.items()}
+    idx = thin(len(xs), int(params["max_points"]))
+    names = [x] + list(cols)
+    cols = {n: v[idx] for n, v in cols.items()}
+    cols[x] = xs[idx]
     titles, groups = {}, {}
     lab = inputs.get("labels")
     if lab is not None:
@@ -96,6 +191,6 @@ def simulate(params, ctx, inputs=None):
     labels = Batch(Schema([Field("name", STRING), Field("title", STRING), Field("group", STRING)]),
                    {"name": np.array(shown, dtype=object), "title": np.array([titles.get(n, n) for n in shown], dtype=object),
                     "group": np.array([groups.get(n, "") for n in shown], dtype=object)})
-    ctx.note(type=kind, primary=primary, columns=len(shown), points=int(len(idx)), rows_in=int(b.num_rows))
+    ctx.note(type=kind, primary=primary, columns=len(shown), points=int(len(idx)), **({"dates": True} if dates is not None else {}), rows_in=int(b.num_rows))
     fields = [Field(x, NUMBER if x_num else STRING)] + [Field(n, NUMBER) for n in names[1:]]
     return {"series": Batch(Schema(fields), {n: cols[n] for n in names}), "labels": labels}

@@ -31,6 +31,14 @@ export const TYPES = ["line", "step", "area", "bar", "scatter", "lines", "column
 export const TYPE_NAMES = { line: "lines", step: "stepped lines", area: "filled areas", bar: "bars", scatter: "dots", lines: "lines in one chart", column: "vertical bars", stacked_bar: "stacked bars",
   stacked_area: "stacked areas", floating_bar: "floating bars", band: "a line with its uncertainty band", bubble: "bubbles", combo: "bars with lines", radar: "a radar chart", pie: "a pie chart",
   doughnut: "a doughnut chart", polar: "a polar area chart", heatmap: "a heatmap", pyramid: "a pyramid", waterfall: "a waterfall chart" };
+export const TEXT_ON_AXIS = "The names along the bottom are text, and this chart needs numbers or dates there. Choose bars or a pie, or another column along the bottom.";
+// The title of a chart without one: what it shows once the rows are put together, else its type.
+const CALC_NAMES = { mean: "average", sum: "total", min: "lowest", max: "highest", median: "middle value", count: "number" };
+export function autoTitle(p = {}, cd = null) {
+  if (!p.per || !p.primary?.length) return TYPE_NAMES[p.type] ?? TYPE_NAMES.line;
+  const what = p.primary.map((n) => cd?.title?.(n) ?? n).join(" and ");
+  return `${what}, ${["band", "floating_bar"].includes(p.type) && !p.low ? "lowest to highest" : CALC_NAMES[p.calc ?? "mean"]} per ${p.per === "value" ? String(p.x ?? "value").replace(/_/g, " ") : p.per}`;
+}
 const K = 8; // categorical colours
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -44,7 +52,70 @@ export function num(v) {
   if (a >= 100 || Number.isInteger(v)) return String(Math.round(v));
   return String(+v.toPrecision(3));
 }
-const lab = (x) => (typeof x === "number" ? num(x) : String(x ?? ""));
+// ------------------------------------------------------------ dates on the x axis (owner, 2026-12-23)
+// The chart step writes dates as text that sorts in time order: 2025, 2025-Q1, 2025-03,
+// 2025-W05, 2025-03-31. On a time axis they are days since 1970-01-01 (UTC).
+const DAY = 864e5, MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const utc = (y, m = 0, d = 1) => { const t = new Date(0); t.setUTCFullYear(y, m, d); return Math.round(t.getTime() / DAY); };
+export function dayOf(v) {
+  if (typeof v !== "string") return null;
+  const m = v.trim().match(/^(\d{4})(?:-Q([1-4])|-W(\d{2})|-(\d{2})(?:-(\d{2})(?:[T ][\d:.]+Z?)?)?)?$/) ?? v.trim().match(/^((?:1[5-9]|20|21)\d{2})()()(\d{2})(\d{2})$/);
+  if (!m) return null;
+  const y = Number(m[1]);
+  if (m[2]) return utc(y, 3 * Number(m[2]) - 3);
+  if (m[3]) { const j4 = utc(y, 0, 4), wd = (new Date(j4 * DAY).getUTCDay() + 6) % 7; return Number(m[3]) >= 1 && Number(m[3]) <= 53 ? j4 - wd + 7 * (Number(m[3]) - 1) : null; }
+  if (!m[4]) return utc(y);
+  const mo = Number(m[4]) - 1, d = Number(m[5] ?? 1);
+  if (mo < 0 || mo > 11 || d < 1) return null;
+  const t = utc(y, mo, d);
+  return new Date(t * DAY).getUTCMonth() === mo ? t : null;
+}
+// {nums, fmt, ticks} for x values that are all dates written as text, else null.
+export function dateAxis(xs) {
+  const seen = xs.filter((v) => v !== null && v !== undefined && v !== "");
+  if (!seen.length || seen.some((v) => typeof v !== "string")) return null;
+  const nums = xs.map((v) => (v === null || v === undefined || v === "" ? null : dayOf(v)));
+  if (nums.filter((v) => v !== null).length !== seen.length) return null;
+  const text = new Map(nums.map((n, i) => [n, dateText(String(xs[i]))]));
+  return { nums, fmt: (n) => text.get(n) ?? dateText(new Date(Math.round(n) * DAY).toISOString().slice(0, 10)), ticks: dateTicks };
+}
+// 2025-03-31 as 31 Mar 2025, 2025-03 as Mar 2025, 2025-W05 as week 5 of 2025, 2025-Q1 as Q1 2025.
+export function dateText(v) {
+  const m = String(v).match(/^(\d{4})(?:-Q([1-4])|-W(\d{2})|-?(\d{2})(?:-?(\d{2}))?)?/);
+  if (!m) return String(v);
+  if (m[2]) return `Q${m[2]} ${m[1]}`;
+  if (m[3]) return `week ${Number(m[3])} of ${m[1]}`;
+  if (!m[4]) return m[1];
+  return `${m[5] ? `${Number(m[5])} ` : ""}${MONTHS[Number(m[4]) - 1]} ${m[1]}`;
+}
+// About n marks at the start of a day, week, month, quarter or year: [{v, text}].
+export function dateTicks(lo, hi, n = 5) {
+  const span = Math.max(1, hi - lo), out = [], a = new Date(lo * DAY), y0 = a.getUTCFullYear();
+  if (span / n < 25) {
+    const step = [1, 2, 7, 14].find((s) => span / s <= n + 1) ?? 28;
+    for (let v = Math.ceil(lo); v <= hi; v += step) { const d = new Date(v * DAY); out.push({ v, text: `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}` }); }
+    return out;
+  }
+  const step = [1, 2, 3, 6, 12].find((s) => span / (30.4 * s) <= n + 1) ?? 12 * ([2, 5, 10, 20, 50, 100].find((s) => span / (365.25 * s) <= n + 1) ?? 200);
+  const first = Math.ceil((y0 * 12 + a.getUTCMonth()) / step) * step;
+  for (let k = first; ; k += step) {
+    const v = utc(Math.floor(k / 12), k % 12);
+    if (v > hi) return out;
+    if (v >= lo) out.push({ v, text: step >= 12 ? String(Math.floor(k / 12)) : `${MONTHS[k % 12]} ${Math.floor(k / 12)}` });
+  }
+}
+// Own colours by name (the parameter colours of the chart step); the order is that of kf0–kf7.
+export const COLOURS = ["blue", "orange", "green", "purple", "pink", "teal", "brown", "grey"];
+export function colourMap(list) {
+  return new Map((Array.isArray(list) ? list : []).filter((c) => c?.name && COLOURS.includes(c.colour)).map((c) => [String(c.name), COLOURS.indexOf(c.colour)]));
+}
+let OWN = new Map(), START = ""; // colours and axis_start of the chart being drawn, set by render
+const kc = (name, k) => OWN.get(String(name)) ?? k % K;
+let AXIS = null; // the time axis of the chart being drawn (render sets it), else null
+const lab = (x) => (typeof x === "number" ? (AXIS ? AXIS.fmt(x) : num(x)) : typeof x === "string" && x.includes("-") && dayOf(x) !== null ? dateText(x) : String(x ?? ""));
+// "on 3 Jan 2025", "in Jan 2025", "in 1990".
+export const onOrIn = (text) => (/^\d{1,2} [A-Z][a-z]{2} \d{4}$/.test(text) ? `on ${text}` : `in ${text}`);
+const when = (x) => onOrIn(lab(x));
 const cut = (t, n = 10) => { const s = lab(t); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 const f1 = (v) => v.toFixed(1);
 const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -82,13 +153,19 @@ function yAxis(f, r, side = "l") {
 function xLinear(f, xs) {
   const v = xs.filter(ok), x0 = v.length ? Math.min(...v) : 0, x1raw = v.length ? Math.max(...v) : 1, x1 = x1raw === x0 ? x0 + 1 : x1raw, { P } = f;
   const x = (u) => P.l + ((u - x0) / (x1 - x0)) * (W - P.l - P.r);
+  if (AXIS) {
+    const t = AXIS.ticks(x0, x1, 5);
+    return { x, x0, x1, svg: `<line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>${t.map((u) => `<text class="ax" x="${f1(x(u.v))}" y="${H - P.b + 14}" text-anchor="${x(u.v) > W - P.r - 16 ? "end" : "middle"}">${esc(u.text)}</text>`).join("")}` };
+  }
   const t = ticks(x0, x1, 5).filter((u) => u >= x0 && u <= x1);
   return { x, x0, x1, svg: `<line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>${t.map((u) => `<text class="ax" x="${f1(x(u))}" y="${H - P.b + 14}" text-anchor="middle">${esc(lab(u))}</text>`).join("")}` };
 }
 function xBand(f, xs) {
   const { P } = f, n = Math.max(1, xs.length), bw = (W - P.l - P.r) / n, every = Math.ceil(n / 12);
   const x = (i) => P.l + i * bw;
-  const labels = xs.map((v, i) => (i % every ? "" : `<text class="ax" x="${f1(x(i) + bw / 2)}" y="${H - P.b + 14}" text-anchor="middle">${esc(cut(v, Math.max(4, Math.floor((bw * every) / 6))))}</text>`)).join("");
+  // Months of one year need no year at every bar.
+  const year = typeof xs[0] === "string" && xs.every((v) => /^\d{4}-(\d{2}|Q\d)$/.test(v) && v.slice(0, 4) === xs[0].slice(0, 4)), at = (v) => (year ? dateText(v).slice(0, -5) : v);
+  const labels = xs.map((v, i) => (i % every ? "" : `<text class="ax" x="${f1(x(i) + bw / 2)}" y="${H - P.b + 14}" text-anchor="middle">${esc(cut(at(v), Math.max(4, Math.floor((bw * every) / 6))))}</text>`)).join("");
   return { x, bw, svg: `<line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>${labels}` };
 }
 const path = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${f1(p[0])},${f1(p[1])}`).join("");
@@ -108,58 +185,59 @@ const points = (xs, ys, x, y, k, title) => { const few = xs.length <= 40;
   return xs.map((xv, i) => (ok(xv) && ok(ys[i]) ? `<circle class="${few ? `pt kf${k % K}` : "hitp"}" cx="${f1(x(xv))}" cy="${f1(y(ys[i]))}" r="${few ? 2.5 : 4}"><title>${esc(`${title}, ${lab(xv)}: ${num(ys[i])}`)}</title></circle>` : "")).join(""); };
 const svgOf = (f, body, cls = "") => `<svg viewBox="0 0 ${f.W} ${f.H}" class="minisvg combosvg${cls}" role="img">${body}</svg>`;
 const lastIdx = (s) => { for (let i = s.ys.length - 1; i >= 0; i--) if (ok(s.ys[i])) return i; return -1; };
-const endText = (s, xs) => { const i = lastIdx(s); return i >= 0 ? `${s.title} ${num(s.ys[i])} in ${lab(xs[i])}` : `${s.title}: no values`; };
-const topText = (s, xs) => { const i = best(xs, s.ys, (a, b) => a > b); return i >= 0 ? `${s.title} highest in ${lab(xs[i])} (${num(s.ys[i])})` : `${s.title}: no values`; };
+const endText = (s, xs) => { const i = lastIdx(s); return i >= 0 ? `${s.title} ${num(s.ys[i])} ${when(xs[i])}` : `${s.title}: no values`; };
+const topText = (s, xs) => { const i = best(xs, s.ys, (a, b) => a > b); return i >= 0 ? `${s.title} highest ${when(xs[i])} (${num(s.ys[i])})` : `${s.title}: no values`; };
 
 // ------------------------------------------------------------ lines, areas, band, bubble
 function lines({ xs, series, params }) {
   const y2s = new Set(params.y2 ?? []), left = series.filter((s) => !y2s.has(s.name)), right = series.filter((s) => y2s.has(s.name));
   const f = frame({ y2: right.length > 0 }), X = xLinear(f, xs);
-  const A = yAxis(f, range((left.length ? left : series).flatMap((s) => s.ys)));
-  const B = right.length ? yAxis(f, range(right.flatMap((s) => s.ys)), "r") : null;
-  const body = series.map((s, k) => `<path class="ln ks${k % K}${y2s.has(s.name) ? " dash" : ""}" d="${linePath(xs, s.ys, X.x, y2s.has(s.name) ? B.y : A.y)}"><title>${esc(s.title)}</title></path>${points(xs, s.ys, X.x, y2s.has(s.name) ? B.y : A.y, k, s.title)}`).join("");
+  const A = yAxis(f, range((left.length ? left : series).flatMap((s) => s.ys), START !== "data"));
+  const B = right.length ? yAxis(f, range(right.flatMap((s) => s.ys), START !== "data"), "r") : null;
+  const body = series.map((s, k) => `<path class="ln ks${kc(s.name, k)}${y2s.has(s.name) ? " dash" : ""}" d="${linePath(xs, s.ys, X.x, y2s.has(s.name) ? B.y : A.y)}"><title>${esc(s.title)}</title></path>${points(xs, s.ys, X.x, y2s.has(s.name) ? B.y : A.y, kc(s.name, k), s.title)}`).join("");
   const text = `${series.length} line${series.length > 1 ? "s" : ""} from ${lab(X.x0)} to ${lab(X.x1)}${right.length ? `; ${right.map((s) => s.title).join(", ")} on the right axis` : ""}. At the end: ${series.map((s) => endText(s, xs)).join("; ")}.`;
-  return { svg: svgOf(f, `${A.svg}${B?.svg ?? ""}${X.svg}${body}`), text, legend: legendOf(series.map((s, k) => [`ks${k % K}`, `${s.title}${y2s.has(s.name) ? " (right axis)" : ""}`, y2s.has(s.name) ? "line dash" : "line"])) };
+  return { svg: svgOf(f, `${A.svg}${B?.svg ?? ""}${X.svg}${body}`), text, legend: legendOf(series.map((s, k) => [`ks${kc(s.name, k)}`, `${s.title}${y2s.has(s.name) ? " (right axis)" : ""}`, y2s.has(s.name) ? "line dash" : "line"])) };
 }
 function stackedArea({ xs, series }) {
   const f = frame(), X = xLinear(f, xs), acc = xs.map(() => 0), layers = [];
   for (const s of series) { const base = [...acc]; s.ys.forEach((v, i) => { acc[i] += ok(v) && v > 0 ? v : 0; }); layers.push({ base, top: [...acc] }); }
   const A = yAxis(f, range(acc));
   const idx = xs.map((_, i) => i).filter((i) => ok(xs[i]));
-  const body = layers.map(({ base, top }, k) => `<path class="area kf${k % K}" d="${path([...idx.map((i) => [X.x(xs[i]), A.y(top[i])]), ...[...idx].reverse().map((i) => [X.x(xs[i]), A.y(base[i])])])}Z"><title>${esc(series[k].title)}</title></path>${points(xs, top, X.x, A.y, k, `${series[k].title} (stacked)`)}`).join("");
+  const body = layers.map(({ base, top }, k) => `<path class="area kf${kc(series[k].name, k)}" d="${path([...idx.map((i) => [X.x(xs[i]), A.y(top[i])]), ...[...idx].reverse().map((i) => [X.x(xs[i]), A.y(base[i])])])}Z"><title>${esc(series[k].title)}</title></path>${points(xs, top, X.x, A.y, kc(series[k].name, k), `${series[k].title} (stacked)`)}`).join("");
   const li = idx.at(-1) ?? 0, total = acc[li];
-  const text = `${series.length} areas stacked from ${lab(X.x0)} to ${lab(X.x1)}; together ${num(total)} in ${lab(xs[li])}: ${series.map((s) => `${s.title} ${num(s.ys[li])} (${pct(s.ys[li] ?? 0, total)} %)`).join(", ")}.`;
-  return { svg: svgOf(f, `${A.svg}${X.svg}${body}`), text, legend: legendOf(series.map((s, k) => [`kf${k % K}`, s.title])) };
+  const text = `${series.length} areas stacked from ${lab(X.x0)} to ${lab(X.x1)}; together ${num(total)} ${when(xs[li])}: ${series.map((s) => `${s.title} ${num(s.ys[li])} (${pct(s.ys[li] ?? 0, total)} %)`).join(", ")}.`;
+  return { svg: svgOf(f, `${A.svg}${X.svg}${body}`), text, legend: legendOf(series.map((s, k) => [`kf${kc(s.name, k)}`, s.title])) };
 }
 // The bands of a line: low and high given (first line), else <base>_p5/_p95, _p10/_p90 and
 // _p25/_p75 next to <base>_p50 or <base>_mean (the bands of a Monte Carlo step: a fan chart).
 export function bandsOf(name, { has, params = {} }, firstLine = true) {
   if (firstLine && params.low && params.high && has(params.low) && has(params.high)) return [[params.low, params.high]];
+  if (params.per && has(`${name}_min`) && has(`${name}_max`)) return [[`${name}_min`, `${name}_max`]]; // one point per week or month: from the lowest to the highest
   const base = String(name).replace(/_(p50|mean|median)$/, "");
   return [["p5", "p95"], ["p10", "p90"], ["p25", "p75"]].map(([a, b]) => [`${base}_${a}`, `${base}_${b}`]).filter(([a, b]) => has(a) && has(b));
 }
 function band(o) {
   const { xs, series, col } = o, f = frame(), X = xLinear(f, xs);
   const bands = series.map((s, k) => bandsOf(s.name, o, k === 0));
-  const A = yAxis(f, range([...series.flatMap((s) => s.ys), ...bands.flat(2).flatMap((n) => col(n))], false));
+  const A = yAxis(f, range([...series.flatMap((s) => s.ys), ...bands.flat(2).flatMap((n) => col(n))], START === "zero"));
   const idx = xs.map((_, i) => i).filter((i) => ok(xs[i]));
   const poly = (lo, hi) => { const ii = idx.filter((i) => ok(lo[i]) && ok(hi[i])); return ii.length ? `${path([...ii.map((i) => [X.x(xs[i]), A.y(hi[i])]), ...[...ii].reverse().map((i) => [X.x(xs[i]), A.y(lo[i])])])}Z` : ""; };
-  const body = series.map((s, k) => `${bands[k].map(([a, b], j) => `<path class="band kf${k % K} b${j}" d="${poly(col(a), col(b))}"><title>${esc(`${s.title}: ${a} to ${b}`)}</title></path>`).join("")}<path class="ln ks${k % K}" d="${linePath(xs, s.ys, X.x, A.y)}"><title>${esc(s.title)}</title></path>${points(xs, s.ys, X.x, A.y, k, s.title)}`).join("");
+  const body = series.map((s, k) => `${bands[k].map(([a, b], j) => `<path class="band kf${kc(s.name, k)} b${j}" d="${poly(col(a), col(b))}"><title>${esc(`${s.title}: ${a} to ${b}`)}</title></path>`).join("")}<path class="ln ks${kc(s.name, k)}" d="${linePath(xs, s.ys, X.x, A.y)}"><title>${esc(s.title)}</title></path>${points(xs, s.ys, X.x, A.y, kc(s.name, k), s.title)}`).join("");
   const text = series.map((s, k) => {
     const i = lastIdx(s), b = bands[k][0];
     if (i < 0) return `${s.title}: no values`;
-    return `${s.title} ends at ${num(s.ys[i])} in ${lab(xs[i])}${b ? `, with a band from ${num(col(b[0])[i])} to ${num(col(b[1])[i])} (${b[0]} to ${b[1]})${bands[k].length > 1 ? ` and ${bands[k].length - 1} narrower band${bands[k].length > 2 ? "s" : ""}` : ""}` : ", without a band (give low and high, or columns ending in _p5 and _p95)"}`;
+    return `${s.title} ends at ${num(s.ys[i])} ${when(xs[i])}${b ? `, with a band from ${num(col(b[0])[i])} to ${num(col(b[1])[i])} (${b[0]} to ${b[1]})${bands[k].length > 1 ? ` and ${bands[k].length - 1} narrower band${bands[k].length > 2 ? "s" : ""}` : ""}` : ", without a band (give low and high, or columns ending in _p5 and _p95)"}`;
   }).join("; ") + ".";
-  return { svg: svgOf(f, `${A.svg}${X.svg}${body}`), text, legend: legendOf(series.flatMap((s, k) => [[`ks${k % K}`, s.title, "line"], ...bands[k].map(([a, b], j) => [`kf${k % K} b${j}`, `${a} – ${b}`])])) };
+  return { svg: svgOf(f, `${A.svg}${X.svg}${body}`), text, legend: legendOf(series.flatMap((s, k) => [[`ks${kc(s.name, k)}`, s.title, "line"], ...bands[k].map(([a, b], j) => [`kf${kc(s.name, k)} b${j}`, `${a} – ${b}`])])) };
 }
 function bubble({ xs, series, col, params }) {
-  const s = series[0], sz = col(params.size), f = frame(), X = xLinear(f, xs), A = yAxis(f, range(s.ys, false));
+  const s = series[0], sz = col(params.size), f = frame(), X = xLinear(f, xs), A = yAxis(f, range(s.ys, START === "zero"));
   const max = Math.max(1e-12, ...sz.filter(ok).map(Math.abs));
   const pts = xs.map((xv, i) => [xv, s.ys[i], sz[i]]).filter((p) => ok(p[0]) && ok(p[1]) && ok(p[2])).sort((a, b) => Math.abs(b[2]) - Math.abs(a[2]));
-  const body = pts.map(([xv, yv, z]) => `<circle class="bub kf0" cx="${f1(X.x(xv))}" cy="${f1(A.y(yv))}" r="${f1(Math.max(2, 16 * Math.sqrt(Math.abs(z) / max)))}"><title>${esc(`x ${lab(xv)}, ${s.title} ${num(yv)}, ${params.size} ${num(z)}`)}</title></circle>`).join("");
+  const body = pts.map(([xv, yv, z]) => `<circle class="bub kf${kc(s.name, 0)}" cx="${f1(X.x(xv))}" cy="${f1(A.y(yv))}" r="${f1(Math.max(2, 16 * Math.sqrt(Math.abs(z) / max)))}"><title>${esc(`x ${lab(xv)}, ${s.title} ${num(yv)}, ${params.size} ${num(z)}`)}</title></circle>`).join("");
   const big = pts[0];
   const text = `${pts.length} bubbles of ${s.title} against x, sized by ${params.size}${big ? `; the largest, ${num(big[2])}, at x ${lab(big[0])} (${s.title} ${num(big[1])})` : ""}.`;
-  return { svg: svgOf(f, `${A.svg}${X.svg}${body}`), text, legend: legendOf([["kf0", `${s.title}, size: ${params.size}`, "dot"]]) };
+  return { svg: svgOf(f, `${A.svg}${X.svg}${body}`), text, legend: legendOf([[`kf${kc(s.name, 0)}`, `${s.title}, size: ${params.size}`, "dot"]]) };
 }
 // ------------------------------------------------------------ bars
 function bars({ xs, series, params }, mode) {
@@ -179,27 +257,28 @@ function bars({ xs, series, params }, mode) {
     let a = zero, b = A.y(v);
     if (stacked) { const base = v >= 0 ? up[i] : dn[i]; a = A.y(base); b = A.y(base + v); (v >= 0 ? up : dn)[i] += v; }
     const x = X.x(i) + X.bw * 0.1 + (stacked ? 0 : k * w);
-    return `<rect class="bm kf${k % K}" x="${f1(x)}" y="${f1(Math.min(a, b))}" width="${f1(Math.max(1, w - 1))}" height="${f1(Math.max(0.5, Math.abs(a - b)))}"><title>${esc(`${lab(xs[i])}, ${s.title}: ${num(v)}`)}</title></rect>`;
+    return `<rect class="bm kf${kc(s.name, k)}" x="${f1(x)}" y="${f1(Math.min(a, b))}" width="${f1(Math.max(1, w - 1))}" height="${f1(Math.max(0.5, Math.abs(a - b)))}"><title>${esc(`${lab(xs[i])}, ${s.title}: ${num(v)}`)}</title></rect>`;
   }).join("")).join("");
   const ls = lineCols.map((s, j) => {
     const k = barCols.length + j, y = y2s.has(s.name) ? B.y : A.y;
     const pts = s.ys.map((v, i) => (ok(v) ? [X.x(i) + X.bw / 2, y(v), v, i] : null)).filter(Boolean);
-    return `<path class="ln ks${k % K}${y2s.has(s.name) ? " dash" : ""}" d="${path(pts)}"/>${pts.map(([px, py, v, i]) => `<circle class="pt kf${k % K}" cx="${f1(px)}" cy="${f1(py)}" r="2.5"><title>${esc(`${lab(xs[i])}, ${s.title}: ${num(v)}`)}</title></circle>`).join("")}`;
+    return `<path class="ln ks${kc(s.name, k)}${y2s.has(s.name) ? " dash" : ""}" d="${path(pts)}"/>${pts.map(([px, py, v, i]) => `<circle class="pt kf${kc(s.name, k)}" cx="${f1(px)}" cy="${f1(py)}" r="2.5"><title>${esc(`${lab(xs[i])}, ${s.title}: ${num(v)}`)}</title></circle>`).join("")}`;
   }).join("");
   const what = stacked ? "stacked bars" : mode === "combo" ? "bars with lines" : g > 1 ? "grouped vertical bars" : "vertical bars";
   const totals = stacked ? xs.map((_, i) => barCols.reduce((t, s) => t + (ok(s.ys[i]) ? s.ys[i] : 0), 0)) : null;
   const ti = totals ? best(xs, totals, (a, b) => a > b) : -1;
-  const text = `${cap1(what)} for ${xs.length} values of x: ${[...barCols, ...lineCols].map((s) => topText(s, xs)).join("; ")}${totals ? `; the largest total is ${num(totals[ti])} in ${lab(xs[ti])}` : ""}${lineCols.length ? `; drawn as a line: ${lineCols.map((s) => s.title + (y2s.has(s.name) ? " (right axis)" : "")).join(", ")}` : ""}.`;
+  const text = `${cap1(what)} for ${xs.length} values of x: ${[...barCols, ...lineCols].map((s) => topText(s, xs)).join("; ")}${totals ? `; the largest total is ${num(totals[ti])} ${when(xs[ti])}` : ""}${lineCols.length ? `; drawn as a line: ${lineCols.map((s) => s.title + (y2s.has(s.name) ? " (right axis)" : "")).join(", ")}` : ""}.`;
   return { svg: svgOf(f, `${A.svg}${B?.svg ?? ""}${X.svg}${rects}${ls}`), text,
-    legend: legendOf([...barCols.map((s, k) => [`kf${k % K}`, s.title]), ...lineCols.map((s, j) => [`ks${(barCols.length + j) % K}`, `${s.title}${y2s.has(s.name) ? " (right axis)" : ""}`, y2s.has(s.name) ? "line dash" : "line"])]) };
+    legend: legendOf([...barCols.map((s, k) => [`kf${kc(s.name, k)}`, s.title]), ...lineCols.map((s, j) => [`ks${kc(s.name, barCols.length + j)}`, `${s.title}${y2s.has(s.name) ? " (right axis)" : ""}`, y2s.has(s.name) ? "line dash" : "line"])]) };
 }
-function floating({ xs, col, params }) {
+function floating({ xs, series, col, params }) {
+  const own = kc(series[0]?.name ?? params.low, 0);
   const lo = col(params.low), hi = col(params.high), f = frame({ cats: true }), X = xBand(f, xs), A = yAxis(f, range([...lo, ...hi], false));
   const both = (i) => ok(lo[i]) && ok(hi[i]);
-  const body = xs.map((xv, i) => (both(i) ? `<rect class="bm kf0" x="${f1(X.x(i) + X.bw * 0.15)}" y="${f1(A.y(Math.max(lo[i], hi[i])))}" width="${f1(X.bw * 0.7)}" height="${f1(Math.max(0.5, Math.abs(A.y(lo[i]) - A.y(hi[i]))))}" rx="2"><title>${esc(`${lab(xv)}: ${num(lo[i])} to ${num(hi[i])}`)}</title></rect>` : "")).join("");
+  const body = xs.map((xv, i) => (both(i) ? `<rect class="bm kf${own}" x="${f1(X.x(i) + X.bw * 0.15)}" y="${f1(A.y(Math.max(lo[i], hi[i])))}" width="${f1(X.bw * 0.7)}" height="${f1(Math.max(0.5, Math.abs(A.y(lo[i]) - A.y(hi[i]))))}" rx="2"><title>${esc(`${lab(xv)}: ${num(lo[i])} to ${num(hi[i])}`)}</title></rect>` : "")).join("");
   const width = xs.map((_, i) => (both(i) ? hi[i] - lo[i] : null)), wi = best(xs, width, (a, b) => a > b), ni = best(xs, width, (a, b) => a < b);
-  const text = wi < 0 ? "Floating bars: no values." : `Floating bars from ${params.low} to ${params.high} for ${xs.length} values of x; widest in ${lab(xs[wi])} (${num(lo[wi])} to ${num(hi[wi])}), narrowest in ${lab(xs[ni])} (${num(lo[ni])} to ${num(hi[ni])}).`;
-  return { svg: svgOf(f, `${A.svg}${X.svg}${body}`), text, legend: legendOf([["kf0", `${params.low} to ${params.high}`]]) };
+  const text = wi < 0 ? "Floating bars: no values." : `Floating bars from ${params.low} to ${params.high} for ${xs.length} values of x; widest ${when(xs[wi])} (${num(lo[wi])} to ${num(hi[wi])}), narrowest ${when(xs[ni])} (${num(lo[ni])} to ${num(hi[ni])}).`;
+  return { svg: svgOf(f, `${A.svg}${X.svg}${body}`), text, legend: legendOf([[`kf${own}`, `${params.low} to ${params.high}`]]) };
 }
 function pyramid({ xs, series }) {
   const [L, R] = series, f = { W, H, P: { l: 14, r: 14, t: 12, b: 26 } }, n = Math.max(1, xs.length), rowH = (H - f.P.t - f.P.b) / n, mid = W / 2, gap = 30, half = mid - gap - f.P.l;
@@ -207,14 +286,14 @@ function pyramid({ xs, series }) {
   const yOf = (i) => H - f.P.b - (i + 1) * rowH, every = Math.ceil(n / 14); // the first row at the bottom (the youngest)
   const body = xs.map((xv, i) => {
     const a = Math.abs(L.ys[i] ?? 0), b = Math.abs(R?.ys[i] ?? 0), y = yOf(i), h = Math.max(0.5, rowH - 1);
-    return `<rect class="bm kf0" x="${f1(mid - gap - (a / max) * half)}" y="${f1(y)}" width="${f1((a / max) * half)}" height="${f1(h)}"><title>${esc(`${lab(xv)}, ${L.title}: ${num(L.ys[i])}`)}</title></rect>`
-      + (R ? `<rect class="bm kf1" x="${f1(mid + gap)}" y="${f1(y)}" width="${f1((b / max) * half)}" height="${f1(h)}"><title>${esc(`${lab(xv)}, ${R.title}: ${num(R.ys[i])}`)}</title></rect>` : "")
+    return `<rect class="bm kf${kc(L.name, 0)}" x="${f1(mid - gap - (a / max) * half)}" y="${f1(y)}" width="${f1((a / max) * half)}" height="${f1(h)}"><title>${esc(`${lab(xv)}, ${L.title}: ${num(L.ys[i])}`)}</title></rect>`
+      + (R ? `<rect class="bm kf${kc(R.name, 1)}" x="${f1(mid + gap)}" y="${f1(y)}" width="${f1((b / max) * half)}" height="${f1(h)}"><title>${esc(`${lab(xv)}, ${R.title}: ${num(R.ys[i])}`)}</title></rect>` : "")
       + (i % every ? "" : `<text class="ax" x="${mid}" y="${f1(y + rowH / 2 + 3)}" text-anchor="middle">${esc(cut(xv, 8))}</text>`);
   }).join("");
   const axis = ticks(0, max, 3).filter((v) => v > 0 && v <= max).map((v) => `<text class="ax" x="${f1(mid - gap - (v / max) * half)}" y="${H - 8}" text-anchor="middle">${esc(num(v))}</text><text class="ax" x="${f1(mid + gap + (v / max) * half)}" y="${H - 8}" text-anchor="middle">${esc(num(v))}</text>`).join("");
   const sum = (s) => s.ys.filter(ok).reduce((t, v) => t + Math.abs(v), 0), big = (s) => { const i = best(xs, s.ys.map((v) => (ok(v) ? Math.abs(v) : null)), (a, b) => a > b); return i < 0 ? "none" : `${lab(xs[i])} (${num(s.ys[i])})`; };
   const text = `A pyramid of ${xs.length} groups, ${L.title} on the left${R ? ` and ${R.title} on the right` : ""}, the first group at the bottom. ${L.title}: ${num(sum(L))} in all, largest group ${big(L)}${R ? `; ${R.title}: ${num(sum(R))} in all, largest group ${big(R)}` : ""}.`;
-  return { svg: svgOf(f, `${body}${axis}`), text, legend: legendOf([["kf0", L.title], ...(R ? [["kf1", R.title]] : [])]) };
+  return { svg: svgOf(f, `${body}${axis}`), text, legend: legendOf([[`kf${kc(L.name, 0)}`, L.title], ...(R ? [[`kf${kc(R.name, 1)}`, R.title]] : [])]) };
 }
 function waterfall({ xs, series, params }) {
   const s = series[0], total = params.total !== false, cats = total ? [...xs, "Total"] : xs, f = frame({ cats: true }), X = xBand(f, cats);
@@ -254,10 +333,10 @@ function radar({ xs, series }) {
   const top = Math.max(t.at(-1), ...all), rr = (v) => ((v - lo) / (top - lo || 1)) * RC.r, ang = (i) => (2 * Math.PI * i) / n;
   const rings = t.filter((v) => v > lo).map((v) => `<path class="grid" d="${path(xs.map((_, i) => pol(ang(i), rr(v))))}Z"/><text class="ax" x="${f1(RC.cx + 3)}" y="${f1(RC.cy - rr(v) + 3)}">${esc(num(v))}</text>`).join("");
   const spokes = xs.map((xv, i) => { const [ex, ey] = pol(ang(i), RC.r), [lx, ly] = pol(ang(i), RC.r + 12); return `<line class="grid" x1="${RC.cx}" y1="${RC.cy}" x2="${f1(ex)}" y2="${f1(ey)}"/><text class="ax" x="${f1(lx)}" y="${f1(ly + 3)}" text-anchor="${Math.abs(lx - RC.cx) < 5 ? "middle" : lx > RC.cx ? "start" : "end"}">${esc(cut(xv, 13))}</text>`; }).join("");
-  const shapes = series.map((s, k) => `<path class="radar kf${k % K} ks${k % K}" d="${path(xs.map((_, i) => pol(ang(i), rr(ok(s.ys[i]) ? s.ys[i] : lo))))}Z"><title>${esc(s.title)}</title></path>`
-    + xs.map((xv, i) => { if (!ok(s.ys[i])) return ""; const [px, py] = pol(ang(i), rr(s.ys[i])); return `<circle class="pt kf${k % K}" cx="${f1(px)}" cy="${f1(py)}" r="2.5"><title>${esc(`${s.title}, ${lab(xv)}: ${num(s.ys[i])}`)}</title></circle>`; }).join("")).join("");
+  const shapes = series.map((s, k) => `<path class="radar kf${kc(s.name, k)} ks${kc(s.name, k)}" d="${path(xs.map((_, i) => pol(ang(i), rr(ok(s.ys[i]) ? s.ys[i] : lo))))}Z"><title>${esc(s.title)}</title></path>`
+    + xs.map((xv, i) => { if (!ok(s.ys[i])) return ""; const [px, py] = pol(ang(i), rr(s.ys[i])); return `<circle class="pt kf${kc(s.name, k)}" cx="${f1(px)}" cy="${f1(py)}" r="2.5"><title>${esc(`${s.title}, ${lab(xv)}: ${num(s.ys[i])}`)}</title></circle>`; }).join("")).join("");
   const text = `A radar chart with ${xs.length} spokes (${xs.slice(0, 8).map(lab).join(", ")}${xs.length > 8 ? ", …" : ""}): ${series.map((s) => { const i = best(xs, s.ys, (a, b) => a > b); return i < 0 ? `${s.title}: no values` : `${s.title} reaches furthest on ${lab(xs[i])} (${num(s.ys[i])})`; }).join("; ")}.`;
-  return { svg: svgOf({ W, H }, `${rings}${spokes}${shapes}`), text, legend: legendOf(series.map((s, k) => [`kf${k % K}`, s.title])) };
+  return { svg: svgOf({ W, H }, `${rings}${spokes}${shapes}`), text, legend: legendOf(series.map((s, k) => [`kf${kc(s.name, k)}`, s.title])) };
 }
 // Parts of a whole: up to eight parts, the smallest together as "other".
 export function parts(xs, ys) {
@@ -277,11 +356,11 @@ function pie({ xs, series }, hole) {
     return `M${f1(u0)},${f1(v0)}L${f1(x0)},${f1(y0)}A${R},${R} 0 ${big} 1 ${f1(x1)},${f1(y1)}L${f1(u1)},${f1(v1)}A${f1(r0)},${f1(r0)} 0 ${big} 0 ${f1(u0)},${f1(v0)}Z`;
   };
   let a = 0;
-  const body = ps.map(([name, v], k) => { const a0 = a, a1 = a + (2 * Math.PI * v) / (sum || 1); a = a1; return `<path class="slice kf${k % K}" d="${arc(a0, a1)}"${hole ? ' fill-rule="evenodd"' : ""}><title>${esc(`${name}: ${num(v)} (${pct(v, sum)} %)`)}</title></path>`; }).join("")
+  const body = ps.map(([name, v], k) => { const a0 = a, a1 = a + (2 * Math.PI * v) / (sum || 1); a = a1; return `<path class="slice kf${kc(name, k)}" d="${arc(a0, a1)}"${hole ? ' fill-rule="evenodd"' : ""}><title>${esc(`${name}: ${num(v)} (${pct(v, sum)} %)`)}</title></path>`; }).join("")
     + (hole ? `<text class="val" x="${RC.cx}" y="${RC.cy + 4}" text-anchor="middle">${esc(num(sum))}</text>` : "");
   const advice = ps.length > 5 ? ` With ${ps.length} parts a bar chart reads better.` : "";
   const text = `${hole ? "A doughnut" : "A pie"} of ${s.title}, total ${num(sum)}: ${ps.map(([nm, v]) => `${nm} ${pct(v, sum)} %`).join(", ")}.${dropped ? ` ${dropped} row(s) without a positive value are left out.` : ""}${advice}`;
-  return { svg: svgOf({ W, H }, body), text, legend: legendOf(ps.map(([nm, v], k) => [`kf${k % K}`, `${nm} (${pct(v, sum)} %)`])) };
+  return { svg: svgOf({ W, H }, body), text, legend: legendOf(ps.map(([nm, v], k) => [`kf${kc(nm, k)}`, `${nm} (${pct(v, sum)} %)`])) };
 }
 function polar({ xs, series }) {
   const s = series[0], { parts: ps, dropped } = parts(xs, s.ys), max = Math.max(1e-12, ...ps.map((p) => p[1])), n = ps.length || 1;
@@ -289,16 +368,17 @@ function polar({ xs, series }) {
   const body = ps.map(([name, v], k) => {
     const a0 = (2 * Math.PI * k) / n, a1 = (2 * Math.PI * (k + 1)) / n, r = (v / max) * RC.r, [x0, y0] = pol(a0, r), [x1, y1] = pol(a1, r);
     const d = n === 1 ? `M${RC.cx},${f1(RC.cy - r)}A${f1(r)},${f1(r)} 0 1 1 ${f1(RC.cx - 0.01)},${f1(RC.cy - r)}Z` : `M${RC.cx},${RC.cy}L${f1(x0)},${f1(y0)}A${f1(r)},${f1(r)} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${f1(x1)},${f1(y1)}Z`;
-    return `<path class="slice polar kf${k % K}" d="${d}"><title>${esc(`${name}: ${num(v)}`)}</title></path>`;
+    return `<path class="slice polar kf${kc(name, k)}" d="${d}"><title>${esc(`${name}: ${num(v)}`)}</title></path>`;
   }).join("");
   const text = `A polar area chart of ${s.title}: every part has the same angle and its radius shows the value; ${[...ps].sort((a, b) => b[1] - a[1]).map(([nm, v]) => `${nm} ${num(v)}`).join(", ")}.${dropped ? ` ${dropped} row(s) without a positive value are left out.` : ""}`;
-  return { svg: svgOf({ W, H }, `${body}${rings}`), text, legend: legendOf(ps.map(([nm], k) => [`kf${k % K}`, nm])) };
+  return { svg: svgOf({ W, H }, `${body}${rings}`), text, legend: legendOf(ps.map(([nm], k) => [`kf${kc(nm, k)}`, nm])) };
 }
 
 // The columns a type reads beyond the shown ones (they travel with a notebook cell).
 export function auxColumns(type, params = {}, names = [], shown = []) {
   const has = (n) => names.includes(n), out = [];
   if (type === "floating_bar" || type === "band") out.push(params.low, params.high);
+  if (type === "floating_bar" && params.per) for (const s of shown.slice(0, 1)) out.push(`${s}_min`, `${s}_max`);
   if (type === "bubble") out.push(params.size);
   if (type === "band") for (const [i, s] of shown.entries()) for (const b of bandsOf(s, { has, params }, i === 0)) out.push(...b);
   if (type === "lines" || type === "combo") out.push(...(params.y2 ?? []), ...(type === "combo" ? params.bars ?? [] : []));
@@ -311,6 +391,21 @@ export function columnsFor(type, names, shown) {
   return type === "pyramid" ? n.slice(0, 2) : ["pie", "doughnut", "polar", "waterfall", "bubble", "floating_bar"].includes(type) ? n.slice(0, 1) : n.slice(0, 8);
 }
 export function render(type, o) {
+  const params = { ...(o.params ?? {}) }, has = o.has ?? (() => false), first = o.series?.[0]?.name;
+  // One bar per week or school without own columns for the range: from the lowest to the highest value.
+  if (type === "floating_bar" && params.per && !(params.low && params.high) && has(`${first}_min`)) Object.assign(params, { low: `${first}_min`, high: `${first}_max` });
+  AXIS = TEXT_X.has(type) ? null : dateAxis(o.xs ?? []);
+  OWN = colourMap(params.colours);
+  if (["pie", "doughnut", "polar"].includes(type)) for (const [n, i] of [...OWN]) OWN.set(lab(n), i);
+  START = params.axis_start ?? "";
+  try {
+    const xs = AXIS ? AXIS.nums : o.xs;
+    if (!TEXT_X.has(type) && !AXIS && xs?.some((v) => typeof v === "string" && v !== "")) return { svg: "", legend: "", text: TEXT_ON_AXIS };
+    const r = draw(type, { ...o, xs, params });
+    return params.legend === "hide" ? { ...r, legend: "" } : r;
+  } finally { AXIS = null; OWN = new Map(); START = ""; }
+}
+function draw(type, o) {
   const p = { ...o, params: o.params ?? {}, has: o.has ?? (() => false), col: o.col ?? (() => []) };
   const none = (text) => ({ svg: "", text, legend: "" });
   if (!p.series.length && type !== "floating_bar") return none("No columns to show.");

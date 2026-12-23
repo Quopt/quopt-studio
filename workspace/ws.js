@@ -38,6 +38,9 @@ import { createPool } from "../editor/pool.js";
 import { latestDefs, findDef, addStep, removeStep, moveStep, defaultParams, uniqueId, renameStep } from "../editor/model.js";
 import { explainPipeline, contributionStep, predictionStep, spreadStep, SPREAD_MODULES, scenarioSpread, toolTable, importanceText } from "./explain-tools.js";
 import { stepProblems, paramFields, readParams } from "./step-check.js";
+import { layout, GOALS, goalOf, chartSlots, chartGroups, chartStart, human, nameOf, needed, isEmpty } from "./step-options.js";
+import { formHTML, readForm, valueText, keepUntouched } from "./step-form.js";
+import { rememberColumns, columnsOfRef, inputsOf, choicesFor, upstream } from "./step-columns.js";
 import { loadStepTypes, retrying, notLoadedText, ALL_TYPES } from "./step-types.js";
 import { mdToHTML, mdSections } from "./markdown.js";
 import { datasetOfStep, pipelineRows, groupedRows, rowIds, groupState, dataReads, workerCount, compact, stepLabel, readsFrom, MB_PER_WORKER, MAX_PER_ROW } from "./layout.js";
@@ -363,6 +366,7 @@ async function restoreResults() {
     if (!v.results?.[k] || !Object.keys(st).every((id) => ids.has(id))) continue; // the pipeline changed since
     if (!S.edited && v.pipelines && v.pipelines[k] !== pipelineText(k)) continue; // the file was repaired since
     S.results[k] = v.results[k];
+    learnColumns(k, stripPriv(wf), v.results[k]);
     S.stepState[k] = st;
   }
   if (!S.edited && (S.results.model || S.results.analysis)) { // the versions of the data these results were made with
@@ -405,6 +409,7 @@ function openModelText(text, source, baseDir = "", quiet = false, edited = false
   if (S.keepClaim) S.keepClaim = false;
   else { S.readOnly = false; S.claimReady = tabClaim.claim(source).then((r) => setReadOnly(!r.mine, "open")); }
   S.results = { model: null, analysis: null }; S.stepState = { model: {}, analysis: {} };
+  S.colMem = {}; S.preview = null; S.previewError = null;
   S.sel = { model: model.pipeline.steps.at(-1)?.id ?? null, analysis: model.analyses[0].pipeline.steps.at(-1)?.id ?? null };
   if (!S.booting) { // reset moment: the notebook starts again from the model's base notebook (owner, 2026-12-17)
     try { localStorage.removeItem(nbKey()); } catch { /* */ }
@@ -1808,7 +1813,7 @@ function yearNow(obj, x, xs) {
 async function seriesStory(obj, q = "") {
   const ch = chartSeries(obj), v = obj.variable ?? obj.variables?.[0] ?? ch?.cols[0];
   if (!ch || !v || obj.view || Charts.TEXT_X.has(ch.type) || ch.type === "scatter" || ch.type === "bubble") return null;
-  const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels });
+  const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels }, ch.params?.names);
   if (!cd.names.includes(v) || !cd.xs.every((x) => typeof x === "number" && Number.isFinite(x))) return null;
   const { kind, origin } = whySources({ ...obj, variable: v }), xs = cd.xs, ys = cd.col(v);
   const dataOf = (n) => { const o = whySources({ ...obj, id: obj.id, variable: n }).origin; return o ? sourcesOfStep(o, wfOf(kind).steps) : []; };
@@ -1979,7 +1984,7 @@ function chartRunFacts(obj) {
   }
   const ch = chartSeries(obj);
   if (!ch) return { text: `There is no run with ${obj.label} yet. Run the model first.`, notes: [], tables: {} };
-  const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels });
+  const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels }, ch.params?.names);
   const names = obj.variables?.length ? obj.variables.filter((n) => cd.names.includes(n)) : [obj.variable ?? ch.cols[0]];
   const about = ch.title ? [`The chart “${ch.title}” shows ${names.map((n) => cd.title(n)).join(", ")} against ${ch.x}.`] : [];
   const one = names.length === 1, titleOf = (n) => (one ? obj.label || cd.title(n) : cd.title(n));
@@ -3854,14 +3859,15 @@ function setChartType(type, step = null, extra = {}) {
   if (!st) { log("INFO", "chart", step ? `There is no chart step ${step}.` : "This model has no chart step; add one with + in the pipeline."); return { ok: false, error: "no chart step" }; }
   if (!Charts.TYPES.includes(type)) return { ok: false, error: `type must be one of ${Charts.TYPES.join(", ")}` };
   const xType = S.results.model?.tables?.[`${st.id}.series`]?.schema?.[0]?.type;
-  if (!Charts.TEXT_X.has(type) && xType === "string") {
+  const xText = xType === "string" && !Charts.dateAxis((S.results.model.tables[`${st.id}.series`].rows ?? []).map((r) => r[0]));
+  if (!Charts.TEXT_X.has(type) && xText) {
     const fit = [...Charts.TEXT_X].join(", ");
     log("WARN", "chart", `'${st.params?.x}' on the x axis is text (names, categories), so a ${type} chart does not fit: it needs numbers on the x axis. With text on the x axis: ${fit}. Change x in the chart step first.`, st.id);
     location.hash = "#log";
     return { ok: false, error: `x is text; fits: ${fit}` };
   }
   snapshot("model");
-  const keep = Object.fromEntries(Object.entries(extra ?? {}).filter(([k]) => ["y2", "bars", "low", "high", "size", "total", "primary"].includes(k)));
+  const keep = Object.fromEntries(Object.entries(extra ?? {}).filter(([k]) => ["y2", "bars", "low", "high", "size", "total", "primary", "x", "per", "calc", "title", ...LOOK_KEYS].includes(k)));
   st.params = { ...(st.params ?? {}), ...keep, type };
   S.dirty = true; remember();
   log("INFO", "chart", `chart '${st.id}' now draws ${Charts.TYPE_NAMES[type]}`, st.id);
@@ -4029,7 +4035,7 @@ function seriesText(title, pts) {
   const f = pts[0], l = pts.at(-1);
   let hi = f, lo = f;
   for (const p of pts) { if (p[1] > hi[1]) hi = p; if (p[1] < lo[1]) lo = p; }
-  const span = Math.abs(hi[1] - lo[1]) || 1, v = (p) => `${compactVal(p[1])} in ${fmtX(p[0])}`;
+  const span = Math.abs(hi[1] - lo[1]) || 1, v = (p) => `${compactVal(p[1])} ${Charts.onOrIn(fmtX(p[0]))}`;
   const inner = (p) => p !== f && p !== l;
   const peak = inner(hi) && hi[1] - Math.max(f[1], l[1]) > 0.05 * span, trough = inner(lo) && Math.min(f[1], l[1]) - lo[1] > 0.05 * span;
   const move = (a, b) => (b[1] > a[1] + 0.02 * span ? "rises" : b[1] < a[1] - 0.02 * span ? "falls" : "stays level");
@@ -4144,7 +4150,7 @@ function findEvents(cell) {
     // a turning point needs an x that runs on (time, a year): not months as text, nor parts of a whole
     const ct = ch.type ?? ch.params?.type;
     if (Charts.TEXT_X.has(ct) || ct === "scatter" || ct === "bubble" || !(ch.rows ?? []).every((r) => Number.isFinite(Number(r[0])))) continue;
-    const cd = chartData({ columns: [ch.x, ...ch.cols], rows: ch.rows }, { rows: ch.labels });
+    const cd = chartData({ columns: [ch.x, ...ch.cols], rows: ch.rows }, { rows: ch.labels }, ch.params?.names);
     for (const v of ch.cols) {
       const pts = cd.xs.map((x, i) => [x, cd.col(v)[i]]).filter((p) => Number.isFinite(p[1]));
       if (pts.length < 5) continue;
@@ -5050,6 +5056,8 @@ async function runPipeline(kind, { into = null } = {}) {
   } else {
     wf.steps.forEach((s) => (st[s.id] = reply.from_cache ? "cache" : "done"));
     S.results[kind] = reply;
+    S.preview = null; S.previewError = null;
+    learnColumns(kind, JSON.parse(srcWf), reply);
     for (const s of reply.report?.steps ?? []) {
       if (s.info?.checkpoint === "hit") st[s.id] = "cache";
       log("INFO", "step", `${s.module} ${s.version} · ${fmtNum(s.rows_in ?? null)} → ${fmtNum(s.rows_out ?? null)} rows · ${(s.seconds ?? 0).toFixed(2)} s${s.info?.checkpoint === "hit" ? " · cache" : ""}`, s.id);
@@ -5615,38 +5623,33 @@ function addChosen(kind, modId) {
       keys.forEach((k) => (nx.inputs[k] = `${step.id}.${def.outputs[0].name}`));
     }
   }
+  // A new chart draws at once: what stands along the bottom and what goes up are filled in from the columns.
+  if (def.id === "viz.chart") { const st = chartStart(choicesFor(step, colCtx(kind)).columns); if (st) step.params = { ...(step.params ?? {}), ...st }; }
   S.pending = null;
   S.sel[kind] = step.id;
   afterEdit(kind);
+  previewSoon(kind, step.id);
 }
 
-// Which earlier result each input reads: a choice per input (data.join has two).
-function inputPicks(wf, s, def) {
+// Which earlier result each input reads: a choice per input (data.join has two), to click.
+function inputPickHTML(kind, wf, s, def, more = false) {
   const ins = def?.inputs ?? Object.keys(s.inputs ?? {}).map((name) => ({ name, type: "dataset" }));
-  if (!ins.length) return "—";
-  const before = wf.steps.slice(0, wf.steps.indexOf(s));
-  return ins.map((inp) => {
-    const opts = before.flatMap((b) => (findDef(S.defs, b.module, b.version)?.outputs ?? [{ name: "data", type: "dataset" }])
-      .filter((o) => o.type === inp.type).map((o) => `${b.id}.${o.name}`));
-    const cur = s.inputs?.[inp.name] ?? "";
-    if (opts.length <= 1 && ins.length === 1) return `${esc(inp.name)} ← ${esc(cur || "—")}`;
-    return `<label class="inpick">${esc(inp.name)} ← <select data-inp="${esc(inp.name)}">${inp.optional || !cur ? `<option value="">—</option>` : ""}${opts.map((o) => `<option${o === cur ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
-  }).join("<br>");
+  if (!ins.length) return "";
+  const before = wf.steps.slice(0, wf.steps.indexOf(s)), stepOf = (ref) => before.find((b) => b.id === String(ref).split(".")[0]);
+  const say = (ref) => { const b = stepOf(ref), outs = b ? findDef(S.defs, b.module, b.version)?.outputs ?? [] : []; return `${b ? stepLabel(b) : ref}${outs.length > 1 ? `: ${human(String(ref).slice(String(ref).indexOf(".") + 1))}` : ""}`; };
+  const extra = ins.filter((i) => i.optional && !s.inputs?.[i.name]), one = (inp) => {
+    const opts = before.flatMap((b) => (findDef(S.defs, b.module, b.version)?.outputs ?? [{ name: "data", type: "dataset" }]).filter((o) => o.type === inp.type).map((o) => `${b.id}.${o.name}`));
+    const cur = s.inputs?.[inp.name] ?? "", name = ins.length - extra.length === 1 && !inp.optional ? "Works with" : human(inp.name), none = inp.optional || !cur;
+    const all = [...(none ? [""] : []), ...opts, ...(cur && !opts.includes(cur) ? [cur] : [])], text = (o) => (o === "" ? "None" : say(o));
+    if (all.length <= 1 && !inp.optional) return `<div class="inline"><span class="flab">${esc(name)}</span> <b title="${esc(cur)}">${esc(cur ? say(cur) : "—")}</b></div>`;
+    return `<div class="pfield"><label class="flab" title="${esc(inp.description ?? "")}">${esc(name)}${inp.optional ? ` <span class="small muted">(not required)</span>` : ""}
+      <select data-inp="${esc(inp.name)}">${all.map((o) => `<option value="${esc(o)}"${o === cur ? " selected" : ""}>${esc(text(o))}</option>`).join("")}</select></label></div>`;
+  };
+  if (more) return `${extra.length ? `<details class="fgroup" data-open="#extra"${S.formOpen?.has(`${kind}:${s.id}:#extra`) ? " open" : ""}><summary><b>Extra ${extra.length === 1 ? "table" : "tables"}</b><span class="small muted">not required</span></summary><div class="fgbody ins">${extra.map(one).join("")}</div></details>` : ""}`;
+  return `<div class="ins">${ins.filter((i) => !extra.includes(i)).map(one).join("")}</div>`;
 }
-// Column names this step can choose from: those of the steps it reads (from the
-// last run), else of its dataset as the model file describes it.
-function columnsFor(kind, s) {
-  const res = S.results[kind], names = new Set();
-  const cn = (c) => (typeof c === "string" ? c : c?.name);
-  for (const ref of Object.values(s.inputs ?? {})) {
-    if (typeof ref !== "string") continue;
-    const t = res?.tables?.[ref], sm = res?.samples?.[ref.split(".")[0]];
-    (t ? t.schema.map((f) => f.name) : sm?.columns ?? []).forEach((c) => names.add(c));
-  }
-  const d = s.params?.data && S.model?.data?.[s.params.data];
-  if (d) (d.columns ?? []).map(cn).filter(Boolean).forEach((c) => names.add(c));
-  return [...names];
-}
+// Column names this step can choose from (step-columns.js): known before a run where the settings tell.
+const columnsFor = (kind, s) => choicesFor(s, colCtx(kind)).columns.map((c) => c.name);
 // One form control per parameter (step-check.js paramFields).
 // ------------------------------------------------------------ code steps (ADR-0013, A19)
 // The person approves the code of a code.python step on this computer; the
@@ -5681,56 +5684,220 @@ function codeApprovalHTML(s, pre) {
     <p class="small">${yes ? "This exact code runs when the pipeline runs. Any change to it needs a new approval." : "Code steps run only after you have read the code and approved it here. A model file cannot approve its own code, and an assistant cannot approve it for you."}</p>
     ${code.trim() ? `<button id="${pre}btn-approve">${yes ? "Withdraw approval" : "Approve code"}</button>` : `<span class="small muted">Write the code first, then press Apply.</span>`}</div>`;
 }
-function fieldHTML(f, i, pre = "") {
-  const id = `${pre}pf-${i}`, req = f.required ? ` <span class="req" title="Required">*</span>` : "";
-  const help = f.help ? `<div class="help small muted">${esc(f.help)}</div>` : "";
-  const lab = `<label for="${id}">${esc(f.label)}${req}</label>`;
-  let ctl;
-  if (f.kind === "data") {
-    ctl = `<select id="${id}" data-pf="${esc(f.key)}"${f.missing ? ` class="bad" aria-invalid="true"` : ""}>${f.missing ? `<option value="${esc(f.value)}" selected>${esc(f.value)} (missing)</option>` : ""}${f.value ? "" : `<option value="" selected>—</option>`}${f.options.map((o) => `<option${o === f.value ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
-  } else if (f.kind === "enum") {
-    ctl = `<select id="${id}" data-pf="${esc(f.key)}">${f.options.map((o) => `<option${o === "" ? ` value=""` : ""}${String(o) === String(f.value) ? " selected" : ""}>${o === "" ? "automatic" : esc(String(o))}</option>`).join("")}</select>`;
-  } else if (f.kind === "bool") {
-    return `<div class="pfield pbool"><label><input type="checkbox" id="${id}" data-pf="${esc(f.key)}"${f.value ? " checked" : ""}> ${esc(f.label)}</label>${help}<div class="perr small" data-err="${esc(f.key)}"></div></div>`;
-  } else if (f.kind === "number") {
-    ctl = `<input id="${id}" data-pf="${esc(f.key)}" inputmode="decimal" value="${f.value === null || f.value === undefined ? "" : esc(String(f.value))}" placeholder="${f.default !== undefined && f.default !== null ? `default ${esc(String(f.default))}` : ""}">`;
-  } else if (f.kind === "columns" && f.options.length) {
-    const extra = f.value.filter((v) => !f.options.includes(v));
-    ctl = `<div class="pcols" id="${id}" data-pf="${esc(f.key)}" data-kind="columns" role="group" aria-label="${esc(f.label)}">${[...f.options, ...extra].map((o) => `<label><input type="checkbox" value="${esc(o)}"${f.value.includes(o) ? " checked" : ""}> ${esc(o)}</label>`).join("")}</div>`;
-  } else if (f.kind === "columns") {
-    ctl = `<input id="${id}" data-pf="${esc(f.key)}" value="${esc(f.value.join(", "))}" placeholder="names, separated by commas">`;
-  } else if (f.kind === "rows") {
-    const cell = (sf, v, j) => {
-      const a = `data-sub="${esc(sf.key)}" aria-label="${esc(sf.label)}"`;
-      if (sf.kind === "bool") return `<input type="checkbox" ${a}${(v ?? sf.default ?? false) ? " checked" : ""}>`;
-      if (sf.kind === "enum") return `<select ${a}>${sf.required || sf.default === undefined ? `<option value=""${v === undefined ? " selected" : ""}>—</option>` : ""}${sf.options.map((o) => `<option${String(o) === String(v ?? sf.default ?? "") ? " selected" : ""}>${esc(String(o))}</option>`).join("")}</select>`;
-      const val = v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
-      return `<input ${a} value="${esc(val)}"${sf.options?.length ? ` list="${id}-l${j}"` : ""}${sf.kind === "number" ? ` inputmode="decimal"` : ""}>`;
-    };
-    const row = (o = {}) => `<tr data-row>${f.subs.map((sf, j) => `<td>${cell(sf, o[sf.key], j)}</td>`).join("")}<td><button type="button" class="rowdel" data-rowdel title="Remove this row" aria-label="Remove this row">×</button></td></tr>`;
-    const lists = f.subs.map((sf, j) => (sf.options?.length && sf.kind === "text" ? `<datalist id="${id}-l${j}">${sf.options.map((o) => `<option value="${esc(o)}">`).join("")}</datalist>` : "")).join("");
-    const subHelp = f.subs.filter((sf) => sf.help).map((sf) => `<b>${esc(sf.label)}</b>: ${esc(sf.help)}`).join(" ");
-    ctl = `<div class="prows" id="${id}" data-pf="${esc(f.key)}" data-kind="rows" role="group" aria-label="${esc(f.label)}"><table><thead><tr>${f.subs.map((sf) => `<th scope="col">${esc(sf.label)}${sf.required ? " *" : ""}</th>`).join("")}<th><span class="sr-only">Remove</span></th></tr></thead>
-      <tbody>${(f.value.length ? f.value : [{}]).map(row).join("")}</tbody></table><template>${row()}</template>${lists}<button type="button" class="small" data-rowadd>+ Add row</button>${subHelp ? `<div class="help small muted">${subHelp}</div>` : ""}</div>`;
-  } else if (f.kind === "text" && f.expr) {
-    ctl = `<textarea class="mono expr" id="${id}" data-pf="${esc(f.key)}" spellcheck="false" rows="${f.code ? 14 : 2}">${esc(f.value)}</textarea>`;
-  } else if (f.kind === "text") {
-    ctl = `<input id="${id}" data-pf="${esc(f.key)}" value="${esc(f.value)}"${f.options.length ? ` list="${id}-l"` : ""} placeholder="${f.default ? `default ${esc(String(f.default))}` : ""}">${f.options.length ? `<datalist id="${id}-l">${f.options.map((o) => `<option value="${esc(o)}">`).join("")}</datalist>` : ""}`;
-  } else {
-    ctl = `<textarea class="mono" id="${id}" data-pf="${esc(f.key)}" spellcheck="false" rows="3">${f.value === undefined ? "" : esc(JSON.stringify(f.value, null, 2))}</textarea>`;
-  }
-  return `<div class="pfield">${lab}${ctl}${help}<div class="perr small" data-err="${esc(f.key)}"></div></div>`;
+// ------------------------------------------------------------ the form of a step (owner, 2026-12-23)
+// The controls are in step-form.js, the names and the order in step-options.js. A click is saved
+// at once and the form is drawn again, so what depends on it (the columns, the chart) follows;
+// S.formOpen keeps which parts are open.
+const formKey = (kind, s) => `${kind}:${s.id}:`;
+const formOpen = (kind, s, key) => (S.formOpen ??= new Set()).has(formKey(kind, s) + key);
+function formCtx(kind, s, pre) {
+  const c = choicesFor(s, colCtx(kind));
+  return { pre, columns: c.columns, known: c.known, how: c.how, canPeek: Object.keys(s.inputs ?? {}).length > 0, isOpen: (key) => formOpen(kind, s, key) };
 }
-function readForm(box) {
-  const raw = {};
-  box.querySelectorAll("[data-pf]").forEach((el) => {
-    const k = el.dataset.pf;
-    if (el.dataset.kind === "columns") raw[k] = [...el.querySelectorAll("input:checked")].map((x) => x.value);
-    else if (el.dataset.kind === "rows") raw[k] = [...el.querySelectorAll("tbody tr[data-row]")].map((tr) => Object.fromEntries([...tr.querySelectorAll("[data-sub]")].map((x) => [x.dataset.sub, x.type === "checkbox" ? x.checked : x.value])));
-    else if (el.type === "checkbox") raw[k] = el.checked;
-    else raw[k] = el.value;
-  });
-  return raw;
+const TYPE_ICON = { line: "M3 22 L16 10 L28 17 L40 6 L53 12", lines: "M3 22 L16 12 L28 18 L40 8 L53 13 M3 10 L16 17 L28 7 L40 16 L53 22", area: "M3 25 V18 L16 8 L30 15 L53 5 V25 Z", band: "M3 12 L20 4 L36 9 L53 3 V17 L36 22 L20 18 L3 25 Z", step: "M3 22 H16 V10 H30 V16 H42 V6 H53", stacked_area: "M3 25 V18 L28 12 L53 16 V25 Z M3 18 V10 L28 3 L53 8 V16",
+  column: "M8 25 V14 M22 25 V5 M36 25 V10 M50 25 V18", bar: "M4 4 H40 M4 11 H52 M4 18 H28 M4 25 H16", combo: "M8 25 V17 M22 25 V12 M36 25 V15 M50 25 V19 M4 10 L22 4 L36 7 L53 3", stacked_bar: "M7 25 V4 H17 V25 Z M7 15 H17 M33 25 V9 H43 V25 Z M33 18 H43", floating_bar: "M8 20 V10 M22 16 V4 M36 22 V9 M50 25 V15", waterfall: "M7 25 V18 M20 18 V11 M33 11 V4 M49 25 V4", pyramid: "M25 5 H14 M25 14 H4 M25 23 H10 M31 5 H40 M31 14 H52 M31 23 H46",
+  radar: "M28 3 L45 12 L38 25 L18 25 L11 12 Z M28 9 L37 14 L33 21 L21 22 L18 13 Z", heatmap: "M5 4 H19 V13 H5 Z M21 4 H35 V13 H21 Z M37 4 H51 V13 H37 Z M5 16 H19 V25 H5 Z M21 16 H35 V25 H21 Z M37 16 H51 V25 H37 Z", pie: "M28 14 L28 3 A11 11 0 1 1 17.5 17 Z", doughnut: "M28 3 A11 11 0 1 1 27.9 3 Z M28 9 A5 5 0 1 1 27.9 9 Z", polar: "M28 14 L28 3 A11 11 0 0 1 39 14 Z M28 14 H35 A7 7 0 0 1 28 21 Z M28 14 V23 A9 9 0 0 1 19 14 Z",
+  scatter: "M8 22 h.1 M17 17 h.1 M25 19 h.1 M32 11 h.1 M41 13 h.1 M49 5 h.1", bubble: "M8 20 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 M23 13 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 M43 7 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0", histogram: "M8 25 V20 M18 25 V12 M28 25 V4 M38 25 V10 M48 25 V19", box: "M4 14 H16 M40 14 H52 M16 5 H40 V23 H16 Z M27 5 V23", density: "M3 25 C18 25 18 4 28 4 C38 4 38 25 53 25", qq: "M4 25 L52 3 M10 24 h.1 M20 17 h.1 M29 14 h.1 M38 9 h.1 M46 4 h.1" };
+function goalHTML(s, type) {
+  const g = goalOf(s.module, type), t = g.types.find(([x]) => x === type);
+  return `<div class="pfield"><div class="fhead"><span class="flab">What do you want to show?</span></div><div class="goals" role="radiogroup" aria-label="What do you want to show?">${GOALS.map((x) => `<button type="button" role="radio" aria-checked="${x === g}" class="goal${x === g ? " on" : ""}" data-goal="${x.id}"><b>${esc(x.title)}</b><span class="small muted">${esc(x.text)}</span></button>`).join("")}</div></div>
+    <div class="pfield"><div class="fhead"><span class="flab">Chart type</span></div><div class="types" role="radiogroup" aria-label="Chart type">${g.types.map(([id, label, why]) => `<button type="button" role="radio" aria-checked="${id === type}" class="ctype${id === type ? " on" : ""}" data-ctype="${id}" title="${esc(why)}"><svg viewBox="0 0 56 28" aria-hidden="true"><path d="${TYPE_ICON[id]}"/></svg><span>${esc(label)}</span></button>`).join("")}</div>
+    <div class="help small muted">${esc(t?.[2] ?? "")}</div><input type="hidden" data-pf="type" value="${esc(type)}"></div>`;
+}
+// The names or colours of what the chart shows: its columns, or the parts of a pie.
+function shownItems(kind, s, type) {
+  if (!["pie", "doughnut", "polar"].includes(type)) return s.params?.primary ?? [];
+  const t = resultOf(kind, `${s.id}.series`);
+  return t ? [...new Set(t.rows.map((r) => String(r[0] ?? "")))].filter(Boolean).slice(0, 7) : [];
+}
+function chartFormHTML(kind, s, def, fields, ctx) {
+  const type = s.params?.type ?? "line", per = s.params?.per ?? "", byKey = new Map(fields.map((f) => [f.key, f])), used = new Set(["type"]);
+  const xcol = ctx.columns.find((c) => c.name === (s.params?.x ?? "time")), titles = Object.fromEntries((s.params?.names ?? []).map((n) => [n.column, n.name]));
+  const known = (n) => !ctx.columns.length || ctx.columns.some((c) => c.name === n);
+  const place = (key, own = {}) => {
+    const f = byKey.get(key);
+    if (!f || used.has(key)) return null;
+    used.add(key);
+    const x = { ...f, name: nameOf(def, key), holds: ["x", "low", "high", "size"].includes(key) ? "column" : ["primary", "y2", "bars"].includes(key) ? "columns" : "", ...own };
+    if (key === "x") { x.must = true; if (!known(f.value || "time")) x.default = undefined; if (!f.value && !xcol) x.value = ""; }
+    if (key === "primary") x.must = true;
+    if (key === "per") { const date = xcol?.type === "date" || (xcol?.type === "number" && /^\d{8}$/.test(String(xcol.ex))); x.none = "Every row"; x.optNames = { value: `Each ${(xcol?.name ?? "value").replace(/_/g, " ")}` }; if (xcol?.type && !date) x.options = x.options.filter((o) => ["", "value", per].includes(o)); }
+    if (key === "calc") { x.options = x.options.filter((o) => o !== ""); x.value = f.value || "mean"; x.optNames = { mean: "Average", sum: "Total", min: "Lowest", max: "Highest", median: "Middle value", count: "How many" }; }
+    if ((key === "low" || key === "high") && per) x.none = key === "low" ? "Lowest value" : "Highest value";
+    if ((key === "low" || key === "high") && !per && type === "floating_bar") x.must = true;
+    if (key === "axis_start") x.optNames = { zero: "Zero", data: "The lowest value" };
+    if (key === "legend") x.none = "Automatic";
+    if (key === "chart_size") x.optNames = { full: "Full width" };
+    if (key === "y2" || key === "bars") { x.only = s.params?.primary ?? []; x.none = key === "bars" ? "The first one" : "None"; }
+    if (key === "names") Object.assign(x, { kind: "looks", looks: "name", items: [...new Set([...(s.params?.primary ?? []), ...(s.params?.y2 ?? [])])] });
+    if (key === "colours") Object.assign(x, { kind: "looks", looks: "colour", items: shownItems(kind, s, type), titles });
+    if (key === "max_points") x.name = "Draw at most this many points";
+    return x;
+  };
+  const main = chartSlots(type, { per }).map(({ key, ...own }) => place(key, own)).filter(Boolean);
+  const groups = chartGroups(type).map((g) => { const fs = g.keys.map((k) => place(k)).filter(Boolean); return { ...g, fields: fs, note: fs.map((f) => (f.kind === "looks" ? (f.value.length ? "Own" : "Automatic") : valueText(f))).join(" · ") }; }).filter((g) => g.fields.length);
+  const rest = fields.filter((f) => !used.has(f.key)).map((f) => place(f.key)).filter(Boolean);
+  if (rest.length) groups.push({ id: "other", title: "For other chart types", fields: rest, note: `${rest.length} not used by this chart` });
+  return goalHTML(s, type) + formHTML(def, { main, groups }, ctx);
+}
+function stepFormHTML(kind, s, def, fields, pre) {
+  const ctx = formCtx(kind, s, pre);
+  if (s.module === "viz.chart") return chartFormHTML(kind, s, def, fields, ctx);
+  if (s.module === "viz.distribution") return goalHTML(s, s.params?.type ?? "histogram") + formHTML(def, layout(def, fields.filter((f) => f.key !== "type")), ctx);
+  return formHTML(def, layout(def, fields), ctx);
+}
+// Settings changed by a button of the form, not by a field.
+function patchParams(kind, s, patch) {
+  snapshot(kind);
+  const before = s.params ?? {}, p = { ...before }, shown = S.results[kind] ?? previewOf(kind, s);
+  for (const [k, v] of Object.entries(patch)) if (v === undefined) delete p[k]; else p[k] = v;
+  s.params = p;
+  if (kind === "model") S.dirty = true;
+  changedParams(kind, s, before, shown);
+}
+// After the settings of a step changed: a chart that only looks different keeps its result.
+function changedParams(kind, s, before, shown) {
+  if (pageOnly(kind, s, before, shown)) { keepShown(kind); return; }
+  afterEdit(kind);
+  previewSoon(kind, s.id);
+}
+// The result (of a run or a preview) still belongs to the step: draw it again.
+function keepShown(kind) {
+  const p = S.preview?.[kind];
+  if (p) p.was = p.text();
+  remember();
+  redrawCharts();
+  drawInspector(kind);
+}
+// Another goal: the chart type that goes with it, and what that needs to draw at once. How
+// values are spread is another step type (viz.distribution); it takes the place of this one.
+function setChartGoal(kind, s, goalId, type = null) {
+  const g = GOALS.find((x) => x.id === goalId), cols = choicesFor(s, colCtx(kind)).columns, p = s.params ?? {}, was = (S.goalType ??= {})[s.id] ??= {};
+  was[goalOf(s.module, p.type ?? "line")?.id] = p.type;
+  const t = type ?? (g.types.some(([x]) => x === was[g.id]) ? was[g.id] : g.types[0][0]);
+  if (g.module !== s.module) {
+    const readers = wfOf(kind).steps.filter((x) => Object.values(x.inputs ?? {}).some((r) => String(r).split(".")[0] === s.id));
+    if (readers.length) { toast(`Another step reads the result of this one (${readers.map((x) => stepLabel(x)).join(", ")}). Add a new step for this chart instead.`); return { ok: false, error: "another step reads this one" }; }
+    const def = S.latest.find((d) => d.id === g.module), kept = (S.chartKept ??= {})[s.id], start = chartStart(cols);
+    snapshot(kind);
+    const size = p.chart_size ? { chart_size: p.chart_size } : {};
+    S.chartKept[s.id] = { module: s.module, params: p, column: p.column ?? p.primary?.[0] };
+    s.params = g.module === "viz.distribution" ? { column: p.primary?.[0] ?? start?.primary?.[0] ?? "", type: t, ...size }
+      : { ...(kept?.module === "viz.chart" ? kept.params : { ...start, ...(p.column ? { primary: [p.column] } : {}) }), type: t, ...size };
+    s.module = def.id; s.version = def.version;
+    s.inputs = { data: Object.values(s.inputs ?? {})[0] };
+    if (kind === "model") S.dirty = true;
+    afterEdit(kind); previewSoon(kind, s.id);
+    return { ok: true, type: t };
+  }
+  if (s.module === "viz.distribution") { patchParams(kind, s, { type: t }); return { ok: true, type: t }; }
+  patchParams(kind, s, { type: t, ...chartFit(t, p, cols) });
+  return { ok: true, type: t };
+}
+// The settings a chart type needs to draw at once, as far as they are not there yet.
+function chartFit(t, p, cols) {
+  const g = goalOf("viz.chart", t).id, x = cols.find((c) => c.name === (p.x ?? "time")), plain = (n) => /^(id|lat|lon|latitude|longitude|year|month|day)$|_id$/i.test(n), nums = cols.filter((c) => c.type === "number" && c.name !== (p.x ?? "time")).map((c) => c.name).sort((a, b) => plain(a) - plain(b)), out = {};
+  const shown = p.primary ?? [], more = nums.filter((n) => !shown.includes(n));
+  if ((g === "groups" || g === "parts") && !p.per && x) Object.assign(out, { per: x.type === "date" ? "month" : "value", calc: p.calc ?? "sum" });
+  if (g === "time") {
+    if (p.per === "value") Object.assign(out, { per: undefined, calc: undefined });
+    const d = cols.find((c) => c.type === "date");
+    if (x?.type === "text" && d) out.x = d.name;
+    if (t === "band" && !p.low && !(out.per ?? p.per) && (x?.type === "date" || out.x)) out.per = "month";
+  }
+  if (g === "pair") {
+    Object.assign(out, { per: undefined, calc: undefined });
+    if (x && x.type === "text") { const n = more[0]; if (n) out.x = n; }
+  }
+  if (!shown.length && nums.length) out.primary = nums.slice(0, 1);
+  const now = out.primary ?? shown;
+  if (t === "pyramid" && now.length !== 2 && nums.length > 1) out.primary = [...now, ...nums.filter((n) => !now.includes(n))].slice(0, 2);
+  if (["combo", "stacked_bar", "stacked_area", "radar", "heatmap", "lines"].includes(t) && now.length < 2 && more.length) out.primary = [...now, ...more.filter((n) => !now.includes(n))].slice(0, 2);
+  if (t === "bubble" && !p.size) { const z = nums.find((n) => !now.includes(n) && n !== out.x); if (z) out.size = z; }
+  return out;
+}
+// Whether a change of settings only changes what the page draws, not the figures (owner,
+// 2026-12-22 for the size; 2026-12-23 for the looks and the type of a chart).
+function pageOnly(kind, s, before, reply = S.results[kind]) {
+  const def = findDef(S.defs, s.module, s.version), same = (skip) => { const t = (p) => JSON.stringify(Object.entries({ ...Object.fromEntries(Object.entries(def?.params?.properties ?? {}).filter(([, x]) => x.default !== undefined).map(([k, x]) => [k, x.default])), ...p, calc: p.per ? p.calc ?? "mean" : undefined }).filter(([k, v]) => v !== undefined && !skip.includes(k)).sort(([a], [b]) => (a < b ? -1 : 1))); return t(before) === t(s.params ?? {}); };
+  if (!SIZED.includes(s.module) || !reply) return false;
+  if (same(["chart_size"])) return true;
+  if (s.module !== "viz.chart") return false;
+  if (same(["chart_size", "title", ...LOOK_KEYS])) return true;
+  if (!same(["chart_size", "title", ...LOOK_KEYS, "type", "primary", "y2", "bars", "low", "high", "size", "total"])) return false;
+  const t = reply.tables?.[`${s.id}.series`], a = before.type ?? "line", b = s.params?.type ?? "line", wide = (x) => x === "band" || x === "floating_bar";
+  if (!t || (s.params?.per && (wide(a) || wide(b)))) return false; // the lowest and highest per point come from the step
+  if (Charts.TEXT_X.has(b)) return Charts.TEXT_X.has(a) || t.schema[0].type !== "string";
+  if (t.schema[0].type !== "string") return true;
+  const d = Charts.dateAxis(t.rows.map((r) => r[0])); // a time axis needs the rows in order; the step sorts them
+  return !!d && d.nums.every((v, i) => v !== null && (!i || v >= d.nums[i - 1]));
+}
+const resultOf = (kind, ref) => (S.results[kind] ?? S.preview?.[kind]?.reply)?.tables?.[ref] ?? null;
+
+// ------------------------------------------------------------ the columns before a run, and a chart without pressing Run
+// What earlier runs gave, per result (step-columns.js); it stays when a step is changed.
+const colMem = (kind) => ((S.colMem ??= {})[kind] ??= {});
+const colCtx = (kind) => ({ wf: wfOf(kind), model: S.model, defs: S.defs, mem: colMem(kind) });
+const learnColumns = (kind, wf, reply) => { if (wf && reply && !reply.errors) rememberColumns(colMem(kind), wf, reply, S.defs); };
+// Run a few steps apart, without a cell in the notebook: the steps above a step (to know its
+// columns), or those and the step itself (a preview of a chart).
+async function runPart(kind, steps, label) {
+  const src = JSON.parse(JSON.stringify(stripPriv(wfOf(kind)))), ids = new Set(steps.map((x) => x.id));
+  src.steps = src.steps.filter((x) => ids.has(x.id));
+  await refreshCodeApprovals();
+  const wf = runnable(src, S.model, S.baseDir);
+  delete wf.__defs;
+  const pool = await ensurePool(), prep = await prepareRun(wf, { quiet: true });
+  const reply = await pool.runWorkflow(JSON.stringify(wf), { label, files: prep.files });
+  learnColumns(kind, src, reply);
+  return reply;
+}
+async function peekColumns(kind, s) {
+  const above = upstream(wfOf(kind), s.id), probs = problemsOf(kind);
+  const bad = above.find((x) => probs[x.id]);
+  if (bad) return { ok: false, error: `The step “${stepLabel(bad)}” above this one is not ready yet: ${probs[bad.id][0]}` };
+  const reply = await runPart(kind, above, `columns for ${s.id}`).catch((e) => ({ errors: [e.message] }));
+  if (reply.errors) return { ok: false, error: reply.errors[0] };
+  return { ok: true, columns: choicesFor(s, colCtx(kind)).columns };
+}
+// A chart follows its settings by itself when the model is quick to compute (the last run took a
+// few seconds at most, or nothing above the chart computes a simulation) and Python is there.
+let previewTimer = 0;
+function previewSoon(kind, id) {
+  clearTimeout(previewTimer);
+  const s = wfOf(kind)?.steps.find((x) => x.id === id);
+  if (!s || !SIZED.includes(s.module) || !S.pool || S.running || S.readOnly) return;
+  const above = upstream(wfOf(kind), id);
+  if ((S.runSecs?.[kind] ?? 99) > 8 && above.some((x) => /^(sim|opt|ml|world3|code)\./.test(x.module))) return;
+  if (!above.every((x) => columnsOfRef(`${x.id}.${findDef(S.defs, x.module, x.version)?.outputs?.[0]?.name ?? "data"}`, colCtx(kind))?.how)) return;
+  previewTimer = setTimeout(() => previewStep(kind, id), 500);
+}
+async function previewStep(kind, id) {
+  const wf = wfOf(kind), s = wf?.steps.find((x) => x.id === id), probs = problemsOf(kind);
+  if (!s || S.running) return { ok: false, error: "a run is going" };
+  const steps = [...upstream(wf, id), s];
+  const bad = steps.find((x) => probs[x.id]);
+  if (bad) return { ok: false, error: probs[bad.id][0] };
+  const text = () => JSON.stringify(steps.map((x) => [x.id, wfOf(kind)?.steps.find((y) => y.id === x.id)?.params, x.inputs])), was = text();
+  S.previewing = `${kind}:${id}`; paintPreview(kind);
+  const reply = await runPart(kind, steps, `preview of ${id}`).catch((e) => ({ errors: [e.message] }));
+  S.previewing = null;
+  if (text() !== was || S.results[kind]) { paintPreview(kind); return { ok: false, error: "the step changed meanwhile" }; }
+  if (reply.errors) S.previewError = { key: `${kind}:${id}`, text: reply.errors[0] };
+  else { S.previewError = null; (S.preview ??= {})[kind] = { id, was, reply, text }; }
+  if (wfOf(kind)?.steps.some((x) => x.id === id) && S.sel[kind] === id && !$(`i-${kind}`)?.contains(document.activeElement?.closest?.("input:not([type=radio]):not([type=checkbox]),textarea"))) drawInspector(kind);
+  return reply.errors ? { ok: false, error: reply.errors[0] } : { ok: true };
+}
+const previewOf = (kind, s) => { const p = S.preview?.[kind]; return p?.id === s.id && p.text() === p.was ? p.reply : null; };
+function paintPreview(kind) { const el = $(`i-${kind}`)?.querySelector("[data-preview]"); if (el) el.textContent = S.previewing ? "Drawing the chart…" : ""; }
+// What goes in and what comes out (owner, 2026-12-23): the first rows of every table this step reads.
+function inputTables(kind, s) {
+  const ins = inputsOf(s, colCtx(kind));
+  if (!ins.length) return "";
+  return `<details class="fgroup io" data-open="#in"${formOpen(kind, s, "#in") ? " open" : ""}><summary><b>What goes in</b><span class="small muted">${esc(ins.map((i) => { const from = wfOf(kind).steps.find((x) => x.id === i.ref.split(".")[0]); return `${from ? stepLabel(from) : i.ref}${i.num_rows !== null ? `, ${fmt.format(i.num_rows)} rows` : ""}`; }).join(" · "))}</span></summary><div class="fgbody">${ins.map((i) => {
+    const from = wfOf(kind).steps.find((x) => x.id === i.ref.split(".")[0]);
+    return `<div><div class="small"><b>${esc(human(i.input))}</b> from ${esc(from ? stepLabel(from) : i.ref)}${i.how === "earlier" ? ` <span class="muted">(as it was before your last change)</span>` : ""}</div>${i.rows && i.columns ? tableHTML({ columns: i.columns.map((c) => c.name), rows: i.rows.map((r) => r.slice(0, i.columns.length)) }, 5) : i.columns ? `<div class="chips">${i.columns.map((c) => `<span class="chip">${esc(c.name)}</span>`).join("")}</div>` : `<div class="small muted">Not known yet. <button type="button" data-getcols>Show me the columns</button></div>`}</div>`;
+  }).join("")}</div></details>`;
 }
 // One step in the catalogue: its name and what it does, an ✦ to ask the assistant, an ⓘ for the theory.
 function paletteItem(d) {
@@ -5809,7 +5976,7 @@ function drawInspector(kind) {
   const s = wf.steps.find((x) => x.id === S.sel[kind]) ?? wf.steps.at(-1);
   if (!s) { box.innerHTML = `<div class="pad msg-empty">No steps yet. Use + to add one.</div>`; return; }
   S.sel[kind] = s.id;
-  const res = S.results[kind];
+  const res = S.results[kind] ?? previewOf(kind, s);
   let sm = res?.samples?.[s.id];
   const rep = res?.report?.steps?.find((x) => x.id === s.id);
   const def = findDef(S.defs, s.module, s.version);
@@ -5823,24 +5990,35 @@ function drawInspector(kind) {
     outPick = `<span class="seg" id="${pre}out-pick">${outs.map((o) => `<button data-o="${esc(o)}" class="${o === cur ? "on" : ""}">${esc(cap(o))}</button>`).join("")}</span>`;
   }
   const probs = problemsOf(kind)[s.id] ?? [];
+  // What is only still to choose is no mistake: it is said in the names of the form.
+  const missing = probs.filter((m) => /^Parameter “.*” (is required|needs at least one entry)\.$/.test(m)), wrong = probs.filter((m) => !missing.includes(m));
+  const todo = missing.map((m) => nameOf(def, m.match(/“(.*?)”/)[1]));
   const fields = def ? paramFields(def, s.params ?? {}, { datasets: Object.keys(S.model?.data ?? {}), columns: columnsFor(kind, s), usesData: "data" in (s.params ?? {}) }) : [];
+  const panel = `${s.module === "viz.chart" ? `<h3>Charts</h3>${chartPanel(kind, s, res)}` : s.module === "viz.distribution" ? `<h3>Chart</h3>${res?.tables?.[`${s.id}.box`] ? distPanel(s, res.tables) : noChartYet(kind, s)}` : s.module === "viz.map" ? `<h3>Map</h3>${res?.tables?.[`${s.id}.map`] ? mapPanel(s, res.tables) : noChartYet(kind, s)}` : s.module === "out.report" ? `<h3>Report</h3>${reportPanel(kind, s, res)}` : s.module === "out.publish" ? `<h3>Page to publish</h3>${reportPanel(kind, s, res)}<p class="small"><button id="${pre}btn-publish">⇩ Download the page (HTML)</button> <span class="muted">Put the file on a website, or send it round.</span></p>` : s.module === "viz.dashboard" ? `<h3>Dashboard</h3><div class="dash" id="${pre}dash" aria-live="polite">${res?.tables ? "Building the dashboard…" : `<div class="msg-empty">Run the pipeline to build the dashboard.</div>`}</div>` : FILE_STEPS.has(s.module) ? `<h3>File</h3>${exportPanel(kind, s, res)}` : `<h3>Output · statistics + sample</h3>${outPick}${sm && sm.rows.length ? tableHTML(sm, 5) : `<div class="msg-empty">Run the pipeline to see a sample.</div>`}`}`;
   box.innerHTML = `<div class="tabs"><a class="on">Step</a></div><div class="pad">
-    <h4>${probs.length ? `<span class="errsign">!</span>` : ""}${esc(stepLabel(s))}</h4><div class="small">${esc(def?.title || (S.defs.failed?.some((f) => f.id === s.module) ? `${s.module}: not loaded` : "Unknown module"))}${S.pageFile?.[s.module] ? ` <button class="infobtn" data-explain="${esc(s.module)}" title="What this step does and the theory behind it" aria-label="Explanation of ${esc(def?.title || s.module)}">ⓘ</button>` : ""}</div><div class="mono muted small">${esc(s.module)} ${esc(s.version)}${def ? ` · ${esc(def.kind)}` : ""} · id ${esc(s.id)}</div>
-    ${probs.length ? `<div class="probbox" role="alert"><b>What is wrong</b><ul>${probs.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></div>` : ""}
+    <h4>${wrong.length ? `<span class="errsign">!</span>` : ""}${esc(stepLabel(s))}</h4><div class="small">${esc(def?.title || (S.defs.failed?.some((f) => f.id === s.module) ? `${s.module}: not loaded` : "Unknown module"))}${S.pageFile?.[s.module] ? ` <button class="infobtn" data-explain="${esc(s.module)}" title="What this step does and the theory behind it" aria-label="Explanation of ${esc(def?.title || s.module)}">ⓘ</button>` : ""}</div>
+    ${todo.length ? `<div class="todobox small" role="status"><b>Still to choose:</b> ${esc(todo.join(", "))}</div>` : ""}
+    ${wrong.length ? `<div class="probbox" role="alert"><b>What is wrong</b><ul>${wrong.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></div>` : ""}
+    ${inputPickHTML(kind, wf, s, def)}
+    ${SIZED.includes(s.module) ? panel : ""}
+    ${fields.length ? `<div class="pform" id="${pre}pform">${stepFormHTML(kind, s, def, fields, pre)}</div>` : `<p class="small muted">${def ? "This step needs no settings." : `${S.defs.failed?.some((f) => f.id === s.module) ? "This step type is not loaded" : "Unknown module"}: edit the parameters as JSON.`}</p>`}
+    <div class="row small"><button id="${pre}btn-apply">Apply</button><span id="${pre}apply-msg" class="small" role="status">${esc(S.applied === s ? "Saved in the model." : "")}</span></div>
+    ${CODE_MODULES.has(s.module) ? codeApprovalHTML(s, pre) : ""}
+    ${SIZED.includes(s.module) ? "" : panel}
+    ${inputPickHTML(kind, wf, s, def, true)}
+    ${inputTables(kind, s)}
+    ${dataPanel(s)}
+    <details class="fgroup" data-open="#about"${formOpen(kind, s, "#about") ? " open" : ""}><summary><b>Name and details of this step</b><span class="small muted">${esc(s.id)}${rep ? ` · ${rep.seconds.toFixed(3)} s` : ""}</span></summary><div class="fgbody">
+    <div class="mono muted small">${esc(s.module)} ${esc(s.version)}${def ? ` · ${esc(def.kind)}` : ""}</div>
     <dl class="kv">
       <dt><label for="${pre}in-title">Name</label></dt><dd><input id="${pre}in-title" value="${esc(s.title ?? "")}" placeholder="${esc(stepLabel({ id: s.id }))}" title="Short name shown in the pipeline (2–3 words)"></dd>
       <dt><label for="${pre}in-id">Id</label></dt><dd><input id="${pre}in-id" class="mono" value="${esc(s.id)}" title="Technical id: letters, digits, _ and -; other steps refer to it"><span id="${pre}id-msg" class="small"></span></dd>
-      <dt>Input</dt><dd>${inputPicks(wf, s, def)}</dd>
       <dt>Output</dt><dd>${sm ? `${fmt.format(sm.num_rows)} rows · ${sm.columns.length} columns` : "not run yet"}</dd>
       <dt>Time</dt><dd>${rep ? `${rep.seconds.toFixed(3)} s${rep.info?.checkpoint ? ` · checkpoint ${esc(rep.info.checkpoint)}` : ""}` : "—"}</dd>
       <dt>Fingerprint</dt><dd class="mono">${rep?.fingerprint ? esc(rep.fingerprint.slice(0, 20)) + "…" : "—"}</dd>
     </dl>
-    ${dataPanel(s)}
-    <h3>Parameters</h3>${fields.length ? `<div class="pform" id="${pre}pform">${fields.map((f, i) => fieldHTML(f, i, pre)).join("")}</div>` : `<p class="small muted">${def ? "This step has no parameters." : `${S.defs.failed?.some((f) => f.id === s.module) ? "This step type is not loaded" : "Unknown module"}: edit the parameters as JSON.`}</p>`}
-    <details class="pjson"${def ? "" : " open"}><summary class="small">Edit as JSON</summary><textarea class="mono" id="${pre}in-params" spellcheck="false" aria-label="Parameters of this step (JSON)">${esc(JSON.stringify(s.params ?? {}, null, 2))}</textarea></details>
-    <div class="row small"><button id="${pre}btn-apply">Apply</button><span id="${pre}apply-msg" class="small" role="status"></span></div>
-    ${CODE_MODULES.has(s.module) ? codeApprovalHTML(s, pre) : ""}
-    ${s.module === "viz.chart" ? `<h3>Charts</h3>${chartPanel(kind, s, res)}` : s.module === "viz.distribution" ? `<h3>Chart</h3>${distPanel(s, res?.tables)}` : s.module === "viz.map" ? `<h3>Map</h3>${mapPanel(s, res?.tables)}` : s.module === "out.report" ? `<h3>Report</h3>${reportPanel(kind, s, res)}` : s.module === "out.publish" ? `<h3>Page to publish</h3>${reportPanel(kind, s, res)}<p class="small"><button id="${pre}btn-publish">⇩ Download the page (HTML)</button> <span class="muted">Put the file on a website, or send it round.</span></p>` : s.module === "viz.dashboard" ? `<h3>Dashboard</h3><div class="dash" id="${pre}dash" aria-live="polite">${res?.tables ? "Building the dashboard…" : `<div class="msg-empty">Run the pipeline to build the dashboard.</div>`}</div>` : FILE_STEPS.has(s.module) ? `<h3>File</h3>${exportPanel(kind, s, res)}` : `<h3>Output · statistics + sample</h3>${outPick}${sm && sm.rows.length ? tableHTML(sm, 5) : `<div class="msg-empty">Run the pipeline to see a sample.</div>`}`}
+    <details class="pjson"${def ? "" : " open"}><summary class="small">Edit as JSON</summary><textarea class="mono" id="${pre}in-params" spellcheck="false" aria-label="Parameters of this step (JSON)">${esc(JSON.stringify(s.params ?? {}, null, 2))}</textarea><button type="button" data-applyjson>Apply the JSON</button></details>
+    </div></details>
     <div class="small muted">Kept: statistics and a small sample (ADR-0021). Writing the full result as Parquet comes later.</div>
     <h3>Show in runbook (saved in the workflow)</h3>
     <div class="showset">
@@ -5854,19 +6032,40 @@ function drawInspector(kind) {
   if (s.module === "viz.dashboard" && res?.tables) fillDashboard(kind, s, $b("dash")).catch((e) => { const el = $b("dash"); if (el) el.textContent = `The dashboard could not be built: ${e.message}`; });
   if (CODE_MODULES.has(s.module)) $b("btn-approve")?.addEventListener("click", () => approveCode(kind, s, !codeApprovals.has(s.params?.code ?? "")));
   box.querySelectorAll(".prows").forEach((pr) => pr.addEventListener("click", (e) => {
+    const list = pr.querySelector(".rlist");
     if (e.target.closest("[data-rowadd]")) {
-      pr.querySelector("tbody").append(pr.querySelector("template").content.cloneNode(true));
-      pr.querySelector("tbody tr:last-child [data-sub]")?.focus();
+      list.append(pr.querySelector("template").content.cloneNode(true));
+      list.lastElementChild.querySelector("[data-sub]")?.focus();
     } else if (e.target.closest("[data-rowdel]")) {
-      const tr = e.target.closest("tr");
-      if (pr.querySelectorAll("tbody tr").length > 1) tr.remove();
-      else tr.querySelectorAll("[data-sub]").forEach((x) => { if (x.type === "checkbox") x.checked = x.defaultChecked; else x.value = ""; });
+      e.preventDefault();
+      const row = e.target.closest("[data-row]");
+      if (list.children.length > 1) row.remove();
+      else row.replaceWith(pr.querySelector("template").content.cloneNode(true));
+      apply(true);
     }
   }));
+  // Which parts of the form are open stays when it is drawn again.
+  box.querySelectorAll("details[data-open]").forEach((d) => d.addEventListener("toggle", () => { const k = formKey(kind, s) + d.dataset.open; S.formOpen ??= new Set(); if (d.open) S.formOpen.add(k); else S.formOpen.delete(k); }));
+  box.onclick = (e) => {
+    const goal = e.target.closest("[data-goal]"), ct = e.target.closest("[data-ctype]"), done = e.target.closest("[data-slotdone]"), ins = e.target.closest("[data-ins]"), get = e.target.closest("[data-getcols]");
+    if (S.readOnly && (goal || ct)) { refuseEdit(); return; }
+    const at = goal ? `[data-goal="${goal.dataset.goal}"]` : ct ? `[data-ctype="${ct.dataset.ctype}"]` : null;
+    if (goal) setChartGoal(kind, s, goal.dataset.goal);
+    else if (ct) setChartGoal(kind, s, goalOf(s.module, ct.dataset.ctype).id, ct.dataset.ctype);
+    else if (done) { const d = done.closest("details"); d.open = false; d.querySelector("summary").focus(); }
+    else if (ins) { const t = box.querySelector(`#${CSS.escape(ins.dataset.into)}`), a = t.selectionStart ?? t.value.length, z = t.selectionEnd ?? a; t.value = `${t.value.slice(0, a)}${ins.dataset.ins}${t.value.slice(z)}`; t.focus(); t.setSelectionRange(a + ins.dataset.ins.length, a + ins.dataset.ins.length); apply(true); }
+    else if (get) {
+      get.disabled = true; get.textContent = "Looking up the columns…";
+      peekColumns(kind, s).then((x) => { if (!x.ok) { const m = `The columns are not known yet. ${x.error}`; log("WARN", "editor", m, s.id); toast(m); } if (S.sel[kind] === s.id) drawInspector(kind); });
+    } else if (e.target.closest("[data-applyjson]")) apply(false);
+    else if (e.target.closest("[data-drawchart]")) { e.target.closest("[data-drawchart]").disabled = true; previewStep(kind, s.id).then((x) => { if (!x.ok) toast(`The chart could not be drawn. ${x.error}`); }); paintPreview(kind); }
+    if (at) $(`i-${kind}`)?.querySelector(at)?.focus();
+  };
   box.querySelectorAll("select[data-inp]").forEach((el) => (el.onchange = () => {
     snapshot(kind);
     if (el.value) (s.inputs ??= {})[el.dataset.inp] = el.value; else delete s.inputs?.[el.dataset.inp];
     afterEdit(kind);
+    previewSoon(kind, s.id);
   }));
   const fail = (el, text) => { el.textContent = text; el.className = "status-bad small"; };
   $b("in-id").onchange = (e) => {
@@ -5884,6 +6083,7 @@ function drawInspector(kind) {
   // never loses what was typed, owner 2026-12-18), and with the Apply button,
   // which also takes the JSON. auto: keep the inspector as it is (focus and an
   // empty new row stay) and only refresh what shows the parameters elsewhere.
+  const drawn = { form: readParams(fields, readForm(box)).params, params: s.params ?? {} };
   const apply = (auto = false) => {
     let p;
     const msg = $b("apply-msg");
@@ -5891,31 +6091,33 @@ function drawInspector(kind) {
     box.querySelectorAll(".pfield .bad").forEach((el) => { el.classList.remove("bad"); el.removeAttribute("aria-invalid"); });
     const jsonText = $b("in-params").value, jsonChanged = jsonText.trim() !== JSON.stringify(s.params ?? {}, null, 2).trim();
     if (!auto && (jsonChanged || !fields.length)) {
-      try { p = JSON.parse(jsonText); } catch (e) { fail(msg, `not valid JSON: ${e.message}`); return; }
+      try { p = JSON.parse(jsonText); } catch (e) { fail(msg, `not valid JSON: ${e.message}`); return false; }
     } else {
       const { params, errors } = readParams(fields, readForm(box));
+      // Something that is still to choose does not keep the rest from being saved; the form and the step say what is missing.
+      if (auto) for (const [k, m] of Object.entries(errors)) if (m === "Required." || m === "Add at least one row.") delete errors[k];
       if (Object.keys(errors).length) {
         for (const [k, m] of Object.entries(errors)) {
           const el = box.querySelector(`[data-err="${CSS.escape(k)}"]`); if (el) el.textContent = m;
           const inp = box.querySelector(`[data-pf="${CSS.escape(k)}"]`); if (inp) { inp.classList.add("bad"); inp.setAttribute("aria-invalid", "true"); }
         }
         fail(msg, "Not applied: fix the fields marked in red.");
-        return;
+        return false;
       }
       // Keys the form does not show (e.g. path filled in from the dataset) stay as they were.
       const shown = new Set(fields.map((f) => f.key));
-      p = { ...Object.fromEntries(Object.entries(s.params ?? {}).filter(([k]) => !shown.has(k))), ...params };
+      p = keepUntouched({ ...Object.fromEntries(Object.entries(s.params ?? {}).filter(([k]) => !shown.has(k))), ...params }, drawn);
     }
     const t = $b("in-title").value.trim();
     if (JSON.stringify(p) === JSON.stringify(s.params ?? {}) && (t || undefined) === s.title) { if (!auto) { msg.textContent = "No changes."; msg.className = "small muted"; } return; }
-    // Only the size of its charts: nothing to compute again, so the result stays on screen.
-    const rest = (x) => withoutSize(findDef(S.defs, s.module, s.version), x), sizeOnly = p.chart_size !== s.params?.chart_size && (t || undefined) === s.title && rest(p) === rest(s.params ?? {});
+    const before = s.params ?? {}, renamed = (t || undefined) !== s.title, shown = S.results[kind] ?? previewOf(kind, s);
     snapshot(kind);
-    if (sizeOnly) { s.params = p; applyChartSize(kind, [s], p.chart_size); return; }
     s.params = p;
     if (t) s.title = t; else delete s.title;
     if (kind === "model") S.dirty = true;
-    if (!auto) { afterEdit(kind); return; }
+    // Only how its charts look: nothing to compute again, so the result stays on screen.
+    if (!renamed && pageOnly(kind, s, before, shown)) { keepShown(kind); return true; }
+    if (!auto) { afterEdit(kind); previewSoon(kind, s.id); return true; }
     S.results[kind] = S.results[kind] && null;
     S.stepState[kind] = {};
     keepResults();
@@ -5924,12 +6126,30 @@ function drawInspector(kind) {
     msg.textContent = "Saved in the model."; msg.className = "small status-good";
     drawGraph(kind);
     renderOverviewFlow(); renderDataBlock();
+    previewSoon(kind, s.id);
+    return true;
   };
   $b("btn-apply").onclick = () => apply(false);
   box.onchange = (e) => { // a property, not a listener: the box stays, its contents are redrawn
-    if (e.target.closest(".pform") || e.target.id === "in-title") apply(true);
+    const el = e.target;
+    if (el.matches("[data-colsel]") && el.value === "\u0000") { // a column that is not in the list
+      const inp = document.createElement("input");
+      inp.dataset.sub = el.dataset.sub; inp.setAttribute("aria-label", el.getAttribute("aria-label")); inp.placeholder = "Name of the column";
+      el.replaceWith(inp); inp.focus();
+      return;
+    }
+    if (!el.closest(".pform") && el.id !== `${pre}in-title`) return;
+    const slot = el.closest("details.slot"), one = slot && el.type === "radio", key = el.closest("[data-pf]")?.dataset.pf, val = el.value;
+    if (one) (S.formOpen ??= new Set()).delete(formKey(kind, s) + slot.dataset.open);
+    const ok = apply(true);
+    // A click changes what the rest of the form shows: draw it again and keep the place. A list being filled in stays as it is.
+    if (ok === false || !(el.type === "radio" || el.type === "checkbox" || el.tagName === "SELECT" || el.matches("[data-other]")) || el.closest(".prows")) return;
+    if (ok) S.applied = s;
+    drawInspector(kind);
+    S.applied = null;
+    const f = key && $(`i-${kind}`).querySelector(`[data-pf="${CSS.escape(key)}"]`);
+    if (f) (one || el.matches("[data-other]") ? f.querySelector("summary") : [...f.querySelectorAll("input")].find((x) => x.value === val && (el.type !== "radio" || x.checked)) ?? f)?.focus({ preventScroll: true });
   };
-  box.querySelectorAll(".prows").forEach((pr) => pr.addEventListener("click", (e) => { if (e.target.closest("[data-rowdel]")) apply(true); }));
   const setShow = (patch) => {
     snapshot(kind);
     const cur = { what: "off", rows: 5, sample: "first", ...(s.show ?? {}), ...patch };
@@ -7096,6 +7316,13 @@ function cellChartSize(c, step, kept) {
   const s = wfOf(kind)?.steps?.find((x) => x.id === step && SIZED.includes(x.module));
   return s ? s.params?.chart_size : kept;
 }
+// The looks of a chart in the notebook (names, colours, legend, where the axis starts) follow the step in the same way.
+function cellLook(c, ch) {
+  const kind = c.pipeline === "analysis" ? "analysis" : "model", kept = ch.params ?? {};
+  if (kind === "analysis" && S.cells.find((x) => x.pipeline === "analysis" && x.kind === "run")?.n !== c.n) return kept;
+  const s = wfOf(kind)?.steps?.find((x) => x.id === ch.step && x.module === "viz.chart");
+  return s ? { ...kept, ...Object.fromEntries(LOOK_KEYS.map((k) => [k, s.params?.[k]])) } : kept;
+}
 // Every chart on screen now, in page order: {key, title, step, kind, el}.
 function chartsOnPage() {
   return [...document.querySelectorAll(".zoombtn[data-zoom]")].filter((b) => b.getClientRects().length && !b.closest("#chartzoom")).map((b) => {
@@ -7110,11 +7337,6 @@ function chartInView(all = chartsOnPage()) {
   if (asked) return asked;
   const mid = window.innerHeight / 2, off = (x) => { const r = x.el.getBoundingClientRect(); return r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid)); };
   return all.reduce((a, x) => (!a || off(x) < off(a) ? x : a), null);
-}
-// The settings of a step without its chart size, defaults filled in: two that are equal draw the same data.
-function withoutSize(def, params) {
-  const props = def?.params?.properties ?? {}, all = { ...Object.fromEntries(Object.entries(props).filter(([, x]) => x.default !== undefined).map(([k, x]) => [k, x.default])), ...(params ?? {}) };
-  return JSON.stringify(Object.keys(all).filter((k) => k !== "chart_size").sort().map((k) => [k, all[k]]));
 }
 // Set the size of these steps and draw their charts again; the results stay.
 function applyChartSize(kind, steps, size) {
@@ -7163,6 +7385,8 @@ function setChartSize(size, step = null, pipeline = null) {
 }
 // Several series on one small chart, one axis. The base series is registered for hover and ✦.
 function compareChart(key, title, xs, series, size = "") {
+  const rawXs = xs, date = Charts.dateAxis(xs), fx = date?.fmt ?? fmtX; // dates stand on a time axis
+  if (date) xs = date.nums;
   const { W, H, P, big } = chartDims(size, 92);
   const all = series.flatMap((s) => s.ys.filter((v) => v !== null && Number.isFinite(v)));
   if (!all.length) return `<div class="secchart" data-ckey="${esc(key)}"><div class="mt">${esc(title)}</div><div class="small muted">no values</div></div>`;
@@ -7174,16 +7398,16 @@ function compareChart(key, title, xs, series, size = "") {
   const pts = (ys) => xs.map((xv, i) => [xv, ys[i]]).filter((p) => p[1] !== null && Number.isFinite(p[1]));
   const base = pts(series[0].ys), last = base.at(-1) ?? [x1, 0];
   // All series for the full-size view (owner, 2026-12-19: it showed only the base).
-  CHARTS.set(key, { pts: base, x0, x1, lo, hi, W, H, P, title, series: series.map((s) => ({ name: s.name, pts: pts(s.ys) })) });
+  CHARTS.set(key, { pts: base, x0, x1, lo, hi, W, H, P, title, date, series: series.map((s) => ({ name: s.name, pts: pts(s.ys) })) });
   if (CHARTS.size > 600) CHARTS.delete(CHARTS.keys().next().value);
   const paths = series.map((s, k) => { const p = pts(s.ys); return p.length ? `<path class="ln sc${k}" ${SC_DASH[k] ? `stroke-dasharray="${SC_DASH[k]}"` : ""} d="${p.map((q, i) => `${i ? "L" : "M"}${x(q[0]).toFixed(1)},${y(q[1]).toFixed(1)}`).join("")}"/>` : ""; }).reverse().join("");
   const ends = series.map((s) => { const p = pts(s.ys).at(-1); return p ? `${s.name} ${compactVal(p[1])}` : null; }).filter(Boolean).join(", ");
-  const lastText = `${compactVal(last[1])} in ${fmtX(last[0])}`;
-  return `<div class="secchart"><div class="mt"><span>${esc(title)}</span>${ZOOM(key, title)}</div>${chartTextBlock(title, xs, series)}
-    <svg viewBox="0 0 ${W} ${H}" class="minisvg chartsvg cmp" data-chart="${esc(key)}" role="img" aria-label="${esc(title)} from ${fmtX(x0)} to ${fmtX(last[0])}; last values: ${esc(ends)}">
+  const lastText = `${compactVal(last[1])} ${Charts.onOrIn(fx(last[0]))}`;
+  return `<div class="secchart"><div class="mt"><span>${esc(title)}</span>${ZOOM(key, title)}</div>${chartTextBlock(title, rawXs, series)}
+    <svg viewBox="0 0 ${W} ${H}" class="minisvg chartsvg cmp" data-chart="${esc(key)}" role="img" aria-label="${esc(title)} from ${fx(x0)} to ${fx(last[0])}; last values: ${esc(ends)}">
       ${big ? yGrid(lo, hi, y, W, P) : ""}<line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>${paths}
       <line class="cross hidden" x1="0" x2="0" y1="${P.t - 4}" y2="${H - P.b}"/><circle class="hov hidden" r="3.5"/>
-      <text class="ax" x="${P.l}" y="${H - 2}">${fmtX(x0)}</text><text class="ax" x="${W - P.r}" y="${H - 2}" text-anchor="end">${fmtX(x1)}</text>
+      <text class="ax" x="${P.l}" y="${H - 2}">${esc(fx(x0))}</text><text class="ax" x="${W - P.r}" y="${H - 2}" text-anchor="end">${esc(fx(x1))}</text>
       <text class="val" x="${W - P.r}" y="12" text-anchor="end" data-last="${esc(lastText)}">${esc(lastText)}</text></svg></div>`;
 }
 function scenarioCharts(c, compactView) {
@@ -7195,7 +7419,7 @@ function scenarioCharts(c, compactView) {
 // One card per charted column of a chart step: the base run and the scenarios together.
 function scenarioCards(c, ch, compactView) {
   const scs = (c.scenarios ?? []).filter((s) => s.charts.length).slice(0, SC_MAX);
-  const cd = chartData({ columns: [ch.x, ...ch.cols], rows: ch.rows }, { rows: ch.labels });
+  const cd = chartData({ columns: [ch.x, ...ch.cols], rows: ch.rows }, { rows: ch.labels }, cellLook(c, ch).names);
   const size = cellChartSize(c, ch.step, ch.size);
   return (compactView ? ch.cols.slice(0, 6) : ch.cols).map((n, j) => {
       const series = [{ name: "Base", ys: cd.col(n) }, ...scs.map((s) => { const sc = s.charts.find((x) => x.step === ch.step); return { name: s.title, ys: cd.xs.map((xv) => { const r = sc?.rows.find((q) => q[0] === xv); return r ? r[j + 1] : null; }) }; })];
@@ -7878,8 +8102,8 @@ function runResultHTML(st, s, reply) {
   if (reply.errors) return `<div class="errs">${reply.errors.map(esc).join("<br>")}</div>`;
   const outs = outputsOf(s);
   if (s.module === "viz.chart" && reply.tables?.[`${s.id}.series`]) {
-    const t = reply.tables[`${s.id}.series`], cd = chartData({ columns: t.schema.map((f) => f.name), rows: t.rows }, reply.tables[`${s.id}.labels`]);
-    return `${relationNote(s)}<div class="${chartsClass(s.params?.chart_size)}">${isCombo(s.params?.type) ? comboChart(`run:${s.id}:${s.params.type}`, s.params?.title || Charts.TYPE_NAMES[s.params.type], cd, s.params?.primary ?? [], s.params.type, comboParams(s.params)) : (s.params?.primary ?? []).filter((n) => cd.names.includes(n)).map((n) => lineChart(`run:${s.id}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: s.params?.type, size: narrower(s.params?.chart_size, true) })).join("")}</div><div class="small muted">Open the Charts step in the pipeline to show any of the ${cd.names.length} variables.</div>`;
+    const t = reply.tables[`${s.id}.series`], cd = chartData({ columns: t.schema.map((f) => f.name), rows: t.rows }, reply.tables[`${s.id}.labels`], s.params?.names);
+    return `${relationNote(s)}<div class="${chartsClass(s.params?.chart_size)}">${isCombo(s.params?.type) ? comboChart(`run:${s.id}:${s.params.type}`, s.params?.title || Charts.autoTitle(s.params, cd), cd, s.params?.primary ?? [], s.params.type, comboParams(s.params)) : (s.params?.primary ?? []).filter((n) => cd.names.includes(n)).map((n) => lineChart(`run:${s.id}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: s.params?.type, look: s.params, size: narrower(s.params?.chart_size, true) })).join("")}</div><div class="small muted">Open the Charts step in the pipeline to show any of the ${cd.names.length} variables.</div>`;
   }
   if (s.module === "viz.distribution" && reply.tables?.[`${s.id}.box`]) return distPanel(s, reply.tables);
   if (s.module === "viz.map" && reply.tables?.[`${s.id}.map`]) return mapPanel(s, reply.tables);
@@ -7964,7 +8188,7 @@ async function reportParts(kind, s, res) {
         if (t) { const geo = await loadGeo(...geoOf(st)); html = mapSvg(st, geo, t.rows.map((r) => ({ region: r[0], value: r[1], cls: r[2], label: r[3] })), (tables[`${st.id}.classes`]?.rows ?? []).map((r) => ({ cls: r[0], lower: r[1], upper: r[2], n: r[3] }))); }
       } else {
         const ser = tables[`${st.id}.series`];
-        if (ser) { const cd = chartData({ columns: ser.schema.map((f) => f.name), rows: ser.rows }, tables[`${st.id}.labels`]); html = isCombo(st.params?.type) ? comboChart(`report:${st.id}:${st.params.type}`, st.params?.title || Charts.TYPE_NAMES[st.params.type], cd, st.params?.primary ?? [], st.params.type, comboParams(st.params)) : (st.params?.primary ?? cd.names.slice(0, 1)).filter((n) => cd.names.includes(n)).map((n) => lineChart(`report:${st.id}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: st.params?.type })).join(""); }
+        if (ser) { const cd = chartData({ columns: ser.schema.map((f) => f.name), rows: ser.rows }, tables[`${st.id}.labels`], st.params?.names); html = isCombo(st.params?.type) ? comboChart(`report:${st.id}:${st.params.type}`, st.params?.title || Charts.autoTitle(st.params, cd), cd, st.params?.primary ?? [], st.params.type, comboParams(st.params)) : (st.params?.primary ?? cd.names.slice(0, 1)).filter((n) => cd.names.includes(n)).map((n) => lineChart(`report:${st.id}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: st.params?.type, look: st.params })).join(""); }
       }
       if (!html || /msg-empty/.test(html)) parts.push({ caption, error: "Run the pipeline first: this step has no result yet." });
       else parts.push({ caption, svg: svgOf(html), legend: legendOf(html), text: textOf(html) });
@@ -8163,34 +8387,40 @@ function mapSvg(s, geo, rows, classes) {
 // last value is written at the end. Hover shows the value at that x (crosshair).
 const CHARTS = new Map(); // chart key -> {xs, ys, title}
 const ZOOM = (key, title) => `<button class="zoombtn" data-zoom="${esc(key)}" title="Show full size (Esc closes)" aria-label="Show ${esc(String(title).replace(/^★ /, ""))} full size">⤢</button>`;
-function lineChart(key, title, xs, ys, { tools = "", type = "line", xName = "", size = "" } = {}) {
+function lineChart(key, title, xs, ys, { tools = "", type = "line", xName = "", size = "", look = {}, name = String(key).split(":").at(-1) } = {}) {
   if (S.model && String(key).split(":").at(-1) === mainVariable()?.name && !String(title).startsWith("★")) title = `★ ${title}`; // the main chart (assistant.main_variable)
   tools = `${tools}${ZOOM(key, title)}`;
-  if (type === "bar") return barChart(key, title, xs, ys, { tools, size });
+  const own = Charts.colourMap(look.colours).get(name), kc = own === undefined ? "" : ` ks${own}`; // an own colour (owner, 2026-12-23)
+  if (type === "bar") return barChart(key, title, xs, ys, { tools, size, kc });
   const { W, H, P, big } = chartDims(size, 84);
+  const rawXs = xs, date = Charts.dateAxis(xs), fx = date?.fmt ?? fmtX; // dates stand on a time axis
+  if (date) xs = date.nums;
+  else if (xs.some((v) => typeof v === "string" && v !== "")) return `<div class="secchart" data-ckey="${esc(key)}"><div class="mt">${esc(title)}${tools}</div><div class="small muted">${esc(Charts.TEXT_ON_AXIS)}</div></div>`;
   const pts = xs.map((x, i) => [x, ys[i]]).filter((p) => p[1] !== null && Number.isFinite(p[1]));
   if (!pts.length) return `<div class="secchart" data-ckey="${esc(key)}"><div class="mt">${esc(title)}${tools}</div><div class="small muted">no values</div></div>`;
   const scatter = type === "scatter";
   const xv = pts.map((p) => p[0]).filter(Number.isFinite);
   const x0 = scatter ? Math.min(...xv) : xs[0], x1raw = scatter ? Math.max(...xv) : xs.at(-1), x1 = x1raw === x0 ? x0 + 1 : x1raw;
-  let lo = Math.min(0, ...pts.map((p) => p[1])), hi = Math.max(...pts.map((p) => p[1]));
+  const low = Math.min(...pts.map((p) => p[1])), fit = look.axis_start === "data";
+  let lo = fit ? low : Math.min(0, low), hi = Math.max(...pts.map((p) => p[1]));
   if (hi === lo) hi = lo + 1;
+  if (fit) lo -= (hi - lo) * 0.05;
   hi += (hi - lo) * 0.08;
   const x = (v) => P.l + ((v - x0) / (x1 - x0)) * (W - P.l - P.r), y = (v) => H - P.b - ((v - lo) / (hi - lo)) * (H - P.t - P.b);
   const stepped = type === "step", area = type === "area";
   const d = pts.map((p, i) => (!i ? `M${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}` : stepped ? `H${x(p[0]).toFixed(1)}V${y(p[1]).toFixed(1)}` : `L${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`)).join("");
   const last = pts.at(-1);
-  CHARTS.set(key, { pts, x0, x1, lo, hi, W, H, P, title, scatter, xName, xs, stepped, area });
+  CHARTS.set(key, { pts, x0, x1, lo, hi, W, H, P, title, scatter, xName, xs, stepped, area, date, kc });
   if (CHARTS.size > 600) CHARTS.delete(CHARTS.keys().next().value);
-  const lastText = scatter ? `${pts.length} points` : `${compactVal(last[1])} in ${fmtX(last[0])}`;
-  const marks = scatter ? pts.map((p) => `<circle class="dotm" cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="2.5"/>`).join("")
-    : `${area ? `<path class="areafill" d="${d}V${y(Math.max(lo, 0)).toFixed(1)}H${x(pts[0][0]).toFixed(1)}Z"/>` : ""}<path class="ln" d="${d}"/><circle class="end" cx="${x(last[0]).toFixed(1)}" cy="${y(last[1]).toFixed(1)}" r="3"/>`;
-  return `<div class="secchart"><div class="mt"><span>${esc(title)}</span>${tools}</div>${chartTextBlock(title, xs, [{ name: title, ys }])}
-    <svg viewBox="0 0 ${W} ${H}" class="minisvg chartsvg" data-chart="${esc(key)}" role="img" aria-label="${esc(seriesText(title, pts))}">
+  const lastText = scatter ? `${pts.length} points` : `${compactVal(last[1])} ${Charts.onOrIn(fx(last[0]))}`;
+  const marks = scatter ? pts.map((p) => `<circle class="dotm${kc}" cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="2.5"/>`).join("")
+    : `${area ? `<path class="areafill${kc}" d="${d}V${y(Math.max(lo, 0)).toFixed(1)}H${x(pts[0][0]).toFixed(1)}Z"/>` : ""}<path class="ln${kc}" d="${d}"/><circle class="end${kc}" cx="${x(last[0]).toFixed(1)}" cy="${y(last[1]).toFixed(1)}" r="3"/>`;
+  return `<div class="secchart"><div class="mt"><span>${esc(title)}</span>${tools}</div>${chartTextBlock(title, rawXs, [{ name: title, ys }])}
+    <svg viewBox="0 0 ${W} ${H}" class="minisvg chartsvg" data-chart="${esc(key)}" role="img" aria-label="${esc(seriesText(title, date ? pts.map((p) => [fx(p[0]), p[1]]) : pts))}">
       ${big ? yGrid(lo, hi, y, W, P) : ""}<line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>
       ${marks}
       <line class="cross hidden" x1="0" x2="0" y1="${P.t - 4}" y2="${H - P.b}"/><circle class="hov hidden" r="3.5"/>
-      <text class="ax" x="${P.l}" y="${H - 2}">${fmtX(x0)}</text><text class="ax" x="${W - P.r}" y="${H - 2}" text-anchor="end">${fmtX(x1)}</text>
+      <text class="ax" x="${P.l}" y="${H - 2}">${esc(fx(x0))}</text><text class="ax" x="${W - P.r}" y="${H - 2}" text-anchor="end">${esc(fx(x1))}</text>
       <text class="val" x="${W - P.r}" y="12" text-anchor="end" data-last="${esc(lastText)}">${esc(lastText)}</text></svg></div>`;
 }
 
@@ -8207,7 +8437,9 @@ function comboChart(key, title, cd, names, type, params = {}, { tools = "" } = {
   return `<div class="secchart wide" data-type="${esc(type)}" data-ckey="${esc(key)}">${head}${r.legend}<div class="chtxt"><p>${esc(r.text)}</p></div>${series.length ? chartTextBlock(title, cd.xs, series.map((s) => ({ name: s.title, ys: s.ys }))).replace('<div class="chtxt">', '<div class="chtxt tbl">') : ""}${svg}</div>`;
 }
 // The params of a chart step that a combined chart reads.
-const comboParams = (p = {}) => Object.fromEntries(["y2", "bars", "low", "high", "size", "total"].filter((k) => p[k] !== undefined && p[k] !== "").map((k) => [k, p[k]]));
+// What only the page reads: how a chart looks (owner, 2026-12-23).
+const LOOK_KEYS = ["names", "colours", "legend", "axis_start"];
+const comboParams = (p = {}) => Object.fromEntries(["y2", "bars", "low", "high", "size", "total", "per", "calc", ...LOOK_KEYS].filter((k) => p[k] !== undefined && p[k] !== "").map((k) => [k, p[k]]));
 const isCombo = (type) => !!type && !Charts.SMALL.has(type);
 
 // ------------------------------------------------------------ a chart full size (owner, 2026-12-19)
@@ -8223,23 +8455,24 @@ function bigChartSVG(key, c) {
   const W = 960, H = 520, P = { l: 72, r: 28, t: 24, b: 56 };
   const numX = c.pts.every((p) => Number.isFinite(p[0]));
   const x = (v) => P.l + ((v - c.x0) / (c.x1 - c.x0)) * (W - P.l - P.r), y = (v) => H - P.b - ((v - c.lo) / (c.hi - c.lo)) * (H - P.t - P.b);
-  const yt = niceTicks(c.lo, c.hi), xt = numX ? niceTicks(c.x0, c.x1, 8).filter((v) => v >= c.x0 && v <= c.x1) : [];
+  const yt = niceTicks(c.lo, c.hi), fx = c.date?.fmt ?? fmtX,
+    xt = c.date ? c.date.ticks(c.x0, c.x1, 8) : numX ? niceTicks(c.x0, c.x1, 8).filter((v) => v >= c.x0 && v <= c.x1).map((v) => ({ v, text: fmtX(v) })) : [];
   CHARTS.set(`zoom:${key}`, { ...c, W, H, P });
   const name = String(c.title).replace(/^★ /, "");
   const dOf = (pts) => pts.map((p, i) => (!i ? `M${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}` : c.stepped ? `H${x(p[0]).toFixed(1)}V${y(p[1]).toFixed(1)}` : `L${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`)).join("");
-  const line = (pts, cls = "ln", dash = "") => `${c.area && cls === "ln" && pts.length ? `<path class="areafill" d="${dOf(pts)}V${y(Math.max(c.lo, 0)).toFixed(1)}H${x(pts[0][0]).toFixed(1)}Z"/>` : ""}<path class="${cls}" ${dash ? `stroke-dasharray="${dash}"` : ""} d="${dOf(pts)}"/>`;
-  const marks = c.scatter ? c.pts.map((p) => `<circle class="dotm" cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="4"/>`).join("")
+  const line = (pts, cls = "ln", dash = "") => `${c.area && cls === "ln" && pts.length ? `<path class="areafill${c.kc ?? ""}" d="${dOf(pts)}V${y(Math.max(c.lo, 0)).toFixed(1)}H${x(pts[0][0]).toFixed(1)}Z"/>` : ""}<path class="${cls}${cls === "ln" ? c.kc ?? "" : ""}" ${dash ? `stroke-dasharray="${dash}"` : ""} d="${dOf(pts)}"/>`;
+  const marks = c.scatter ? c.pts.map((p) => `<circle class="dotm${c.kc ?? ""}" cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="4"/>`).join("")
     : c.series?.length > 1 ? c.series.map((s, k) => (s.pts.length ? line(s.pts, `ln sc${k}`, SC_DASH[k] ? SC_DASH[k].split(" ").map((v) => v * 2).join(" ") : "") : "")).join("")
     : line(c.pts);
-  return `<svg viewBox="0 0 ${W} ${H}" class="minisvg bigsvg chartsvg${c.series?.length > 1 ? " cmp" : ""}" data-chart="${esc(`zoom:${key}`)}" role="img" aria-label="${esc(seriesText(name, c.pts))}">
+  return `<svg viewBox="0 0 ${W} ${H}" class="minisvg bigsvg chartsvg${c.series?.length > 1 ? " cmp" : ""}" data-chart="${esc(`zoom:${key}`)}" role="img" aria-label="${esc(seriesText(name, c.date ? c.pts.map((p) => [fx(p[0]), p[1]]) : c.pts))}">
     ${yt.map((v) => `<line class="grid" x1="${P.l}" x2="${W - P.r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="axl" x="${P.l - 8}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${esc(v === 0 ? "0" : compactVal(v))}</text>`).join("")}
-    ${xt.map((v) => `<line class="tick" x1="${x(v).toFixed(1)}" x2="${x(v).toFixed(1)}" y1="${H - P.b}" y2="${H - P.b + 5}"/><text class="axl" x="${x(v).toFixed(1)}" y="${H - P.b + 20}" text-anchor="middle">${esc(fmtX(v))}</text>`).join("")}
+    ${xt.map(({ v, text }) => `<line class="tick" x1="${x(v).toFixed(1)}" x2="${x(v).toFixed(1)}" y1="${H - P.b}" y2="${H - P.b + 5}"/><text class="axl" x="${x(v).toFixed(1)}" y="${H - P.b + 20}" text-anchor="middle">${esc(text)}</text>`).join("")}
     <line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/><line class="base" x1="${P.l}" x2="${P.l}" y1="${P.t}" y2="${H - P.b}"/>
     ${marks}
     <line class="cross hidden" x1="0" x2="0" y1="${P.t}" y2="${H - P.b}"/><circle class="hov hidden" r="5"/>
     <text class="axn" x="${(P.l + W - P.r) / 2}" y="${H - 10}" text-anchor="middle">${esc(c.xName || "")}</text>
     <text class="axn" transform="translate(16 ${(P.t + H - P.b) / 2}) rotate(-90)" text-anchor="middle">${esc(name)}</text>
-    <text class="val" x="${W - P.r}" y="16" text-anchor="end" data-last="${esc(c.scatter ? `${c.pts.length} points` : `${compactVal(c.pts.at(-1)[1])} at ${fmtX(c.pts.at(-1)[0])}`)}">${esc(c.scatter ? `${c.pts.length} points` : `${compactVal(c.pts.at(-1)[1])} at ${fmtX(c.pts.at(-1)[0])}`)}</text></svg>`;
+    <text class="val" x="${W - P.r}" y="16" text-anchor="end" data-last="${esc(c.scatter ? `${c.pts.length} points` : `${compactVal(c.pts.at(-1)[1])} ${c.date ? Charts.onOrIn(fx(c.pts.at(-1)[0])) : `at ${fmtX(c.pts.at(-1)[0])}`}`)}">${esc(c.scatter ? `${c.pts.length} points` : `${compactVal(c.pts.at(-1)[1])} ${c.date ? Charts.onOrIn(fx(c.pts.at(-1)[0])) : `at ${fmtX(c.pts.at(-1)[0])}`}`)}</text></svg>`;
 }
 let zoomFrom = null;
 function openChartZoom(key, from = null) {
@@ -8279,7 +8512,7 @@ document.addEventListener("click", (e) => {
   e.preventDefault(); e.stopPropagation();
   openChartZoom(b.dataset.zoom, b);
 });
-const fmtX = (v) => (typeof v !== "number" ? String(v ?? "") : Number.isInteger(v) ? String(v) : Math.abs(v) >= 100 ? v.toFixed(0) : String(Math.round(v * 100) / 100));
+const fmtX = (v) => (typeof v !== "number" ? (typeof v === "string" && v.includes("-") && Charts.dayOf(v) !== null ? Charts.dateText(v) : String(v ?? "")) : Number.isInteger(v) ? String(v) : Math.abs(v) >= 100 ? v.toFixed(0) : String(Math.round(v * 100) / 100));
 document.addEventListener("mousemove", (e) => {
   const svg = e.target.closest?.("svg.chartsvg");
   document.querySelectorAll("svg.chartsvg.hovering").forEach((o) => { if (o !== svg) chartHover(o, null); });
@@ -8296,12 +8529,13 @@ function chartHover(svg, e) {
   svg.classList.add("hovering");
   cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.classList.remove("hidden");
   dot.setAttribute("cx", px); dot.setAttribute("cy", py); dot.classList.remove("hidden");
-  val.textContent = c.scatter ? `x ${fmtX(best[0])}: ${compactVal(best[1])}` : `${compactVal(best[1])} in ${fmtX(best[0])}`;
+  const fx = c.date?.fmt ?? fmtX;
+  val.textContent = c.scatter ? `${c.date ? "" : "x "}${fx(best[0])}: ${compactVal(best[1])}` : `${compactVal(best[1])} ${Charts.onOrIn(fx(best[0]))}`;
 }
 const barVal = (v) => (Math.abs(v) >= 1e4 ? compact(v) : String(Number(v.toPrecision(3))));
 // One bar per row (A6): horizontal, so names stay readable; the bars start at
 // zero, the value is written at the end of each bar, hover shows the row.
-function barChart(key, title, xs, ys, { tools = "", size = "" } = {}) {
+function barChart(key, title, xs, ys, { tools = "", size = "", kc = "" } = {}) {
   const MAX = 30;
   const all = xs.map((x, i) => [x, ys[i]]).filter((p) => p[1] !== null && Number.isFinite(p[1]));
   if (!all.length) return `<div class="secchart" data-ckey="${esc(key)}"><div class="mt">${esc(title)}${tools}</div><div class="small muted">no values</div></div>`;
@@ -8313,7 +8547,7 @@ function barChart(key, title, xs, ys, { tools = "", size = "" } = {}) {
     const y0 = T + i * row, a = x(Math.min(0, p[1])), b = x(Math.max(0, p[1])), w = Math.max(1, b - a);
     return `<g class="bar"><title>${esc(`${fmtX(p[0])}: ${barVal(p[1])}`)}</title><rect class="hit" x="0" y="${y0}" width="${W}" height="${row}"/>
       <text class="ax" x="${L - 4}" y="${y0 + 11}" text-anchor="end">${esc(cut(p[0]))}</text>
-      <rect class="bm" x="${a.toFixed(1)}" y="${y0 + 2}" width="${w.toFixed(1)}" height="${row - 4}" rx="2"/>
+      <rect class="bm${kc}" x="${a.toFixed(1)}" y="${y0 + 2}" width="${w.toFixed(1)}" height="${row - 4}" rx="2"/>
       <text class="val" x="${(b + 3).toFixed(1)}" y="${y0 + 11}">${esc(barVal(p[1]))}</text></g>`;
   }).join("");
   const more = all.length > MAX ? `<div class="small muted">first ${MAX} of ${all.length} rows</div>` : "";
@@ -8322,11 +8556,13 @@ function barChart(key, title, xs, ys, { tools = "", size = "" } = {}) {
       <line class="base" x1="${x(0).toFixed(1)}" x2="${x(0).toFixed(1)}" y1="${T}" y2="${H - 4}"/>${bars}</svg>${more}</div>`;
 }
 // Columns of a chart step's result: {x, xs, col(name) -> values, title(name), group(name), names}.
-function chartData(series, labels) {
+// names: own names of columns, [{column, name}] (the parameter names of the chart step).
+function chartData(series, labels, names = []) {
   const cols = series.columns ?? series.schema.map((f) => f.name);
   const x = cols[0], xs = series.rows.map((r) => r[0]);
   const lt = {}, lg = {};
   for (const r of labels?.rows ?? []) { lt[r[0]] = r[1]; lg[r[0]] = r[2]; }
+  for (const n of names ?? []) if (n?.column && n.name) lt[n.column] = n.name;
   return { x, xs, names: cols.slice(1), col: (n) => { const i = cols.indexOf(n); return series.rows.map((r) => r[i]); },
     title: (n) => lt[n] || n, group: (n) => lg[n] || "" };
 }
@@ -8352,25 +8588,30 @@ function relationNote(s) {
   const title = sourceLabel;
   return `<div class="relnote small" role="note"><b>Compared sources:</b> ${pairs.map((r) => `<span class="rel rel-${r.relation.toLowerCase()}">${esc(relationLine(S.model, r, title))}</span>`).join(" · ")} <a href="#model" class="small">relations on the Model page</a></div>`;
 }
+// A chart step without a result: what is missing, or a button that draws it.
+function noChartYet(kind, s) {
+  const err = S.previewError?.key === `${kind}:${s.id}` ? S.previewError.text : "", probs = problemsOf(kind)[s.id] ?? [];
+  return `<div class="msg-empty nochart">${err ? `<div class="errs">${esc(err)}</div>` : ""}<div>${s.params?.primary?.length || s.module !== "viz.chart" ? "The chart appears here." : "Pick what to show, then the chart appears here."}</div><button type="button" class="primary" data-drawchart${probs.length ? " disabled" : ""}>Draw the chart</button> <span class="small muted" data-preview role="status">${S.previewing === `${kind}:${s.id}` ? "Drawing the chart…" : ""}</span></div>`;
+}
 function chartPanel(kind, s, res) {
   const series = res?.tables?.[`${s.id}.series`], labels = res?.tables?.[`${s.id}.labels`];
-  if (!series) return `<div class="msg-empty">Run the pipeline to see the charts.</div>`;
-  const cd = chartData({ columns: series.schema.map((f) => f.name), rows: series.rows }, labels);
+  if (!series) return noChartYet(kind, s);
+  const cd = chartData({ columns: series.schema.map((f) => f.name), rows: series.rows }, labels, s.params?.names);
   const primary = (s.params?.primary ?? []).filter((n) => cd.names.includes(n));
   S.chartExtra ??= {};
   const extra = [...(S.chartExtra[s.id] ?? [])].filter((n) => cd.names.includes(n) && !primary.includes(n));
   const chart = (n, isPrimary) => lineChart(`${kind}:${s.id}:${n}`, cd.title(n), cd.xs, cd.col(n),
-    { type: s.params?.type, size: narrower(s.params?.chart_size, true), tools: isPrimary ? `<button class="mk" data-unstar="${esc(n)}" title="Remove from the charts shown right away">★</button>`
+    { type: s.params?.type, look: s.params, size: narrower(s.params?.chart_size, true), tools: isPrimary ? `<button class="mk" data-unstar="${esc(n)}" title="Remove from the charts shown right away">★</button>`
       : `<button class="mk" data-star="${esc(n)}" title="Show right away (saved in the step)">☆</button><button class="mk" data-hide="${esc(n)}" title="Hide">✕</button>` });
   const q = (S.chartQuery ?? "").toLowerCase();
   const rest = cd.names.filter((n) => !primary.includes(n) && (!q || n.includes(q) || cd.title(n).toLowerCase().includes(q)));
   let grp = null;
   const opts = rest.map((n) => { const g = cd.group(n); const h = g && g !== grp ? `<div class="grp">${esc(cap(g))}</div>` : ""; grp = g; return `${h}<label><input type="checkbox" data-pick="${esc(n)}"${extra.includes(n) ? " checked" : ""}> <span class="mono">${esc(n)}</span> ${esc(cd.title(n) === n ? "" : cd.title(n))}</label>`; }).join("");
-  const one = isCombo(s.params?.type) ? comboChart(`${kind}:${s.id}:${s.params.type}`, s.params?.title || Charts.TYPE_NAMES[s.params.type], cd, [...primary, ...extra], s.params.type, comboParams(s.params)) : null;
+  const one = isCombo(s.params?.type) ? comboChart(`${kind}:${s.id}:${s.params.type}`, s.params?.title || Charts.autoTitle(s.params, cd), cd, [...primary, ...extra], s.params.type, comboParams(s.params)) : null;
   return `${s.params?.title && !one ? `<div class="small"><b>${esc(s.params.title)}</b></div>` : ""}${kind === "model" ? relationNote(s) : ""}
     <div class="${chartsClass(s.params?.chart_size)}">${one ?? `${primary.map((n) => chart(n, true)).join("")}${extra.map((n) => chart(n, false)).join("")}`}</div>${one && primary.length ? `<div class="small muted">Shown: ${primary.map((n) => `<span class="mono">${esc(n)}</span> <button class="mk" data-unstar="${esc(n)}" title="Leave out of the chart (saved in the step)">✕</button>`).join(" ")}</div>` : ""}${sourceLine(sourcesFor(wfOf(kind), S.model, s.id))}
     <div class="small muted">${isCombo(s.params?.type) ? `One chart: ${esc(Charts.TYPE_NAMES[s.params.type])}. ` : ""}${primary.length} shown right away, ${extra.length} on demand, ${cd.names.length} available · ${fmt.format(series.num_rows)} points per line.</div>
-    <div class="chartpick"><h3>More variables</h3><input id="chart-q" placeholder="search ${cd.names.length} variables" value="${esc(S.chartQuery ?? "")}"><div class="opts">${opts || `<span class="small muted">nothing found</span>`}</div></div>`;
+    <details class="chartpick" data-open="#vars"${S.formOpen?.has(`${kind}:${s.id}:#vars`) ? " open" : ""}><summary class="small lk">Look at another column</summary><input id="chart-q" placeholder="search ${cd.names.length} variables" value="${esc(S.chartQuery ?? "")}"><div class="opts">${opts || `<span class="small muted">nothing found</span>`}</div></details>`;
 }
 function wireChartPanel(kind, s, box) {
   const set = () => (S.chartExtra[s.id] ??= new Set());
@@ -8402,11 +8643,11 @@ function chartItems(c, compactView) {
   return [...(c.charts ?? []).flatMap((ch, i) => [...at(i), chartItem(c, ch, compactView)]), ...maps.filter((m) => !(m.after < (c.charts?.length ?? 0))).map((m) => mapItem(c, m))];
 }
 function chartItem(c, ch, compactView) {
-  const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels });
+  const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels }, cellLook(c, ch).names);
   const list = compactView ? ch.cols.slice(0, 6) : ch.cols;
   const size = cellChartSize(c, ch.step, ch.size), foot = sourceLine(ch.sources);
-  if (isCombo(ch.type)) return { step: ch.step, title: ch.title || Charts.TYPE_NAMES[ch.type], size, own: true, foot, cards: [comboChart(`cell${c.n}:${ch.step}:${ch.type}`, ch.title || Charts.TYPE_NAMES[ch.type], cd, ch.cols, ch.type, ch.params ?? {})] };
-  return { step: ch.step, title: ch.title, size, cards: list.map((n) => lineChart(`cell${c.n}:${ch.step}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: ch.type, xName: ch.x, size: narrower(size, compactView) })),
+  if (isCombo(ch.type)) return { step: ch.step, title: ch.title || Charts.autoTitle({ ...ch.params, type: ch.type, x: ch.x, primary: ch.cols }, cd), size, own: true, foot, cards: [comboChart(`cell${c.n}:${ch.step}:${ch.type}`, ch.title || Charts.autoTitle({ ...ch.params, type: ch.type, x: ch.x, primary: ch.cols }, cd), cd, ch.cols, ch.type, cellLook(c, ch))] };
+  return { step: ch.step, title: ch.title, size, cards: list.map((n) => lineChart(`cell${c.n}:${ch.step}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: ch.type, look: cellLook(c, ch), xName: ch.x, size: narrower(size, compactView) })),
     foot: `${foot}${compactView && ch.cols.length > 6 ? `<div class="repline">${ch.cols.length - 6} more charts in the notebook</div>` : ""}` };
 }
 // inner: the drawn map, for the export; without it the map draws itself when its boundaries are there.
