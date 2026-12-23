@@ -43,6 +43,7 @@ export default {
     data_verb: ["sorteer", "filter", "houd", "groepeer"],
     text_verb: ["verander", "wijzig", "zet", "vervang", "hernoem"], rename_verb: ["hernoem"],
     text_title: ["titel", "naam"], text_field: ["vakgebied"], text_description: ["beschrijving", "omschrijving"], text_theory: ["theorie"], text_references: ["referenties?", "bronvermelding(?:en)?"], text_exercises: ["oefeningen?", "opgaven?"],
+    step_word: ["stap(?:pen)?"], step_name: ["naam", "titel"], step_id: ["id"], step_of: ["van", "voor"],
     of_model: ["(?:van|voor|in) (?:het|dit|mijn) model", "(?:het|dit|mijn) model"],
     text_to: ["in", "naar", "op", "door"],
     other_part: ["stap(?:pen)?", "grafiek(?:en)?", "as(?:sen)?", "kolom(?:men)?", "tabel(?:len)?", "variabelen?", "scenario's", "varianten?", "rondleiding", "rapport(?:en)?", "cel(?:len)?", "gegevens", "bron(?:nen)?", "legenda", "lus(?:sen)?"],

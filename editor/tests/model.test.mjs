@@ -121,6 +121,13 @@ test("rename, move and remove keep the references right", () => {
   assert.equal(wf.steps[2].inputs.data, "inhabited.data");
   assert.ok(!renameStep(wf, "inhabited", "source")); // taken
   assert.ok(!renameStep(wf, "inhabited", "a.b"));
+  wf.steps.push({ id: "page", module: "viz.dashboard", version: "1.0.0", params: { items: [{ step: "describe" }, { step: "source" }] } });
+  const model = { pipeline: wf, assistant: { main_result: "describe.table" }, recipe: { steps: ["source", "describe"] }, notebook: { tour: { steps: [{ object: { type: "step", id: "describe" } }, { object: { type: "chart", variable: "describe" } }] } } };
+  assert.ok(renameStep(wf, "describe", "facts", model)); // a dashboard, the main result, the tour and the recipe follow
+  assert.deepEqual([wf.steps.at(-1).params.items, model.assistant.main_result, model.recipe.steps, model.notebook.tour.steps.map((s) => s.object.id ?? s.object.variable)],
+    [[{ step: "facts" }, { step: "source" }], "facts.table", ["source", "facts"], ["facts", "describe"]]);
+  assert.ok(renameStep(wf, "facts", "describe", model));
+  wf.steps.pop();
   assert.ok(!moveStep(wf, "describe", -1)); // would come before its input
   removeStep(wf, "inhabited");
   assert.equal(wf.steps[1].inputs.data, "source.data"); // rewired past the removed step

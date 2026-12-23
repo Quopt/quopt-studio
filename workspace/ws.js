@@ -25,7 +25,7 @@ import { NOTICES } from "./notices.js";
 import { INTENTS, byId, pattern, matchCommand, recognise, SLASH_INTENTS, toolList, LANGUAGES, findModule, needsConfirmation } from "./intents.js";
 import { rx, PACKS, words, language, fixedAnswer } from "../locales/index.js";
 import { META, loopAllows } from "./tool-meta.js";
-import { stepHints, textHints, settingsText, unknownSettings } from "./step-hints.js";
+import { stepHints, textHints, nameHints, settingsText, unknownSettings } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
 import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
@@ -1597,7 +1597,7 @@ async function askAgent(c, q) {
     // A GPU that fails, or another tab that holds the assistant, is for the catch below.
     const fit = await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
     if (fit?.recipe) { clearTries(); await askRecipe(c, q, fit); return true; }
-    const hints = textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // a text of the model, or a step to add or change: its settings and columns
+    const hints = nameHints(q, S.model) ?? textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // the name of a step, a text of the model, or a step to add or change: its settings and columns
     a = await assistant.agent(q, { size, tools: loopTools(size), card: [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, hasChanged, recent: recentAnswers(),
       runTool: (id, args) => { if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c }); },
       onStatus: (x) => cellStatus(c, x),
@@ -2858,7 +2858,7 @@ const HANDLERS = {
     afterEdit(pipeline);
     const problems = stepProblems(wfOf(pipeline), S.defs, S.model)[s.id] ?? [];
     log("INFO", "editor", `Parameters of “${s.id}” set: ${JSON.stringify(params)}.${problems.length ? " To fix: " + problems.join(" ") : ""}`, s.id);
-    return { step: s.id, params: s.params, problems };
+    return { step: s.id, params: s.params, problems, ...(params.title != null && s.module.startsWith("viz.") ? { changed: `the title shown in the chart of step ${s.id}, not the name of the step (still “${stepLabel(s)}”)` } : {}) };
   },
 };
 // ------------------------------------------------------------ the tool loop's tools (owner, 2026-12-20)
@@ -3270,13 +3270,18 @@ const AGENT_HANDLERS = {
   },
   rename_step: ({ step, id = null, title = null, pipeline = "model" } = {}) => {
     const kind = toolKind(pipeline), wf = wfOf(kind);
-    if (!wf.steps.some((s) => s.id === step)) throw new Error(`no step “${step}” in the ${kind} pipeline`);
-    if (!id && !title) throw new Error("give id, title or both");
+    // By its id, or by its name when only one step has it: a person, and so the language model, says the name.
+    const byName = wf.steps.filter((s) => lc(stepLabel(s)) === lc(step)), was = wf.steps.find((s) => s.id === step) ?? (byName.length === 1 ? byName[0] : null);
+    if (!was) throw new Error(`no step “${step}” in the ${kind} pipeline${byName.length > 1 ? `: ${byName.length} steps have this name, give the id (${byName.map((s) => s.id).join(", ")})` : ""}`);
+    const before = stepLabel(was);
+    step = was.id;
+    if (!id && !title) throw new Error("give title (the name), id or both");
     snapshot(kind);
-    if (id && !renameStep(wf, step, id)) { undoDrop(kind); throw new Error(`“${id}” cannot be a step id here (taken, or holds a dot or a space)`); }
+    if (id && !renameStep(wf, step, id, kind === "model" ? S.model : null)) { undoDrop(kind); throw new Error(`“${id}” cannot be a step id here (taken, or holds a dot or a space)`); }
     if (title) wf.steps.find((s) => s.id === (id ?? step)).title = String(title);
     if (kind === "model") S.dirty = true; afterEdit(kind);
-    return { step: id ?? step, title: title ?? null };
+    // What changed, by name: the answer to the person tells it from here.
+    return { step: id ?? step, title: title ?? null, changed: [...(title ? [`the name of step ${id ?? step}: “${before}” is now “${title}”`] : []), ...(id && id !== step ? [`the id of step ${step} is now ${id}; everything that uses it follows`] : [])].join("; ") };
   },
   build_pipeline: async ({ ops = [], pipeline = "model" } = {}) => {
     const kind = toolKind(pipeline);
@@ -6184,7 +6189,7 @@ function drawInspector(kind) {
     if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(nid)) { fail($b("id-msg"), " Use letters, digits, _ and - (start with a letter)."); return; }
     snapshot(kind);
     const old = s.id;
-    if (!renameStep(wfOf(kind), old, nid)) { undoDrop(kind); fail($b("id-msg"), ` “${nid}” is already used by another step.`); return; }
+    if (!renameStep(wfOf(kind), old, nid, kind === "model" ? S.model : null)) { undoDrop(kind); fail($b("id-msg"), ` “${nid}” is already used by another step.`); return; }
     S.sel[kind] = nid;
     if (S.selOut?.[old]) { S.selOut[nid] = S.selOut[old]; delete S.selOut[old]; }
     afterEdit(kind);

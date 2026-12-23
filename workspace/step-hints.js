@@ -20,6 +20,7 @@
 import { PACKS, rx } from "../locales/index.js";
 import { latestDefs } from "../editor/model.js";
 import { editableTexts } from "./model-edit.js";
+import { stepLabel } from "./layout.js";
 
 const typeName = (p) => {
   if (p?.enum) return p.enum.map((e) => JSON.stringify(e)).join("|");
@@ -75,6 +76,42 @@ export function columnsOut(wf, model, id) {
   if (s.module === "stats.aggregate") return [...(p.group_by ?? []), ...(p.aggregates?.length ? p.aggregates.map((a) => a.name || (a.column ? `${a.fn}_${a.column}` : a.fn)) : ["count"])];
   return null;
 }
+
+// For a request to change the name of a step ("Change the name of the step chart to Water level",
+// "Rename sim to Bath"): the tool and which step it is; else null. A step has a name, shown in the
+// pipeline, and an id that others refer to: a person means the name, unless they say id. The title
+// inside a chart is a setting of the chart, not the name of its step (owner, 2026-12-23).
+const plainText = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function nameHints(q, model) {
+  if (!rx("^(?:{change_lead}\\s+)*{text_verb}\\b").test(q)) return null;
+  const what = "(?:{step_name}|{step_id})", the = "(?:{article}\\s+)?", quote = "[\"“”‘’']?";
+  const rename = `^(?:{change_lead}\\s+)*{rename_verb}\\s+${the}`, nameOf = `\\b${what}\\s+{step_of}\\s+${the}`;
+  // The step it names, by its name or its id: "step X" and "the X step", or X where only a step can stand.
+  const steps = [["model", model.pipeline], ["analysis", model.analyses?.[0]?.pipeline]].flatMap(([pipeline, wf]) => (wf?.steps ?? []).map((s) => ({ s, pipeline })));
+  let hit = null;
+  for (const { s, pipeline } of steps) for (const name of new Set([s.title, stepLabel(s), s.id].filter(Boolean))) {
+    const n = `(?<![\\p{L}\\d_-])${quote}${plainText(name)}${quote}(?![\\p{L}\\d_-])`;
+    const forms = [`\\b{step_word}\\s+${n}`, `${n}\\s+{step_word}\\b`];
+    if (!rx("^{other_part}$").test(name)) forms.push(`(?<=${nameOf})${n}`, `(?<=${rename})${n}`); // "the title of the chart" is not the step with the id chart
+    for (const f of forms) {
+      const m = rx(f, "iu").exec(q);
+      if (m && (!hit || m.index < hit.at || (m.index === hit.at && m[0].length > hit.text.length))) hit = { s, pipeline, at: m.index, text: m[0] };
+    }
+  }
+  // The request with # for the step: it must be the step's own name that changes, not that of a column in it.
+  const r = hit ? `${q.slice(0, hit.at)}#${q.slice(hit.at + hit.text.length)}` : q, step = hit ? "#" : "{step_word}\\b";
+  if (!rx(`${rename}${step}|${nameOf}${step}|#(?:'s)?\\s+${what}\\b`).test(r)) return null;
+  const byId = rx(`\\b{step_id}\\s+{step_of}\\s+${the}${step}|#(?:'s)?\\s+{step_id}\\b`).test(r);
+  const id = hit?.s.id ?? "<its id>";
+  return {
+    tools: ["rename_step"],
+    text: [
+      `This asks for another ${byId ? "id" : "name"} of a step of the pipeline: call rename_step with step ${JSON.stringify(id)}${hit?.pipeline === "analysis" ? `, pipeline "analysis"` : ""} and ${byId ? "id, the new id" : "title, the new name exactly as asked; leave id out"}.`,
+      hit ? `The step is now called “${stepLabel(hit.s)}”.` : `The steps, as id (name): ${steps.slice(0, 40).map((x) => `${x.s.id} (${stepLabel(x.s)})`).join(", ")}.`,
+    ].join(" "),
+  };
+}
+
 
 // For a request to change a text of the model itself ("Change the title of the model to …",
 // "Set the field to Physics"): the tool, the path and what it says now; else null. Only the part

@@ -121,7 +121,10 @@ function nearestOutput(earlier, type, defs, skip = new Set()) {
 }
 
 // Rename a step and every reference to it.
-export function renameStep(wf, oldId, newId) {
+// Everything that names a step by its id follows: the inputs of other steps, what a dashboard,
+// report or publication shows, and, with `model` (wf is then its pipeline), the main result, the
+// guided tour and the list of steps its build recipe made.
+export function renameStep(wf, oldId, newId, model = null) {
   if (oldId === newId) return true;
   if (!newId || /[.\s]/.test(newId) || wf.steps.some((s) => s.id === newId)) return false;
   for (const s of wf.steps) {
@@ -129,7 +132,12 @@ export function renameStep(wf, oldId, newId) {
     for (const [k, v] of Object.entries(s.inputs ?? {})) {
       if (typeof v === "string" && v.startsWith(`${oldId}.`)) s.inputs[k] = `${newId}${v.slice(oldId.length)}`;
     }
+    if (Array.isArray(s.params?.items)) for (const it of s.params.items) if (it?.step === oldId) it.step = newId;
   }
+  const a = model?.assistant, r = model?.recipe;
+  if (a?.main_result === oldId || a?.main_result?.startsWith?.(`${oldId}.`)) a.main_result = `${newId}${a.main_result.slice(oldId.length)}`;
+  for (const t of model?.notebook?.tour?.steps ?? []) if (t.object?.type === "step" && t.object.id === oldId) t.object.id = newId;
+  if (Array.isArray(r?.steps)) r.steps = r.steps.map((id) => (id === oldId ? newId : id));
   return true;
 }
 

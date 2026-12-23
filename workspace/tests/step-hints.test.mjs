@@ -15,7 +15,7 @@
 // or change a step (owner, 2026-12-22), and the settings a module does not have.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { stepHints, textHints, settingsText, unknownSettings, columnsOut } from "../step-hints.js";
+import { stepHints, textHints, nameHints, settingsText, unknownSettings, columnsOut } from "../step-hints.js";
 import { addStep } from "../../editor/model.js";
 import { TokenCounter } from "../../llm/context-budget.js";
 
@@ -71,4 +71,19 @@ for (const [q, path] of [
 }
 assert.match(textHints("Change the title of the model to X", texts).text, /"title" says now: "Bathtub"/);
 for (const q of ["What is the title of the model?", "How do I change the title of the model?", "Change the title of the chart to X", "Change the name of the step chart to Water level", "Set the tap flow to 6", "Change the filter to 2021 and later", "Verander de titel van de grafiek in X"]) assert.equal(textHints(q, texts), null, q);
+// The name of a step, in both languages, for any step: rename_step, by its id; the title inside a chart, a
+// column in a step and the model's own title are something else.
+const named = { title: "T", pipeline: { steps: [{ id: "sim", module: "sim.system_dynamics" }, { id: "chart", module: "viz.chart", params: { title: "Water" } }, { id: "f1", title: "Gentoo only", module: "data.filter" }] }, analyses: [{ pipeline: { steps: [{ id: "top", title: "Top ten", module: "data.sort" }] } }] };
+for (const [q, step] of [
+  ["Change the name of the step chart to Water level", "chart"], ["Rename the chart step to sim", "chart"], ["Change the name of the step sim to Bath", "sim"], ["Rename sim to Bath", "sim"], ["Can you change the step chart's name to X?", "chart"],
+  ["Verander de naam van de stap chart in Waterpeil", "chart"], ["Hernoem de stap sim naar Badkuip", "sim"], ["Hernoem stap “Gentoo only” naar Ezels", "f1"], ["Change the title of the step chart to X", "chart"],
+]) {
+  const t = nameHints(q, named);
+  assert.deepEqual(t?.tools, ["rename_step"], q);
+  assert.match(t.text, new RegExp(`rename_step with step "${step}" and title`), q);
+}
+assert.match(nameHints("Change the id of the step sim to bath", named).text, /and id, the new id/);
+assert.match(nameHints("Rename the step Top ten to Best ten", named).text, /step "top", pipeline "analysis"/);
+assert.match(nameHints("Change the name of the step foo to X", named).text, /sim \(Sim\), chart \(Chart\), f1 \(Gentoo only\)/, "a step that is not there: which there are");
+for (const q of ["Change the title of the chart to X", "Verander de titel van de grafiek in X", "Change the title of the chart in the step chart to X", "Rename the column in the step f1 to a", "Change the step chart to a bar chart", "Change the title of the model to: the step sim", "Hernoem het model naar Bad", "What is the name of the step chart?"]) assert.equal(nameHints(q, named), null, q);
 console.log("step hints: fitting steps with their settings and columns; settings that do not exist are named");

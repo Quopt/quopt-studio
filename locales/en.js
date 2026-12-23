@@ -45,6 +45,7 @@ export default {
     data_verb: ["sort", "filter", "keep", "group"], // may also ask for an analysis
     text_verb: ["change", "set", "replace", "rename"], rename_verb: ["rename"],
     text_title: ["title", "name"], text_field: ["field", "subject"], text_description: ["description"], text_theory: ["theory"], text_references: ["references?"], text_exercises: ["exercises?"],
+    step_word: ["steps?"], step_name: ["name", "title", "label"], step_id: ["id", "identifier"], step_of: ["of", "for"],
     of_model: ["(?:of|for|in) (?:the|this|my) model", "(?:the|this|my) model(?:'s)?"],
     text_to: ["to", "into", "as", "with", "by"],
     other_part: ["steps?", "charts?", "graphs?", "axis", "axes", "columns?", "tables?", "variables?", "scenarios?", "variants?", "tour", "dashboards?", "reports?", "cells?", "data(?:sets?)?", "sources?", "legends?", "runs?", "loops?"],
