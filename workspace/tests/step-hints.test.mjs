@@ -70,7 +70,7 @@ for (const [q, path] of [
   assert.deepEqual([...t.text.matchAll(/Path "(\w+)"/g)].map((m) => m[1]), [path], q);
 }
 assert.match(textHints("Change the title of the model to X", texts).text, /"title" says now: "Bathtub"/);
-for (const q of ["What is the title of the model?", "How do I change the title of the model?", "Change the title of the chart to X", "Change the name of the step chart to Water level", "Set the tap flow to 6", "Change the filter to 2021 and later", "Verander de titel van de grafiek in X"]) assert.equal(textHints(q, texts), null, q);
+for (const q of ["What is the title of the model?", "How do I change the title of the model?", "Change the title of the chart to X", "Change the title shown in the chart to: Water over time", "Change the title in the chart to X", "Verander de titel in de grafiek in: X", "Verander de titel in de grafiek in X", "Change the name of the step chart to Water level", "Set the tap flow to 6", "Change the filter to 2021 and later", "Verander de titel van de grafiek in X"]) assert.equal(textHints(q, texts), null, q);
 // The name of a step, in both languages, for any step: rename_step, by its id; the title inside a chart, a
 // column in a step and the model's own title are something else.
 const named = { title: "T", pipeline: { steps: [{ id: "sim", module: "sim.system_dynamics" }, { id: "chart", module: "viz.chart", params: { title: "Water" } }, { id: "f1", title: "Gentoo only", module: "data.filter" }] }, analyses: [{ pipeline: { steps: [{ id: "top", title: "Top ten", module: "data.sort" }] } }] };

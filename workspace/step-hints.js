@@ -119,7 +119,8 @@ export function nameHints(q, model) {
 const MODEL_TEXTS = ["title", "field", "description", "theory", "references", "exercises"];
 export function textHints(q, model) {
   if (!rx("^(?:{change_lead}\\s+)*{text_verb}\\b").test(q)) return null;
-  const head = q.split(rx("\\s*[:“\"]|\\s+{text_to}\\s+(?!{of_model}\\b)"))[0], ofModel = rx("\\b{of_model}\\b").test(q);
+  // "the title in the chart to …": "in the chart" says where the title is, not what it becomes.
+  const head = q.split(rx("\\s*[:“\"]|\\s+{text_to}\\s+(?!{of_model}\\b|{article}\\s+{other_part}\\b.*(?:[:“\"]|\\s{text_to}\\s))"))[0], ofModel = rx("\\b{of_model}\\b").test(q);
   if (rx("\\b{other_part}\\b").test(head)) return null;
   const named = MODEL_TEXTS.filter((k) => rx(`\\b{text_${k}}\\b`).test(head));
   if (!named.length && ofModel && rx("^(?:{change_lead}\\s+)*{rename_verb}\\b").test(q)) named.push("title");
