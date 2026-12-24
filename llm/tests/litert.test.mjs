@@ -135,4 +135,20 @@ assert.match(errorOf({ message: "INVALID_ARGUMENT: Input token ids are too long.
   leave[0]();
   assert.equal(lm.loaded, false); assert.deepEqual(sent, ["load", "end"]);
   Object.assign(globalThis, { Worker: keep.Worker, fetch: keep.fetch, addEventListener: keep.add }); if (!keep.sus) delete WebAssembly.Suspending; delete navigator.storageBuckets; }
+// The Worker itself, with a library that has downloaded the model and still writes it to the disk:
+// it says so and gives signs of life.
+{ const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../litert-worker.js", import.meta.url), "utf8").replace("await import(", "await fakeLib(");
+  const posted = []; let on = null, stored = null;
+  const self = { postMessage: (m) => posted.push(m), addEventListener: (_, fn) => { on = fn; } };
+  const lib = async () => ({ loadLiteRtLm: async () => {}, Engine: { create: async ({ onModelLoadProgress }) => { onModelLoadProgress({ source: "network", loadedBytes: 6e9, totalBytes: 6e9 }); await new Promise((r) => { stored = r; }); return {}; } } });
+  new Function("self", "fakeLib", src)(self, lib);
+  on({ data: { kind: "qs-litert", id: 1, op: "load", lib: "", model: "m", maxNumTokens: 3072 } });
+  await new Promise((r) => setTimeout(r, 2300));
+  const said = () => posted.filter((m) => /keeping the model on this computer/.test(m.text ?? "")).length;
+  assert.ok(said() >= 1 && posted.filter((m) => m.kind === "qs-beat").length >= 2, "says that it keeps the model, with signs of life");
+  assert.ok(!posted.some((m) => m.kind === "qs-litert"), "not ready before the model is kept");
+  stored(); await new Promise((r) => setTimeout(r, 50));
+  assert.equal(posted.at(-1).result, true);
+  const n = said(); await new Promise((r) => setTimeout(r, 1100)); assert.equal(said(), n, "quiet once it is loaded"); }
 console.log("litert: ok");

@@ -40,6 +40,23 @@ if (adapterProto?.requestDevice) {
   };
 }
 
+// After a download the library waits until the browser has kept the whole model on the disk. On a slow
+// or busy disk that takes minutes in which nothing else moves: the text says so, and signs of life
+// keep llm-client.js from ending the load. Not for ever: a copy that hangs still ends.
+const KEEP_MS = 30 * 60_000;
+let keeping = null;
+function keep(say) {
+  if (keeping) return;
+  const t0 = performance.now();
+  keeping = setInterval(() => {
+    const s = Math.round((performance.now() - t0) / 1000);
+    if (s * 1000 > KEEP_MS) { kept(); return; }
+    beat();
+    say(1, `Loading GPU shaders and weights: downloaded, now keeping the model on this computer for the next time (${s} s)`);
+  }, 1000);
+}
+function kept() { clearInterval(keeping); keeping = null; }
+
 let L = null, engine = null, conv = null, stopped = false;
 
 async function load({ lib, model, maxNumTokens }) {
@@ -48,7 +65,7 @@ async function load({ lib, model, maxNumTokens }) {
   await L.loadLiteRtLm(`${lib}wasm/litertlm_wasm_internal.js`);
   const say = (progress, text) => self.postMessage({ kind: "qs-litert-progress", progress, text });
   say(0, "Loading GPU shaders and weights");
-  engine = await L.Engine.create({
+  try { engine = await L.Engine.create({
     model, maxNumTokens,
     // The library keeps the model in the browser's storage while it goes onto the GPU, and reads it
     // from there the next time (weights-cache.js finds it and removes it).
@@ -59,8 +76,9 @@ async function load({ lib, model, maxNumTokens }) {
       net = p.source === "network" ? 1 : 0;
       beat();
       say(all ? got / all : 0, `Loading GPU shaders and weights${net ? ", downloading" : ""}: ${(got / 1e9).toFixed(1)}${all ? ` of ${(all / 1e9).toFixed(1)}` : ""} GB`);
+      if (net && all && got >= all) keep(say);
     },
-  });
+  }); } finally { kept(); }
   net = 0;
   return true;
 }
