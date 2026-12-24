@@ -227,7 +227,7 @@ export function createStoryUI(host) {
     const v = St.viewOf(S.model), n = St.storyBlocks(S.model).length, no = St.calcRefusal(S.model);
     return `<div class="card" id="viewcard"><h4>For the reader</h4><p class="small">${n ? `The notebook is a story of ${n} block(s). <a href="#output">Open it</a>` : `The notebook can read as a story: texts with the figures of the run, and charts between them. <button id="m-story">Start a story</button>`}</p>
       <p class="small"><label><input type="checkbox" data-view="open"${v.open ? " checked" : ""}> Open this model in the notebook</label></p>
-      <p class="small"><label><input type="checkbox" data-view="calculate"${v.calculate && !no ? " checked" : ""}${no ? " disabled" : ""}> Calculate when the story opens</label>${no ? `<br><span class="muted">Not for this model: ${esc(no)}.</span>` : ""}</p>
+      <p class="small"><label><input type="checkbox" data-view="calculate"${v.calculate && !no ? " checked" : ""}${no ? ` disabled aria-describedby="view-calc-why"` : ""}> Calculate when the story opens</label>${no ? `<br><span class="muted" id="view-calc-why">Not for this model: ${esc(no)}.</span>` : ""}</p>
       <fieldset class="small viewhide"><legend>Leave out for a reader</legend>${St.HIDEABLE.map((h) => `<label><input type="checkbox" data-view="${h}"${v.hide.includes(h) ? " checked" : ""}> ${esc({ pipeline: "The pipeline", assistant: "The assistant", run: "Running" }[h])}</label>`).join(" ")}</fieldset>
       <p class="small muted">This is how the model looks, not protection: anyone can choose Full view at the top.</p></div>`;
   }
