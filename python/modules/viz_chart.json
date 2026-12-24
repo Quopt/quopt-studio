@@ -4,7 +4,7 @@
   "id": "viz.chart",
   "version": "1.0.0",
   "title": "Draw charts",
-  "description": "Charts of a table over one x column (time by default). Small multiples, one chart per column: line (default), step, area, bar (horizontal, x may be text) and scatter. One combined chart of the shown columns: lines (with a legend, y2 for a second axis), column (vertical bars, grouped), stacked_bar, stacked_area, floating_bar (low to high), band (a line with its uncertainty band or fan), bubble (size), combo (bars and lines), radar, pie, doughnut, polar, heatmap, pyramid (two sides) and waterfall (changes and a total). The columns in `primary` are shown right away; every other numeric column of the table can be shown on demand. The step passes on the table, thinned to at most max_points rows, so the page can draw any column without another run. x may hold dates; `per` and `calc` make one point per value, day, week, month, quarter or year. An optional labels table gives each column a readable title.",
+  "description": "Charts of a table over one x column (time by default). Small multiples, one chart per column: line (default), step, area, bar (horizontal, x may be text) and scatter. One combined chart of the shown columns: lines (with a legend, y2 for a second axis), column (vertical bars, grouped), stacked_bar, stacked_area, floating_bar (low to high), band (a line with its uncertainty band or fan), bubble (size), combo (bars and lines), radar, pie, doughnut, polar, heatmap, pyramid (two sides), waterfall (changes and a total) and pictogram (little figures). The columns in `primary` are shown right away; every other numeric column of the table can be shown on demand. The step passes on the table, thinned to at most max_points rows, so the page can draw any column without another run. x may hold dates; `per` and `calc` make one point per value, day, week, month, quarter or year. An optional labels table gives each column a readable title.",
   "kind": "simulation",
   "mergeable": false,
   "origin": "builtin",
@@ -83,10 +83,11 @@
           "polar",
           "heatmap",
           "pyramid",
-          "waterfall"
+          "waterfall",
+          "pictogram"
         ],
         "default": "line",
-        "description": "Small multiples (one chart per column): line = a line over x (time); step = a stepped line (stocks, queues, prices that jump); area = a filled line; bar = one horizontal bar per row, x may be text; scatter = one dot per row. One chart of all shown columns: lines = several lines with a legend; column = vertical bars, side by side per x; stacked_bar = vertical bars stacked (parts of a total); stacked_area = areas stacked over x (composition over time); floating_bar = a bar from low to high per x; band = each shown line with its uncertainty band (low and high, or the columns <name>_p5/_p95 and _p25/_p75 of a Monte Carlo step: a fan chart); bubble = dots of the first column against x, sized by `size`; combo = the columns in `bars` as bars, the others as lines; radar = x values are the spokes, one shape per column; pie, doughnut, polar = parts of a whole: x names the parts, the first column holds the values; heatmap = a grid of x rows by the shown columns, coloured by value (correlations, region by year); pyramid = two columns back to back per x (men and women by age); waterfall = the first column as changes per x, with the running total and a total bar."
+        "description": "Small multiples (one chart per column): line = a line over x (time); step = a stepped line (stocks, queues, prices that jump); area = a filled line; bar = one horizontal bar per row, x may be text; scatter = one dot per row. One chart of all shown columns: lines = several lines with a legend; column = vertical bars, side by side per x; stacked_bar = vertical bars stacked (parts of a total); stacked_area = areas stacked over x (composition over time); floating_bar = a bar from low to high per x; band = each shown line with its uncertainty band (low and high, or the columns <name>_p5/_p95 and _p25/_p75 of a Monte Carlo step: a fan chart); bubble = dots of the first column against x, sized by `size`; combo = the columns in `bars` as bars, the others as lines; radar = x values are the spokes, one shape per column; pie, doughnut, polar = parts of a whole: x names the parts, the first column holds the values; heatmap = a grid of x rows by the shown columns, coloured by value (correlations, region by year); pyramid = two columns back to back per x (men and women by age); waterfall = the first column as changes per x, with the running total and a total bar; pictogram = little figures, a colour per shown column (a village of 100 people), one row at a time."
       },
       "y2": {
         "type": "array",
@@ -123,6 +124,20 @@
         "type": "boolean",
         "default": true,
         "description": "waterfall: end with a bar for the total."
+      },
+      "moment": {
+        "type": "string",
+        "default": "",
+        "description": "A numeric column such as year: one picture per value, not all rows together. The time bar of the notebook chooses which; without it the last. For charts of all shown columns."
+      },
+      "outline": {
+        "type": "string",
+        "enum": [
+          "",
+          "first"
+        ],
+        "default": "",
+        "description": "pyramid with moment: first = the first moment as an outline around the bars, to see what changed."
       },
       "chart_size": {
         "type": "string",
@@ -188,7 +203,7 @@
             "name": {
               "type": "string",
               "format": "column",
-              "description": "The column, or for a pie, doughnut or polar chart the part (a value of x)."
+              "description": "The column, or for a pie, doughnut or polar chart the part, for a pyramid the group (a value of x)."
             },
             "colour": {
               "type": "string",

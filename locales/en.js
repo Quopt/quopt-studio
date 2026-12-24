@@ -95,6 +95,7 @@ export default {
     ct_heatmap: ["heat ?map"],
     ct_pyramid: ["pyramid", "population pyramid"],
     ct_waterfall: ["waterfall", "bridge"],
+    ct_pictogram: ["pictogram", "little figures", "little people"],
     chart_noun: ["chart", "graph", "plot", "diagram"],
     // the size of charts (set_chart_size, show_chart_full_size)
     polite: ["please", "(?:can|could|would|will)\\s+you(?:\\s+please)?"],

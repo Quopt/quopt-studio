@@ -4026,7 +4026,7 @@ function setChartType(type, step = null, extra = {}) {
     return { ok: false, error: `x is text; fits: ${fit}` };
   }
   snapshot("model");
-  const keep = Object.fromEntries(Object.entries(extra ?? {}).filter(([k]) => ["y2", "bars", "low", "high", "size", "total", "primary", "x", "per", "calc", "title", ...LOOK_KEYS].includes(k)));
+  const keep = Object.fromEntries(Object.entries(extra ?? {}).filter(([k]) => ["y2", "bars", "low", "high", "size", "total", "primary", "x", "per", "calc", "title", "moment", "outline", ...LOOK_KEYS].includes(k)));
   st.params = { ...(st.params ?? {}), ...keep, type };
   S.dirty = true; remember();
   log("INFO", "chart", `chart '${st.id}' now draws ${Charts.TYPE_NAMES[type]}`, st.id);
@@ -5927,7 +5927,7 @@ function formCtx(kind, s, pre) {
   return { pre, columns: c.columns, known: c.known, how: c.how, canPeek: Object.keys(s.inputs ?? {}).length > 0, isOpen: (key) => formOpen(kind, s, key) };
 }
 const TYPE_ICON = { line: "M3 22 L16 10 L28 17 L40 6 L53 12", lines: "M3 22 L16 12 L28 18 L40 8 L53 13 M3 10 L16 17 L28 7 L40 16 L53 22", area: "M3 25 V18 L16 8 L30 15 L53 5 V25 Z", band: "M3 12 L20 4 L36 9 L53 3 V17 L36 22 L20 18 L3 25 Z", step: "M3 22 H16 V10 H30 V16 H42 V6 H53", stacked_area: "M3 25 V18 L28 12 L53 16 V25 Z M3 18 V10 L28 3 L53 8 V16",
-  column: "M8 25 V14 M22 25 V5 M36 25 V10 M50 25 V18", bar: "M4 4 H40 M4 11 H52 M4 18 H28 M4 25 H16", combo: "M8 25 V17 M22 25 V12 M36 25 V15 M50 25 V19 M4 10 L22 4 L36 7 L53 3", stacked_bar: "M7 25 V4 H17 V25 Z M7 15 H17 M33 25 V9 H43 V25 Z M33 18 H43", floating_bar: "M8 20 V10 M22 16 V4 M36 22 V9 M50 25 V15", waterfall: "M7 25 V18 M20 18 V11 M33 11 V4 M49 25 V4", pyramid: "M25 5 H14 M25 14 H4 M25 23 H10 M31 5 H40 M31 14 H52 M31 23 H46",
+  column: "M8 25 V14 M22 25 V5 M36 25 V10 M50 25 V18", bar: "M4 4 H40 M4 11 H52 M4 18 H28 M4 25 H16", combo: "M8 25 V17 M22 25 V12 M36 25 V15 M50 25 V19 M4 10 L22 4 L36 7 L53 3", stacked_bar: "M7 25 V4 H17 V25 Z M7 15 H17 M33 25 V9 H43 V25 Z M33 18 H43", floating_bar: "M8 20 V10 M22 16 V4 M36 22 V9 M50 25 V15", waterfall: "M7 25 V18 M20 18 V11 M33 11 V4 M49 25 V4", pictogram: "M10 5 h.1 M10 11 V24 M22 5 h.1 M22 11 V24 M34 5 h.1 M34 11 V24 M46 5 h.1 M46 11 V24", pyramid: "M25 5 H14 M25 14 H4 M25 23 H10 M31 5 H40 M31 14 H52 M31 23 H46",
   radar: "M28 3 L45 12 L38 25 L18 25 L11 12 Z M28 9 L37 14 L33 21 L21 22 L18 13 Z", heatmap: "M5 4 H19 V13 H5 Z M21 4 H35 V13 H21 Z M37 4 H51 V13 H37 Z M5 16 H19 V25 H5 Z M21 16 H35 V25 H21 Z M37 16 H51 V25 H37 Z", pie: "M28 14 L28 3 A11 11 0 1 1 17.5 17 Z", doughnut: "M28 3 A11 11 0 1 1 27.9 3 Z M28 9 A5 5 0 1 1 27.9 9 Z", polar: "M28 14 L28 3 A11 11 0 0 1 39 14 Z M28 14 H35 A7 7 0 0 1 28 21 Z M28 14 V23 A9 9 0 0 1 19 14 Z",
   scatter: "M8 22 h.1 M17 17 h.1 M25 19 h.1 M32 11 h.1 M41 13 h.1 M49 5 h.1", bubble: "M8 20 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 M23 13 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 M43 7 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0", histogram: "M8 25 V20 M18 25 V12 M28 25 V4 M38 25 V10 M48 25 V19", box: "M4 14 H16 M40 14 H52 M16 5 H40 V23 H16 Z M27 5 V23", density: "M3 25 C18 25 18 4 28 4 C38 4 38 25 53 25", qq: "M4 25 L52 3 M10 24 h.1 M20 17 h.1 M29 14 h.1 M38 9 h.1 M46 4 h.1" };
 function goalHTML(s, type) {
@@ -7493,7 +7493,7 @@ const SC_MAX = 3;
 const scenarioSeries = (charts, tables) => charts.map((ch) => {
   const t = tables?.[`${ch.step}.series`];
   if (!t) return null;
-  const nm = t.schema.map((f) => f.name), idx = [0, ...ch.cols.map((n) => nm.indexOf(n))];
+  const nm = t.schema.map((f) => f.name), idx = [0, ...[...ch.cols, ...(ch.aux ?? [])].map((n) => nm.indexOf(n))];
   return { step: ch.step, rows: t.rows.map((r) => idx.map((i) => (i < 0 ? null : r[i]))) };
 }).filter(Boolean);
 async function runScenarios(base) {
@@ -7650,7 +7650,7 @@ function compareChart(key, title, xs, series, size = "") {
   const lastText = `${compactVal(last[1])} ${Charts.onOrIn(fx(last[0]))}`;
   return `<div class="secchart"><div class="mt"><span>${esc(title)}</span>${ZOOM(key, title)}</div>${chartTextBlock(title, rawXs, series)}
     <svg viewBox="0 0 ${W} ${H}" class="minisvg chartsvg cmp" data-chart="${esc(key)}" role="img" aria-label="${esc(title)} from ${fx(x0)} to ${fx(last[0])}; last values: ${esc(ends)}">
-      ${big ? yGrid(lo, hi, y, W, P) : ""}<line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>${paths}
+      ${big ? yGrid(lo, hi, y, W, P) : ""}${timeLine(x, x0, x1, P, H, date)}<line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>${paths}
       <line class="cross hidden" x1="0" x2="0" y1="${P.t - 4}" y2="${H - P.b}"/><circle class="hov hidden" r="3.5"/>
       <text class="ax" x="${P.l}" y="${H - 2}">${esc(fx(x0))}</text><text class="ax" x="${W - P.r}" y="${H - 2}" text-anchor="end">${esc(fx(x1))}</text>
       <text class="val" x="${W - P.r}" y="12" text-anchor="end" data-last="${esc(lastText)}">${esc(lastText)}</text></svg></div>`;
@@ -7659,8 +7659,10 @@ function scenarioCharts(c, compactView) {
   const scs = (c.scenarios ?? []).filter((s) => s.charts.length).slice(0, SC_MAX);
   const legend = `<div class="sclegend small" data-ask="scenarios" data-cell="${c.n}"><b>${c.live ? "Next to your choices" : "Scenarios compared"}</b>${[{ title: "Base" }, ...scs].map((s, k) => `<span class="sckey"><svg width="26" height="8" aria-hidden="true"><line class="sc${k}" x1="1" x2="25" y1="4" y2="4" ${SC_DASH[k] ? `stroke-dasharray="${SC_DASH[k]}"` : ""}/></svg>${esc(s.title)}</span>`).join("")}${(c.scenarios ?? []).length > SC_MAX ? `<span class="muted">${c.scenarios.length - SC_MAX} more in the table</span>` : ""}${(c.scenarios ?? []).filter((s) => s.errors).map((s) => `<span class="status-bad">⚠ ${esc(s.title)} failed: ${esc(s.errors[0])}</span>`).join("")}</div>`;
   if (!scs.length) return legend;
-  return legend + (c.charts ?? []).map((ch) => (scenarioView(c, ch) === "own" ? layCharts([chartItem(c, ch, compactView)]) : `<div class="${chartsClass(cellChartSize(c, ch.step, ch.size))}">${scenarioCards(c, ch, compactView).join("")}</div>`)).join("") + `${!compactView && !c.live ? tableHTML(scenarioTable(c), 200) : ""}`;
+  return legend + (c.charts ?? []).map((ch) => (scenarioView(c, ch) === "own" ? layCharts([chartItem(c, ch, compactView), ...mineItem(c, ch, compactView)]) : `<div class="${chartsClass(cellChartSize(c, ch.step, ch.size))}">${scenarioCards(c, ch, compactView).join("")}</div>`)).join("") + `${!compactView && !c.live ? tableHTML(scenarioTable(c), 200) : ""}`;
 }
+// A chart that has no place for a second line, such as little figures: that of the choices below that of the run.
+const mineItem = (c, ch, compactView) => { const mine = c.live && c.scenarios[0].charts.find((x) => x.step === ch.step); return mine && JSON.stringify(mine.rows) !== JSON.stringify(ch.rows) ? [chartItem(c, { ...ch, rows: mine.rows, title: `${ch.title || Charts.TYPE_NAMES[ch.type]}, with your choices` }, compactView)] : []; };
 // How a chart of this run is drawn next to its scenarios: "lines", "columns" or "own" (charts.js).
 const shownScenarios = (c) => (c.scenarios ?? []).filter((s) => s.charts?.length).slice(0, SC_MAX);
 const scenarioView = (c, ch) => (shownScenarios(c).length ? Charts.scenarioView(ch, shownScenarios(c).map((s) => s.charts.find((x) => x.step === ch.step)?.rows ?? [])) : "own");
@@ -7955,7 +7957,8 @@ const storyCell = (c, b) => ({ ...c, charts: (c.charts ?? []).filter((x) => x.st
 const onceEach = (sources = []) => { const m = new Map(); for (const x of sources) { const y = { ...x, attribution: String(x.attribution ?? "").replace(/^source:\s*/i, "") }; m.set(`${y.attribution || y.title}|${y.licence}`, y); } return [...m.values()]; };
 function storyCharts(cell, b) {
   const c = storyCell(cell, b);
-  return c.charts.length || c.dists.length || c.maps.length ? cellCharts(c, false) : "";
+  MARK = c.charts.length ? storyUI.chosen(c.charts[0].x) : null;
+  try { return c.charts.length || c.dists.length || c.maps.length ? cellCharts(c, false) : ""; } finally { MARK = null; }
 }
 
 // ------------------------------------------------------------ model mode (7b)
@@ -8730,7 +8733,7 @@ function lineChart(key, title, xs, ys, { tools = "", type = "line", xName = "", 
     : `${area ? `<path class="areafill${kc}" d="${d}V${y(Math.max(lo, 0)).toFixed(1)}H${x(pts[0][0]).toFixed(1)}Z"/>` : ""}<path class="ln${kc}" d="${d}"/><circle class="end${kc}" cx="${x(last[0]).toFixed(1)}" cy="${y(last[1]).toFixed(1)}" r="3"/>`;
   return `<div class="secchart"><div class="mt"><span>${esc(title)}</span>${tools}</div>${chartTextBlock(title, rawXs, [{ name: title, ys }])}
     <svg viewBox="0 0 ${W} ${H}" class="minisvg chartsvg" data-chart="${esc(key)}" role="img" aria-label="${esc(seriesText(title, date ? pts.map((p) => [fx(p[0]), p[1]]) : pts))}">
-      ${big ? yGrid(lo, hi, y, W, P) : ""}<line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>
+      ${big ? yGrid(lo, hi, y, W, P) : ""}${timeLine(x, x0, x1, P, H, date)}<line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/>
       ${marks}
       <line class="cross hidden" x1="0" x2="0" y1="${P.t - 4}" y2="${H - P.b}"/><circle class="hov hidden" r="3.5"/>
       <text class="ax" x="${P.l}" y="${H - 2}">${esc(fx(x0))}</text><text class="ax" x="${W - P.r}" y="${H - 2}" text-anchor="end">${esc(fx(x1))}</text>
@@ -8740,19 +8743,26 @@ function lineChart(key, title, xs, ys, { tools = "", type = "line", xName = "", 
 // One chart of several columns (charts.js): lines, stacked bars and areas, band, bubble,
 // combo, radar, pie, doughnut, polar, heatmap, pyramid, waterfall (owner, 2026-12-20).
 // cd: chartData of the series table; names: the shown columns; params: the chart step's.
+// The chosen moment of the time bar while the charts of the story are drawn (ADR-0041), else null.
+let MARK = null;
+function timeLine(x, x0, x1, P, H, date) {
+  const v = MARK === null ? null : date ? Charts.dayOf(String(MARK)) : Number(MARK);
+  return v !== null && v >= x0 && v <= x1 ? `<line class="tmark" x1="${x(v).toFixed(1)}" x2="${x(v).toFixed(1)}" y1="${P.t}" y2="${H - P.b}"/>` : "";
+}
 function comboChart(key, title, cd, names, type, params = {}, { tools = "" } = {}) {
   const shown = Charts.columnsFor(type, cd.names, names.filter((n) => cd.names.includes(n)));
   const series = shown.map((n) => ({ name: n, title: cd.title(n), ys: cd.col(n) }));
-  const r = Charts.render(type, { xs: cd.xs, series, params, col: (n) => cd.col(n), has: (n) => cd.names.includes(n) });
+  const r = Charts.render(type, { xs: cd.xs, series, params, col: (n) => cd.col(n), has: (n) => cd.names.includes(n), at: params.moment ? storyUI.chosen(params.moment) : null, mark: MARK });
+  if (r.moment) title = `${title}, ${r.moment}`;
   const head = `<div class="mt"><span>${esc(title)}</span>${tools}${r.svg ? ZOOM(key, title) : ""}</div>`;
   if (!r.svg) return `<div class="secchart wide" data-ckey="${esc(key)}">${head}<div class="small muted">${esc(r.text)}</div></div>`;
   const svg = r.svg.replace('<svg ', `<svg data-zoomsrc="${esc(key)}" aria-label="${esc(r.text)}" `);
-  return `<div class="secchart wide" data-type="${esc(type)}" data-ckey="${esc(key)}">${head}${r.legend}<div class="chtxt"><p>${esc(r.text)}</p></div>${series.length ? chartTextBlock(title, cd.xs, series.map((s) => ({ name: s.title, ys: s.ys }))).replace('<div class="chtxt">', '<div class="chtxt tbl">') : ""}${svg}</div>`;
+  return `<div class="secchart wide" data-type="${esc(type)}" data-ckey="${esc(key)}">${head}${r.legend}<div class="chtxt"><p>${esc(r.text)}</p></div>${series.length ? chartTextBlock(title, r.xs ?? cd.xs, (r.series ?? series).map((s) => ({ name: s.title, ys: s.ys }))).replace('<div class="chtxt">', '<div class="chtxt tbl">') : ""}${svg}</div>`;
 }
 // The params of a chart step that a combined chart reads.
 // What only the page reads: how a chart looks (owner, 2026-12-23).
 const LOOK_KEYS = ["names", "colours", "legend", "axis_start"];
-const comboParams = (p = {}) => Object.fromEntries(["y2", "bars", "low", "high", "size", "total", "per", "calc", ...LOOK_KEYS].filter((k) => p[k] !== undefined && p[k] !== "").map((k) => [k, p[k]]));
+const comboParams = (p = {}) => Object.fromEntries(["moment", "outline", "y2", "bars", "low", "high", "size", "total", "per", "calc", ...LOOK_KEYS].filter((k) => p[k] !== undefined && p[k] !== "").map((k) => [k, p[k]]));
 const isCombo = (type) => !!type && !Charts.SMALL.has(type);
 
 // ------------------------------------------------------------ a chart full size (owner, 2026-12-19)

@@ -23,7 +23,7 @@
 //
 //   {{result.extra_work_needed_pct | year = 2050 | decimals 1 | unit %}}
 //     step.column or step.output.column, then, in any order:
-//     column = value       the row (a number, a text, first or last)
+//     column = value       the row (a number, a text, first or last, or chosen: the moment of the time bar, time.js)
 //     scenario name        the figure of a scenario; without it: the last run
 //     choices       the figure with the choices of the sliders now (sliders.js); else that of the last run
 //     decimals n, percent (x 100, with %), thousands (12,345), sign (+1.2), unit text
@@ -66,10 +66,10 @@ export function refsIn(text) {
   return [...String(text ?? "").matchAll(REF)].map(([raw, body]) => { try { return { raw, ref: parseRef(body) }; } catch (e) { return { raw, error: e.message }; } });
 }
 
-const columnsOf = (t) => t.columns?.map((c) => (typeof c === "string" ? c : c.name)) ?? t.schema?.map((f) => f.name) ?? [];
+export const columnsOf = (t) => t.columns?.map((c) => (typeof c === "string" ? c : c.name)) ?? t.schema?.map((f) => f.name) ?? [];
 const outputsOf = (tables, step) => Object.keys(tables ?? {}).filter((k) => k.startsWith(`${step}.`));
 // The table and the column a reference means: step.output.column when that output is there, else the step's only output or its output data.
-function place(tables, { step, path }) {
+export function place(tables, { step, path }) {
   const keys = outputsOf(tables, step), dot = path.indexOf(".");
   if (dot > 0 && keys.includes(`${step}.${path.slice(0, dot)}`)) return { table: tables[`${step}.${path.slice(0, dot)}`], column: path.slice(dot + 1), key: `${step}.${path.slice(0, dot)}` };
   const key = keys.includes(`${step}.data`) ? `${step}.data` : keys[0];
@@ -87,8 +87,9 @@ export function valueOf(ref, ctx) {
   const cols = columnsOf(at.table), k = cols.indexOf(at.column);
   if (k < 0) return { ok: false, why: `${at.key} has no column ${at.column}` };
   let rows = at.table.rows;
-  for (const [c, v] of ref.rows) {
-    const i = cols.indexOf(c);
+  for (const [c, w] of ref.rows) {
+    const i = cols.indexOf(c), v = w === "chosen" ? ctx.chosen?.(c) ?? null : w;
+    if (v === null) return { ok: false, why: `the notebook has no time bar over ${c}` };
     if (i < 0) return { ok: false, why: `${at.key} has no column ${c}` };
     if (v === "first" || v === "last") { const end = v === "first" ? rows[0] : rows.at(-1); rows = end ? rows.filter((r) => r[i] === end[i]) : []; }
     else rows = rows.filter((r) => same(r[i], v));
@@ -97,7 +98,7 @@ export function valueOf(ref, ctx) {
   if (rows.length > 1) return { ok: false, why: `${at.key} has ${rows.length} rows here; name one with column = value` };
   const v = rows[0][k];
   if (v === null || v === undefined || (typeof v === "number" && !Number.isFinite(v))) return { ok: false, why: `${at.key} has no value of ${at.column} there` };
-  return { ok: true, value: v, where: `${at.key}, ${at.column}${ref.rows.length ? `, ${ref.rows.map((x) => x.join(" = ")).join(", ")}` : ""}${ref.scenario ? `, scenario ${ref.scenario}` : ""}` };
+  return { ok: true, value: v, where: `${at.key}, ${at.column}${ref.rows.length ? `, ${ref.rows.map(([c, w]) => `${c} = ${w === "chosen" ? ctx.chosen(c) : w}`).join(", ")}` : ""}${ref.scenario ? `, scenario ${ref.scenario}` : ""}` };
 }
 export function formatValue(v, ref = {}) {
   if (typeof v !== "number") return `${v}${ref.unit ? ` ${ref.unit}` : ""}`;
@@ -269,6 +270,7 @@ export function checkStory(model) {
   for (const { where, text } of storyTexts(model)) for (const x of refsIn(text)) {
     if (x.error) errs.push(`${where}: the figure ${x.raw} cannot be read: ${x.error}`);
     else if (!steps.has(x.ref.step)) errs.push(`${where}: the figure ${x.raw} names step '${x.ref.step}', which is not in the pipeline`);
+    else if (x.ref.rows.some(([c, v]) => v === "chosen" && c !== nb.time?.column)) errs.push(`${where}: the figure ${x.raw} asks for the chosen moment, but the notebook has no time bar over that column`);
     else if (x.ref.scenario && !model.scenarios?.[x.ref.scenario]) errs.push(`${where}: the figure ${x.raw} names scenario '${x.ref.scenario}', which is not in the model`);
   }
   return errs;

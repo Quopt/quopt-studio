@@ -260,7 +260,7 @@ export const GOALS = [
     types: [["column", "Bars", "The simplest way to compare."], ["bar", "Lying bars", "Handy when the names are long."], ["stacked_bar", "Stacked bars", "Several numbers on top of each other: also shows the total."], ["combo", "Bars and line", "Two different things in one chart, such as rain and temperature."],
       ["floating_bar", "From low to high", "A bar from the lowest to the highest value."], ["pyramid", "Two sides", "Two numbers back to back, such as men and women by age."], ["waterfall", "Up and down", "What was added and taken away, and the total."], ["radar", "Spider web", "Several numbers per group around a circle."], ["heatmap", "Colour table", "A table in which darker means more."]] },
   { id: "parts", title: "Parts of a whole", text: "What is it made of?", module: "viz.chart",
-    types: [["pie", "Pie", "Works best with a few parts."], ["doughnut", "Doughnut", "A pie with a hole, with the total in it."], ["polar", "Rose", "Every slice is equally wide; a longer slice is more."]] },
+    types: [["pie", "Pie", "Works best with a few parts."], ["doughnut", "Doughnut", "A pie with a hole, with the total in it."], ["pictogram", "Little figures", "A crowd: a colour per number, such as a village of 100 people."], ["polar", "Rose", "Every slice is equally wide; a longer slice is more."]] },
   { id: "pair", title: "Two numbers together", text: "Do they go up together?", module: "viz.chart",
     types: [["scatter", "Dots", "One dot per row. Do the dots go up together? Then the two are related."], ["bubble", "Bubbles", "Dots with a third number as their size."]] },
   { id: "spread", title: "How values are spread", text: "Which values happen most?", module: "viz.distribution",
@@ -281,6 +281,7 @@ export function chartSlots(type, { per = "" } = {}) {
   if (type === "combo") out.push({ key: "bars", name: "Which of these are bars", want: "number" });
   if (type === "bubble") out.push({ key: "size", name: "Size of the dots", want: "number" });
   if (type === "band" || type === "floating_bar") out.push({ key: "low", name: "Range from", want: "number" }, { key: "high", name: "Range to", want: "number" });
+  if (["pyramid", "pictogram", "column"].includes(type)) out.push({ key: "moment", name: "One picture per (such as a year)", want: "number" });
   if (type === "waterfall") out.push({ key: "total", name: "Total at the end" });
   return out;
 }

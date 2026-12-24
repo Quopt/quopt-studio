@@ -29,7 +29,11 @@ axis for every type that needs numbers; the rows are put in time order. `per`
 makes one point per value of x or per day, week, month, quarter or year, with
 `calc` saying how the rows of one point are put together. For a band or a
 floating bar without low and high, `per` also adds the lowest and the highest
-value of each point as <column>_min and <column>_max. names, colours, legend
+value of each point as <column>_min and <column>_max.
+
+`moment` (owner, 2026-12-24): a column such as year. The chart shows the rows of one
+moment, the last one or that of the time bar of the notebook; all rows go to the page.
+`outline` = first draws the first moment as an outline (pyramid). names, colours, legend
 and axis_start are read by the page only.
 """
 import datetime as dt
@@ -49,7 +53,8 @@ def thin(n, max_points):
 
 
 # Types whose x is a category: text is fine. The others draw x on a number line.
-TEXT_X = {"bar", "column", "stacked_bar", "floating_bar", "combo", "radar", "pie", "doughnut", "polar", "heatmap", "pyramid", "waterfall"}
+TEXT_X = {"bar", "column", "stacked_bar", "floating_bar", "combo", "radar", "pie", "doughnut", "polar", "heatmap", "pyramid", "waterfall", "pictogram"}
+SMALL = {"line", "step", "area", "bar", "scatter"}
 TYPES = {"line", "step", "area", "scatter", "lines", "stacked_area", "band", "bubble"} | TEXT_X
 
 
@@ -126,6 +131,15 @@ def check_columns(kind, params, numeric, primary):
         if not params.get("size"):
             raise ValueError("a bubble chart needs size: the column that sets the size of each dot")
         need.append(params["size"])
+    if params.get("moment"):
+        if kind in SMALL:
+            raise ValueError(f"moment works with one picture of all columns, such as column, pyramid or pictogram; not with {kind}")
+        if params.get("per"):
+            raise ValueError("moment and per do not go together")
+        if not primary:
+            raise ValueError("with moment, name the columns to show in primary")
+        if params["moment"] != params["x"]:
+            need.append(params["moment"])
     need += list(params.get("y2") or []) + list(params.get("bars") or [])
     bad = [c for c in need if c not in numeric]
     if bad:
@@ -175,7 +189,9 @@ def simulate(params, ctx, inputs=None):
         if x_num:  # a number line runs from low to high
             up = np.argsort(xs, kind="stable")
             xs, cols = xs[up], {n: v[up] for n, v in cols.items()}
-    idx = thin(len(xs), int(params["max_points"]))
+    if params.get("moment") and len(xs) > 5000:  # thinning would take groups out of a moment
+        raise ValueError(f"a chart with moment takes at most 5,000 rows, and this table has {len(xs):,}")
+    idx = np.arange(len(xs)) if params.get("moment") else thin(len(xs), int(params["max_points"]))
     names = [x] + list(cols)
     cols = {n: v[idx] for n, v in cols.items()}
     cols[x] = xs[idx]

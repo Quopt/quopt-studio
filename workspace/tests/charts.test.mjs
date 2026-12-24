@@ -24,7 +24,7 @@ const opts = (xs, shown, params = {}) => ({ xs, series: shown.map((n) => ({ name
 const CASES = {
   lines: [xsN, ["a", "b"], { y2: ["b"] }], stacked_area: [xsN, ["a", "b"]], band: [xsN, ["a"]], bubble: [xsN, ["a"], { size: "b" }],
   column: [xsT, ["a", "b"]], stacked_bar: [xsT, ["a", "c"]], combo: [xsT, ["a", "b"], { bars: ["a"], y2: ["b"] }], floating_bar: [xsT, [], { low: "lo", high: "hi" }],
-  pyramid: [xsT, ["a", "b"]], waterfall: [xsT, ["c"]], heatmap: [xsT, ["a", "b", "c"]], radar: [xsT, ["a", "b"]], pie: [xsT, ["a"]], doughnut: [xsT, ["a"]], polar: [xsT, ["a"]],
+  pyramid: [xsT, ["a", "b"]], waterfall: [xsT, ["c"]], pictogram: [xsT, ["a", "b", "hi"]], heatmap: [xsT, ["a", "b", "c"]], radar: [xsT, ["a", "b"]], pie: [xsT, ["a"]], doughnut: [xsT, ["a"]], polar: [xsT, ["a"]],
 };
 for (const t of C.TYPES.filter((x) => !C.SMALL.has(x))) assert.ok(CASES[t], `a test case for ${t}`);
 for (const [type, [xs, shown, params]] of Object.entries(CASES)) {

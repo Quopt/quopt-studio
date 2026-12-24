@@ -89,6 +89,7 @@ export default {
     ct_heatmap: ["hittekaart", "heatmap"],
     ct_pyramid: ["piramide", "bevolkingspiramide"],
     ct_waterfall: ["waterval"],
+    ct_pictogram: ["pictogram", "poppetjes"],
     chart_noun: ["grafiek", "diagramm"],
     // the size of charts (set_chart_size, show_chart_full_size)
     polite: ["(?:kun|kan|wil|zou)\\s+(?:je|jij|u)(?:\\s+(?:alsjeblieft|even))?", "graag"],
