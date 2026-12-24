@@ -40,6 +40,8 @@ export default {
     change_verb: ["voeg", "verwijder", "verander", "wijzig", "zet", "vervang", "hernoem", "verplaats", "verbind", "sorteer", "filter", "houd", "groepeer", "herstel"],
     build_verb: ["voeg", "verander", "wijzig", "zet", "vervang", "sorteer", "filter", "houd", "groepeer"],
     edit_verb: ["verander", "wijzig", "zet", "vervang"],
+    make_verb: ["maak(?: van)?"], definite: ["de", "het", "deze", "die", "dit", "dat", "mijn"], sum_word: ["totaal", "totale", "totalen", "som"],
+    settings_q: ["instellingen?", "opties?", "parameters?", "(?:kan|kun|kunnen|mag) (?:ik|je|we) (?:\\S+ ){0,6}(?:kiezen|selecteren)", "te kiezen"],
     data_verb: ["sorteer", "filter", "houd", "groepeer"],
     text_verb: ["verander", "wijzig", "zet", "vervang", "hernoem"], rename_verb: ["hernoem"],
     text_title: ["titel", "naam"], text_field: ["vakgebied"], text_description: ["beschrijving", "omschrijving"], text_theory: ["theorie"], text_references: ["referenties?", "bronvermelding(?:en)?"], text_exercises: ["oefeningen?", "opgaven?"],

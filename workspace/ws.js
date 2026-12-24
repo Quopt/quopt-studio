@@ -25,7 +25,7 @@ import { NOTICES } from "./notices.js";
 import { INTENTS, byId, pattern, matchCommand, recognise, SLASH_INTENTS, toolList, LANGUAGES, findModule, needsConfirmation } from "./intents.js";
 import { rx, PACKS, words, language, fixedAnswer } from "../locales/index.js";
 import { META, loopAllows } from "./tool-meta.js";
-import { stepHints, textHints, nameHints, settingsText, unknownSettings } from "./step-hints.js";
+import { stepHints, textHints, nameHints, settingsText, unknownSettings, asksChange as changeAsked, asksChoices } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
 import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
@@ -2234,7 +2234,22 @@ function appAnswer(o, q = "") {
   return { text: `The app has no explanation of its own for ${o.label ? `“${o.label}”` : "this part of the page"}. Ask your question about it in the command bar at the top, or look in Help.`, notes: [], errors: null };
 }
 const hasAnswer = (c) => !!(c.text?.trim() || c.lead?.trim() || c.answer?.before?.trim() || c.chain?.length);
-const asksChange = (q) => agentOn() && rx("^(?:{change_lead}\\s+)*{change_verb}\\b").test(q);
+const asksChange = (q) => agentOn() && changeAsked(q, S.model.pipeline);
+// "Which settings does the chart step have, which columns can I choose?": the pipeline and the step it names (owner, 2026-12-24).
+function choicesAsked(q) {
+  for (const kind of [S.tab === "analysis" ? "analysis" : "model", S.tab === "analysis" ? "model" : "analysis"]) { const s = asksChoices(q, wfOf(kind)); if (s) return { kind, id: s.id, label: stepLabel(s) }; }
+  return null;
+}
+// Its settings with their names on the page, what they are now and the choices, and the columns: as the tool read_step gives them.
+async function choicesFacts({ kind, id, label }) {
+  const r = await stepOptions({ step: id, pipeline: kind }), said = (v) => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+  const rows = r.settings.map((o) => [o.name, said(o.now), (o.options ?? []).map((x) => said(x?.value ?? x)).join(", "), o.help]);
+  const open = r.settings.filter((o) => o.still_to_choose).map((o) => o.name);
+  const text = [`The step “${label}” (${r.does}) has ${rows.length} setting${rows.length === 1 ? "" : "s"}: ${rows.map((x) => x[0]).join(", ")}.`,
+    open.length ? `Still to choose: ${open.join(", ")}.` : "",
+    r.columns.length ? `The columns to choose from: ${r.columns.map((x) => `${x.name} (${x.type})`).join(", ")}.` : r.columns_not_known ? `The columns are not known yet: ${r.columns_not_known}.` : ""].filter(Boolean).join(" ");
+  return { text, notes: ["Click the step on the Model page to change its settings."], tables: { settings: { columns: ["setting", "now", "choices", "what it does"], rows, num_rows: rows.length } } };
+}
 async function ask(q, obj = null) {
   const sparked = obj, clicked = !!obj && (!String(q ?? "").trim() || obj.type === "catalogue"); // ✦ itself, not a question typed about the object
   q = String(q ?? "").trim() || (obj ? ASK_DEFAULT[obj.type]?.(obj) ?? "What is this?" : "");
@@ -2259,11 +2274,11 @@ async function ask(q, obj = null) {
   if (obj?.type === "chart" && obj.variable && !WHY_RE.test(q)) noteUse(obj.variable, obj.label);
   // A question about the pipeline or the run without an object is about the pipeline on screen.
   // "Add a step that sorts the regions": a change for the tool loop, although it names a step, rows or columns.
-  const change = !obj && asksChange(q);
+  const change = !obj && asksChange(q), choices = !obj || ["step", "pipeline"].includes(obj.type) ? choicesAsked(q) : null;
   // Typed as a person would click ✦: "what does this model do?" is about the model;
   // rows, columns or a summary of data the question names are about that dataset.
   if (!obj && pattern("explain_model").test(q)) obj = { type: "model", id: "model", label: S.model.title ?? "" };
-  if (!obj && !change && ["show_rows", "columns", "summarise"].some((id) => pattern(id).test(q))) {
+  if (!obj && !change && !choices && ["show_rows", "columns", "summarise"].some((id) => pattern(id).test(q))) {
     const d = datasetsOfModel().find((x) => x.name && new RegExp(`\\b${String(x.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/_/g, "[_ ]")}\\b`, "i").test(q));
     if (d) obj = { type: "dataset", id: d.id, name: d.name, label: shortTitle(d) };
   }
@@ -2279,7 +2294,7 @@ async function ask(q, obj = null) {
   if (!obj && (sdmxSources().length > 1 || relationsFacts().pairs.length) && pattern("sources").test(q)) obj = { type: "sources", id: "sources", label: "External sources" };
   if (!obj && pattern("dominance").test(q) && S.cells.some((x) => x.dominance?.periods?.length)) { const dc = S.cells.find((x) => x.dominance?.periods?.length); obj = { type: "dominance", id: `cell${dc.n}`, cell: dc.n, label: "Loop dominance" }; }
   if (!obj && !change && pattern("scenarios").test(q) && S.cells.some((x) => x.scenarios?.length)) { const sc = S.cells.find((x) => x.scenarios?.length); obj = { type: "scenarios", id: `cell${sc.n}`, cell: sc.n, label: "Scenarios compared" }; }
-  if (!obj && !change && pattern("pipeline").test(q) && !WHY_RE.test(q)) obj = { type: "pipeline", id: S.tab, kind: S.tab, label: S.tab === "analysis" ? "Answer pipeline" : "Model pipeline" };
+  if (!obj && !change && !choices && pattern("pipeline").test(q) && !WHY_RE.test(q)) obj = { type: "pipeline", id: S.tab, kind: S.tab, label: S.tab === "analysis" ? "Answer pipeline" : "Model pipeline" };
   if (!obj && !change && pattern("runbook").test(q)) obj = { type: "runbook", id: "runbook", label: "Runbook" };
   else if (!obj && !change && pattern("notebook").test(q) && !WHY_RE.test(q)) obj = { type: "notebook", id: "notebook", label: "Notebook" };
   if (obj && !c.object) { c.object = obj; renderNotebooks(); }
@@ -2291,6 +2306,12 @@ async function ask(q, obj = null) {
   const helpT = aboutSize ? topicOf("charts") : !obj && !term && !change ? helpTopicFor(q) : null; // "what are the system requirements?": answered from Help (A35)
   try {
     if (obj?.type === "other") { Object.assign(c, appAnswer(obj, q)); return; }
+    if (choices) {
+      const facts = await choicesFacts(choices);
+      if (!assistant.modelId) { Object.assign(c, facts); return; }
+      await askTables(c, q, `The settings of the step ${choices.label} and what can be chosen`, facts);
+      return;
+    }
     if (termsQ) {
       const named = obj?.type === "dataset" ? datasetsOfModel().find((x) => x.id === obj.id)?.name : Object.keys(S.model.data).find((n) => lc(q).includes(lc(n)));
       const r = AGENT_HANDLERS.read_data_terms({ name: named }), notes = r.data.filter((d) => d.attribution).map((d) => d.attribution);
@@ -3970,7 +3991,7 @@ $("cmd").addEventListener("keydown", (ev) => {
     ev.preventDefault();
     const q = $("cmd").value.trim();
     // A step that is only selected on the page (a new step is) is not what a text about the whole pipeline, its result, or a change, is about; one chosen with ✦ is.
-    const o = !S.cmdCtx && (rx("\\b{whole_pipeline}\\b").test(q) || asksChange(q) || asksMainResult(q)) ? null : cmdContext();
+    const o = !S.cmdCtx && (rx("\\b{whole_pipeline}\\b").test(q) || asksChange(q) || choicesAsked(q) || asksMainResult(q)) ? null : cmdContext();
     if (matchCommand(q)) { $("cmd").value = ""; runCommand(q); return; }
     if (!q && !o) return;
     $("cmd").value = "";

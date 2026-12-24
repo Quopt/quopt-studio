@@ -938,7 +938,8 @@ export function pickRecipeMessages(recipes, text, profile = null) {
     { role: "user", content: `${profile ? `The data: ${profile.tables.map((t) => `${t.name} (${t.columns.slice(0, 15).map((c) => c.name).join(", ")})`).join("; ")}\n` : ""}Recipes${profile ? ", those that fit the data best first" : ""}:\n${recipes.map((r) => `- ${r.id}: ${r.title}. ${r.goal}`).join("\n")}\n\nThe person asks: ${String(text).trim()}\n\nWrite {"recipe": "<id>" | "none", "why": "<one short sentence>"}.` },
   ];
 }
-export const pickRecipeSchema = (recipes) => ({ type: "object", properties: { recipe: { enum: [...recipes.map((r) => r.id), "none"] }, why: { type: "string" } }, required: ["recipe", "why"] });
+// The same schema for every question, whatever the order of the recipes: the engine keeps each different one.
+export const pickRecipeSchema = (recipes) => ({ type: "object", properties: { recipe: { enum: [...recipes.map((r) => r.id).sort(), "none"] }, why: { type: "string" } }, required: ["recipe", "why"] });
 
 export function ruleMessages(columns, text) {
   return [

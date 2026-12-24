@@ -271,5 +271,20 @@ assert.ok(calls.includes("load Qwen3-4B-q4f16_1-MLC"), "size S loads the 4B mode
   await assert.rejects(a2.why("Waarom?", ["a"], { size: "M" }), (e) => e.cause === "gpu_memory");
   assert.equal(loads, 0, "no reload of the size that ran out of memory");
 }
+// The part of WebLLM that makes answers in a fixed format stops after many different formats: the
+// model loads again by itself, once, and the same request is asked again (regression test, 2026-12-24).
+{
+  let loads = 0, asked = 0, dead = true;
+  const full = { loaded: true, modelId: "Qwen3-8B-q4f16_1-MLC", broken: false, isWarm: () => true, async unload() { this.loaded = false; }, async load(id) { loads++; dead = false; this.loaded = true; this.modelId = id; },
+    async complete() { asked++; if (dead) throw new Error("GrammarMatcherInitError: Failed to initialize the grammar matcher for response format `json_object`: Aborted(). Build with -sASSERTIONS for more info."); return { text: '{"recipe":"rfm","why":"x"}', seconds: 1 }; } };
+  const a3 = new Assistant({ engine: full, gpuCheck: async () => ({ ok: true, f16: true }) }), why = [];
+  a3.budget = { reserve: async () => ({ ok: true }), release: async () => {} };
+  a3.onReloading = (x) => why.push(x);
+  assert.equal((await a3.json([{ role: "user", content: "q" }], { type: "object" }, { size: "M" })).recipe, "rfm");
+  assert.deepEqual([loads, asked, why.length], [1, 2, 1]);
+  full.load = async () => { loads++; }; dead = true; // still broken after the reload: the caller goes on without a fixed format, no endless reloads
+  await assert.rejects(a3.json([{ role: "user", content: "q" }], { type: "object" }, { size: "M" }), (e) => e.cause === "grammar");
+  assert.equal(loads, 2);
+}
 console.log("assistant tests passed");
 process.exit(0);

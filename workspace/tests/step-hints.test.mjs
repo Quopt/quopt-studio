@@ -15,7 +15,7 @@
 // or change a step (owner, 2026-12-22), and the settings a module does not have.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { stepHints, textHints, nameHints, settingsText, unknownSettings, columnsOut } from "../step-hints.js";
+import { stepHints, textHints, nameHints, settingsText, unknownSettings, columnsOut, asksChange, asksChoices } from "../step-hints.js";
 import { addStep } from "../../editor/model.js";
 import { TokenCounter } from "../../llm/context-budget.js";
 
@@ -86,4 +86,20 @@ assert.match(nameHints("Change the id of the step sim to bath", named).text, /an
 assert.match(nameHints("Rename the step Top ten to Best ten", named).text, /step "top", pipeline "analysis"/);
 assert.match(nameHints("Change the name of the step foo to X", named).text, /sim \(Sim\), chart \(Chart\), f1 \(Gentoo only\)/, "a step that is not there: which there are");
 for (const q of ["Change the title of the chart to X", "Verander de titel van de grafiek in X", "Change the title of the chart in the step chart to X", "Rename the column in the step f1 to a", "Change the step chart to a bar chart", "Change the title of the model to: the step sim", "Hernoem het model naar Bad", "What is the name of the step chart?"]) assert.equal(nameHints(q, named), null, q);
+// "Make the chart a column chart" changes the chart that is there; making something new, a summary
+// or a question is no change (regression test, owner, 2026-12-24).
+const chartWf = { __defs: defs, steps: [{ id: "read", module: "io.embedded_source", params: { data: "amounts" } }, { id: "totals", title: "Totals per region", module: "stats.aggregate" }, { id: "chart", module: "viz.chart", params: { x: "year" } }] };
+for (const q of ["Make the chart a column chart with the total amount per month", "Turn the chart into a bar chart", "Can you make the chart step a pie?", "Maak de grafiek een kolomgrafiek met het totaal per maand", "Maak van de grafiek een staafgrafiek", "Change the title to X"]) assert.ok(asksChange(q, chartWf), q);
+for (const q of ["Make a chart of the amounts", "Make a summary of amounts", "Make the model simpler", "How do I make the chart bigger?", "Maak een grafiek van de bedragen", "Turn off the assistant", "What does the chart show?"]) assert.ok(!asksChange(q, chartWf), q);
+assert.ok(!asksChange("Make the chart a pie", { steps: [] }), "no chart yet: nothing to change");
+for (const q of ["Make the chart a column chart with the total amount per month", "Maak de grafiek een kolomgrafiek met het totaal per maand"]) {
+  const t = stepHints(q, { wf: chartWf, defs, model });
+  assert.equal(t.tools[0], "set_params", q);
+  assert.match(t.text, /A total is asked, so calc must be "sum"/, q);
+}
+assert.doesNotMatch(stepHints("Change the chart to a line of the average", { wf: chartWf, defs, model }).text, /A total is asked/);
+// The settings of a step and the columns to choose from: which step is meant.
+for (const [q, id] of [["Which settings does the chart step have, and which columns can I choose for the x axis?", "chart"], ["What are the options of the step Totals per region?", "totals"], ["Which columns can I choose in the chart?", "chart"],
+  ["Welke instellingen heeft de grafiek?", "chart"], ["Welke kolommen kan ik voor de x-as van de grafiek kiezen?", "chart"], ["What are the settings of Totals per region?", "totals"]]) assert.equal(asksChoices(q, chartWf)?.id, id, q);
+for (const q of ["How many steps are there?", "Which step is the slowest?", "What are the options for the government?", "What does the chart show?", "Why does the chart have these settings?", "Change the settings of the chart to a pie", "Which columns does amounts have?"]) assert.equal(asksChoices(q, chartWf), null, q);
 console.log("step hints: fitting steps with their settings and columns; settings that do not exist are named");

@@ -41,6 +41,10 @@ export default {
     change_verb: ["add", "insert", "remove", "delete", "drop", "change", "set", "replace", "rename", "move", "connect", "sort", "filter", "keep", "group", "undo", "redo"],
     build_verb: ["add", "insert", "change", "set", "replace", "sort", "filter", "keep", "group"],
     edit_verb: ["change", "set", "replace"],
+    // "Make the chart a column chart": a change of something that is there, only with a step it names.
+    make_verb: ["make", "turn"], definite: ["the", "this", "that", "my"], sum_word: ["totals?", "sum"],
+    // "Which settings does the chart step have, which columns can I choose": the choices of a step.
+    settings_q: ["settings?", "options?", "parameters?", "(?:can|could|may) (?:i|you|we) (?:choose|pick|select)", "to choose from"],
     // A request to change a text of the model itself (step-hints.js textHints).
     data_verb: ["sort", "filter", "keep", "group"], // may also ask for an analysis
     text_verb: ["change", "set", "replace", "rename"], rename_verb: ["rename"],

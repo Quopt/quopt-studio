@@ -304,6 +304,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Whether an answer says anything: "{}" or "..." is no answer (owner, 2026-12-23), a number or one word is.
 export const hasWords = (t) => /[\p{L}\p{N}]/u.test(String(t ?? ""));
 
+// WebLLM keeps every answer format it has seen, and after about a hundred different ones in one
+// session that part (WebAssembly) aborts. Until the model loads again, in a new Worker, every
+// answer in a fixed format then fails: M started no build recipes any more (regression test, 2026-12-24).
+export const grammarStopped = (e) => /GrammarMatcherInitError[^]*Aborted\(/.test(`${e?.name ?? ""} ${e?.message ?? e}`);
+
 export class Assistant {
   // engine / gpuCheck: a fake language model for the page tests.
   constructor({ log = () => {}, progress = () => {}, engine = null, gpuCheck = null } = {}) {
@@ -400,14 +405,17 @@ export class Assistant {
   get contextTokens() { return this.llm.contextTokens ?? 4096; }
 
   // A request to the loaded model. When it makes no progress for a minute (llm-client.js) the
-  // model loads again by itself and the request runs once more (owner, 2026-12-22).
+  // model loads again by itself and the request runs once more (owner, 2026-12-22). So it does when
+  // the part of WebLLM that makes answers in a fixed format stopped (grammarStopped, owner, 2026-12-24).
   async #again(fn) {
     const id = this.llm.modelId;
     try {
       return await fn();
     } catch (e) {
-      if (e?.cause !== "stalled") throw e;
-      this.#stalled(id, e);
+      const full = grammarStopped(e);
+      if (!full && e?.cause !== "stalled") throw e;
+      if (full) { this.log("WARN", `${id}: the part that makes answers in a fixed format stopped (${String(e?.message ?? e).slice(0, 160)}); it loads again by itself`); this.onReloading?.("no progress"); }
+      else this.#stalled(id, e);
       try {
         await this.#gpuBack(this.#sizeOf(id) ?? id);
         await this.llm.load(id, { onProgress: (r) => this.#bar("load", `Loading ${this.#sizeOf(id) ?? id} again · ${r.text ?? ""}`, r.progress ?? 0), contextTokens: this.#contextFor(id) });

@@ -60,6 +60,23 @@ function modulesNamed(q) {
   return [...new Set(out.sort((a, b) => a.at - b.at).map((x) => x.id))];
 }
 
+// The step of this pipeline a text names, by its name ("the step Totals", "Body mass per species"), its
+// id next to the word step, or its kind when there is one of that kind ("the chart"); else null.
+export function stepNamed(q, wf) {
+  const steps = wf?.steps ?? [], has = (n, form) => rx(form.replace("#", () => `(?<![\\p{L}\\d_-])${plainText(n)}(?![\\p{L}\\d_-])`), "iu").test(q);
+  const byName = steps.flatMap((s) => [s.title, stepLabel(s), s.id].filter(Boolean).filter((n) => has(n, "{step_word}\\s+[\"“‘']?#") || has(n, "#[\"”’']?\\s+{step_word}\\b") || (n !== s.id && n.length > 3 && has(n, "#"))).map((n) => ({ s, n })))
+    .sort((a, b) => b.n.length - a.n.length)[0];
+  if (byName) return byName.s;
+  for (const id of modulesNamed(q)) { const of = steps.filter((s) => s.module === id); if (of.length === 1) return of[0]; }
+  return null;
+}
+// A request to change something, at the start of a text. "Make the chart a column chart" only
+// when it names a step that is there: "make a chart" and "make a summary" are not a change (owner, 2026-12-24).
+const makes = (q, wf) => rx("^(?:{change_lead}\\s+)*{make_verb}\\s+{definite}\\s").test(q) && !!stepNamed(q, wf);
+export const asksChange = (q, wf) => rx("^(?:{change_lead}\\s+)*{change_verb}\\b").test(q) || makes(q, wf);
+// The step whose settings a question asks for ("which columns can I choose for the chart?"); else null.
+export const asksChoices = (q, wf) => (rx("\\b{settings_q}\\b").test(q) && !rx("{why}").test(q) && !asksChange(q, wf) ? stepNamed(q, wf) : null);
+
 // The columns that come out of a step, without a run: null when only a run can tell.
 const SAME = new Set(["data.distinct", "data.sort", "data.missing", "data.head", "data.sample", "data.top_n", "viz.table", "viz.chart"]);
 export function columnsOut(wf, model, id) {
@@ -134,10 +151,11 @@ export function textHints(q, model) {
 
 // For a request to add or change a step: { tools, text } for the tool loop, else null.
 export function stepHints(q, { wf, defs, model }) {
-  if (!rx("^(?:{change_lead}\\s+)*{build_verb}\\b").test(q)) return null;
+  const made = makes(q, wf);
+  if (!made && !rx("^(?:{change_lead}\\s+)*{build_verb}\\b").test(q)) return null;
   const latest = latestDefs(defs), named = modulesNamed(q);
   const there = wf.steps.filter((s) => named.includes(s.module) || new RegExp(`\\b${s.id.replace(/[^\w]/g, ".")}\\b`, "i").test(q));
-  const edits = there.length > 0 && rx("^(?:{change_lead}\\s+)*{edit_verb}\\b").test(q);
+  const edits = there.length > 0 && (made || rx("^(?:{change_lead}\\s+)*{edit_verb}\\b").test(q));
   if (!named.length && !edits) return null;
   const last = wf.steps.findLast((s) => !/^(out|viz)\./.test(s.module)), cols = last && columnsOut(wf, model, last.id);
   const kinds = [...new Set(edits ? there.map((s) => s.module) : named)].slice(0, 3).map((id) => latest.find((d) => d.id === id)).filter(Boolean);
@@ -149,6 +167,7 @@ export function stepHints(q, { wf, defs, model }) {
       ...(wf.steps.length ? [`Steps: ${wf.steps.slice(-8).map((s) => `${s.id} (${s.module}${reads(s) ? `, reads ${reads(s)}` : ""}, params ${JSON.stringify(s.params ?? {}).slice(0, 160)})`).join("; ")}.`] : []),
       ...(cols ? [`Columns after step ${last.id}: ${cols.slice(0, 20).join(", ")}.`] : []),
       ...kinds.map((d) => `Settings of module ${d.id} (${d.title}): ${settingsText(d)}.`),
+      ...(kinds.some((d) => d.id === "viz.chart") ? [`In a chart, per joins the rows of a period (per month: per "month") and calc says how: "sum" = the total, "mean" = the average, also when calc is empty.${rx("\\b{sum_word}\\b").test(q) ? ` A total is asked, so calc must be "sum".` : ""}`] : []),
     ].join("\n"),
   };
 }
