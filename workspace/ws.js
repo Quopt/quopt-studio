@@ -18,7 +18,7 @@
 
 import "./storage-keys.js"; // first: moves old "statsnow.*" settings to "qs.*" (A29)
 import { config, llmConfig, APP_VERSION, SITE } from "../config.js";
-import { pruneWeights, weightsCached, firstLoad } from "../llm/weights-cache.js";
+import { pruneWeights, weightsCached } from "../llm/weights-cache.js";
 import { termsOf, termsOfSource, termsText, adapterOf } from "./data-terms.js";
 import { TOPICS, topicOf, helpTopicFor, helpText, helpPlain, licenceName } from "./help.js";
 import { NOTICES } from "./notices.js";
@@ -1062,39 +1062,32 @@ function keptSize() {
   try { const v = localStorage.getItem("qs.size"); return SIZES.includes(v) ? v : null; } catch { return null; }
 }
 // Size XL is gone (owner, 2026-12-24): in the tests it answered no better than L and took twice as
-// long. A browser that kept it (or its speed) uses the recommended size, says so once, and
+// long. A browser that kept it (or its speed) uses the recommended size without a notice, and
 // removes the 6 GB of weights. The other notes about a size (qs.gpuFail, qs.gpuTry, qs.gpuTries)
 // skip a size that does not exist.
 const XL_GONE = "XL no longer exists; L is the largest size";
 function dropXL() {
-  let kept = false, msg = "";
   try {
-    kept = localStorage.getItem("qs.size") === "XL";
+    const kept = localStorage.getItem("qs.size") === "XL";
     const { XL, ...speeds } = JSON.parse(localStorage.getItem("qs.speed") ?? "{}") ?? {};
-    if (!kept && XL === undefined) return "";
+    if (!kept && XL === undefined) return;
     if (kept) localStorage.removeItem("qs.size");
     if (XL !== undefined) localStorage.setItem("qs.speed", JSON.stringify(speeds));
-  } catch { return ""; } // private mode
-  if (kept) {
-    msg = `Assistant size XL no longer exists. This computer now uses ${S.sizeEst?.noModel ? "no language model" : S.size}, the recommended choice; you can pick another size in the assistant's size menu.`;
-    toast(msg); announce(msg); log("INFO", "assistant", msg);
-  }
+  } catch { return; } // private mode
   pruneWeights(globalThis.caches, llmConfig.models)
     .then((r) => { if (r.removed.length) log("INFO", "assistant", `${r.removed.length} file(s) of language models this version no longer uses were removed from the browser's cache.`); })
     .catch((e) => log("WARN", "assistant", `Old language model files could not be removed: ${e.message}`));
-  return msg;
 }
 const modelAt = (z) => modelForSize(z).model;
 // Its name ("Qwen3 8B"), from the labels in config.js.
 const modelName = (m) => /· (.+?)(?: \(|:)/.exec(m?.label ?? "")?.[1] ?? "";
 // Since 2026-12-24 (owner) XS, S and L are other language models: Gemma 4 E2B, E4B and 12B. A browser
-// that used such a size says so once, with the new download, forgets the speed of the old model and
-// removes its files. Where a download does not fit in the browser's storage, the
+// that used such a size forgets the speed of the old model and removes its files, without a notice
+// (owner, 2026-12-24). Where a download does not fit in the browser's storage, the
 // recommended size is used.
 // qs.sizeXS, qs.sizeS and qs.sizeL hold the model a size was here last.
-const BEFORE = { XS: "Qwen3-1.7B-q4f16_1-MLC", S: "Qwen3-4B-q4f16_1-MLC", L: "Qwen3.5-9B-q4f16_1-MLC" };
-const BEFORE_NAME = { XS: "Qwen3 1.7B", S: "Qwen3 4B", L: "Qwen3.5 9B" };
-const changedText = () => `Since 24 December 2026: ${Object.keys(BEFORE).map((z) => `${z} is ${modelName(modelAt(z))}, before that ${BEFORE_NAME[z]}`).join("; ")}`;
+const BEFORE = { XS: "Qwen3 1.7B", S: "Qwen3 4B", L: "Qwen3.5 9B" };
+const changedText = () => `Since 24 December 2026: ${Object.keys(BEFORE).map((z) => `${z} is ${modelName(modelAt(z))}, before that ${BEFORE[z]}`).join("; ")}`;
 function sizesWereOther() {
   const out = [];
   for (const z of Object.keys(BEFORE)) {
@@ -1105,35 +1098,20 @@ function sizesWereOther() {
       const kept = localStorage.getItem("qs.size") === z;
       if (speed !== undefined) localStorage.setItem("qs.speed", JSON.stringify(speeds));
       localStorage.setItem(`qs.size${z}`, id);
-      out.push({ z, used: kept || speed !== undefined, kept });
+      out.push({ z, kept });
     } catch { /* private mode */ }
   }
   return out;
 }
-// A size is not kept where it cannot be used. Returns what is left to do when the size is known: the message.
+// A size is not kept where it cannot be used; the files of the old models go.
 function moveSizes(was, quota) {
-  const facts = was.map((w) => {
-    const m = modelAt(w.z), off = sizeOff(w.z), small = !!quota && m.downloadGB * 1e9 > quota * 0.9;
-    if (w.kept && (off || small)) try { localStorage.removeItem("qs.size"); } catch { /* private mode */ }
-    return { ...w, m, off, small };
-  });
-  return async (before) => { // before: what the page said just now; one message replaces another
-    const told = [];
-    for (const { z, used, m, off, small } of facts) {
-      if (!used && !(await weightsCached(globalThis.caches, BEFORE[z]).catch(() => false))) continue;
-      const now = S.sizeEst?.noModel && !keptSize() ? "no language model" : S.size, gb = m.downloadGB;
-      told.push(`Assistant size ${z} is now ${modelName(m)}, no longer ${BEFORE_NAME[z]}. ${off ? `It cannot run here: ${off}. The assistant uses ${now}.`
-        : small ? `It needs ${gb} GB of the browser's storage, and this site may use ${(quota / 1e9).toFixed(1)} GB. The assistant uses ${now}.`
-        : `It needs a new download of ${gb} GB the first time you use it, and ${Math.round(gb * firstLoad(m))} GB of free disk space while it downloads.`}`);
-    }
-    if (told.length) {
-      const msg = `${told.join(" ")} The files of the old language model${told.length > 1 ? "s are" : " are"} removed from this browser.`;
-      toast([before, msg].filter(Boolean).join(" ")); announce(msg); log("INFO", "assistant", msg);
-    }
-    pruneWeights(globalThis.caches, llmConfig.models)
-      .then((r) => { if (r.removed.length) log("INFO", "assistant", `${r.removed.length} file(s) of language models this version no longer uses were removed from the browser's cache.`); })
-      .catch((e) => log("WARN", "assistant", `Old language model files could not be removed: ${e.message}`));
-  };
+  for (const { z, kept } of was) {
+    const small = !!quota && modelAt(z).downloadGB * 1e9 > quota * 0.9;
+    if (kept && (sizeOff(z) || small)) try { localStorage.removeItem("qs.size"); } catch { /* private mode */ }
+  }
+  pruneWeights(globalThis.caches, llmConfig.models)
+    .then((r) => { if (r.removed.length) log("INFO", "assistant", `${r.removed.length} file(s) of language models this version no longer uses were removed from the browser's cache.`); })
+    .catch((e) => log("WARN", "assistant", `Old language model files could not be removed: ${e.message}`));
 }
 // Failed attempts in a row of the size a person picked, also over reloads: loading or writing
 // may take the page down. An answered question or a new choice starts again at zero.
@@ -1300,7 +1278,7 @@ async function refineHardware() {
   const cut = await assistant.gpuTry.interrupted();
   if (cut && SIZES.includes(cut.size)) { noteCrash(cut.size, "page"); gpuFailed(cut.size, true, `the page stopped while ${cut.size} was ${cut.phase}`); S.sizeFit = recommended(); }
   S.storageQuotaGB = est?.quota ? est.quota / 1e9 : null;
-  const sayMoved = wasOther.length ? moveSizes(wasOther, est?.quota) : null;
+  if (wasOther.length) moveSizes(wasOther, est?.quota);
   if (S.model && !S.sizeChosen) {
     S.size = loadedSize() ?? deviceSize() ?? defaultSize();
   }
@@ -1309,8 +1287,7 @@ async function refineHardware() {
   paintLlm();
   $("llm-state").title = g.ok ? "Loads when you choose a size or ask the first question" : g.reason;
   log(g.ok ? "INFO" : "WARN", "assistant", g.ok ? `WebGPU: ${g.gpu}, 16-bit floats ${g.f16 ? "yes" : "no"}${g.card ? `, ${g.card}` : ""}; recommended size ${S.sizeEst.noModel ? "none" : S.gate.estimate} (${S.gate.why})` : `No language model in this browser: ${g.reason} Summaries and “first rows” still work.`);
-  const saidXL = dropXL();
-  sayMoved?.(saidXL);
+  dropXL();
   if (S.model) render();
   if (g.software && g.hasCard) setGpuBlocked(true); // a GPU this browser does not use now, as after a crash
   if (g.ok) autoLoad(g).catch((e) => log("WARN", "assistant", `not loaded at start: ${e?.message ?? e}`));
