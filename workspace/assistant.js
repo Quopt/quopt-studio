@@ -461,7 +461,7 @@ export class Assistant {
         this.log("INFO", `the prompt has ${real} tokens, more than estimated (${fit.tokens}): shortened and asked again`);
         return await this.#complete(msgs, schema, { ...opts, task, limit: Math.floor((limit * fit.tokens * 0.9) / real) });
       }
-      // With L (Qwen3.5) the grammar of a JSON answer breaks this way, and a reload in the same
+      // With Qwen3.5 the grammar of a JSON answer breaks this way, and a reload in the same
       // page then fails on its shaders (2026-12-19). Plain text still works: the caller falls
       // back to an answer without a JSON format (see "grammar" in ws.js).
       if (schema && /GrammarMatcher/.test(String(e?.message ?? e))) { this.llm.broken = false; throw Object.assign(new Error(String(e?.message ?? e)), { cause: "grammar" }); }

@@ -3,7 +3,7 @@
 
 Quopt Studio is dual licensed (see [LICENSING.md](LICENSING.md)). The parts below are made by others. They keep their own licences and are **not** relicensed by Quopt. The full licence texts are in [licenses/](licenses/). The machine-readable list is [licenses/third_party.json](licenses/third_party.json); `python python/tools/check_licenses.py` checks it against the policy in [ADR-0025](Docs/02-adr/ADR-0025_dependency_license_policy.md).
 
-Pyodide, WebLLM, the model libraries and the language models are not in the source repository. `python app/tools/fetch_vendor.py` downloads them into `vendor/`. Whoever distributes a build that includes `vendor/` must ship this file and the `licenses/` folder with it.
+Pyodide, WebLLM, LiteRT-LM, the model libraries and the language models are not in the source repository. `python app/tools/fetch_vendor.py` downloads them into `vendor/`. Whoever distributes a build that includes `vendor/` must ship this file and the `licenses/` folder with it.
 
 ## Software in the browser app
 
@@ -25,11 +25,15 @@ Pyodide, WebLLM, the model libraries and the language models are not in the sour
 | pytz | 2026.1.post1 | MIT | https://pythonhosted.org/pytz | [pytz-LICENSE.txt](licenses/pytz-LICENSE.txt) |
 | six | 1.17.0 | MIT | https://github.com/benjaminp/six | [six-LICENSE.txt](licenses/six-LICENSE.txt) |
 | WebLLM | 0.2.89 | Apache-2.0 | https://github.com/mlc-ai/web-llm | [Apache-2.0.txt](licenses/Apache-2.0.txt) |
+| LiteRT-LM (@litert-lm/core) | 0.21.0 | Apache-2.0; its parts have their own licences | https://github.com/google-ai-edge/LiteRT-LM | [Apache-2.0.txt](licenses/Apache-2.0.txt), parts: [litert-lm-parts.txt](licenses/litert-lm-parts.txt) |
+| LiteRT.js utils (@litertjs/utils) | 2.6.0 | Apache-2.0 | https://github.com/google-ai-edge/LiteRT | [Apache-2.0.txt](licenses/Apache-2.0.txt) |
 | MLC compiled model libraries | | Apache-2.0 | https://github.com/mlc-ai/binary-mlc-llm-libs | [Apache-2.0.txt](licenses/Apache-2.0.txt) |
 | Literata (weight 600, Latin), for the logo | fontsource 5.3.1 | OFL-1.1 | https://github.com/googlefonts/literata | [Literata-OFL-1.1.txt](licenses/Literata-OFL-1.1.txt) |
 | Fira Sans (weight 600, Latin), for the logo | fontsource 5.3.1 | OFL-1.1 | https://github.com/mozilla/Fira | [FiraSans-OFL-1.1.txt](licenses/FiraSans-OFL-1.1.txt) |
 
 WebLLM's `lib/index.js` is modified by `app/tools/fetch_vendor.py` (Apache-2.0, section 4): every changed line is marked "Quopt Studio" in the file. The changes: smaller prefill chunks, the weights loaded onto the GPU while the rest downloads, and one GPU wait per shard instead of one per tensor.
+
+Two files of LiteRT-LM, `dist/load.js` and `dist/litertlm_web.js`, are modified by `app/tools/fetch_vendor.py` (Apache-2.0, section 4): the import of `@litertjs/utils` is a path instead of a package name. The changed line is marked "Quopt Studio". LiteRT-LM's WebAssembly file is used as Google built it. Google ships no complete list of what is inside, so [litert-lm-parts.txt](licenses/litert-lm-parts.txt) lists the parts Quopt recognised from the file and the public source (2026-12-24), with their licence texts. Four of those licences are used for these parts only: Unicode-3.0 (character tables), the terms of Takuya Ooura's FFT package, MIT-0 (miniaudio) and Zlib (zlib).
 
 Pyodide is used unmodified, as a separate library: MPL-2.0 is a file-level licence, so it does not extend to Quopt Studio's own files. If Quopt ever changes a Pyodide file, that file stays under MPL-2.0 and its source must be published.
 
@@ -42,7 +46,8 @@ NumPy bundles some parts under other permissive licences (BSD-3-Clause, MIT, 0BS
 | Qwen3 1.7B (q4f16 and q4f32) | Apache-2.0 | Qwen team, Alibaba Cloud; MLC conversion by mlc-ai |
 | Qwen3 4B | Apache-2.0 | idem |
 | Qwen3 8B | Apache-2.0 | idem |
-| Qwen3.5 2B, 4B and 9B | Apache-2.0 | idem |
+| Qwen3.5 2B, 4B and 9B | Apache-2.0 | idem. 9B was size L until 2026-12-24; earlier installations may still hold it |
+| Gemma 4 12B | Apache-2.0 | Google DeepMind; conversion for LiteRT-LM by litert-community. Google does not endorse Quopt Studio |
 | Ministral 3 8B Instruct (2512, own build) | Apache-2.0 | Mistral AI. Modified by Quopt: quantized to 4 bits and compiled for WebGPU with patched mlc-llm and TVM (Apache-2.0), see vendor-builds/README.md. Not selectable yet. Mistral AI does not endorse these builds or Quopt Studio |
 | Ministral 3 14B Instruct (2512, own build) | Apache-2.0 | idem, quantized to 3 bits |
 | Mistral Small 3.2 24B Instruct (2506, own build) | Apache-2.0 | idem, quantized to 3 bits |

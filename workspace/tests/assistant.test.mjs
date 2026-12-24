@@ -34,7 +34,7 @@ const defs = JSON.parse(readFileSync(new URL("app/python/manifest.json", root), 
 
 // sizes -> models
 assert.equal(modelForSize("XS").model.id, "Qwen3-1.7B-q4f16_1-MLC");
-assert.equal(modelForSize("L").model.id, "Qwen3.5-9B-q4f16_1-MLC");
+assert.equal(modelForSize("L").model.id, "gemma-4-12B-it-litert-lm");
 const noF16 = modelForSize("M", { f16: false });
 assert.equal(noF16.size, "XS");
 assert.ok(noF16.model.id.includes("q4f32"));

@@ -19,20 +19,62 @@
 // this removes every cached file under vendor/models/<id>/ or
 // vendor/model-libs/<file> that the current configuration no longer names.
 // Files from elsewhere are left alone.
+// Models on LiteRT-LM (config.js litert) are kept by that library in a Storage Bucket of its own,
+// in pieces: a "manifest" per model names its address and its sections. The names below are those
+// of @litert-lm/core 0.21.0 (dist/model_cache/); such a bucket exists in Chrome and Edge only.
+
+const LITERT_CACHE = "litertlm-models";
+const MANIFEST = "https://litertlm-model-cache.invalid/model/";
+const urlOf = (r) => (typeof r === "string" ? r : r.url);
+const modelOf = (url) => decodeURIComponent(/\/vendor\/models\/([^/]+)\//.exec(url ?? "")?.[1] ?? "");
+const pageBuckets = () => globalThis.navigator?.storageBuckets;
+
+// The library's bucket: {cache, bucket, models: [{url, size, sections, request}], keys}, or null.
+async function litertCache(buckets) {
+  if (!buckets?.keys || !(await buckets.keys()).includes(LITERT_CACHE)) return null;
+  const bucket = await buckets.open(LITERT_CACHE), cache = await bucket.caches.open(LITERT_CACHE);
+  const keys = await cache.keys(), models = [];
+  for (const r of keys.filter((k) => urlOf(k).startsWith(MANIFEST))) {
+    const m = await (await cache.match(r))?.json().catch(() => null);
+    if (m) models.push({ url: m.url ?? "", size: m.size ?? 0, sections: (m.sections ?? []).map((s) => s.url), request: r });
+  }
+  return { bucket, cache, keys, models };
+}
+
+// Room for a model in the browser's storage for this site, in bytes; null when the browser does not say.
+export async function storageRoom(storage = globalThis.navigator?.storage, buckets = pageBuckets()) {
+  const est = await storage?.estimate?.().catch(() => null);
+  if (!est?.quota) return null;
+  const b = await litertCache(buckets).catch(() => null);
+  return Math.max(0, est.quota - (est.usage ?? 0) - ((await b?.bucket.estimate?.().catch(() => null))?.usage ?? 0));
+}
 
 export const WEBLLM_CACHES = ["webllm/model", "webllm/wasm", "webllm/config"];
 
 /**
  * @param {CacheStorage} store   the browser's caches (or a stand-in in tests)
- * @param {{id: string}[]} models  the models this release knows (llmConfig.models)
+ * @param {{id: string, litert?: object}[]} models  the models this release knows (llmConfig.models)
+ * @param {object} buckets       the browser's Storage Buckets (or a stand-in in tests)
  * @returns {Promise<{removed: string[], kept: number}>}
  */
-export async function pruneWeights(store, models) {
+export async function pruneWeights(store, models, buckets = pageBuckets()) {
   const ids = new Set(models.map((m) => m.id));
   // A compiled-code file is named after its model without "-MLC" (Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm).
   const stems = [...ids].map((id) => id.replace(/-MLC$/, ""));
   const removed = [];
   let kept = 0;
+  const lit = await litertCache(buckets).catch(() => null);
+  if (lit && !models.some((m) => m.litert)) { // also what a stopped download left
+    await buckets.delete(LITERT_CACHE);
+    removed.push(...lit.models.map((m) => m.url));
+  } else if (lit) {
+    const old = lit.models.filter((m) => !ids.has(modelOf(m.url))), stay = new Set(lit.models.filter((m) => !old.includes(m)).flatMap((m) => m.sections));
+    for (const m of old) { await lit.cache.delete(m.request); removed.push(m.url); }
+    // Sections go only with their model: those without one may be half of a download.
+    const gone = new Set(old.flatMap((m) => m.sections).filter((s) => !stay.has(s)));
+    for (const r of lit.keys) if (gone.has(urlOf(r))) await lit.cache.delete(r);
+    kept += lit.models.length - old.length;
+  }
   if (!store?.keys) return { removed, kept };
   const names = await store.keys();
   for (const name of names.filter((n) => WEBLLM_CACHES.includes(n))) {
@@ -51,7 +93,9 @@ export async function pruneWeights(store, models) {
 // Are all weights of one model in the browser's cache? WebLLM keeps the list of
 // shards (tensor-cache.json; ndarray-cache.json in older releases) next to the shards themselves; all must be there,
 // so loading reads nothing from the network (auto-load at start, ADR-0017).
-export async function weightsCached(store, modelId) {
+export async function weightsCached(store, modelId, buckets = pageBuckets()) {
+  const lit = await litertCache(buckets).catch(() => null), have = new Set(lit?.keys.map(urlOf));
+  if (lit?.models.some((m) => modelOf(m.url) === modelId && m.sections.length && m.sections.every((s) => have.has(s)))) return true;
   if (!store?.keys || !(await store.keys()).includes("webllm/model")) return false;
   const cache = await store.open("webllm/model");
   const mine = (await cache.keys()).filter((r) => decodeURIComponent(typeof r === "string" ? r : r.url).includes(`/${modelId}/`));

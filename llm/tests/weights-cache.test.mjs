@@ -13,7 +13,7 @@
 //
 // Old weights leave the cache when a release changes a model (A34).
 import assert from "node:assert/strict";
-import { pruneWeights, weightsCached } from "../weights-cache.js";
+import { pruneWeights, weightsCached, storageRoom } from "../weights-cache.js";
 
 function fakeStore(entries) {
   const caches = new Map(Object.entries(entries).map(([n, urls]) => [n, new Set(urls)]));
@@ -48,4 +48,25 @@ assert.equal(await weightsCached(shardStore([`${M}tensor-cache.json`, `${M}param
 assert.equal(await weightsCached(shardStore([`${M}params_shard_0.bin`], recs), "Qwen3-8B-q4f16_1-MLC"), false, "no shard list");
 assert.equal(await weightsCached(shardStore([`${M}tensor-cache.json`, `${M}params_shard_0.bin`, `${M}params_shard_1.bin`], recs), "Qwen3-4B-q4f16_1-MLC"), false, "another model");
 assert.equal(await weightsCached(undefined, "x"), false);
+
+// Models on LiteRT-LM: a Storage Bucket with a manifest per model and its sections.
+const C = "https://litertlm-model-cache.invalid/model/", sec = (x) => `${C}section/${x}`;
+function fakeBuckets(models, extra = []) {
+  const left = new Map([...models.flatMap((m) => [[`${C}k:${m.url}`, { url: m.url, size: 10, sections: m.sections.map((s) => ({ url: sec(s) })) }], ...m.sections.map((s) => [sec(s), null])]), ...extra.map((s) => [sec(s), null])]);
+  const all = new Set(["litertlm-models"]);
+  const cache = { keys: async () => [...left.keys()].map((url) => ({ url })), match: async (r) => ({ json: async () => left.get(r.url) }), delete: async (r) => left.delete(r.url) };
+  return { left, all, keys: async () => [...all], open: async () => ({ caches: { open: async () => cache }, estimate: async () => ({ usage: 3e9 }) }), delete: async (n) => { all.delete(n); } };
+}
+const lm = (id) => `${B}models/${id}/x.litertlm`, New = { id: "new-lm", litert: { file: "x.litertlm" } };
+let bk = fakeBuckets([{ url: lm("old-lm"), sections: ["a", "both"] }, { url: lm("new-lm"), sections: ["b", "both"] }], ["half"]);
+assert.equal(await weightsCached(undefined, "new-lm", bk), true);
+assert.equal(await weightsCached(undefined, "other", bk), false);
+let pr = await pruneWeights(undefined, [New], bk);
+assert.deepEqual(pr, { removed: [lm("old-lm")], kept: 1 });
+assert.deepEqual([...bk.left.keys()].filter((k) => k.includes("section")).sort(), ["b", "both", "half"].map(sec), "a shared section and half a download stay");
+bk.left.delete(sec("b")); assert.equal(await weightsCached(undefined, "new-lm", bk), false, "a section missing");
+pr = await pruneWeights(undefined, models, bk);
+assert.ok(pr.removed.length === 1 && !bk.all.size, "no model on LiteRT-LM to keep: the whole bucket goes");
+assert.equal(await storageRoom({ estimate: async () => ({ quota: 10e9, usage: 2e9 }) }, fakeBuckets([])), 5e9);
+assert.equal(await storageRoom({ estimate: async () => ({}) }, null), null);
 console.log("weights-cache tests passed");

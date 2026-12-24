@@ -1,0 +1,142 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// This file is part of Quopt Studio. It is dual licensed. You may use it
+// under the terms of:
+//   - the GNU Affero General Public License, version 3, as published by the
+//     Free Software Foundation (see the LICENSE file), or
+//   - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+//
+//
+// Runs a model on LiteRT-LM (@litert-lm/core) with WebGPU, for litert-engine.js. A classic
+// Worker, not a module: in a module Worker the library falls back to eval() to start its
+// WebAssembly, which the Content-Security-Policy forbids; importScripts() is allowed.
+"use strict";
+
+// Signs of life and a lost GPU device, as llm-worker.js reports them to llm-client.js.
+const devices = [];
+let lastBeat = 0, net = 0; // net: the model is coming in over the network
+function beat() {
+  const now = performance.now();
+  if (now - lastBeat < 1000) return;
+  lastBeat = now;
+  self.postMessage({ kind: "qs-beat", net });
+}
+const adapterProto = self.GPUAdapter?.prototype;
+if (adapterProto?.requestDevice) {
+  const requestDevice = adapterProto.requestDevice;
+  adapterProto.requestDevice = async function (...args) {
+    const device = await requestDevice.apply(this, args);
+    devices.push(device);
+    const watch = (o, name) => { const run = o[name].bind(o); o[name] = (...a) => { beat(); return run(...a); }; };
+    for (const name of ["submit", "writeBuffer"]) watch(device.queue, name);
+    for (const name of ["createComputePipeline", "createComputePipelineAsync"]) watch(device, name);
+    device.lost.then((info) => self.postMessage({ kind: "qs-gpu-lost", reason: String(info?.reason ?? "unknown"), message: String(info?.message ?? "") }));
+    return device;
+  };
+}
+
+let L = null, engine = null, conv = null, stopped = false;
+
+async function load({ lib, model, maxNumTokens }) {
+  L = await import(`${lib}dist/index.js`);
+  // The one build of the library the app has: for browsers with JSPI (litertOff in llm-client.js).
+  await L.loadLiteRtLm(`${lib}wasm/litertlm_wasm_internal.js`);
+  const say = (progress, text) => self.postMessage({ kind: "qs-litert-progress", progress, text });
+  say(0, "Loading GPU shaders and weights");
+  engine = await L.Engine.create({
+    model, maxNumTokens,
+    // The library keeps the model in the browser's storage while it goes onto the GPU, and reads it
+    // from there the next time (weights-cache.js finds it and removes it).
+    persistentStorage: false,
+    benchmarkEnabled: true, // counts the tokens and the speed of a turn
+    onModelLoadProgress: (p) => {
+      const got = p.loadedBytes ?? p.loaded ?? 0, all = p.totalBytes ?? p.total ?? 0;
+      net = p.source === "network" ? 1 : 0;
+      beat();
+      say(all ? got / all : 0, `Loading GPU shaders and weights${net ? ", downloading" : ""}: ${(got / 1e9).toFixed(1)}${all ? ` of ${(all / 1e9).toFixed(1)}` : ""} GB`);
+    },
+  });
+  net = 0;
+  return true;
+}
+
+// Text as parts: the chat template of the model reads only those.
+const wire = (m) => ({ role: m.role, content: [{ type: "text", text: String(m.content ?? "") }] });
+const textOf = (c) => (typeof c === "string" ? c : (c ?? []).map((x) => (x.type === "text" ? x.text : "")).join(""));
+
+// A new conversation per request: the app sends the whole history each time.
+async function chat({ messages, maxTokens, temperature, thinking, tools }, onDelta) {
+  stopped = false;
+  await conv?.close();
+  conv = null;
+  const t0 = performance.now();
+  conv = await engine.createConversation({
+    initialMessages: messages.slice(0, -1).map(wire),
+    ...(tools ? { tools, automaticToolCalling: false, enableConstrainedDecoding: true } : {}),
+    samplerConfig: temperature > 0 ? { temperature } : { type: L.SamplerType.GREEDY ?? L.SamplerType.TOP_K, k: 1, temperature: 0 },
+    sessionConfig: { maxOutputTokens: maxTokens },
+    thinkingConfig: { enableThinking: thinking },
+  });
+  let text = "", toolCalls = [], end = null, first = null, pieces = 0;
+  try {
+    if (!stopped) {
+      const reader = conv.sendMessageStream(wire(messages.at(-1))).getReader();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        first ??= performance.now();
+        if (value.finish_reason) end = value;
+        const piece = textOf(value.content);
+        if (piece) { text += piece; pieces++; onDelta(piece); }
+        if (value.tool_calls?.length) toolCalls = toolCalls.concat(value.tool_calls);
+      }
+    }
+  } catch (e) {
+    if (!stopped) throw e; // a stopped request ends with "Task cancelled"
+  }
+  const b = stopped ? null : await conv.getBenchmarkInfo().catch(() => null);
+  const total = stopped ? null : await conv.getTokenCount().catch(() => null);
+  const completion = b?.lastDecodeTokenCount || pieces;
+  const seconds = (performance.now() - (first ?? t0)) / 1000;
+  const finishReason = stopped ? "abort" : end?.finish_reason === "max_tokens" || completion >= maxTokens ? "length" : "stop";
+  return { text, toolCalls, finishReason, usage: {
+    prompt_tokens: b?.lastPrefillTokenCount || (total ? Math.max(0, total - completion) : 0),
+    completion_tokens: completion,
+    extra: {
+      time_to_first_token_s: ((first ?? performance.now()) - t0) / 1000,
+      decode_tokens_per_s: b?.lastDecodeTokensPerSecond || (seconds > 0 ? completion / seconds : 0),
+      prefill_tokens_per_s: b?.lastPrefillTokensPerSecond || null,
+      counted: b?.lastDecodeTokenCount ? "by the library" : "estimated",
+    },
+  } };
+}
+
+async function unload() {
+  await conv?.close().catch(() => {});
+  await engine?.close();
+  conv = engine = null;
+  return true;
+}
+
+const giveBack = () => { for (const d of devices.splice(0)) { try { d.destroy(); } catch { /* lost already */ } } };
+let work = Promise.resolve(); // one thing at a time: a request waits until the stopped one has ended
+self.addEventListener("message", (ev) => {
+  const m = ev.data;
+  if (m?.kind === "qs-end") { giveBack(); return; } // llm-client.js, hard reset
+  if (m?.kind !== "qs-litert") return;
+  if (m.op === "stop" || m.op === "unload") { stopped = true; try { conv?.cancel(); } catch { /* it had ended */ } }
+  if (m.op === "stop") return;
+  const answer = (x) => self.postMessage({ kind: "qs-litert", id: m.id, ...x });
+  work = work.then(async () => {
+    try {
+      answer({ result: m.op === "load" ? await load(m) : m.op === "chat" ? await chat(m, (delta) => answer({ delta })) : await unload() });
+    } catch (e) {
+      answer({ error: { message: String(e?.message ?? e), name: e?.name } });
+    }
+  });
+});

@@ -1,0 +1,116 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// This file is part of Quopt Studio. It is dual licensed. You may use it
+// under the terms of:
+//   - the GNU Affero General Public License, version 3, as published by the
+//     Free Software Foundation (see the LICENSE file), or
+//   - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+//
+//
+// The LiteRT-LM adapter without a GPU or a model: the schemas of the app as tools and back, and
+// the engine against a Worker that answers by script. Run: node app/llm/tests/litert.test.mjs
+import assert from "node:assert/strict";
+import { schemaTools, callText, jsonInText, toLiteRT, misfit } from "../litert-schema.js";
+import { createLiteRTEngine, errorOf } from "../litert-engine.js";
+import { litertOff } from "../llm-client.js";
+import { callSchema, chooseSchema } from "../../workspace/agent.js";
+
+// ---- every form a schema of the app takes
+const plain = (s) => { // only what the chat template can hold
+  assert.equal(typeof s.type, "string"); assert.ok(!s.anyOf);
+  if (s.enum) { assert.equal(s.type, "string"); assert.ok(s.enum.every((x) => typeof x === "string")); }
+  for (const [k, v] of Object.entries(s.properties ?? {})) { assert.match(k, /^[A-Za-z_]\w*$/); plain(v); }
+  if (s.items) plain(s.items);
+};
+const round = (schema, call) => { const t = schemaTools(schema); t.forEach((x) => plain(x.tool.parameters)); return JSON.parse(callText(t, [{ type: "function", function: call }])); };
+
+const pick = { type: "object", properties: { recipe: { enum: ["rfm", "none"] }, why: { type: "string" } }, required: ["recipe", "why"] };
+assert.deepEqual(round(pick, { name: "write_json", arguments: { recipe: "rfm", why: "x" } }), { recipe: "rfm", why: "x" });
+
+const roles = { type: "object", properties: { roles: { type: "object", properties: { "sales.date": { enum: ["order date", null] }, "sales.keys": { type: "array", items: { enum: ["a", "b"] } }, sales_date: { enum: ["z", null] } }, required: ["sales.date", "sales.keys"] } }, required: ["roles"] };
+const tr = schemaTools(roles)[0].tool.parameters.properties.roles;
+assert.deepEqual(Object.keys(tr.properties), ["sales_date", "sales_keys", "sales_date_"], "names stay different");
+assert.equal(tr.properties.sales_date.description, "sales.date", "the model reads the name of the prompt");
+assert.deepEqual(round(roles, { name: "write_json", arguments: { roles: { sales_date: "null", sales_keys: ["a"], sales_date_: "z" } } }), { roles: { "sales.date": null, "sales.keys": ["a"], sales_date: "z" } });
+
+const chosen = [{ name: "read_result", parameters: { type: "object", properties: { key: { type: "string" }, row: { type: ["string", "number"] }, n: { type: "integer" } }, required: ["key"] } }];
+const calls = callSchema(chosen, ["read_result", "read_series"]);
+assert.deepEqual(schemaTools(calls).map((x) => x.tool.name), ["read_result", "more_tools", "ask_user", "answer"]);
+assert.deepEqual(round(calls, { name: "read_result", arguments: { key: "a.b", n: 3 } }), { tool: "read_result", args: { key: "a.b", n: 3 } });
+assert.deepEqual(round(calls, { name: "answer", arguments: { text: "Hi" } }), { tool: "answer", text: "Hi" });
+assert.deepEqual(round(calls, { name: "more_tools", arguments: { names: ["read_series", "x", "y"] } }), { tool: "more_tools", names: ["read_series", "x"] }, "maxItems is kept by the adapter");
+assert.deepEqual(round(chooseSchema(["a", "b"]), { name: "write_json", arguments: { tools: ["a"] } }), { tools: ["a"] });
+assert.equal(callText(schemaTools(pick), [{ function: { name: "other", arguments: {} } }]), null);
+assert.equal(callText(schemaTools(pick), []), null);
+assert.equal(schemaTools({ anyOf: [{ type: "string" }] }), null);
+assert.equal(toLiteRT({ enum: [1, 2] }).enum[0], "1");
+assert.deepEqual(round({ type: "object", properties: { n: { enum: [1, 2] } } }, { name: "write_json", arguments: { n: "2" } }), { n: 2 });
+assert.equal(jsonInText('```json\n{"a": 1}\n```'), '{"a":1}');
+assert.equal(jsonInText("no"), null); assert.equal(jsonInText("{a}"), null);
+
+// ---- the engine: streaming, a tool call, text instead of one, an error, a stop
+function fakeWorker(script) {
+  const on = [], asked = [];
+  const say = (data) => on.forEach((f) => f({ data }));
+  return { asked, addEventListener: (_, f) => on.push(f), postMessage: (m) => { asked.push(m); queueMicrotask(() => script(m, (x) => say({ kind: "qs-litert", id: m.id, ...x }), say)); } };
+}
+const usage = () => ({ prompt_tokens: 100, completion_tokens: 5, extra: {} });
+const make = async (chat) => { const seen = []; const w = fakeWorker((m, re, say) => { if (m.op === "load") { say({ kind: "qs-litert-progress", progress: 0.5, text: "half" }); re({ result: true }); } else if (m.op === "chat") chat(m, re); else if (m.op !== "stop") re({ result: true }); }); return { w, seen, e: await createLiteRTEngine(w, { lib: "l/", model: "m", maxNumTokens: 3072, onProgress: (p) => seen.push(p) }) }; };
+const collect = async (s) => { const out = { text: "" }; for await (const c of s) { out.text += c.choices[0]?.delta?.content ?? ""; out.finish = c.choices[0]?.finish_reason ?? out.finish; out.usage = c.usage ?? out.usage; } return out; };
+const req = (x) => ({ messages: [{ role: "system", content: "s" }, { role: "user", content: "q" }], max_tokens: 50, stream: true, ...x });
+const rf = { type: "json_object", schema: JSON.stringify(pick) };
+
+{ const { e, w, seen } = await make((m, re) => { re({ delta: "He" }); re({ delta: "llo" }); re({ result: { text: "Hello", toolCalls: [], finishReason: "stop", usage: usage() } }); });
+  const r = await collect(await e.chat.completions.create(req()));
+  assert.equal(r.text, "Hello"); assert.equal(r.finish, "stop"); assert.equal(r.usage.prompt_tokens, 100); assert.equal(seen[0].progress, 0.5);
+  assert.equal(w.asked[0].maxNumTokens, 3072); assert.equal(w.asked[1].tools, null); assert.equal(w.asked[1].thinking, false);
+  e.interruptGenerate(); assert.equal(w.asked.at(-1).op, "stop"); assert.equal(await e.unload(), true); }
+{ const { e, w } = await make((m, re) => re({ result: { text: "", toolCalls: [{ function: { name: "write_json", arguments: { recipe: "rfm", why: "w" } } }], finishReason: "stop", usage: usage() } }));
+  const r = await collect(await e.chat.completions.create(req({ response_format: rf })));
+  assert.equal(r.text, '{"recipe":"rfm","why":"w"}'); assert.equal(r.usage.extra.json, "tool"); assert.equal(w.asked[1].tools[0].name, "write_json");
+  const once = await e.chat.completions.create({ ...req({ response_format: rf }), stream: false });
+  assert.equal(once.choices[0].message.content, '{"recipe":"rfm","why":"w"}'); }
+{ const { e } = await make((m, re) => { re({ delta: "```" }); re({ result: { text: '```json\n{"recipe":"none","why":"w"}\n```', toolCalls: [], finishReason: "stop", usage: usage() } }); });
+  const r = await collect(await e.chat.completions.create(req({ response_format: rf })));
+  assert.equal(r.text, '{"recipe":"none","why":"w"}'); assert.equal(r.usage.extra.json, "text"); }
+// An answer that does not fit is asked for once more as text; what then still does not fit holds
+// no JSON at all, so that no caller can take it for a change to make.
+const answers = (...list) => { let n = 0; return (m, re) => { const x = list[Math.min(n++, list.length - 1)]; re(x.error ? { error: { message: x.error } } : { result: { text: x.text ?? "", toolCalls: x.call ? [{ function: { name: x.name ?? "write_json", arguments: x.call } }] : [], finishReason: x.finish ?? "stop", usage: usage() } }); }; };
+const chats = (w) => w.asked.filter((m) => m.op === "chat");
+const ask = async (list, schema = pick) => { const { e, w } = await make(answers(...list)); return { r: await collect(await e.chat.completions.create(req({ response_format: { type: "json_object", schema: JSON.stringify(schema) } }))), chats: chats(w) }; };
+for (const [why, first] of [["not one of the choices", { call: { recipe: "made up", why: "w" } }], ["a field missing", { call: { recipe: "rfm" } }], ["no JSON", { text: "nothing" }], ["broken JSON", { text: '{"recipe": "rfm", ' }], ["the call broke in the library", { error: "Failed to parse tool calls: x" }]]) {
+  let { r, chats: c } = await ask([first, { text: '{"recipe":"rfm","why":"w"}' }]);
+  assert.equal(r.text, '{"recipe":"rfm","why":"w"}', why); assert.equal(r.usage.extra.json, "text again", why);
+  assert.equal(c.length, 2); assert.equal(c[1].tools, null); assert.match(c[1].messages.at(-1).content, /Write only the JSON object/);
+  ({ r, chats: c } = await ask([first, { text: '{"recipe":"wrong {x}","why":"w"}' }]));
+  assert.equal(c.length, 2, "once more, not forever"); assert.equal(r.usage.extra.json, "invalid again");
+  assert.match(r.text, /^The answer cannot be used: /); assert.ok(!/[{}]/.test(r.text), why); assert.equal(jsonInText(r.text), null);
+}
+{ const { r, chats: c } = await ask([{ text: '{"recipe": "r', finish: "length" }]); // cut off: asking again gives the same
+  assert.equal(c.length, 1); assert.equal(r.finish, "length"); assert.equal(r.usage.extra.json, "invalid"); }
+{ const { r, chats: c } = await ask([{ text: "I do not know" }], calls); // the tool loop asks again itself
+  assert.equal(c.length, 1); assert.equal(jsonInText(r.text), null); }
+{ const two = { type: "object", properties: { v: { anyOf: [{ type: "string" }, { type: "object", properties: { a: { type: "integer" } } }] } }, required: ["v"] };
+  const { r, chats: c } = await ask([{ text: '{"v":{"a":1}}' }], two); // a form no tool can hold: asked as text at once
+  assert.equal(c.length, 1); assert.equal(c[0].tools, null); assert.equal(r.text, '{"v":{"a":1}}'); }
+{ const { e } = await make((m, re) => re({ error: { message: "GPU device was lost" } })); // any other error is not hidden
+  await assert.rejects(async () => collect(await e.chat.completions.create(req({ response_format: rf }))), /device was lost/); }
+// X or null, and what misfit() sees.
+const orNull = { type: "object", properties: { row: { anyOf: [{ type: "string", enum: ["a"] }, { type: "null" }] } }, required: ["row"] };
+assert.deepEqual(round(orNull, { name: "write_json", arguments: { row: "null" } }), { row: null });
+assert.equal(misfit(orNull, { row: "a" }), null); assert.ok(misfit(orNull, { row: "b" }));
+assert.ok(misfit({ type: "array", minItems: 1, items: { type: "string" } }, [])); assert.ok(misfit({ type: "array", items: { type: "string" } }, [1]));
+assert.ok(misfit({ type: "integer" }, 1.5)); assert.equal(misfit({ type: "integer" }, 2), null); assert.ok(misfit({ type: "object" }, []));
+// Which browsers: JSPI, relaxed SIMD and Storage Buckets.
+const wasm = { Suspending: class {}, validate: () => true };
+assert.equal(litertOff({ wasm, buckets: {} }), "");
+for (const x of [{ wasm: { validate: () => true }, buckets: {} }, { wasm: { ...wasm, validate: () => false }, buckets: {} }, { wasm, buckets: null }, { wasm: null, buckets: {} }]) assert.match(litertOff(x), /Chrome or Edge, version 137/);
+{ const { e } = await make((m, re) => { re({ delta: "a" }); re({ error: { message: "boom" } }); });
+  await assert.rejects(async () => collect(await e.chat.completions.create(req())), /boom/); }
+assert.match(errorOf({ message: "INVALID_ARGUMENT: Input token ids are too long. Exceeding the maximum number of tokens allowed: 5000 >= 4096" }).message, /number of prompt tokens: 5000/);
+console.log("litert: ok");

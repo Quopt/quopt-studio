@@ -16,6 +16,8 @@
 // Schema, so it can only produce JSON of the right shape (ADR-0012, ADR-0015).
 
 import { llmConfig, VENDOR_URL } from "../config.js";
+import { createLiteRTEngine } from "./litert-engine.js";
+import { weightsCached, storageRoom } from "./weights-cache.js";
 
 // Is WebGPU there, and which GPU does the browser offer? Never throws.
 export async function checkWebGPU() {
@@ -52,7 +54,17 @@ export async function checkWebGPU() {
     maxBufferMB: Math.round(adapter.limits.maxBufferSize / 2 ** 20),
     maxStorageMB: Math.round(adapter.limits.maxStorageBufferBindingSize / 2 ** 20),
     card: cardName(),
+    litertOff: litertOff(),
   };
+}
+
+// Why this browser cannot run a model on LiteRT-LM (config.js litert), or "". The app has one build
+// of that library, which needs WebAssembly that can wait for the GPU (JSPI) and relaxed SIMD. And
+// without Storage Buckets the library keeps no model: gigabytes to download at every start.
+// Chrome and Edge have all three from version 137.
+const RELAXED_SIMD = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 15, 1, 13, 0, 65, 1, 253, 15, 65, 2, 253, 15, 253, 128, 2, 11]);
+export function litertOff({ wasm = globalThis.WebAssembly, buckets = globalThis.navigator?.storageBuckets } = {}) {
+  return wasm && "Suspending" in wasm && wasm.validate(RELAXED_SIMD) && buckets ? "" : "It needs Chrome or Edge, version 137 or later";
 }
 
 const SOFTWARE = /swiftshader|basic render|llvmpipe|softpipe/i;
@@ -120,8 +132,10 @@ export class LanguageModel {
     // 2026-12-16 switching 1.7B -> 4B: the engine dropped at its first request).
     await this.settle();
     this.endedAt = null;
+    const litert = llmConfig.models.find((m) => m.id === modelId)?.litert;
+    if (litert) return this.#loadLiteRT(modelId, litert, { aborts, onProgress, contextTokens });
     const ready = await fetch(`${VENDOR_URL}models/${modelId}/resolve/main/mlc-chat-config.json`, { method: "HEAD" }).catch(() => null);
-    if (!ready?.ok) throw new Error(`${modelId} is not in vendor/ on this server. Run python app/tools/fetch_vendor.py${modelId.startsWith("Ministral-3-14B") ? " --with-xl" : modelId.includes("8B") ? " --with-8b" : modelId.includes("9B") ? " --with-l" : modelId.includes("q4f32") ? " --f32" : modelId.startsWith("Qwen3.5-") && !modelId.includes("9B") ? " --comparison" : ""} once, then reload.`);
+    if (!ready?.ok) throw new Error(`${modelId} is not in vendor/ on this server. Run python app/tools/fetch_vendor.py${modelId.startsWith("Ministral-3-14B") ? " --with-xl" : modelId.includes("8B") ? " --with-8b" : modelId.includes("q4f32") ? " --f32" : modelId.startsWith("Qwen3.5-") ? " --comparison" : ""} once, then reload.`);
     const webllm = await import(llmConfig.webllmURL);
     // WebLLM's own record for this model (context size, GPU memory, ...), with
     // weights and compiled code taken from this server instead of the internet.
@@ -152,6 +166,42 @@ export class LanguageModel {
     try {
       this.#engine = await this.#orLost(Promise.race([
         webllm.CreateWebWorkerMLCEngine(this.#worker, modelId, { appConfig, initProgressCallback: (r) => { if (this.#worker === worker) onProgress(r); } }),
+        failed,
+      ]));
+    } catch (err) {
+      const e = await this.#lostInstead(err);
+      await this.unload();
+      throw e;
+    } finally {
+      this.#busy--;
+    }
+    this.modelId = modelId;
+  }
+
+  // A model on LiteRT-LM (config.js litert): another engine in another Worker, with the same watch,
+  // stop, reload and errors. The Worker is a classic one, see litert-worker.js.
+  async #loadLiteRT(modelId, { file }, { aborts, onProgress, contextTokens }) {
+    const off = litertOff();
+    if (off) throw new Error(`${modelId} cannot run in this browser. ${off}.`);
+    const model = `${VENDOR_URL}models/${modelId}/${file}`;
+    const ready = await fetch(model, { method: "HEAD" }).catch(() => null);
+    if (!ready?.ok) throw new Error(`${modelId} is not in vendor/ on this server. Run python app/tools/fetch_vendor.py --with-l once, then reload.`);
+    // Too little storage: said before gigabytes are downloaded. The library would go on without
+    // keeping the model. assistant.js makes room and tries again ("quota").
+    const bytes = Number(ready.headers.get("Content-Length")) || 0;
+    if (!(await weightsCached(globalThis.caches, modelId))) {
+      const room = await storageRoom();
+      if (room !== null && room < bytes * 1.05) throw new Error(`the browser's storage quota leaves ${(room / 1e9).toFixed(1)} GB for this site; ${modelId} needs ${(bytes / 1e9).toFixed(1)} GB`);
+    }
+    this.contextTokens = contextTokens ?? 4096;
+    if (aborts !== this.#aborts) throw reloaded();
+    const worker = this.#worker = new Worker(new URL("./litert-worker.js", import.meta.url), { name: "qs-litert" });
+    this.#watchGpu(worker, modelId);
+    const failed = new Promise((_, reject) => worker.addEventListener("error", (ev) => reject(new Error(`the model Worker failed: ${ev.message || "see the console"}`))));
+    this.#busy++;
+    try {
+      this.#engine = await this.#orLost(Promise.race([
+        createLiteRTEngine(worker, { lib: llmConfig.litertURL, model, maxNumTokens: this.contextTokens, onProgress: (r) => { if (this.#worker === worker) onProgress(r); } }),
         failed,
       ]));
     } catch (err) {

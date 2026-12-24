@@ -15,7 +15,7 @@
 
     python app/tools/fetch_vendor.py              # tiers 1 and 2 (~3.4 GB)
     python app/tools/fetch_vendor.py --with-8b    # also M, Qwen3 8B (~4.6 GB more)
-    python app/tools/fetch_vendor.py --with-l     # also L, Qwen3.5 9B (~5.5 GB more)
+    python app/tools/fetch_vendor.py --with-l     # also L, Gemma 4 12B, and its library LiteRT-LM (~6.4 GB more)
     python app/tools/fetch_vendor.py --f32 --comparison   # GPU without 16-bit floats; Qwen3.5 2B/4B candidates
     python app/tools/fetch_vendor.py --check      # only report what is missing
 
@@ -29,10 +29,14 @@ What is fetched, and from where (only during this script):
                            and the wheels for numpy and duckdb (plus their
                            dependencies, from pyodide-lock.json) from cdn.jsdelivr.net
   vendor/web-llm/<v>/      WebLLM's self-contained build lib/index.js (npm package)
+  vendor/litert-lm/<v>/    LiteRT-LM (npm package @litert-lm/core), with --with-l: its JavaScript and
+                           the one WebAssembly build the app uses
   vendor/model-libs/       compiled model code (*.wasm) from raw.githubusercontent.com
                            (github.com/mlc-ai/binary-mlc-llm-libs), names as in WebLLM's model list
   vendor/models/<id>/resolve/main/
                            model weights and tokenizer from huggingface.co/mlc-ai/<id>
+  vendor/models/<id>/*.litertlm
+                           a model for LiteRT-LM, from huggingface.co/litert-community
   vendor/manifest.json     what is there, with sizes and SHA-256 of the small files
   vendor/models.sha256     SHA-256 of every weight file, as Hugging Face publishes it, in the
                            format of sha256sum -c (run in vendor/); deployments/scripts/server.sh
@@ -40,7 +44,8 @@ What is fetched, and from where (only during this script):
 
 Every weight file is checked after its download: a large (LFS) file against the SHA-256
 Hugging Face publishes for it, a small one against its git blob id. --verify checks the
-files already there the same way (owner, 2026-12-20).
+files already there the same way (owner, 2026-12-20). LiteRT-LM and its model are pinned by
+their SHA-256 in this file.
 
 Standard library only. Re-running skips files that are already complete, so an
 interrupted download continues where it stopped.
@@ -68,7 +73,21 @@ TIERS = {
     1: ["Qwen3-1.7B-q4f16_1-MLC"],
     2: ["Qwen3-4B-q4f16_1-MLC"],
     3: ["Qwen3-8B-q4f16_1-MLC"],
-    4: ["Qwen3.5-9B-q4f16_1-MLC"],
+}
+# LiteRT-LM and the models that run on it (config.js: LITERT_VERSION and the field litert), by tier
+# (owner, 2026-12-24: L is Gemma 4 12B, before that Qwen3.5 9B). Another model is one entry more.
+LITERT_VERSION = "0.21.0"
+LITERT_PACKAGES = {  # npm package -> (version, SHA-256 of its tarball)
+    "@litert-lm/core": (LITERT_VERSION, "0557df93cc1077d017378d238021fe181ec8473ce02713851518c20d00bcebd1"),
+    "@litertjs/utils": ("2.6.0", "5e3c121e6cc8e1242d1a851f3a1fe44bbc05d6ebfae8babb023a596d8fc78040"),
+}
+# The package has four WebAssembly builds. This one is for browsers with JSPI and relaxed SIMD,
+# which are the only ones the app runs it in (llm-client.js litertOff).
+LITERT_WASM = ("litertlm_wasm_internal.js", "litertlm_wasm_internal.wasm")
+LITERT_MODELS = {
+    4: [{"id": "gemma-4-12B-it-litert-lm", "repo": "litert-community/gemma-4-12B-it-litert-lm",
+         "revision": "605165c0f60f56592983fdf2a4a46af608ff37a0", "file": "gemma-4-12B-it-gpu.litertlm",
+         "size": 6410108448, "sha256": "c5906aebced63602be5e2681b7df34a44eee222c9143fd7d296a6aa75967cf7d"}],
 }
 F32 = ["Qwen3-1.7B-q4f32_1-MLC"]  # for GPUs without 16-bit floats (the page says so)
 COMPARISON = ["Qwen3.5-2B-q4f16_1-MLC", "Qwen3.5-4B-q4f16_1-MLC"]  # Apache-2.0 only
@@ -117,11 +136,13 @@ def download(url, dest, size=None):
     return True
 
 
-def npm_tarball(name, version):
+def npm_tarball(name, version, sha256=None):
     meta = json.loads(get(f"https://registry.npmjs.org/{name}/{version}"))
     data = get(meta["dist"]["tarball"])
     if hashlib.sha1(data).hexdigest() != meta["dist"]["shasum"]:
         raise RuntimeError(f"{name}@{version}: checksum mismatch")
+    if sha256 and hashlib.sha256(data).hexdigest() != sha256:
+        raise RuntimeError(f"{name}@{version}: SHA-256 differs from the one in fetch_vendor.py")
     return tarfile.open(fileobj=io.BytesIO(data), mode="r:gz")
 
 
@@ -354,6 +375,58 @@ def fetch_webllm(check):
     return patch_webllm(out, check)
 
 
+def fetch_litert(check):
+    """LiteRT-LM without its source maps, type files and the builds the app does not use. Its two
+    imports of @litertjs/utils become a path: a browser cannot find a package by its name."""
+    out = VENDOR / "litert-lm" / LITERT_VERSION
+    done = out / "wasm" / LITERT_WASM[1]  # written last
+    if done.exists():
+        return []
+    if check:
+        return [f"litert-lm/{LITERT_VERSION}/"]
+    print(f"litert-lm {LITERT_VERSION}: from npm")
+    core = npm_tarball("@litert-lm/core", *LITERT_PACKAGES["@litert-lm/core"])
+    files = {}
+    for m in core.getmembers():
+        name = m.name.removeprefix("package/")
+        if m.isfile() and ".." not in name.split("/") and ((name.startswith("dist/") and name.endswith(".js")) or name in ("package.json", "README.md")):
+            files[name] = core.extractfile(m).read()
+    files["dist/litertjs-utils.js"] = npm_tarball("@litertjs/utils", *LITERT_PACKAGES["@litertjs/utils"]).extractfile("package/dist/index.js").read()
+    before, after = b"from '@litertjs/utils';", b"from './litertjs-utils.js'; // changed by Quopt Studio (app/tools/fetch_vendor.py): was '@litertjs/utils'"
+    for name in ("dist/load.js", "dist/litertlm_web.js"):
+        if files[name].count(before) != 1:
+            raise RuntimeError(f"LiteRT-LM: the import to change was not found once in {name}")
+        files[name] = files[name].replace(before, after)
+    for name in LITERT_WASM:
+        files[f"wasm/{name}"] = core.extractfile(f"package/wasm/{name}").read()
+    for name, data in files.items():
+        dest = out / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(dest.name + ".part")
+        tmp.write_bytes(data)
+        tmp.replace(dest)
+    return []
+
+
+def fetch_litert_model(m, check, verify=False, sums=None):
+    """A model for LiteRT-LM: one file, checked against the SHA-256 in LITERT_MODELS."""
+    path = f"models/{m['id']}/{m['file']}"
+    dest = VENDOR / path
+    fresh = False
+    if not (dest.exists() and dest.stat().st_size == m["size"]):
+        if check:
+            return [path]
+        fresh = download(f"https://huggingface.co/{m['repo']}/resolve/{m['revision']}/{m['file']}", dest, m["size"])
+    if (fresh or verify) and sha256_of(dest) != m["sha256"]:
+        if fresh:
+            dest.unlink()
+            raise RuntimeError(f"{path}: SHA-256 differs from the one in fetch_vendor.py: the download is removed; run again")
+        return [f"{path}: SHA-256 differs from the one in fetch_vendor.py"]
+    if sums is not None:
+        sums[path] = m["sha256"]
+    return []
+
+
 def model_libs(webllm_js):
     """model_id -> wasm file name, read from WebLLM's prebuilt model list."""
     prefix = re.search(r'modelLibURLPrefix = "([^"]+)"', webllm_js).group(1)
@@ -474,7 +547,7 @@ def fetch_own(model_id, check, verify=False, sums=None):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--with-8b", action="store_true", help="also size M, Qwen3 8B (about 4.6 GB)")
-    ap.add_argument("--with-l", action="store_true", help="also size L, Qwen3.5 9B (about 5.5 GB)")
+    ap.add_argument("--with-l", action="store_true", help="also size L, Gemma 4 12B, and its library LiteRT-LM (about 6.4 GB)")
     ap.add_argument("--f32", action="store_true", help="also Qwen3 1.7B q4f32, for a GPU without shader-f16 (about 1 GB)")
     ap.add_argument("--comparison", action="store_true", help="also the Qwen3.5 2B and 4B comparison models (about 3.9 GB)")
     ap.add_argument("--mistral", action="store_true", help="also the Mistral 7B and Ministral 3B candidates of the POC (about 6 GB)")
@@ -483,7 +556,7 @@ def main():
     ap.add_argument("--verify", action="store_true", help="also check the weight files already there against the hashes Hugging Face publishes")
     args = ap.parse_args()
 
-    models = TIERS[1] + TIERS[2] + (TIERS[3] if args.with_8b else []) + (TIERS[4] if args.with_l else []) + (F32 if args.f32 else []) + (COMPARISON if args.comparison else []) + (MISTRAL if args.mistral else [])
+    models = TIERS[1] + TIERS[2] + (TIERS[3] if args.with_8b else []) + (F32 if args.f32 else []) + (COMPARISON if args.comparison else []) + (MISTRAL if args.mistral else [])
     gaps = fetch_pyodide(args.check)
     js, g = fetch_webllm(args.check)
     gaps += g
@@ -507,6 +580,14 @@ def main():
             g, total, n = fetch_model(mid, args.check, args.verify, sums)
             gaps += g
             manifest["models"][mid] = {"model_lib": lib, "files": n, "bytes": total}
+    litert = LITERT_MODELS[4] if args.with_l else []
+    if litert:
+        gaps += fetch_litert(args.check)
+        manifest["litert_lm"] = LITERT_VERSION
+    for m in litert:
+        print(f"model {m['id']}", flush=True)
+        gaps += fetch_litert_model(m, args.check, args.verify, sums)
+        manifest["models"][m["id"]] = {"files": 1, "bytes": m["size"], "revision": m["revision"]}
     for mid in (OWN["xl"] if args.with_xl else []):
         print(f"model {mid} (own build)", flush=True)
         g, total, n, lib = fetch_own(mid, args.check, args.verify, sums)

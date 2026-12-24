@@ -16,6 +16,20 @@
 // shipped with the app, for the licence overview in Help (A35).
 export const NOTICES = [
  {
+  "name": "LiteRT-LM",
+  "version": "0.21.0",
+  "kind": "js",
+  "license": "Apache-2.0",
+  "source": "https://github.com/google-ai-edge/LiteRT-LM"
+ },
+ {
+  "name": "LiteRT.js utils",
+  "version": "2.6.0",
+  "kind": "js",
+  "license": "Apache-2.0",
+  "source": "https://github.com/google-ai-edge/LiteRT"
+ },
+ {
   "name": "Pyodide",
   "version": "314.0.8",
   "kind": "js",
@@ -322,6 +336,13 @@ export const NOTICES = [
   "kind": "font",
   "license": "OFL-1.1",
   "source": "https://github.com/googlefonts/literata"
+ },
+ {
+  "name": "Gemma 4 12B",
+  "version": "",
+  "kind": "model",
+  "license": "Apache-2.0",
+  "source": "https://huggingface.co/litert-community/gemma-4-12B-it-litert-lm"
  },
  {
   "name": "Ministral 3 14B Instruct",

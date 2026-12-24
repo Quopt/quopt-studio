@@ -223,6 +223,100 @@
    ]
   },
   {
+   "name": "LiteRT-LM",
+   "version": "0.21.0",
+   "kind": "js",
+   "scope": "shipped",
+   "license": "Apache-2.0",
+   "source": "https://github.com/google-ai-edge/LiteRT-LM (npm package @litert-lm/core)",
+   "license_file": "licenses/Apache-2.0.txt",
+   "notes": "Runs size L. fetch_vendor.py changes the import of @litertjs/utils in two files into a path. Google ships no complete list of the parts inside its WebAssembly file: the parts below were recognised from that file and the public source (2026-12-24) and may not be complete. Their texts: licenses/litert-lm-parts.txt. Unicode-3.0, Ooura's terms, MIT-0 and Zlib are allowed for these parts only (owner, 2026-12-24, ADR-0025 addendum).",
+   "parts": {
+    "LiteRT (with ML Drift)": "Apache-2.0",
+    "TensorFlow Lite": "Apache-2.0",
+    "Abseil": "Apache-2.0",
+    "ruy": "Apache-2.0",
+    "gemmlowp": "Apache-2.0",
+    "SentencePiece": "Apache-2.0",
+    "tokenizers-cpp": "Apache-2.0",
+    "Eigen": "MPL-2.0",
+    "XNNPACK": "BSD-3-Clause",
+    "FP16": "MIT",
+    "Protocol Buffers": "BSD-3-Clause",
+    "RE2": "BSD-3-Clause",
+    "ANTLR 4 (C++ and Rust runtime)": "BSD-3-Clause",
+    "Darts-clone": "BSD-2-Clause",
+    "JSON for Modern C++": "MIT",
+    "stb_image": "MIT",
+    "Emscripten": "MIT",
+    "musl (in Emscripten)": "MIT",
+    "Rust standard library": "MIT",
+    "ahash": "MIT",
+    "aho-corasick": "MIT",
+    "antlr4rust": "BSD-3-Clause",
+    "anyhow": "MIT",
+    "base64": "MIT",
+    "bit-set": "MIT",
+    "bit-vec": "MIT",
+    "chrono": "MIT",
+    "crossbeam-deque": "MIT",
+    "crossbeam-epoch": "MIT",
+    "daachorse": "MIT",
+    "dary_heap": "MIT",
+    "derivre": "MIT",
+    "fancy-regex": "MIT",
+    "hashbrown": "MIT",
+    "indexmap": "MIT",
+    "itoa": "MIT",
+    "lazy_static": "MIT",
+    "llguidance": "MIT",
+    "memchr": "MIT",
+    "minijinja": "Apache-2.0",
+    "murmur3": "MIT",
+    "once_cell": "MIT",
+    "parking_lot": "MIT",
+    "parking_lot_core": "MIT",
+    "rand": "MIT",
+    "rand_chacha": "MIT",
+    "rayon": "MIT",
+    "rayon-core": "MIT",
+    "regex": "MIT",
+    "regex-automata": "MIT",
+    "regex-syntax": "MIT",
+    "rustc-demangle": "MIT",
+    "serde": "MIT",
+    "serde_core": "MIT",
+    "serde_json": "MIT",
+    "smallvec": "MIT",
+    "spm_precompiled": "Apache-2.0",
+    "tokenizers": "Apache-2.0",
+    "toktrie": "MIT",
+    "unicode-normalization": "MIT AND Unicode-3.0",
+    "unicode-segmentation": "MIT",
+    "zmij": "MIT",
+    "miniaudio": "MIT-0",
+    "Unicode character tables": "Unicode-3.0",
+    "FFT package of Takuya Ooura": "LicenseRef-Ooura-FFT",
+    "zlib": "Zlib"
+   },
+   "parts_license_file": "licenses/litert-lm-parts.txt",
+   "files": [
+    "vendor/litert-lm/**"
+   ]
+  },
+  {
+   "name": "LiteRT.js utils",
+   "version": "2.6.0",
+   "kind": "js",
+   "scope": "shipped",
+   "license": "Apache-2.0",
+   "source": "https://github.com/google-ai-edge/LiteRT (npm package @litertjs/utils)",
+   "license_file": "licenses/Apache-2.0.txt",
+   "files": [
+    "vendor/litert-lm/*/dist/litertjs-utils.js"
+   ]
+  },
+  {
    "name": "MLC compiled model libraries",
    "kind": "wasm",
    "scope": "shipped",
@@ -290,6 +384,20 @@
    "license_file": "licenses/Apache-2.0.txt",
    "files": [
     "vendor/models/Qwen3.5-*/**"
+   ]
+  },
+  {
+   "name": "Gemma 4 12B",
+   "kind": "model",
+   "scope": "shipped",
+   "license": "Apache-2.0",
+   "models": [
+    "gemma-4-12B-it-litert-lm"
+   ],
+   "source": "Google DeepMind; conversion for LiteRT-LM https://huggingface.co/litert-community/gemma-4-12B-it-litert-lm",
+   "license_file": "licenses/Apache-2.0.txt",
+   "files": [
+    "vendor/models/gemma-4-12B-*/**"
    ]
   },
   {

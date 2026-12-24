@@ -99,6 +99,15 @@ g = sizeGate({ est, speeds: { XL: 9.8 }, size: "S" });
 assert.ok(!("XL" in g.sizes) && g.estimate === "S" && g.offer === null);
 assert.deepEqual(keepSpeed({ S: 20 }, "XL", 9), { S: 20 });
 
+// L runs on another library, which not every browser can run (owner, 2026-12-24).
+const off = { L: "It needs Chrome or Edge, version 137 or later" };
+g = sizeGate({ est: estimateSize(nv("NVIDIA GeForce RTX 4070"), W), off });
+assert.ok(g.estimate === "M" && g.max === "M" && !g.sizes.L.allowed && g.sizes.L.reason === off.L && !g.sizes.L.warn && /L cannot run in this browser/.test(g.why));
+assert.equal(sizeGate({ est: { size: "M" }, speeds: { M: 25 }, size: "M", off }).offer, null, "L is not offered where it cannot run");
+g = sizeGate({ est: estimateSize(nv("NVIDIA GeForce RTX 4060 Laptop GPU"), W) });
+assert.ok(g.estimate === "M" && g.sizes.L.allowed && /about 5 GB of free memory/.test(g.sizes.L.warn), "8 GB: M, and L with what it needs");
+assert.ok(!sizeGate({ est: estimateSize(nv("NVIDIA GeForce RTX 4070"), W) }).sizes.L.warn, "12 GB: L without a warning");
+
 // A size that failed: one lower is recommended, and it may still be tried.
 g = sizeGate({ est: { size: "L" }, noRoom: "L" });
 assert.ok(g.estimate === "M" && g.sizes.L.allowed && /did not fit/.test(g.sizes.L.warn));

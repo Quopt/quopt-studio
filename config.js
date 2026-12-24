@@ -36,24 +36,28 @@ export const WEBLLM_VERSION = "0.2.89";
 // Raised whenever app/tools/fetch_vendor.py changes its patches to WebLLM's index.js: the server
 // lets browsers keep vendor/ files for a year, so the address must change for them to load the new one.
 export const WEBLLM_BUILD = 2; // 2: shards load as they download, one GPU wait per shard (2026-12-24)
+// A second library for models WebLLM does not have (owner, 2026-12-24): LiteRT-LM, @litert-lm/core
+// (Apache-2.0). A model with the field litert (its file in vendor/models/<id>/) runs on it, whatever
+// its size: another model is one line below, and one in LITERT_MODELS of app/tools/fetch_vendor.py.
+export const LITERT_VERSION = "0.21.0";
 export const llmConfig = {
+  litertURL: `${VENDOR_URL}litert-lm/${LITERT_VERSION}/`,
   webllmURL: `${VENDOR_URL}web-llm/${WEBLLM_VERSION}/index.js?build=${WEBLLM_BUILD}`,
   // Four sizes, XS to L (ADR-0015, addenda 3 and 6; a fifth, XL, was removed on 2026-12-24, owner:
   // Docs/01-architecture/ASSISTANT_SIZES.md). XS is the default; a larger
   // size answers with the extended question form (S) or takes a free question
   // without a dataset list (M, L). tier: 1 XS (any recent laptop), 2 S (fast
-  // integrated GPU), 3 M (dedicated GPU), 4 L (dedicated GPU with 8 GB, such
-  // as an RTX 4060; the largest Qwen model WebLLM offers). Qwen3 normally
+  // integrated GPU), 3 M (dedicated GPU), 4 L (dedicated GPU with more
+  // than 8 GB; 8 GB, such as an RTX 4060, is tight). L was Qwen3.5 9B until 2026-12-24. Qwen3 normally
   // writes a "thinking" block first; noThinking switches that off (WebLLM
-  // enable_thinking: false). Download sizes of 4B, 8B and 9B are approximate.
+  // enable_thinking: false). Download sizes of 4B and 8B are approximate.
   models: [
     { id: "Qwen3-1.7B-q4f16_1-MLC", tier: 1, format: "simple", label: "XS · Qwen3 1.7B: choose a dataset, short question (default)", downloadGB: 0.98, gpuGB: 2.0, needsF16: true, noThinking: true },
     { id: "Qwen3-4B-q4f16_1-MLC", tier: 2, format: "form", label: "S · Qwen3 4B: choose a dataset, longer question", downloadGB: 2.3, gpuGB: 3.4, needsF16: true, noThinking: true },
     { id: "Qwen3-8B-q4f16_1-MLC", tier: 3, format: "form", label: "M · Qwen3 8B: free question (dedicated GPU)", downloadGB: 4.6, gpuGB: 5.7, needsF16: true, noThinking: true },
-    { id: "Qwen3.5-9B-q4f16_1-MLC", tier: 4, format: "form", label: "L · Qwen3.5 9B: free question (dedicated GPU, 8 GB)", downloadGB: 5.5, gpuGB: 6.4, needsF16: true, noThinking: true },
-    // (maxPromptTokens on a model hands a longer question to the next smaller size. L had 900
-    // until the owner chose to let L answer everything, 2026-12-20; WebLLM is patched to prefill
-    // Qwen3.5 in chunks of 256, fetch_vendor.py. See test/poc/llm_large.mjs for the GPU check.)
+    // gpuGB measured on an RTX 4060 with a context of 3072 tokens (2026-12-24).
+    { id: "gemma-4-12B-it-litert-lm", tier: 4, format: "form", label: "L · Gemma 4 12B: free question (dedicated GPU, more than 8 GB)", downloadGB: 6.4, gpuGB: 7.4, needsF16: true, noThinking: true, litert: { file: "gemma-4-12B-it-gpu.litertlm" } },
+    // (maxPromptTokens on a model hands a longer question to the next smaller size.)
     { id: "Qwen3-1.7B-q4f32_1-MLC", tier: 1, format: "simple", label: "XS · Qwen3 1.7B (GPU without 16-bit floats): choose a dataset, short question", downloadGB: 1.0, gpuGB: 2.6, needsF16: false, noThinking: true },
     // ?advanced only: candidates to replace XS and S. Only Apache-2.0 models (ADR-0025).
     { id: "Qwen3.5-2B-q4f16_1-MLC", format: "simple", label: "Comparison: Qwen3.5 2B (candidate for XS)", downloadGB: 1.3, gpuGB: 2.2, needsF16: true, noThinking: true },
@@ -61,14 +65,17 @@ export const llmConfig = {
   ],
   answerTokens: 260, // typical length of a workflow answer, used for the time estimate
   oneAssistantTab: true, // one tab holds the assistant (owner, 2026-12-21); another tab offers "Use it here" (gpu-budget.js)
-  gpuBudgetGB: 7, // all tabs together (gpu-budget.js, ADR-0017): one M or L (5.7 / 6.4 GB) or up to three XS (2 GB each); ?gpuBudget=N overrides
+  gpuBudgetGB: 7.5, // all tabs together (gpu-budget.js, ADR-0017): one M or L (5.7 / 7.4 GB) or up to three XS (2 GB each); ?gpuBudget=N overrides
   slowSeconds: 20, // later answers above this (or a first answer above 3x): the page suggests a smaller model
-  historyTokens: 3200, // start a fresh conversation when it grows beyond this (context is 4096)
+  historyTokens: 3200, // start a fresh conversation when it grows beyond this (context is 4096, 3072 for L)
   // Context window per size (tokens). WebLLM builds these Qwen models with 4096; a larger
   // window costs GPU memory (Qwen3-8B: ~150 MB per 1000 tokens). ?ctx=N tries another value
   // for one page. Measured 2026-12-20 on an 8 GB RTX 4060 (test/poc/ctx_measure.mjs): M at 8192
   // reset the GPU driver on the World3 question, L at 8192 gained nothing; so 4096 stays.
-  contextTokens: { 1: 4096, 2: 4096, 3: 4096, 4: 4096 },
+  // (That L was Qwen3.5 9B.) Gemma 4 12B gets 3072: with 4096 it needs 7.6 GB, more than Windows
+  // gives a program on an 8 GB card, and 3.5 GB more memory of the computer at once; it then loaded
+  // in 1 of 3 tries with 5 GB of memory free, with 3072 in 3 of 3 (2026-12-24).
+  contextTokens: { 1: 4096, 2: 4096, 3: 4096, 4: 3072 },
   maxTokens: 1024, // a workflow is 300-500 tokens
 };
 

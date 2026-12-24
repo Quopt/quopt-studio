@@ -42,7 +42,7 @@ export function platformOf({ uaPlatform = "", userAgent = "", touchPoints = 0 } 
 }
 
 // GPU memory each size needs (config.js gpuGB of the 16-bit models).
-export const GPU_GB = { XS: 2.0, S: 3.4, M: 5.7, L: 6.4 };
+export const GPU_GB = { XS: 2.0, S: 3.4, M: 5.7, L: 7.4 };
 // A web page cannot read a card's memory, but the browser gives the card's name (llm-client.js).
 // The memory each card comes with; where one name covers several, the smallest (nvidia.com,
 // amd.com, Intel and Wikipedia tables, 2026-12-23). The first line that fits counts. Null: not known.
@@ -133,7 +133,8 @@ export function estimateSize(g, { deviceMemory = 8, platform = "other", gpuGB = 
 //   noRoom  the smallest size that failed here, or null
 //   crashed that size made the GPU (or the page) stop, instead of a plain "out of memory"
 //   size    the size in use now, for the offer
-export function sizeGate({ est, speeds = {}, noRoom = null, crashed = false, size = null }) {
+//   off     { size: why this browser cannot run its language model } (llm-client.js litertOff)
+export function sizeGate({ est, speeds = {}, noRoom = null, crashed = false, size = null, off = {} }) {
   let e = SIZES.indexOf(est?.size ?? "XS");
   let why = est?.why ?? "";
   const f32Only = !!est?.xsOnly, failed = noRoom ? SIZES.indexOf(noRoom) : SIZES.length;
@@ -141,22 +142,24 @@ export function sizeGate({ est, speeds = {}, noRoom = null, crashed = false, siz
     if (Number.isFinite(speeds[z]) && speeds[z] < SLOW_TPS && SIZES.indexOf(z) <= e) { e = Math.max(0, SIZES.indexOf(z) - 1); why = `${z} measured ${fmt(speeds[z])} tokens/s here`; }
   }
   if (failed <= e) { e = Math.max(0, failed - 1); why = crashed ? `${noRoom} made the GPU stop here` : `${noRoom} did not fit in the GPU memory`; }
+  while (e > 0 && off[SIZES[e]]) { why = `${why}; ${SIZES[e]} cannot run in this browser`; e--; }
   const sizes = {};
   for (const z of SIZES) {
     const i = SIZES.indexOf(z), tps = speeds[z], known = Number.isFinite(tps);
-    const reason = f32Only && i > 0 ? `This computer runs only XS (${est.why})` : "";
+    const reason = f32Only && i > 0 ? `This computer runs only XS (${est.why})` : off[z] ?? "";
     const warn = reason ? "" : i === failed ? (crashed ? `${z} made this computer's GPU stop` : `${z} did not fit in this computer's GPU memory`)
       : i > failed ? `larger than ${noRoom}, which failed here`
       : known && tps < FLOOR_TPS ? "very slow here"
       : known && tps < SLOW_TPS ? "slow here"
       : est?.noModel && !known ? "more than this graphics card holds: it may be slow or make the screen go black for a moment"
+      : z === "L" && i > e && !known && est?.cardGB === 8 ? "larger than recommended: on a graphics card with 8 GB it needs about 5 GB of free memory in the computer, so close other programs first; it may be slow or make the screen go black for a moment"
       : i > e && !known ? "larger than recommended: it may be slow or make the screen go black for a moment" : "";
     sizes[z] = { allowed: !reason, reason, warn, tps: known ? round(tps) : null, slow: known && tps < SLOW_TPS, above: i > e && !reason };
   }
   // Smooth with the size in use: offer the next one, if it is not known here yet.
   const i = SIZES.indexOf(size ?? at(e)), next = SIZES[i + 1];
-  const offer = !f32Only && next && i + 1 <= SIZES.indexOf(AUTO_MAX) && i + 1 < failed && speeds[SIZES[i]] >= SMOOTH_TPS && !Number.isFinite(speeds[next]) ? next : null;
-  return { estimate: at(e), why, max: f32Only ? "XS" : SIZES[SIZES.length - 1], sizes, offer };
+  const offer = !f32Only && next && i + 1 <= SIZES.indexOf(AUTO_MAX) && i + 1 < failed && !off[next] && speeds[SIZES[i]] >= SMOOTH_TPS && !Number.isFinite(speeds[next]) ? next : null;
+  return { estimate: at(e), why, max: f32Only ? "XS" : [...SIZES].reverse().find((z) => !off[z]) ?? "XS", sizes, offer };
 }
 
 const round = (x) => Math.round(x * 10) / 10;

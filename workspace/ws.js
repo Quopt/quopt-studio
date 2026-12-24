@@ -1073,6 +1073,39 @@ function dropXL() {
     .then((r) => { if (r.removed.length) log("INFO", "assistant", `${r.removed.length} file(s) of language models this version no longer uses were removed from the browser's cache.`); })
     .catch((e) => log("WARN", "assistant", `Old language model files could not be removed: ${e.message}`));
 }
+// Size L is another language model since 2026-12-24 (owner): Gemma 4 12B, before it Qwen3.5 9B.
+// A browser that used L says once that it needs a new download, forgets the speed of the old
+// model and removes its 5.5 GB. Where the new one cannot run, or its download does not fit in the
+// browser's storage, the recommended size is used. qs.sizeL holds the model L was here last.
+const L_MODEL = llmConfig.models.find((m) => m.tier === SIZES.indexOf("L") + 1);
+const L_CHANGED = `L is ${/· (.+?):/.exec(L_MODEL.label)?.[1].trim()} since 24 December 2026, before that Qwen3.5 9B`;
+function lWasOther() {
+  try {
+    if (localStorage.getItem("qs.sizeL") === L_MODEL.id) return null;
+    const { L, ...speeds } = JSON.parse(localStorage.getItem("qs.speed") ?? "{}") ?? {};
+    const kept = localStorage.getItem("qs.size") === "L";
+    if (L !== undefined) localStorage.setItem("qs.speed", JSON.stringify(speeds));
+    localStorage.setItem("qs.sizeL", L_MODEL.id);
+    return { used: kept || L !== undefined, kept };
+  } catch { return null; } // private mode
+}
+// L is not kept where it cannot be used. Returns what is left to do when the size is known: the message.
+function moveL(was, quota) {
+  const gb = L_MODEL.downloadGB, off = sizeOff("L"), small = !!quota && gb * 1e9 > quota * 0.9;
+  if (was.kept && (off || small)) try { localStorage.removeItem("qs.size"); } catch { /* private mode */ }
+  return async () => {
+    if (was.used || await weightsCached(globalThis.caches, "Qwen3.5-9B-q4f16_1-MLC").catch(() => false)) {
+      const now = S.sizeEst?.noModel && !keptSize() ? "no language model" : S.size;
+      const msg = `Assistant size L is now Gemma 4 12B, no longer Qwen3.5 9B. ${off ? `It cannot run here: ${off}. The assistant uses ${now}.`
+        : small ? `It needs ${gb} GB of the browser's storage, and this site may use ${(quota / 1e9).toFixed(1)} GB. The assistant uses ${now}.`
+        : `It needs a new download of ${gb} GB the first time you use it.`}`;
+      toast(msg); announce(msg); log("INFO", "assistant", msg);
+    }
+    pruneWeights(globalThis.caches, llmConfig.models)
+      .then((r) => { if (r.removed.length) log("INFO", "assistant", `${r.removed.length} file(s) of language models this version no longer uses were removed from the browser's cache.`); })
+      .catch((e) => log("WARN", "assistant", `Old language model files could not be removed: ${e.message}`));
+  };
+}
 // Failed attempts in a row of the size a person picked, also over reloads: loading or writing
 // may take the page down. An answered question or a new choice starts again at zero.
 function countTry(size) {
@@ -1177,7 +1210,7 @@ function nextAfter(size, e) {
 }
 function applyGate() {
   const fail = [S.noRoom, gpuFail()].filter(Boolean).sort((a, b) => SIZES.indexOf(a) - SIZES.indexOf(b))[0] ?? null;
-  S.gate = sizeGate({ est: S.sizeEst ?? { size: "XS", why: "the GPU is not checked yet", xsOnly: true }, speeds: readSpeeds(), noRoom: fail, crashed: !!fail && gpuFailNote()?.size === fail && !!gpuFailNote().crashed, size: loadedSize() ?? S.size });
+  S.gate = sizeGate({ est: S.sizeEst ?? { size: "XS", why: "the GPU is not checked yet", xsOnly: true }, speeds: readSpeeds(), noRoom: fail, crashed: !!fail && gpuFailNote()?.size === fail && !!gpuFailNote().crashed, size: loadedSize() ?? S.size, off: S.sizesOff });
   S.hwMax = S.gate.max;
   return S.gate;
 }
@@ -1223,6 +1256,10 @@ async function refineHardware() {
     : { ...estimateSize(card ? { ok: true, f16: true, gpu: cardMaker, card } : g, { deviceMemory: Number(q.get("ram")) || navigator.deviceMemory, platform, gpuGB }), platform };
   if (SIZES.includes(q.get("failLoad"))) assistant.failLoad = q.get("failLoad");
   S.speedOverride = q.get("speeds") ? Object.fromEntries(q.get("speeds").split(",").map((x) => x.split(":")).filter(([z, v]) => SIZES.includes(z) && Number.isFinite(Number(v))).map(([z, v]) => [z, Number(v)])) : null;
+  // The sizes whose language model this browser cannot run. ?litert=0: as in such a browser, for a test.
+  const litertOff = q.get("litert") === "0" ? "It needs Chrome or Edge, version 137 or later" : g.litertOff;
+  S.sizesOff = Object.fromEntries(SIZES.filter((z) => litertOff && modelForSize(z).model?.litert).map((z) => [z, litertOff]));
+  const wasL = lWasOther();
   applyGate();
   // The largest size up to the estimate whose weights also fit in the storage the browser
   // gives this site (other sizes' weights are cleared first when a size loads; a margin of 10 %).
@@ -1234,15 +1271,17 @@ async function refineHardware() {
   const cut = await assistant.gpuTry.interrupted();
   if (cut && SIZES.includes(cut.size)) { noteCrash(cut.size, "page"); gpuFailed(cut.size, true, `the page stopped while ${cut.size} was ${cut.phase}`); S.sizeFit = recommended(); }
   S.storageQuotaGB = est?.quota ? est.quota / 1e9 : null;
+  const sayL = wasL && moveL(wasL, est?.quota);
   if (S.model && !S.sizeChosen) {
     S.size = loadedSize() ?? deviceSize() ?? defaultSize();
   }
-  if (sizeOff(S.size)) S.size = "XS";
+  if (sizeOff(S.size)) S.size = recommended();
   S.llm = g.ok ? { state: "idle", text: "not loaded" } : { state: "error", text: "no language model here" };
   paintLlm();
   $("llm-state").title = g.ok ? "Loads when you choose a size or ask the first question" : g.reason;
   log(g.ok ? "INFO" : "WARN", "assistant", g.ok ? `WebGPU: ${g.gpu}, 16-bit floats ${g.f16 ? "yes" : "no"}${g.card ? `, ${g.card}` : ""}; recommended size ${S.sizeEst.noModel ? "none" : S.gate.estimate} (${S.gate.why})` : `No language model in this browser: ${g.reason} Summaries and “first rows” still work.`);
   dropXL();
+  sayL?.();
   if (S.model) render();
   if (g.software && g.hasCard) setGpuBlocked(true); // a GPU this browser does not use now, as after a crash
   if (g.ok) autoLoad(g).catch((e) => log("WARN", "assistant", `not loaded at start: ${e?.message ?? e}`));
@@ -2760,10 +2799,10 @@ const HANDLERS = {
     return openChartZoom(hit.key);
   },
   set_chart_size: ({ size, step = null, pipeline = null } = {}) => setChartSize(size, step, pipeline),
-  read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, removed: XL_GONE, recommended: recommendedText(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: S.gate?.why ?? null,
+  read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, removed: XL_GONE, changed: L_CHANGED, recommended: recommendedText(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: S.gate?.why ?? null,
     // Per size one line: the language model behind it; may it be chosen here, and if not why; a warning; measured speed.
     sizes: Object.fromEntries(SIZES.map((z) => { const x = S.gate?.sizes?.[z] ?? {}, off = sizeOff(z);
-      return [z, [SIZE_MODEL[z], off ? `disabled: ${off}` : z === recommendedText() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, gpu_blocked_by_browser: !!S.gpuBlocked, context_tokens: assistant.contextTokens ?? null }),
+      return [z, [SIZE_MODEL[z], `${modelForSize(z).model.downloadGB} GB to download`, off ? `disabled: ${off}` : z === recommendedText() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, gpu_blocked_by_browser: !!S.gpuBlocked, context_tokens: assistant.contextTokens ?? null }),
   set_load_at_start: ({ on = true } = {}) => {
     try { localStorage.setItem("qs.autoload", on ? "1" : "0"); } catch { /* private mode */ }
     $("set-autoload").checked = !!on;
@@ -4310,7 +4349,7 @@ function deviceSize() {
   let v = keptSize();
   if (!v) return null;
   if (S.noRoom && SIZES.indexOf(v) >= SIZES.indexOf(S.noRoom)) v = SIZES[Math.max(0, SIZES.indexOf(S.noRoom) - 1)];
-  return sizeOff(v) ? "XS" : v;
+  return sizeOff(v) ? recommended() : v;
 }
 // The platform decides the size, not the model (owner, 2026-12-19): until a size is
 // chosen on this computer, the largest size this computer can run whose weights fit in
@@ -4356,7 +4395,7 @@ function openSizeMenu() {
       if (b.dataset.size) chooseSize(b.dataset.size); else if (modelOff()) chooseSize(S.size); else preload(S.size);
     });
   }
-  const label = { XS: "short questions about one dataset", S: "longer questions", M: "free questions (dedicated GPU)", L: "free questions (GPU with 8 GB)" };
+  const label = { XS: "short questions about one dataset", S: "longer questions", M: "free questions (dedicated GPU)", L: "free questions (GPU with more than 8 GB)" };
   const canLoad = S.llm.state === "idle" || (S.llm.state === "error" && assistant.gpuInfo?.ok);
   m.innerHTML = SIZES.map((z) => {
     const off = sizeOff(z), gz = S.gate?.sizes?.[z];
