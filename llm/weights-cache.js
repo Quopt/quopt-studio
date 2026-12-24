@@ -41,6 +41,12 @@ async function litertCache(buckets) {
   return { bucket, cache, keys, models };
 }
 
+// How much disk the first load of a model takes, for each byte it keeps. LiteRT-LM (config.js litert)
+// stores one large file, and Chrome holds the whole download in a temporary file while it writes it.
+// For messages only: a page cannot see the free disk. Chrome reports a quota of 10.7 GB to every site,
+// also with 81 GB free (2026-12-24), so a check on this need would refuse the model everywhere.
+export const firstLoad = (model) => (model?.litert ? 2.05 : 1);
+
 // Room for a model in the browser's storage for this site, in bytes; null when the browser does not say.
 export async function storageRoom(storage = globalThis.navigator?.storage, buckets = pageBuckets()) {
   const est = await storage?.estimate?.().catch(() => null);

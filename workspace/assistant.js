@@ -30,7 +30,7 @@ import { checkWebGPU, LanguageModel, reloaded } from "../llm/llm-client.js";
 import { GpuBudget, memoryCheck } from "../llm/gpu-budget.js";
 import { gpuMemoryError } from "../llm/size-gate.js";
 import { GpuTry } from "../llm/gpu-try.js";
-import { pruneWeights } from "../llm/weights-cache.js";
+import { pruneWeights, firstLoad } from "../llm/weights-cache.js";
 import * as P from "../llm/workflow-prompt.js";
 import { digitsIn, TokenCounter, fitMessages, promptLimit, historyLimit, ANSWER_RESERVE, digest } from "../llm/context-budget.js";
 import { runAgent, resultNumbers } from "./agent.js";
@@ -549,7 +549,7 @@ export class Assistant {
           if (!storageFull(e2)) throw e2;
           const est = await navigator.storage?.estimate?.().catch(() => null);
           const gb = (x) => (x / 1e9).toFixed(1);
-          throw new Error(`the browser has no room to store the ${size} weights (${m.downloadGB} GB${est?.quota ? `; this site may use ${gb(est.quota)} GB and uses ${gb(est.usage)} GB` : ""}). Choose a smaller size, or free space: in Chrome, Settings → Privacy and security → Site data, remove the data of other localhost addresses`, { cause: "storage" });
+          throw new Error(`the browser has no room to store the ${size} weights (${m.downloadGB} GB${m.litert ? `, and ${gb(m.downloadGB * firstLoad(m) * 1e9)} GB of free disk space while it downloads` : ""}${est?.quota ? `; this site may use ${gb(est.quota)} GB and uses ${gb(est.usage)} GB` : ""}). Choose a smaller size, or free space: in Chrome, Settings → Privacy and security → Site data, remove the data of other localhost addresses`, { cause: "storage" });
         }
       }
     } catch (e) {

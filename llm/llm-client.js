@@ -18,7 +18,7 @@
 import { llmConfig, VENDOR_URL } from "../config.js";
 import { createLiteRTEngine } from "./litert-engine.js";
 import { schemaTools } from "./litert-schema.js";
-import { weightsCached, storageRoom } from "./weights-cache.js";
+import { weightsCached, storageRoom, firstLoad } from "./weights-cache.js";
 
 // Is WebGPU there, and which GPU does the browser offer? Never throws.
 export async function checkWebGPU() {
@@ -188,11 +188,12 @@ export class LanguageModel {
     const ready = await fetch(model, { method: "HEAD" }).catch(() => null);
     if (!ready?.ok) throw new Error(`${modelId} is not in vendor/ on this server. Run python app/tools/fetch_vendor.py --with-l once, then reload.`);
     // Too little storage: said before gigabytes are downloaded. The library would go on without
-    // keeping the model. assistant.js makes room and tries again ("quota").
+    // keeping the model. assistant.js makes room and tries again ("quota"). The temporary file of the
+    // first load is outside that quota (firstLoad in weights-cache.js), so only the message names it.
     const bytes = Number(ready.headers.get("Content-Length")) || 0;
     if (!(await weightsCached(globalThis.caches, modelId))) {
       const room = await storageRoom();
-      if (room !== null && room < bytes * 1.05) throw new Error(`the browser's storage quota leaves ${(room / 1e9).toFixed(1)} GB for this site; ${modelId} needs ${(bytes / 1e9).toFixed(1)} GB`);
+      if (room !== null && room < bytes * 1.05) throw new Error(`the browser's storage quota leaves ${(room / 1e9).toFixed(1)} GB for this site; ${modelId} needs ${(bytes / 1e9).toFixed(1)} GB, and ${((bytes * firstLoad({ litert: true })) / 1e9).toFixed(1)} GB of free disk space while it downloads`);
     }
     this.contextTokens = contextTokens ?? 4096;
     if (aborts !== this.#aborts) throw reloaded();

@@ -132,6 +132,14 @@ assert.match(errorOf({ message: "INVALID_ARGUMENT: Input token ids are too long.
   const lm = new LanguageModel(); lm.resetMs = 0;
   await lm.load("gemma-4-12B-it-litert-lm", { contextTokens: 3072 });
   assert.ok(lm.loaded && leave.length === 1);
+  // The first load needs more disk than it keeps: said, not checked, because no browser tells a page how full the disk is.
+  globalThis.fetch = async () => new Response("", { headers: { "Content-Length": "6400000000" } });
+  const storage = Object.getOwnPropertyDescriptor(navigator, "storage"), quota = (gb) => Object.defineProperty(navigator, "storage", { value: { estimate: async () => ({ quota: gb * 1e9, usage: 0 }) }, configurable: true });
+  const small = new LanguageModel(); small.resetMs = 0; quota(5);
+  await assert.rejects(small.load("gemma-4-12B-it-litert-lm"), /quota leaves 5\.0 GB .* needs 6\.4 GB, and 13\.1 GB of free disk space while it downloads/);
+  sent.length = 0; quota(10.7); await small.load("gemma-4-12B-it-litert-lm"); assert.deepEqual(sent, ["load"]); small.abort();
+  if (storage) Object.defineProperty(navigator, "storage", storage); else delete navigator.storage;
+  sent.splice(0, sent.length, "load");
   leave[0]();
   assert.equal(lm.loaded, false); assert.deepEqual(sent, ["load", "end"]);
   Object.assign(globalThis, { Worker: keep.Worker, fetch: keep.fetch, addEventListener: keep.add }); if (!keep.sus) delete WebAssembly.Suspending; delete navigator.storageBuckets; }
@@ -144,8 +152,8 @@ assert.match(errorOf({ message: "INVALID_ARGUMENT: Input token ids are too long.
   const lib = async () => ({ loadLiteRtLm: async () => {}, Engine: { create: async ({ onModelLoadProgress }) => { onModelLoadProgress({ source: "network", loadedBytes: 6e9, totalBytes: 6e9 }); await new Promise((r) => { stored = r; }); return {}; } } });
   new Function("self", "fakeLib", src)(self, lib);
   on({ data: { kind: "qs-litert", id: 1, op: "load", lib: "", model: "m", maxNumTokens: 3072 } });
-  await new Promise((r) => setTimeout(r, 2300));
   const said = () => posted.filter((m) => /keeping the model on this computer/.test(m.text ?? "")).length;
+  for (let i = 0; i < 80 && (said() < 2 || posted.filter((m) => m.kind === "qs-beat").length < 2); i++) await new Promise((r) => setTimeout(r, 100));
   assert.ok(said() >= 1 && posted.filter((m) => m.kind === "qs-beat").length >= 2, "says that it keeps the model, with signs of life");
   assert.ok(!posted.some((m) => m.kind === "qs-litert"), "not ready before the model is kept");
   stored(); await new Promise((r) => setTimeout(r, 50));

@@ -18,7 +18,7 @@
 
 import "./storage-keys.js"; // first: moves old "statsnow.*" settings to "qs.*" (A29)
 import { config, llmConfig, APP_VERSION, SITE } from "../config.js";
-import { pruneWeights, weightsCached } from "../llm/weights-cache.js";
+import { pruneWeights, weightsCached, firstLoad } from "../llm/weights-cache.js";
 import { termsOf, termsOfSource, termsText, adapterOf } from "./data-terms.js";
 import { TOPICS, topicOf, helpTopicFor, helpText, helpPlain, licenceName } from "./help.js";
 import { NOTICES } from "./notices.js";
@@ -1098,7 +1098,7 @@ function moveL(was, quota) {
       const now = S.sizeEst?.noModel && !keptSize() ? "no language model" : S.size;
       const msg = `Assistant size L is now Gemma 4 12B, no longer Qwen3.5 9B. ${off ? `It cannot run here: ${off}. The assistant uses ${now}.`
         : small ? `It needs ${gb} GB of the browser's storage, and this site may use ${(quota / 1e9).toFixed(1)} GB. The assistant uses ${now}.`
-        : `It needs a new download of ${gb} GB the first time you use it.`}`;
+        : `It needs a new download of ${gb} GB the first time you use it, and ${Math.round(gb * firstLoad(L_MODEL))} GB of free disk space while it downloads.`}`;
       toast(msg); announce(msg); log("INFO", "assistant", msg);
     }
     pruneWeights(globalThis.caches, llmConfig.models)
