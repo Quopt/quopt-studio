@@ -29,7 +29,8 @@ import { stepHints, textHints, nameHints, settingsText, unknownSettings, asksCha
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
 import { questionKind } from "./question-kind.js";
-import { STATS, calculation, asksStatistic, asksToCalculate, aggregateParams, figuresOf } from "./calc-once.js";
+import { STATS, calculation, asksStatistic, asksToCalculate, aggregateParams, figuresOf, figureColumn } from "./calc-once.js";
+import { ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
 import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
@@ -1712,46 +1713,102 @@ function calcSources() {
   }
   return { data, results };
 }
-// Runs one calculation: {source, columns, stats, group}; source is a data name or step.output.
-async function calculateOnce({ source, columns, stats, group = null }) {
+// The same tables with what the language model needs to choose: labels, and the values that stand in them.
+function orderSources() {
+  const { data, results } = calcSources(), titles = variableTitles(), seen = new Set(), MANY = 5000;
+  const full = (t) => {
+    const e = S.model.data?.[t.id]?.embedded, res = t.id.includes(".") ? S.results.model?.tables?.[t.id] : null, rows = e?.rows ?? res?.rows ?? null;
+    const known = rows ? null : S.datasets.find((x) => x.name === t.id)?.columns, n = e ? e.rows.length : res?.num_rows ?? S.datasets.find((x) => x.name === t.id)?.rows ?? null;
+    const names = rows ? (e ? e.columns.map((x) => (typeof x === "string" ? x : x.name)) : res.schema.map((f) => f.name)) : null;
+    return { ...t, rows: n, columns: t.columns.flatMap((c) => {
+      const k = known?.find((x) => x.name === c.name), j = names?.indexOf(c.name) ?? -1;
+      const values = rows ? [...new Set(rows.slice(0, MANY).map((r) => r[j]))] : k?.values ?? (typeof k?.min === "number" ? [k.min, k.max] : []);
+      const same = rows ? `${c.name}|${rows.length}|${rows[0]?.[j]}|${rows.at(-1)?.[j]}` : null; // the same column in the data and in a result of it
+      if (same && t.id.includes(".") && seen.has(same)) return [];
+      if (same) seen.add(same);
+      return [{ ...c, label: titles?.[c.name] ?? k?.title ?? "", values, all: rows ? rows.length <= MANY && (n ?? rows.length) <= rows.length : !!k?.values && !/first/.test(String(S.model.data?.[t.id]?.columns_from ?? "")) }];
+    }) };
+  };
+  return [...data, ...results].map(full).filter((t) => t.columns.length);
+}
+// Runs one calculation: {source, columns, stats, group, where, by, top}; source is a data name or
+// step.output. by "value" reads the figure as it stands, "row" gives the rows with the highest or lowest.
+async function calculateOnce(calc) {
+  const { source, columns, group = null } = calc;
   const src = calcSources(), t = [...src.data, ...src.results].find((x) => x.id === source);
   if (!t) throw new Error(`no table “${source}”; the tables are ${[...src.data, ...src.results].map((x) => x.id).join(", ") || "none"}`);
   const has = (n) => t.columns.find((x) => x.name === n);
-  for (const n of columns) if (!has(n)?.number) throw new Error(has(n) ? `the column “${n}” of ${source} holds no numbers` : `no column “${n}” in ${source}; it has ${t.columns.map((x) => x.name).join(", ")}`);
-  if (group && !has(group)) throw new Error(`no column “${group}” in ${source}; it has ${t.columns.map((x) => x.name).join(", ")}`);
-  const steps = calcSteps({ source, columns, stats, group }), last = steps.at(-1).id;
-  const run = runnable({ ...stripPriv(S.model.pipeline), steps }, S.model, S.baseDir);
+  for (const n of columns) if (!has(n) || (!has(n).number && !["value", "different"].includes(calc.by))) throw new Error(has(n) ? `the column “${n}” of ${source} holds no numbers` : `no column “${n}” in ${source}; it has ${t.columns.map((x) => x.name).join(", ")}`);
+  for (const n of [group, ...(calc.where ?? []).map((f) => f.column)]) if (n && !has(n)) throw new Error(`no column “${n}” in ${source}; it has ${t.columns.map((x) => x.name).join(", ")}`);
+  // The rows of the last run are there: calculate with those, and do not run the model again.
+  const done = source.includes(".") ? S.results.model?.tables?.[source] : null, whole = done && done.rows.length >= (done.num_rows ?? done.rows.length);
+  const model = whole ? { ...S.model, data: { ...S.model.data, last_result: { title: t.title, embedded: { columns: done.schema.map((f) => f.name), rows: done.rows } } } } : S.model;
+  const steps = whole ? calcSteps({ ...calc, source: "last_result" }, model) : calcSteps(calc), last = steps.at(-1).id;
+  const run = runnable({ ...stripPriv(S.model.pipeline), steps }, model, S.baseDir);
   delete run.__defs;
   const reply = await runBeside(run, "calculated once");
   if (reply.errors) throw new Error(reply.errors[0]);
   const table = reply.tables[`${last}.data`];
-  return { figures: figuresOf({ columns, stats, group }, table), title: t.title };
+  if (!table) throw new Error(`no result ${last}.data; there is ${Object.keys(reply.tables).join(", ") || "none"}`);
+  if (calc.by === "value" || calc.by === "row") return { rows: table.rows, names: table.schema.map((f) => f.name), n: table.num_rows ?? table.rows.length, title: t.title, text: t.columns.filter((x) => !x.number).map((x) => x.name), when: t.columns.filter((x) => x.number && isWhenColumn(x)).map((x) => x.name) };
+  return { figures: figuresOf(calc, table), title: t.title };
 }
 // The steps it needs: those that make the table, and the one that calculates.
-function calcSteps({ source, columns, stats, group }) {
+function calcSteps(calc, model = S.model) {
+  const { source, columns, stats, group } = calc, where = calc.where ?? [], { by, top } = calc;
   const wf = JSON.parse(JSON.stringify(stripPriv(S.model.pipeline))), have = wf.steps;
-  const agg = (ref) => ({ id: uniqueId(have, "calculated"), module: "stats.aggregate", version: defVersion("stats.aggregate"), title: `Calculated: ${stats.join(", ")} of ${columns.join(", ")}${group ? ` per ${group}` : ""}`.slice(0, 90), inputs: { data: ref }, params: aggregateParams({ columns, stats, group }) });
+  const one = (id, module, title, ref, params) => ({ id: uniqueId(have, id), module, version: defVersion(module), title: title.slice(0, 90), inputs: { data: ref }, params });
+  // filter, then calculate (or keep the rows asked for), then the highest or lowest groups
+  const agg = (ref) => {
+    const out = [], add = (st) => { out.push(st); ref = `${st.id}.data`; };
+    if (where.length) add(one("kept_rows", "data.filter", `Only: ${filterText(where)}`, ref, { where: filterWhere(where) }));
+    // a step that only filters leaves no result of its own, a sorted table does
+    if (by === "value") add(one("calculated", "data.sort", `Read: ${columns[0]}`, ref, { by: [{ column: columns[0], descending: true }] }));
+    else if (by === "row") add(one("calculated", "data.top_n", `${top.rank === "lowest" ? "Lowest" : "Highest"} ${columns[0]}`, ref, { order_by: columns[0], n: top.n, largest: top.rank !== "lowest", ties: "keep_all" }));
+    else {
+      add(one("calculated", "stats.aggregate", `Calculated: ${stats.join(", ")} of ${columns.join(", ") || "the rows"}${group ? ` per ${group}` : ""}`, ref, aggregateParams({ columns, stats, group })));
+      if (top && group) add(one("calculated_top", "data.top_n", `${top.rank === "lowest" ? "Lowest" : "Highest"} ${top.n} of ${group}`, ref, { order_by: figureColumn(stats[0], columns[0]), n: top.n, largest: top.rank !== "lowest", ties: "keep_all" }));
+    }
+    return out;
+  };
   const above = (id, set = new Set()) => { const s = have.find((x) => x.id === id); if (!s || set.has(id)) return set; set.add(id); for (const v of Object.values(s.inputs ?? {}).flat()) above(String(v).split(".")[0], set); return set; };
-  if (source.includes(".")) { const need = above(source.split(".")[0]); return [...have.filter((x) => need.has(x.id)), agg(source)]; }
+  if (source.includes(".")) { const need = above(source.split(".")[0]); return [...have.filter((x) => need.has(x.id)), ...agg(source)]; }
   const reads = have.find((x) => x.params?.data === source && /^io\./.test(x.module));
-  if (reads) return [reads, agg(`${reads.id}.${findDef(S.defs, reads.module, reads.version)?.outputs?.find((o) => o.type === "dataset")?.name ?? "data"}`)];
-  const k = S.model.data[source].embedded ? { module: "io.embedded_source", params: {} } : sourceStepFor(S.datasets.find((x) => x.name === source) ?? { name: source, ...S.model.data[source] });
+  if (reads) return [reads, ...agg(`${reads.id}.${findDef(S.defs, reads.module, reads.version)?.outputs?.find((o) => o.type === "dataset")?.name ?? "data"}`)];
+  const k = model.data[source].embedded ? { module: "io.embedded_source", params: {} } : sourceStepFor(S.datasets.find((x) => x.name === source) ?? { name: source, ...model.data[source] });
   const first = { id: uniqueId(have, source), module: k.module, version: defVersion(k.module), params: { data: source, ...k.params } };
-  return [first, { ...agg(`${first.id}.${findDef(S.defs, first.module, first.version)?.outputs?.find((o) => o.type === "dataset")?.name ?? "data"}`) }];
+  return [first, ...agg(`${first.id}.${findDef(S.defs, first.module, first.version)?.outputs?.find((o) => o.type === "dataset")?.name ?? "data"}`)];
 }
 const calcNumber = (v) => (typeof v === "number" ? (Number.isInteger(v) ? fmt.format(v) : new Intl.NumberFormat("en-US", { maximumSignificantDigits: 6 }).format(v)) : "–");
 // The answer in the language of the question; the app writes it, not the language model.
-function calcAnswer(calc, { figures, title }, q) {
-  const say = (k) => fixedAnswer(`calc_${k}`, q), cap = (s) => s[0].toUpperCase() + s.slice(1), of = say("of").replace("{table}", `“${title}”`);
-  const label = calc.stats.map(say), list = new Intl.ListFormat(language(q).id ?? "en", { type: "conjunction" });
+function calcAnswer(calc, out, q) {
+  const { figures, title } = out, say = (k) => fixedAnswer(`calc_${k}`, q), cap = (s) => s[0].toUpperCase() + s.slice(1);
+  const of = [say(calc.by === "value" ? "read" : "of").replace("{table}", `“${title}”`), calc.where?.length ? say("only").replace("{filters}", filterText(calc.where)) : ""].filter(Boolean).join("\n\n");
+  const rank = calc.top ? cap(say(calc.top.rank === "lowest" ? "low" : "high")) : "";
+  if (calc.by === "value" || calc.by === "row") {
+    // which row it is: its texts and its year, but not what the filter already says
+    const col = calc.columns[0], told = new Set([col, ...(calc.where ?? []).filter((f) => f.is === "=").map((f) => f.column)]), who = [...out.when, ...out.text].filter((n) => !told.has(n)).slice(0, 4), at = (r, n) => r[out.names.indexOf(n)];
+    const shown = (v) => (typeof v === "number" ? calcNumber(v) : String(v ?? "–")), row = (r) => `${shown(at(r, col))}${who.length ? ` (${who.map((n) => `${n} ${typeof at(r, n) === "number" ? at(r, n) : shown(at(r, n))}`).join(", ")})` : ""}`;
+    const same = out.rows.every((r) => at(r, col) === at(out.rows[0], col));
+    if (calc.by === "value" && same) return { text: `${col}: ${out.rows.length === 1 ? row(out.rows[0]) : shown(at(out.rows[0], col))}\n\n${of}`, tables: {} };
+    if (out.rows.length === 1) return { text: `${rank ? `${rank} ` : ""}${col}: ${row(out.rows[0])}\n\n${of}`, tables: {} };
+    return { text: `${rank ? `${rank} ` : ""}${col}: ${out.rows.slice(0, 5).map(row).join("; ")}${out.rows.length > 5 ? "; …" : ""}\n\n${of}`, tables: { calculated: { columns: [...who, col], rows: out.rows.map((r) => [...who, col].map((n) => at(r, n))), num_rows: out.rows.length } } };
+  }
+  if (calc.top && figures.length <= 3) {
+    const k = calc.stats[0];
+    return { text: `${rank}: ${figures.map((f) => `${f.group} (${calc.group}), ${k === "count" ? `${calcNumber(f.stats[k])} ${say("rows")}` : `${say(k)} ${f.column} ${calcNumber(f.stats[k])} (${fmt.format(f.count)} ${say("count")})`}`).join("; ")}\n\n${of}`, tables: {} };
+  }
+  if (!calc.columns.length && !calc.group) return { text: `${calcNumber(figures[0]?.count ?? 0)} ${say("rows")}\n\n${of}`, tables: {} };
+  const label = calc.stats.map((k) => say(k === "count" ? "rows" : k)), list = new Intl.ListFormat(language(q).id ?? "en", { type: "conjunction" });
   if (!calc.group) {
     const text = figures.map((f) => `${f.column}: ${calc.stats.map((k, i) => `${label[i]} ${calcNumber(f.stats[k])}`).join(", ")} (${fmt.format(f.count)} ${say("count")}${f.missing ? `, ${fmt.format(f.missing)} ${say("missing")}` : ""}).`).join("\n\n");
     return { text: `${text}\n\n${of}`, tables: calc.columns.length > 1 || calc.stats.length > 1 ? calcTable(calc, figures) : {} };
   }
   const n = new Set(figures.map((f) => f.group)).size;
-  return { text: `${cap(say("per_row").replace("{what}", list.format(label)).replace("{columns}", list.format(calc.columns)).replace("{group}", calc.group).replace("{n}", fmt.format(n)))}\n\n${of}`, tables: calcTable(calc, figures) };
+  return { text: `${cap(say("per_row").replace("{what}", list.format(label)).replace("{columns}", list.format(calc.columns.length ? calc.columns : [`“${title}”`])).replace("{group}", calc.group).replace("{n}", fmt.format(n)))}\n\n${of}`, tables: calcTable(calc, figures) };
 }
 function calcTable(calc, figures) {
+  if (!calc.columns.length) return { calculated: { columns: [...(calc.group ? [calc.group] : []), "rows"], rows: figures.map((f) => [...(calc.group ? [f.group] : []), f.count]), num_rows: figures.length } };
   const columns = [...(calc.group ? [calc.group] : []), "column", ...calc.stats, "count", "missing"];
   return { calculated: { columns, rows: figures.map((f) => [...(calc.group ? [f.group] : []), f.column, ...calc.stats.map((k) => f.stats[k]), f.count, f.missing]), num_rows: figures.length } };
 }
@@ -1775,7 +1832,11 @@ function calcFor(q) {
 async function askCalculation(c, q) {
   const r = calcFor(q);
   if (!r) return false;
-  if (r.ask) { c.text = fixedAnswer("calc_which", q).replace("{columns}", r.choices.slice(0, 12).join(", ")); return true; }
+  if (r.ask) {
+    c.text = fixedAnswer("calc_which", q).replace("{columns}", r.choices.slice(0, 12).join(", "));
+    if (r.source) c.calcAsk = { calc: { source: r.source, columns: [], stats: r.stats, group: r.group ?? null }, choices: r.choices.slice(0, 12), q };
+    return true;
+  }
   cellStatus(c, "Calculating…");
   let out;
   try { out = await calculateOnce(r.calc); }
@@ -1783,6 +1844,123 @@ async function askCalculation(c, q) {
   Object.assign(c, calcAnswer(r.calc, out, q), { calc: r.calc });
   log("INFO", "assistant", `calculated once: ${r.calc.stats.join(", ")} of ${r.calc.source} ${r.calc.columns.join(", ")}${r.calc.group ? ` per ${r.calc.group}` : ""}; the model did not change`);
   return true;
+}
+// ---- a question in free words (calc-order.js): the language model fills in the order, the app checks, calculates and writes
+const isWhenColumn = (c) => rx("^{when_column}$", "iu").test(String(c.name).toLowerCase());
+async function runOrder(c, calc, q) {
+  cellStatus(c, "Calculating…");
+  const out = await calculateOnce(calc);
+  if (calc.by === "value" || calc.by === "row") {
+    if (!out.rows.length) return { fault: `no row fits ${filterText(calc.where ?? []) || "this"}` };
+    const j = out.names.indexOf(calc.columns[0]);
+    if (out.rows.every((r) => r[j] === null || r[j] === undefined)) return { fault: "the figure is empty there" };
+    if (calc.by === "value" && new Set(out.rows.map((r) => r[j])).size > 1) return { fault: `${out.n} rows fit, so there is no single value; add what the question says to where, or write do “none”` };
+  } else if (!out.figures.length || (!calc.group && calc.columns.length && !out.figures[0].count)) return { fault: `no row fits ${filterText(calc.where ?? []) || "this"}` };
+  Object.assign(c, calcAnswer(calc, out, q), { calc });
+  S.lastCalc = calc;
+  log("INFO", "assistant", `calculated once: ${calc.by ?? calc.stats.join(", ")} of ${calc.source} ${calc.columns.join(", ")}${calc.group ? ` per ${calc.group}` : ""}${calc.where?.length ? ` where ${filterText(calc.where)}` : ""}; the model did not change`);
+  return { ok: true };
+}
+// The answer to "which one do you mean?": the first, a number or a name; anything else is a new question.
+async function askWhich(c, q) {
+  const before = S.cells.filter((x) => x !== c && x.kind === "ask").reduce((a, b) => (!a || b.n > a.n ? b : a), null), a = before?.calcAsk;
+  const i = a ? chosen(q, a.choices) : -1;
+  if (i < 0) return false;
+  const f = a.filters?.[i]; // a choice of rows; the last one is all rows
+  const r = await runOrder(c, a.filters ? { ...a.calc, where: [...a.calc.where, ...(f ? [f] : [])] } : { ...a.calc, columns: [a.choices[i]] }, a.q).catch((e) => ({ fault: String(e?.message ?? e).split("\n")[0] }));
+  if (r.fault) c.text = r.fault;
+  return true;
+}
+async function meansSame(word, value, size) {
+  const says = await assistant.json(sameMessages(word, value), SAME_SCHEMA, { size }).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; return null; });
+  log("INFO", "assistant", `calculation words: “${word}” can mean “${value}”: ${says?.same ?? "no answer"}`);
+  return says?.same === "yes";
+}
+// The words of the question that the order leaves out: which of them say what rows count.
+async function unplaced(list, calc, loose, q, size) {
+  const free = leftOver(list, calc, q), words = [...new Set([...loose.map((x) => x.toLowerCase()).filter((x) => leftOver(list, calc, x).length && !free.includes(x)), ...free])].filter((x, _, all) => !all.some((y) => y !== x && y.split(" ").includes(x)));
+  if (!words.length) return { add: [], from: [], unknown: [], unclear: [] };
+  const t0 = performance.now(), choices = wordChoices(list, calc);
+  const stops = (e) => ["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause), ask = (some) => assistant.json(wordMessages(list, calc, some, choices, q), wordsSchema(choices), { size }).catch((e) => { if (stops(e)) throw e; return null; });
+  let out = await ask(words);
+  if (!out) { // no usable answer about all of them: one by one
+    out = { words: [] };
+    for (const w of words.slice(0, 4)) out.words.push(...((await ask([w]))?.words ?? []));
+  }
+  const r = readWords(calc, words, choices, out, q);
+  log("INFO", "assistant", `calculation words: ${(out.words ?? []).map((x) => `${x.word}: ${x.means}`).join(", ")} → ${r.add.length ? `also ${filterText(r.add)}` : "no condition added"}${r.unknown.length ? `; not in the table: ${r.unknown.join(", ")}` : ""} (${Math.round(performance.now() - t0)} ms)`);
+  return r;
+}
+async function askOrder(c, q) {
+  if (!modelHere() || new URLSearchParams(location.search).get("order") === "0" || !asksFigure(q)) return false;
+  for (const d of S.datasets.filter((x) => !x.columns?.length)) await profileSource(d).catch((e) => log("WARN", "data", `Could not read the columns of '${d.name}': ${e.message}`));
+  const list = orderList(q, orderSources());
+  if (!list.tables.length) return false;
+  list.about = [S.model.title, S.model.description].filter((x) => typeof x === "string").join(" ");
+  const msgs = orderMessages(list, q), size = S.size;
+  const askRows = (calc, words, maybe = []) => {
+    words = [...new Set(words)];
+    const rows = rowChoices(list, calc, maybe), names = [...rows.map((f) => filterText([f])), fixedAnswer("calc_all_rows", q)];
+    c.text = `${fixedAnswer("calc_unplaced", q).replace("{words}", words.map((x) => `“${x}”`).join(", "))}\n\n${names.map((x, i) => `${i + 1}. ${x}`).join("\n")}`;
+    c.calcAsk = { calc, choices: names, filters: [...rows, null], words, q };
+    return true;
+  };
+  let lost = null; // an order with a condition the table does not hold, without that condition
+  for (let go = 0, heard = null, one = false; go < 3; go++) {
+    cellStatus(c, "The language model is choosing what to calculate…");
+    const t0 = performance.now();
+    let out = null;
+    try { out = await assistant.json(msgs, ORDER_SCHEMA, { size }); }
+    catch (e) {
+      if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e;
+      log("WARN", "assistant", `no calculation order: ${String(e?.message ?? e).split("\n")[0].slice(0, 160)}`);
+      if (go > 1) return false;
+      msgs[1] = { ...msgs[1], content: `${msgs[1].content}\n\nWrite the JSON order and no other text.` };
+      continue;
+    }
+    const r = readOrder(list, out, q, heard !== null && heard === JSON.stringify(out?.limits ?? null));
+    heard = r.fault?.startsWith("limits ") ? JSON.stringify(out?.limits ?? null) : null;
+    log("INFO", "assistant", `calculation order: ${JSON.stringify(out)} → ${r.none ? "none, the question goes on" : r.fault ?? "fits"} (${Math.round(performance.now() - t0)} ms)`);
+    if (r.missing && !lost) {
+      const rest = readOrder(list, { ...out, limits: [], where: out.where.filter((w) => String(w.value) !== r.missing) }, q);
+      if (rest.calc) lost = { calc: rest.calc, words: [r.missing] };
+    }
+    if (r.none) return lost ? askRows(lost.calc, lost.words) : false;
+    // One figure of a table was asked and there are more: a mean of them all would answer something else.
+    if (r.calc && one && !["value", "row", "count", "different"].includes(r.calc.by) && !namesStatistic(q)) { log("INFO", "assistant", "the question asks for one figure, not for a statistic; it goes on as usual"); return false; }
+    if (r.calc?.by === "value") one = true;
+    let fault = r.fault;
+    if (r.calc) {
+      const choices = doubles(list, r.calc, r.or, q);
+      if (choices.length) {
+        c.text = `${fixedAnswer("calc_mean_which", q)}\n\n${choices.map((x, i) => `${i + 1}. ${x}`).join("\n")}`;
+        c.calcAsk = { calc: r.calc, choices, q };
+        return true;
+      }
+      const rest = await unplaced(list, r.calc, r.loose ?? [], q, size);
+      if (rest.unknown.length) { // no figure while a condition has no place: it would be the figure of something else
+        return askRows(r.calc, rest.unknown);
+      }
+      // What the model made of a word is right only when the word can mean that.
+      const maybe = [], doubt = [];
+      const guesses = guessed(list, r.calc, out, q), drop = baseless(list, r.calc, guesses);
+      r.calc.where = r.calc.where.filter((f) => !drop.includes(f));
+      for (const x of [...rest.from, ...guesses.filter((g) => !drop.includes(g.filter))]) if (!await meansSame(x.word, x.filter.value, size)) { maybe.push(x.filter); doubt.push(x.word); }
+      if (maybe.length) return askRows({ ...r.calc, where: [...r.calc.where, ...rest.add].filter((f) => !maybe.includes(f)) }, doubt, maybe);
+      r.calc.where.push(...rest.add);
+      const did = await runOrder(c, r.calc, q).catch((e) => ({ fault: String(e?.message ?? e).split("\n")[0] }));
+      if (did.ok) {
+        if (rest.unclear.length) c.notes = [...(c.notes ?? []), fixedAnswer("calc_unused", q).replace("{words}", rest.unclear.map((x) => `“${x}”`).join(", "))];
+        return true;
+      }
+      fault = did.fault;
+      log("INFO", "assistant", `calculation order: ${fault}`);
+    }
+    msgs.push({ role: "assistant", content: JSON.stringify(out) }, { role: "user", content: `That order cannot be calculated: ${fault}. Write the corrected order, or do “none” when no column here answers the question.` });
+  }
+  if (lost) return askRows(lost.calc, lost.words);
+  log("INFO", "assistant", "the calculation order did not fit; the question goes on as usual");
+  return false;
 }
 // Ask with the tool loop; false when it gave no answer (the routes below then answer).
 async function askAgent(c, q) {
@@ -2524,7 +2702,10 @@ async function ask(q, obj = null) {
   try {
     if (obj?.type === "other") { Object.assign(c, appAnswer(obj, q)); return; }
     // "Calculate the standard deviation of the price": the app calculates it once (calc-once.js).
+    if (!sparked && !choices && await askWhich(c, q)) return;
     if (!sparked && !choices && !WHY_RE.test(q) && await askCalculation(c, q)) return;
+    // In free words ("what do these cars cost?"): the language model says what to calculate, the app does it (calc-order.js).
+    if (!sparked && !choices && !change && !termsQ && !term && !helpT && !WHY_RE.test(q) && !asksMainResult(q) && await askOrder(c, q)) return;
     if (choices) {
       const facts = await choicesFacts(choices);
       if (!assistant.modelId) { Object.assign(c, facts); return; }
@@ -3450,18 +3631,31 @@ const AGENT_HANDLERS = {
     if (!out) throw new Error(`“${variable}” is not in the scenario results; compare_scenarios shows them`);
     return { text: out.text, tables: { scenarios: out.table } };
   },
-  calculate_once: async ({ columns, statistics, group_by = null, table = null } = {}) => {
-    const cols = [columns ?? []].flat().map(String), stats = [statistics ?? ["mean", "std"]].flat().map((x) => String(x).toLowerCase()).map((x) => ({ average: "mean", stdev: "std", sd: "std", "standard deviation": "std", total: "sum", minimum: "min", maximum: "max", var: "variance" })[x] ?? x);
-    const bad = stats.filter((x) => !STATS.includes(x));
-    if (!cols.length) throw new Error("name the column to calculate (columns)");
-    if (bad.length) throw new Error(`unknown statistic ${bad.join(", ")}; choose from ${STATS.join(", ")}`);
+  read_calculated: () => {
+    const cell = S.cells.filter((x) => x.calc || x.calcAsk).reduce((a, b) => (!a || b.n > a.n ? b : a), null);
+    if (cell?.calcAsk?.filters) return { text: `The app calculated nothing yet: it found no place in the table for ${cell.calcAsk.words.join(", ")}, and asked which rows are meant: ${cell.calcAsk.choices.join(", ")}. Answer with a number or a name.` };
+    if (cell?.calcAsk) return { text: `The app asked which column is meant: ${cell.calcAsk.choices.join(", ")}. Answer with the first, a number or a name.`, choices: cell.calcAsk.choices, question: cell.calcAsk.q };
+    const calc = S.lastCalc ?? cell?.calc;
+    if (!calc) return { text: "Nothing was calculated yet." };
+    return { table: calc.source, columns: calc.columns, calculated: calc.by ?? calc.stats.join(", "), group_by: calc.group ?? null, only: filterText(calc.where ?? []) || "all rows", ...(calc.top ? { pick: `${calc.top.rank}, ${calc.top.n}` } : {}), question: cell?.calc === calc ? cell.question : undefined };
+  },
+  calculate_once: async ({ columns, statistics, group_by = null, table = null, where = [], pick = null, n = 1 } = {}) => {
+    const cols = [columns ?? []].flat().map(String), stats = [statistics ?? ["mean", "std"]].flat().map((x) => String(x).toLowerCase()).map((x) => ({ average: "mean", stdev: "std", sd: "std", "standard deviation": "std", total: "sum", minimum: "min", maximum: "max", var: "variance", number: "count", rows: "count" })[x] ?? x);
+    const KNOWN = [...STATS, "count", "different", "value"], bad = stats.filter((x) => !KNOWN.includes(x)), alone = stats.length === 1 ? stats[0] : null;
+    if (!cols.length && alone !== "count") throw new Error("name the column to calculate (columns)");
+    if (bad.length) throw new Error(`unknown statistic ${bad.join(", ")}; choose from ${KNOWN.join(", ")}`);
+    if (!alone && stats.some((x) => !STATS.includes(x))) throw new Error("count, different and value stand alone: one statistic at a time");
+    if (pick && !["highest", "lowest"].includes(pick)) throw new Error("pick is highest or lowest");
+    if (pick && !group_by && alone !== "value") throw new Error("pick goes with group_by (the highest group), or with the statistic value (the row that has it)");
     const all = Object.values(calcSources()).flat(), fits = all.filter((t) => (!table || t.id === table || t.title === table) && cols.every((n) => t.columns.some((x) => x.name === n)));
     const data = fits.filter((t) => !t.id.includes("."));
-    const pick = fits.length === 1 ? fits[0] : data.length === 1 ? data[0] : null;
-    if (!pick) throw new Error(fits.length ? `these columns stand in more than one table: ${fits.map((x) => x.id).join(", ")}; name the table` : `no table has the column ${cols.join(", ")}; the tables are ${all.map((t) => `${t.id} (${t.columns.map((x) => x.name).slice(0, 12).join(", ")})`).join("; ")}`);
-    const calc = { source: pick.id, columns: cols, stats, group: group_by || null }, out = await calculateOnce(calc);
+    const from = fits.length === 1 ? fits[0] : data.length === 1 ? data[0] : null;
+    if (!from) throw new Error(fits.length ? `these columns stand in more than one table: ${fits.map((x) => x.id).join(", ")}; name the table` : `no table has the column ${cols.join(", ")}; the tables are ${all.map((t) => `${t.id} (${t.columns.map((x) => x.name).slice(0, 12).join(", ")})`).join("; ")}`);
+    const filters = [where ?? []].flat().map((f) => ({ column: String(f.column ?? ""), is: f.is ?? "=", value: f.value }));
+    if (filters.some((f) => !IS.includes(f.is))) throw new Error(`where: is must be one of ${IS.join(" ")}`);
+    const calc = { source: from.id, columns: alone === "count" ? [] : cols, stats: alone === "value" ? [] : stats, group: group_by || null, where: filters, ...(alone === "value" ? { by: pick ? "row" : "value" } : { by: stats.join(", ") }), ...(pick ? { top: { n: Math.max(1, Math.min(50, Number(n) || 1)), rank: pick } } : {}) }, out = await calculateOnce(calc);
     S.lastCalc = calc;
-    return { text: `${calcAnswer(calc, out, "the").text} add_calculation adds it to the pipeline as a step.`, tables: calcTable(calc, out.figures) };
+    return { text: `${calcAnswer(calc, out, "the").text} add_calculation adds it to the pipeline as a step.`, tables: out.figures ? calcTable(calc, out.figures) : calcAnswer(calc, out, "the").tables };
   },
   add_calculation: ({ cell = null } = {}) => {
     const at = cell === null ? null : S.cells.find((x) => x.n === Number(cell)), calc = cell === null ? S.lastCalc ?? S.cells.find((x) => x.calc)?.calc : at?.calc;

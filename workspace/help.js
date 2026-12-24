@@ -141,6 +141,8 @@ You can also type it: "make it bigger", "make this chart smaller", "make the cha
 
 **Can I have something calculated without adding a step?** Yes: "Calculate the mean and the standard deviation of the price", also "per region". The app calculates it once, without the language model, and your model stays as it is. *+ Add as a step* under the answer puts the calculation in the pipeline.
 
+**Do I have to use the names of the columns?** No. Ask "What do these cars cost on average?" or "Which car is the cheapest?": the language model works out which column and which calculation you mean, and the app calculates. Under the answer you see the table and the rows that were counted; check them. When two columns fit, or when a word such as "furnished" is not in the table, the assistant asks which one you mean and gives no number yet. Answer with a number, a name or "the first".
+
 **Can I trust the numbers?** ${EXPERIMENTAL}
 
 **Something went wrong.** Open *Settings › Diagnostics* (or ask "read diagnostics"), copy the report and send it to support. Nothing is sent automatically.` },

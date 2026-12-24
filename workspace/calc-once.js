@@ -111,16 +111,20 @@ function longest(w, cols, i) {
 export const knowsStatWords = () => STATS.every((k) => phrases(`stat_${k}`).length);
 
 // The settings of the step stats.aggregate that calculates it.
+const FN = { variance: "std", different: "count_distinct" }; // the variance is the square of std
+export const figureColumn = (k, column) => (k === "count" ? "rows" : `${FN[k] ?? k}_${column}`);
 export function aggregateParams({ columns, stats, group }) {
-  const fns = [...new Set(stats.map((k) => (k === "variance" ? "std" : k)))];
+  if (!columns.length) return { ...(group ? { group_by: [group] } : {}), aggregates: [{ fn: "count", name: "rows" }] };
+  const fns = [...new Set(stats.map((k) => FN[k] ?? k))];
   return { ...(group ? { group_by: [group] } : {}), aggregates: columns.flatMap((column) => [...fns.map((fn) => ({ fn, column })), { fn: "count", column }, { fn: "missing", column }]) };
 }
 // The figures by name, from the table of that step: [{group, column, stats: {mean: …}, count, missing}].
 export function figuresOf({ columns, stats, group }, table) {
   const names = (table.schema ?? table.columns).map((c) => (typeof c === "string" ? c : c.name)), at = (row, n) => row[names.indexOf(n)];
+  if (!columns.length) return table.rows.map((row) => ({ ...(group ? { group: at(row, group) } : {}), column: null, stats: { count: at(row, "rows") }, count: at(row, "rows"), missing: 0 }));
   return table.rows.flatMap((row) => columns.map((column) => ({
     ...(group ? { group: at(row, group) } : {}), column,
-    stats: Object.fromEntries(stats.map((k) => { const v = at(row, `${k === "variance" ? "std" : k}_${column}`); return [k, k === "variance" && typeof v === "number" ? v * v : v ?? null]; })),
+    stats: Object.fromEntries(stats.map((k) => { const v = at(row, figureColumn(k, column)); return [k, k === "variance" && typeof v === "number" ? v * v : v ?? null]; })),
     count: at(row, `count_${column}`), missing: at(row, `missing_${column}`),
   })));
 }

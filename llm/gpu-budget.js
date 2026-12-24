@@ -67,6 +67,9 @@ export class GpuBudget {
       if (ev.data === "released") { this.onRelease(); for (const w of this.waiters) w(); return; }
       if (ev.data?.type === "release-request" && ev.data.from !== this.tabId && this.mine) Promise.resolve(this.onReleaseRequest(ev.data)).catch(() => {});
     });
+    // The register (localStorage) reaches this tab by itself, sometimes just after "released": then
+    // whoever waits for a free register looks again.
+    addEventListener("storage", (ev) => { if (ev.key === KEY || ev.key === null) for (const w of this.waiters) w(); });
     setInterval(() => this.#renew(), RENEW_MS);
     addEventListener("pagehide", () => this.#write(null));
   }
@@ -116,10 +119,17 @@ export class GpuBudget {
   }
 
   // "Use it here": ask the tab that holds a model to let go of it. Resolves true
-  // when no other tab holds one any more (released, or its entry expired).
+  // when no other tab holds one any more (released, or its entry expired). "released" can arrive
+  // before the register of the other tab does, so not the message but the register decides: it is
+  // read again after each message and each change, until it is free or the time is up.
   async requestRelease(timeoutMs = 20000) {
     if (!this.othersHold()) return true;
-    const done = new Promise((res) => { const w = () => { this.waiters.delete(w); res(); }; this.waiters.add(w); setTimeout(w, timeoutMs); });
+    const done = new Promise((res) => {
+      const stop = () => { this.waiters.delete(look); clearTimeout(timer); res(); };
+      const look = () => { if (!this.othersHold()) stop(); };
+      const timer = setTimeout(stop, timeoutMs);
+      this.waiters.add(look);
+    });
     this.channel?.postMessage({ type: "release-request", from: this.tabId });
     await done;
     return !this.othersHold();

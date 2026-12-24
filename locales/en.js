@@ -40,8 +40,20 @@ export default {
     // One statistic of a column, calculated once (calc-once.js, owner 2026-12-24).
     stat_mean: ["means?", "averages?", "avg"], stat_median: ["medians?"], stat_std: ["standard deviations?", "std\\.? ?dev\\.?", "st\\.? ?dev\\.?", "stdev", "std", "sd"], stat_variance: ["variances?"],
     stat_sum: ["altogether", "totals?", "sums?", "add(?:ed)? up"], stat_min: ["minimums?", "minima", "min", "lowest", "smallest"], stat_max: ["maximums?", "maxima", "max", "highest", "largest", "biggest"], stat_range: ["range"],
+    // a question for a figure, and how someone points at one of the choices the app gives
+    figure_lead: ["and", "so", "then", "but", "ok", "okay", "now"],
+    figure_ask: ["what", "what's", "whats", "how (?!(?:do|does|did|can|could|should|would|to|come|about)\\b)\\S+", "which", "who", "whose", "when", "(?:at|in|for|on|from|to|by|with) (?:which|what)", "by how much", "give", "show", "tell", "find", "count", "calculate", "compute", "work out"],
+    pick_lead: ["the", "i mean", "i meant", "take", "use", "number", "option", "choose", "please"], pick_tail: ["one", "column", "option", "please"],
+    pick_one: ["first", "1st"], pick_two: ["second", "2nd"], pick_three: ["third", "3rd"], pick_four: ["fourth", "4th"], pick_five: ["fifth", "5th"], pick_six: ["sixth", "6th"], pick_last: ["last"],
+    when_column: ["year", "period", "month", "quarter", "week", "day", "date", "time", "age", "t"],
     calc_per: ["(?:per|by|for each|for every|in each|of each|within each|split by|grouped by)"],
-    calc_filler: ["please", "can you", "could you", "would you", "i", "want", "would", "like", "need", "to", "know", "see", "have", "me", "us", "you", "give", "tell", "show", "find", "get", "calculate", "compute", "work", "out", "determine", "what", "what's", "whats", "is", "are", "was", "were", "how", "much", "high", "big", "large", "the", "a", "an", "and", "of", "for", "in", "on", "with", "from", "it", "its", "this", "that", "these", "all", "whole", "entire", "overall", "together", "both", "also", "as", "well", "too", "besides", "next", "alongside", "along", "plus", "at", "once", "just", "quickly", "values?", "figures?", "numbers?", "columns?", "fields?", "tables?", "data", "dataset", "list", "rows?", "records?", "sample", "do", "does", "across", "so", "now", "here", "there", "my", "our", "same", "number"],
+    // small words and units of time: they limit nothing by themselves; a number beside them is checked by itself
+    calc_small: ["someone", "somebody", "anyone", "everyone", "ones?", "many", "few", "more", "less", "often", "after", "before", "until", "till", "since", "during", "within", "between", "over", "under", "than", "then", "not", "no", "only", "other", "others", "some", "any", "every", "single", "whole", "end", "start", "beginning", "period", "time", "times", "moment", "run", "runs", "simulation", "model", "minutes?", "hours?", "days?", "weeks?", "months?", "quarters?", "years?", "seconds?", "long", "ago", "ever", "their", "his", "her", "they", "he", "she", "we", "be", "been", "being", "has", "had", "having", "will", "would", "might", "may", "if", "when", "while", "where", "by", "at", "or", "but", "into", "out", "up", "down", "off", "left", "still", "already", "per", "thousand", "million", "people"],
+    calc_than: ["than"],
+    calc_which: ["which", "who", "whose", "(?:at|in|for|on|from|to|by|with) which"], // asks for one of them, not for a figure of all
+    calc_not: ["not", "no", "never", "except", "without"],
+    calc_most: ["\\p{L}+est", "most", "least", "top", "best", "worst"], // the highest or lowest of something
+    calc_filler: ["please", "can you", "could you", "would you", "i", "want", "would", "like", "need", "to", "know", "see", "have", "me", "us", "you", "give", "tell", "show", "find", "get", "calculate", "compute", "work", "out", "determine", "what", "what's", "whats", "is", "are", "was", "were", "how", "much", "high", "big", "large", "the", "a", "an", "and", "of", "for", "in", "on", "with", "from", "it", "its", "this", "that", "these", "all", "whole", "entire", "overall", "together", "both", "also", "as", "well", "too", "besides", "next", "alongside", "along", "plus", "at", "once", "just", "quickly", "values?", "figures?", "numbers?", "columns?", "fields?", "tables?", "data", "dataset", "list", "rows?", "records?", "sample", "do", "does", "across", "so", "now", "here", "there", "my", "our", "same", "number", "typically", "usually", "normally", "generally", "about", "roughly", "around", "each", "every", "there", "euros?", "dollars?", "percent", "percentage", "units?"],
     // What a typed question is when there is data and no pipeline yet (question-kind.js, owner 2026-12-24).
     ask_lead: ["please", "can you", "could you", "would you", "i (?:want|would like|need)(?: you)?(?: to)?", "help me(?: to)?"],
     make_word: ["make", "build", "create", "set up", "prepare", "remove", "clean", "check", "combine", "merge", "join", "match", "add", "do", "divide", "split", "group", "report", "forecast", "predict", "screen", "reconcile", "explain", "compare", "analy[sz]e", "turn", "draw", "plot", "chart", "start", "sort"],
@@ -323,6 +335,16 @@ export default {
     calc_missing: "empty and left out",
     calc_of: "Calculated once from the table {table}; your model did not change.",
     calc_per_row: "{what} of {columns} per {group}: {n} groups.",
+    calc_different: "number of different values",
+    calc_rows: "rows",
+    calc_high: "highest",
+    calc_low: "lowest",
+    calc_only: "Only the rows with {filters}.",
+    calc_read: "Read from the table {table}; your model did not change.",
+    calc_mean_which: "Which one do you mean?",
+    calc_unplaced: "I did not calculate this yet: I cannot find {words} in this table. Which rows do you mean?",
+    calc_all_rows: "all rows",
+    calc_unused: "Not used in this calculation: {words}. If one of these limits which rows count, ask again with the word as it stands in the table.",
     calc_which: "Of which column? These hold numbers: {columns}.",
     to_build: "No pipeline was made for this question. Do you want one? Start with “Make” or “Build”, for example: “Make a report of the revenue per month”.",
     nothing_changed: "Nothing was changed.",
