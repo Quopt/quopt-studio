@@ -22,12 +22,24 @@
 import { dayOf } from "./charts.js";
 
 const LOOKS = new Set(["title", "chart_size", "names", "colours", "legend", "axis_start"]);
-// What a result depends on: the step, its settings and everything above it.
-export function signature(wf, id, depth = 0) {
-  const s = wf?.steps?.find((x) => x.id === id);
-  if (!s || depth > 200) return null;
-  const params = Object.fromEntries(Object.entries(s.params ?? {}).filter(([k]) => !(s.module.startsWith("viz.") && LOOKS.has(k))).sort(([a], [b]) => (a < b ? -1 : 1)));
-  return JSON.stringify([s.module, params, Object.entries(s.inputs ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, ref]) => [k, String(ref).slice(String(ref).indexOf(".") + 1), signature(wf, String(ref).split(".")[0], depth + 1)])]);
+// What a result depends on: the step, its settings and everything above it. Every step above is
+// written once, on a line of its own, and named by its line number where it is used: the text grows
+// with the pipeline. Steps with the same settings and inputs share a line; their own names do not count.
+export function signature(wf, id) {
+  const steps = new Map((wf?.steps ?? []).map((x) => [x.id, x])), lines = new Map(), at = new Map();
+  const sorted = (o) => Object.entries(o ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
+  const lineOf = (x) => {
+    const s = steps.get(x);
+    if (!s) return null;
+    if (at.has(x)) return at.get(x);
+    at.set(x, null); // steps in a circle: no line yet
+    const params = Object.fromEntries(sorted(s.params).filter(([k]) => !(s.module.startsWith("viz.") && LOOKS.has(k))));
+    const line = JSON.stringify([s.module, params, sorted(s.inputs).map(([k, ref]) => [k, String(ref).slice(String(ref).indexOf(".") + 1), lineOf(String(ref).split(".")[0])])]);
+    if (!lines.has(line)) lines.set(line, lines.size);
+    at.set(x, lines.get(line));
+    return at.get(x);
+  };
+  return lineOf(id) === null ? null : [...lines.keys()].join("\n");
 }
 
 const isDate = (v) => typeof v === "string" && (dayOf(v) !== null || /^\d{1,2}[-/.]\d{1,2}[-/.]\d{4}$/.test(v) || /^\d{4}(JJ|KW|MM)\d{2}$/.test(v)) && !/^\d{4}$/.test(v);
@@ -98,15 +110,21 @@ function derive(s, cols, model) {
 }
 
 // {columns, how: "run" | "settings" | "earlier"} for one result ("read.data"), or null.
-export function columnsOfRef(ref, { wf, model, mem = {}, defs = [] }, depth = 0) {
-  const text = String(ref ?? ""), id = text.split(".")[0], s = wf?.steps?.find((x) => x.id === id);
-  if (!s || depth > 100) return null;
+// seen: the results already worked out for this question, so an input that several steps share is done once.
+export function columnsOfRef(ref, ctx, seen = new Map()) {
+  const text = String(ref ?? "");
+  if (!seen.has(text)) { seen.set(text, null); seen.set(text, workOut(text, ctx, seen)); } // null meanwhile: steps in a circle
+  return seen.get(text);
+}
+function workOut(text, { wf, model, mem = {}, defs = [] }, seen) {
+  const id = text.split(".")[0], s = wf?.steps?.find((x) => x.id === id);
+  if (!s) return null;
   const kept = mem[text];
   if (kept && kept.sig === signature(wf, id)) return { columns: kept.columns, how: "run" };
   const def = defs.find((d) => d.id === s.module && d.version === s.version), first = def?.outputs?.[0]?.name;
   if (!first || text.slice(id.length + 1) === first) {
     let sure = true;
-    const cols = derive(s, (r) => { const c = r ? columnsOfRef(r, { wf, model, mem, defs }, depth + 1) : null; if (c?.how === "earlier") sure = false; return c?.columns ?? null; }, model);
+    const cols = derive(s, (r) => { const c = r ? columnsOfRef(r, { wf, model, mem, defs }, seen) : null; if (c?.how === "earlier") sure = false; return c?.columns ?? null; }, model);
     if (cols) {
       const was = new Map((kept?.columns ?? []).map((c) => [c.name, c])); // the type and example of an earlier run, where the settings do not tell
       return { columns: cols.map((c) => ({ ...c, type: c.type ?? was.get(c.name)?.type ?? null, ex: c.ex ?? was.get(c.name)?.ex ?? null })), how: sure ? "settings" : "earlier" };
