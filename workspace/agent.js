@@ -291,7 +291,7 @@ export async function runAgent(ctx) {
         body = toolText(res, 300, counter);
       } catch (e) { error = String(e?.message ?? e).split("\n")[0]; refused ||= e?.cause === "refused"; body = e?.cause === "refused" ? `The person did not allow ${t.name}. Do not try it again; answer without it.` : `Error: ${error}`; }
     }
-    seen.push(error ? withoutArgs(body, args, question) : body);
+    seen.push(error || t.name === "check_numbers" ? withoutArgs(body, args, question) : body);
     const step = { tool: t.name, args, lines: body.split("\n").slice(0, 14), ...(error ? { error } : {}) };
     steps.push(step);
     onStep(step);

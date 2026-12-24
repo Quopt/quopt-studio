@@ -18,6 +18,7 @@
 
 import { EXPORT_CSS } from "./charts.js";
 import { normCell, normStep } from "../llm/legacy-0.1.js";
+import { LEFT_OUT, saysLeftOut } from "./number-check.js";
 
 const MAX_ROWS = 50; // per table; the notebook keeps at most 200
 
@@ -79,6 +80,7 @@ export function toMarkdown(cells, meta = {}) {
     if (c.answer?.before) {
       out.push(`*Answer ${KIND[c.answer.kind] ?? ""}, written by the language model:* ${c.answer.before}${c.answer.after ? ` ${c.answer.after}` : ""}`, "");
       if (c.answer.bad?.length) out.push(`⚠ Not in the result or the pipeline: ${c.answer.bad.join(", ")}.`, "");
+      if (saysLeftOut(c.answer)) out.push(`*${LEFT_OUT}*`, "");
     }
     if (c.text) out.push(String(c.text), "");
     if (c.sources?.length) out.push(`Sources: ${webSources(c).map((x) => `[${x.title}](${x.url}) (${x.name})`).join("; ")}`, "");
@@ -146,7 +148,7 @@ export function toHTML(cells, meta = {}) {
     if (c.kind === "text") return `<section><p>${esc(fill(String(c.text ?? "")))}</p></section>`;
     const parts = [`<h2>${esc(head(c))}</h2>${c.title ? `<h3>${esc(c.title)}</h3>` : ""}`];
     if (c.question) parts.push(`<p class="q">✦ ${esc(c.question)}</p>`);
-    if (c.answer?.before) parts.push(`<div class="a"><p class="m">Answer ${esc(KIND[c.answer.kind] ?? "")}, written by the language model</p><p>${esc(c.answer.before)}${c.answer.after ? ` ${esc(c.answer.after)}` : ""}</p>${c.answer.bad?.length ? `<p class="w">⚠ Not in the result or the pipeline: ${esc(c.answer.bad.join(", "))}.</p>` : ""}</div>`);
+    if (c.answer?.before) parts.push(`<div class="a"><p class="m">Answer ${esc(KIND[c.answer.kind] ?? "")}, written by the language model</p><p>${esc(c.answer.before)}${c.answer.after ? ` ${esc(c.answer.after)}` : ""}</p>${c.answer.bad?.length ? `<p class="w">⚠ Not in the result or the pipeline: ${esc(c.answer.bad.join(", "))}.</p>` : ""}${saysLeftOut(c.answer) ? `<p class="m">${LEFT_OUT}</p>` : ""}</div>`);
     if (c.text) parts.push(`<p>${esc(c.text)}</p>`);
     if (c.sources?.length) parts.push(`<p class="m">Sources: ${webSources(c).map((x) => `<a href="${esc(x.url)}">${esc(x.title)}</a> (${esc(x.name)})`).join("; ")}</p>`);
     if (c.chain?.length) parts.push(`<details><summary>Causes computed from the model's equations</summary><pre>${esc(c.chain.join("\n"))}</pre></details>`);

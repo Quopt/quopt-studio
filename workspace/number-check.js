@@ -269,3 +269,22 @@ export function madeUp(tool, args, { changes = false, facts }) {
   }
   return [...new Set(bad)];
 }
+
+// ------------------------------------------------------------ an answer that lost a sentence
+// The page, every export and the tools say that a sentence was left out and why. What was in it is
+// kept nowhere: a stored cell goes into the notebook, its exports and the model file, and what a tool
+// reads there counts as known.
+export const LEFT_OUT = "A sentence was left out here: a number in it is not in the data or a result.";
+// Whether to say so with this answer: not when it warns about its numbers itself (cells of before the check).
+export const saysLeftOut = (a) => !!a?.before && !a.bad?.length && !!(a.left_out?.count ?? a.left_out?.length);
+// A cell to keep: how many numbers were left out and why, not which.
+export function cellToKeep(c) {
+  const left = c?.answer?.left_out;
+  if (!left || (!Array.isArray(left) && Object.keys(left).every((k) => k === "count" || k === "why"))) return c;
+  const { left_out, ...answer } = c.answer, count = Array.isArray(left) ? left.length : Number(left.count) || 0;
+  return { ...c, answer: count ? { ...answer, left_out: { count, why: LEFT_OUT } } : answer };
+}
+// A line of the log for a language model: without the numbers that the check refused. The person
+// still sees them in the log.
+export const REFUSED = ["numbers not in the facts", "left out with their sentence", "told that these numbers are not in the results"];
+export const logWithoutRefused = (msg) => String(msg ?? "").replace(new RegExp(`(${REFUSED.join("|")}): [^;]*`, "g"), "$1");

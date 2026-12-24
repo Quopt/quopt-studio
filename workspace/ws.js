@@ -30,7 +30,7 @@ import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
 import { questionKind } from "./question-kind.js";
 import { STATS, calculation, asksStatistic, asksToCalculate, aggregateParams, figuresOf, figureColumn } from "./calc-once.js";
-import { knownFacts, traceNumbers } from "./number-check.js";
+import { LEFT_OUT, saysLeftOut, cellToKeep, logWithoutRefused, knownFacts, traceNumbers } from "./number-check.js";
 import { OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
 import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
@@ -419,6 +419,7 @@ function openModelText(text, source, baseDir = "", quiet = false, edited = false
   S.dirty = !!edited; // an edited copy (a restored draft) is unsaved work; a file just opened is not
   if (!S.booting) clearResults(); // opening a model file is the reset moment (owner, 2026-12-17)
   const { model, note } = parseModel(text);
+  if (Array.isArray(model.notebook?.cells)) model.notebook.cells = model.notebook.cells.map(cellToKeep); // saved again, it holds no refused number
   model.analyses ??= [];
   if (!model.analyses.length) model.analyses.push({ id: "analysis", origin: "hand", pipeline: JSON.parse(JSON.stringify(model.pipeline)) });
   for (const w of [model.pipeline, ...model.analyses.map((a) => a.pipeline)]) w.__defs = S.defs;
@@ -704,8 +705,8 @@ async function checkSources() {
 const nbKey = () => `qs.notebook.${S.model?.id}`;
 function loadNotebook() {
   // Cells saved before A6c carry the old answer fields; normCell reads them (ADR-0035).
-  try { const t = localStorage.getItem(nbKey()); if (t) return JSON.parse(t).map(normCell); } catch { /* */ }
-  return JSON.parse(JSON.stringify(S.model?.notebook?.cells ?? [])).map(normCell);
+  try { const t = localStorage.getItem(nbKey()); if (t) return JSON.parse(t).map(normCell).map(cellToKeep); } catch { /* */ }
+  return JSON.parse(JSON.stringify(S.model?.notebook?.cells ?? [])).map(normCell).map(cellToKeep);
 }
 function saveNotebook() { try { localStorage.setItem(nbKey(), JSON.stringify(S.cells.slice(0, 40))); } catch { /* */ } }
 
@@ -1339,7 +1340,6 @@ const OBJ_ICON = { step: "⇣", dataset: "▤", chart: "📈", log: "≡", error
 const objChip = (c) => (c.object ? `<a class="objchip" data-goto="${c.n}" title="Go to ${esc(c.object.label)}">${OBJ_ICON[c.object.type] ?? "✦"} ${esc(c.object.label)}</a>` : "");
 // While the language model writes, only how far it is: its text is shown after the number check.
 const writing = (x) => (x ? `The language model is writing… ${x.length} characters` : "The language model is writing…");
-const LEFT_OUT = "A sentence was left out here: a number in it is not in the data or a result.";
 const TERMS = termMatcher(PACKS); // clickable terms in answers (A11)
 // A tool call's arguments as one short line (the tool loop's steps).
 const argLine = (args) => Object.entries(args ?? {}).map(([k, v]) => `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`).join(" ").slice(0, 160);
@@ -1349,7 +1349,7 @@ function askCellHTML(c, compactView) {
   const a = c.answer;
   const short = a?.before ? `${a.before}${a.after ? `\n\n${a.after}` : ""}` : c.text ?? "";
   const check = a?.bad?.length ? `<div class="small warn">⚠ Not in the result or the pipeline: ${esc(a.bad.join(", "))}. Treat these numbers as unreliable.</div>`
-    : a?.left_out?.length && a.before ? `<div class="small muted leftout">${LEFT_OUT}</div>`
+    : saysLeftOut(a) ? `<div class="small muted leftout">${LEFT_OUT}</div>`
     : a?.hasNumbers ? `<div class="small muted">Every number in this text is in the data, a result, a source or your question.</div>` : "";
   const sources = (c.sources ?? []).filter((x) => /^https:\/\//.test(x.url));
   const more = [];
@@ -2959,6 +2959,7 @@ async function ask(q, obj = null) {
     if (assistant.llm.broken) await assistant.unload().catch(() => {});
   } finally {
     c.status = "";
+    if (c.answer) c.answer = cellToKeep(c).answer;
     S.asking = false;
     if (clicked && !hasAnswer(c)) Object.assign(c, appAnswer(sparked, q)); // never an empty answer
     // The GPU stopped and the question was answered without the language model: load the size to use now.
@@ -3453,6 +3454,10 @@ function workspaceCard() {
     ...(S.defs?.failed?.length ? [`${notLoadedText(S.defs.failed)} reload_step_types tries again.`] : []),
   ].join("\n");
 }
+// The text of a cell for the tools: with the line about a left-out sentence, and without an answer
+// of before the number check that has numbers of nowhere: what a tool gives counts as known.
+const cellForModel = (c) => (c.answer?.bad?.length ? [cellPlain({ ...c, answer: null }), "The answer of the language model is not repeated: it has numbers that are in no result."].filter(Boolean).join("\n")
+  : [cellPlain(c), saysLeftOut(c.answer) ? LEFT_OUT : ""].filter(Boolean).join("\n"));
 // Short text of the latest answers, for follow-up questions ("and for 2020?").
 function recentAnswers(n = 2) {
   return S.cells.filter((c) => c.kind === "ask" && !c.status && !c.answer?.bad?.length).slice(0, n)
@@ -3583,16 +3588,16 @@ const AGENT_HANDLERS = {
   },
   read_log: ({ level = null, step = null, last = 15 } = {}) => {
     const lines = S.log.filter((l) => (!level || lc(l.level) === lc(level)) && (!step || l.step === step)).slice(0, Math.min(50, last));
-    return lines.length ? { text: lines.map((l) => `${l.t} ${l.level} ${l.source}${l.step ? ` [${l.step}]` : ""}: ${l.msg}`).join("\n") } : { text: "No such log lines." };
+    return lines.length ? { text: lines.map((l) => `${l.t} ${l.level} ${l.source}${l.step ? ` [${l.step}]` : ""}: ${logWithoutRefused(l.msg)}`).join("\n") } : { text: "No such log lines." };
   },
   list_cells: ({ offset = 0, limit = 10 } = {}) => {
     const cells = S.cells.slice(offset, offset + Math.min(30, limit));
-    return cells.length ? cells.map((c) => ({ n: c.n, kind: c.kind, at: c.at, question: c.question ?? c.title ?? null, outcome: String(c.kind === "run" ? (c.errors ? "failed" : `${Number(c.seconds ?? 0).toFixed(1)} s`) : cellPlain(c)).split("\n")[0].slice(0, 120) })) : { text: "The notebook is empty." };
+    return cells.length ? cells.map((c) => ({ n: c.n, kind: c.kind, at: c.at, question: c.question ?? c.title ?? null, outcome: String(c.kind === "run" ? (c.errors ? "failed" : `${Number(c.seconds ?? 0).toFixed(1)} s`) : cellForModel(c)).split("\n")[0].slice(0, 120) })) : { text: "The notebook is empty." };
   },
   read_cell: ({ n } = {}) => {
     const c = S.cells.find((x) => x.n === Number(n));
     if (!c) throw new Error(`no cell ${n}; list_cells lists them`);
-    return { n: c.n, kind: c.kind, at: c.at, question: c.question ?? null, title: c.title ?? null, text: cellPlain(c) || null, chain: c.chain?.slice(0, 8).join("\n") ?? null,
+    return { n: c.n, kind: c.kind, at: c.at, question: c.question ?? null, title: c.title ?? null, text: cellForModel(c) || null, chain: c.chain?.slice(0, 8).join("\n") ?? null,
       ...(c.charts?.length ? { charts: c.charts.map((ch) => ({ step: ch.step, type: drawnType(c, ch), title: ch.title || null, columns: ch.cols, size: cellChartSize(c, ch.step, ch.size) ?? "auto" })) } : {}),
       ...(c.maps?.length ? { maps: c.maps.map(mapFacts) } : {}),
       // The language model reads text, notes and tables: the pictures stand in the notes.
@@ -3688,8 +3693,8 @@ const AGENT_HANDLERS = {
     const stored = Object.entries(S.model.data ?? {}).filter(([, d]) => d?.embedded?.rows).map(([k, d]) => [k, d.embedded]);
     const tables = Object.fromEntries([...stored, ...["model", "analysis"].flatMap((k) => Object.entries(S.results[k]?.tables ?? {})), ...Object.entries(c?.tables ?? {}).map(([k, t]) => [`cell ${c.n}: ${k}`, t])]);
     const r = traceNumbers(said, knownFacts({ tables, texts: [...(c?.chain ?? []), ...(c?.answer?.steps ?? []).flatMap((x) => x.lines ?? []), ...(c?.notes ?? [])], question: c?.question ?? "" }));
-    const other = r.bad.filter((x) => !r.misplaced.some((m) => m.raw === x)), left = c?.answer?.left_out ?? [];
-    return { numbers: r.numbers, not_found: other, other_row: r.misplaced, left_out: left, text: `${r.numbers} number(s) checked against the data and the results.${other.length ? ` Not found: ${other.join(", ")}.` : ""}${r.misplaced.length ? ` Found, but not for the row the sentence names: ${r.misplaced.map((m) => `${m.raw} (${m.row})`).join(", ")}.` : ""}${!r.bad.length && r.numbers ? " All were found; that does not say that each is the figure that was asked for." : ""}${left.length ? ` Left out of this answer, because they were in no result: ${left.join(", ")}.` : ""}` };
+    const other = r.bad.filter((x) => !r.misplaced.some((m) => m.raw === x)), left = c?.answer?.left_out?.count ?? 0;
+    return { numbers: r.numbers, not_found: other, other_row: r.misplaced, left_out: left, text: `${r.numbers} number(s) checked against the data and the results.${other.length ? ` Not found: ${other.join(", ")}.` : ""}${r.misplaced.length ? ` Found, but not for the row the sentence names: ${r.misplaced.map((m) => `${m.raw} (${m.row})`).join(", ")}.` : ""}${!r.bad.length && r.numbers ? " All were found; that does not say that each is the figure that was asked for." : ""}${left ? ` Left out of this answer, because they were in no result: ${left} number(s).` : ""}` };
   },
   calculate_once: async ({ columns, statistics, group_by = null, table = null, where = [], pick = null, n = 1 } = {}) => {
     const cols = [columns ?? []].flat().map(String), stats = [statistics ?? ["mean", "std"]].flat().map((x) => String(x).toLowerCase()).map((x) => ({ average: "mean", stdev: "std", sd: "std", "standard deviation": "std", total: "sum", minimum: "min", maximum: "max", var: "variance", number: "count", rows: "count" })[x] ?? x);
@@ -9663,7 +9668,7 @@ const QS_API = window.QuoptStudio = {
     const fresh = c && c.n > top ? c : null;
     // llm: whether the language model wrote the answer, and the numbers in it
     // that the result does not hold (the app's own check), for the benchmark.
-    const llm = fresh?.answer?.before ? { used: true, text: [fresh.answer.before, fresh.answer.after].filter(Boolean).join("\n"), bad: fresh.answer.bad ?? [], left_out: fresh.answer.left_out ?? [], model: assistant.modelId } : { used: false };
+    const llm = fresh?.answer?.before ? { used: true, text: [fresh.answer.before, fresh.answer.after].filter(Boolean).join("\n"), bad: fresh.answer.bad ?? [], left_out: fresh.answer.left_out?.count ?? 0, model: assistant.modelId } : { used: false };
     return { command: !!cmd, text: fresh ? cellPlain(fresh) : "", log: S.log.slice(0, Math.max(0, S.log.length - before)).map((l) => `${l.level} ${l.source}: ${l.msg}`), llm };
   },
   // An object of objects() by a scenario's description: "model", {step}, {dataset: i}, {log}.

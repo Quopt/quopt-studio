@@ -54,6 +54,20 @@ assert.equal((html.match(/<svg /g) ?? []).length, 2, "one chart per variable");
 assert.ok(html.includes("pop · Population"));
 assert.ok(html.includes('<td class="r">65.1</td>'));
 assert.ok(html.includes("step &#39;x&#39;: boom"));
+{ // a sentence that was left out: every export says so, none has what was in it (owner, 2026-12-24)
+  const { cellToKeep, LEFT_OUT, logWithoutRefused } = await import("../number-check.js");
+  const ask = (answer) => ({ n: 5, kind: "ask", question: "How heavy are they?", answer: { kind: "agent", before: "The Gentoo is the heaviest.", after: "", bad: [], ...answer } });
+  const old = ask({ left_out: ["It weighs 9999 g."] }), kept = cellToKeep(old);
+  for (const c of [old, kept]) for (const out of [toMarkdown([c], meta), toHTML([c], meta)]) { assert.ok(out.includes(LEFT_OUT)); assert.ok(!out.includes("9999")); }
+  assert.deepEqual(kept.answer.left_out, { count: 1, why: LEFT_OUT });
+  assert.equal(cellToKeep(kept), kept, "once is enough");
+  assert.ok(!JSON.stringify(cellToKeep(ask({ left_out: { count: 1, why: LEFT_OUT, text: "9999" } }))).includes("9999"));
+  const plain = ask({});
+  assert.equal(cellToKeep(plain), plain);
+  assert.ok(!toMarkdown([plain], meta).includes(LEFT_OUT) && !toHTML([plain], meta).includes(LEFT_OUT));
+  assert.equal(logWithoutRefused("tool loop: 1 tool call(s) (read_result); told that these numbers are not in the results: 9999; numbers not in the facts: 9999, 8.5; left out with their sentence: 9999"),
+    "tool loop: 1 tool call(s) (read_result); told that these numbers are not in the results; numbers not in the facts; left out with their sentence");
+}
 console.log("notebook export tests passed");
 
 // Scenarios against the base (ADR-0032).
