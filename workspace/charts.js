@@ -32,6 +32,18 @@ export const TYPE_NAMES = { line: "lines", step: "stepped lines", area: "filled 
   stacked_area: "stacked areas", floating_bar: "floating bars", band: "a line with its uncertainty band", bubble: "bubbles", combo: "bars with lines", radar: "a radar chart", pie: "a pie chart",
   doughnut: "a doughnut chart", polar: "a polar area chart", heatmap: "a heatmap", pyramid: "a pyramid", waterfall: "a waterfall chart" };
 export const TEXT_ON_AXIS = "The names along the bottom are text, and this chart needs numbers or dates there. Choose bars or a pie, or another column along the bottom.";
+// How a chart of a run with scenarios is drawn (owner, 2026-12-24). Over time, or over numbers, it is
+// lines: the base and the scenarios. Names along the bottom, such as age groups, have no place on a line:
+// bars become vertical bars per name for the base and the scenarios ("columns"); another type, and a chart
+// the scenarios do not change, is drawn as it is, with the figures of the base ("own").
+// ch: {type, rows: [[x, ...]], cols}; scenarios: the rows of the same chart in each scenario.
+export function scenarioView(ch, scenarios) {
+  const xs = ch.rows.map((r) => r[0]);
+  const names = xs.some((v) => typeof v === "string" && v !== "" && !Number.isFinite(Number(v))) && !dateAxis(xs);
+  if (!names) return "lines";
+  const width = ch.cols.length + 1, same = (rows) => JSON.stringify(rows.map((r) => r.slice(0, width))) === JSON.stringify(ch.rows.map((r) => r.slice(0, width)));
+  return ["bar", "column"].includes(ch.type) && scenarios.some((rows) => !same(rows)) ? "columns" : "own";
+}
 // The title of a chart without one: what it shows once the rows are put together, else its type.
 const CALC_NAMES = { mean: "average", sum: "total", min: "lowest", max: "highest", median: "middle value", count: "number" };
 export function autoTitle(p = {}, cd = null) {

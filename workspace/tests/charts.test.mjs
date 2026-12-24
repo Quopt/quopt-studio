@@ -64,6 +64,15 @@ assert.equal(C.dateAxis(days).nums.length, 3); assert.ok(C.dateAxis(["2025-01", 
 assert.equal(C.dateAxis(["0-9", "10-19"]), null); assert.equal(C.dateAxis(["North", "2025-01-01"]), null);
 const dated = C.render("lines", { ...opts(days, ["a", "b"]), xs: days });
 assert.ok(!/NaN|undefined/.test(dated.svg + dated.text));
+// a run with scenarios (owner, 2026-12-24): over time lines, as before; age groups keep a chart of names
+const run = (type, xs, d = 0) => ({ type, cols: ["a"], rows: xs.map((x, i) => [x, cols.a[i] + d]) });
+for (const type of ["line", "lines", "bar", "column"]) assert.equal(C.scenarioView(run(type, xsN), [run(type, xsN, 1).rows]), "lines", `${type} over years: lines`);
+assert.equal(C.scenarioView(run("line", ["2020", "2021"]), [run("line", ["2020", "2021"], 1).rows]), "lines"); // years written as text
+assert.equal(C.scenarioView(run("line", days), [run("line", days, 1).rows]), "lines");
+assert.equal(C.scenarioView(run("column", xsT), [run("column", xsT).rows, run("column", xsT, 1).rows]), "columns");
+assert.equal(C.scenarioView(run("bar", xsT), [run("bar", xsT, 1).rows]), "columns");
+assert.equal(C.scenarioView(run("column", xsT), [run("column", xsT).rows]), "own"); // the scenarios change nothing here
+assert.equal(C.scenarioView(run("pyramid", xsT), [run("pyramid", xsT, 1).rows]), "own");
 // an own colour, a legend that is off
 assert.equal(C.colourMap([{ name: "a", colour: "pink" }]).size, 1);
 assert.equal(C.render("lines", opts(xsN, ["a", "b"], { legend: "hide" })).legend, "");

@@ -3213,11 +3213,11 @@ const AGENT_HANDLERS = {
     const c = S.cells.find((x) => x.n === Number(n));
     if (!c) throw new Error(`no cell ${n}; list_cells lists them`);
     return { n: c.n, kind: c.kind, at: c.at, question: c.question ?? null, title: c.title ?? null, text: cellPlain(c) || null, chain: c.chain?.slice(0, 8).join("\n") ?? null,
-      ...(c.charts?.length ? { charts: c.charts.map((ch) => ({ step: ch.step, type: ch.type, title: ch.title || null, columns: ch.cols, size: cellChartSize(c, ch.step, ch.size) ?? "auto" })) } : {}),
+      ...(c.charts?.length ? { charts: c.charts.map((ch) => ({ step: ch.step, type: drawnType(c, ch), title: ch.title || null, columns: ch.cols, size: cellChartSize(c, ch.step, ch.size) ?? "auto" })) } : {}),
       ...(c.maps?.length ? { maps: c.maps.map(mapFacts) } : {}),
       // The language model reads text, notes and tables: the pictures stand in the notes.
       ...(c.charts?.length || c.maps?.length ? { notes: [
-        ...(c.charts?.length ? [`Charts (${c.charts.length}): ${c.charts.slice(0, 8).map((ch) => `${ch.step} (${ch.type})`).join(", ")}${c.charts.length > 8 ? ", …" : ""}`] : []),
+        ...(c.charts?.length ? [`Charts (${c.charts.length}): ${c.charts.slice(0, 8).map((ch) => `${ch.step} (${drawnType(c, ch)})`).join(", ")}${c.charts.length > 8 ? ", …" : ""}`] : []),
         ...(c.maps ?? []).map(mapFacts).map((m) => `Map ${m.step} “${m.title}”: ${m.regions} regions; highest ${m.highest.slice(0, 3).map((r) => `${r.region} ${compactVal(r.value)}`).join(", ")}; lowest ${m.lowest.slice(0, 3).map((r) => `${r.region} ${compactVal(r.value)}`).join(", ")}`)] } : {}),
       tables: Object.fromEntries(Object.entries(c.tables ?? {}).slice(0, 2)), errors: c.errors ?? null };
   },
@@ -7625,15 +7625,21 @@ function scenarioCharts(c, compactView) {
   const scs = (c.scenarios ?? []).filter((s) => s.charts.length).slice(0, SC_MAX);
   const legend = `<div class="sclegend small" data-ask="scenarios" data-cell="${c.n}"><b>Scenarios compared</b>${[{ title: "Base" }, ...scs].map((s, k) => `<span class="sckey"><svg width="26" height="8" aria-hidden="true"><line class="sc${k}" x1="1" x2="25" y1="4" y2="4" ${SC_DASH[k] ? `stroke-dasharray="${SC_DASH[k]}"` : ""}/></svg>${esc(s.title)}</span>`).join("")}${(c.scenarios ?? []).length > SC_MAX ? `<span class="muted">${c.scenarios.length - SC_MAX} more in the table</span>` : ""}${(c.scenarios ?? []).filter((s) => s.errors).map((s) => `<span class="status-bad">⚠ ${esc(s.title)} failed: ${esc(s.errors[0])}</span>`).join("")}</div>`;
   if (!scs.length) return legend;
-  return legend + (c.charts ?? []).map((ch) => `<div class="${chartsClass(cellChartSize(c, ch.step, ch.size))}">${scenarioCards(c, ch, compactView).join("")}</div>`).join("") + `${!compactView ? tableHTML(scenarioTable(c), 200) : ""}`;
+  return legend + (c.charts ?? []).map((ch) => (scenarioView(c, ch) === "own" ? layCharts([chartItem(c, ch, compactView)]) : `<div class="${chartsClass(cellChartSize(c, ch.step, ch.size))}">${scenarioCards(c, ch, compactView).join("")}</div>`)).join("") + `${!compactView ? tableHTML(scenarioTable(c), 200) : ""}`;
 }
+// How a chart of this run is drawn next to its scenarios: "lines", "columns" or "own" (charts.js).
+const shownScenarios = (c) => (c.scenarios ?? []).filter((s) => s.charts?.length).slice(0, SC_MAX);
+const scenarioView = (c, ch) => (shownScenarios(c).length ? Charts.scenarioView(ch, shownScenarios(c).map((s) => s.charts.find((x) => x.step === ch.step)?.rows ?? [])) : "own");
+// The type a chart of this run is really drawn in, for the assistant.
+const drawnType = (c, ch) => ({ lines: "line", columns: "column" })[scenarioView(c, ch)] ?? ch.type;
 // One card per charted column of a chart step: the base run and the scenarios together.
 function scenarioCards(c, ch, compactView) {
-  const scs = (c.scenarios ?? []).filter((s) => s.charts.length).slice(0, SC_MAX);
+  const scs = shownScenarios(c), columns = scenarioView(c, ch) === "columns";
   const cd = chartData({ columns: [ch.x, ...ch.cols], rows: ch.rows }, { rows: ch.labels }, cellLook(c, ch).names);
   const size = cellChartSize(c, ch.step, ch.size);
   return (compactView ? ch.cols.slice(0, 6) : ch.cols).map((n, j) => {
       const series = [{ name: "Base", ys: cd.col(n) }, ...scs.map((s) => { const sc = s.charts.find((x) => x.step === ch.step); return { name: s.title, ys: cd.xs.map((xv) => { const r = sc?.rows.find((q) => q[0] === xv); return r ? r[j + 1] : null; }) }; })];
+      if (columns) return comboChart(`cell${c.n}:${ch.step}:${n}`, cd.title(n), { xs: cd.xs, names: series.map((_, k) => `s${k}`), col: (k) => series[Number(k.slice(1))].ys, title: (k) => series[Number(k.slice(1))].name }, series.map((_, k) => `s${k}`), "column");
       return compareChart(`cell${c.n}:${ch.step}:${n}`, cd.title(n), cd.xs, series, narrower(size, compactView));
   });
 }
@@ -8891,7 +8897,7 @@ async function notebookPictures(cells) {
     const items = [
       ...(c.dists ?? []).map((d) => ({ title: "", size: cellChartSize(c, d.step, d.params?.chart_size), cards: [cellDists({ ...c, dists: [d] }, false)], foot: "" })),
       ...chartItems(c, false).map((x) => (maps[x.step] !== undefined ? mapItem(c, c.maps.find((m) => m.step === x.step), maps[x.step])
-        : sc ? { ...x, own: false, cards: scenarioCards(c, c.charts.find((ch) => ch.step === x.step), false) } : x)),
+        : sc && scenarioView(c, c.charts.find((ch) => ch.step === x.step)) !== "own" ? { ...x, own: false, cards: scenarioCards(c, c.charts.find((ch) => ch.step === x.step), false) } : x)),
     ];
     // Which line is which scenario, on every picture that compares them.
     const key = sc ? `<div class="chlegend">${["Base", ...c.scenarios.filter((s) => s.charts.length).slice(0, SC_MAX).map((s) => s.title)].map((n, k) => `<span class="lg"><svg width="26" height="8" viewBox="0 0 26 8" class="cmp" aria-hidden="true"><line class="sc${k}" x1="1" x2="25" y1="4" y2="4" stroke-width="2.5" ${SC_DASH[k] ? `stroke-dasharray="${SC_DASH[k]}"` : ""}/></svg>${esc(n)}</span>`).join("")}</div>` : "";
