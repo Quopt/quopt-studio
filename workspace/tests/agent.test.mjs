@@ -18,7 +18,7 @@
 import assert from "node:assert/strict";
 import { rankTools, catalogueText, chooseSchema, callSchema, argSchema, signature, checkArgs, parseCall, runAgent, resultNumbers, MAX_STEPS } from "../agent.js";
 import { toolList, INTENTS } from "../intents.js";
-import { META, AGENT_INTENTS, loopAllows, catalogueRow, LOOP_CONTROLS } from "../tool-meta.js";
+import { META, AGENT_INTENTS, loopAllows, loopFits, catalogueRow, LOOP_CONTROLS } from "../tool-meta.js";
 import { TokenCounter } from "../../llm/context-budget.js";
 
 // Every intent has catalogue facts; the new tools are in the registry.
@@ -69,10 +69,12 @@ assert.ok(top("check the population of the Netherlands on the internet", 4).incl
 assert.ok(top("which web sources are switched on?", 3).includes("list_web_sources"), top("which web sources are switched on?"));
 assert.ok(top("does the publication with doi 10.1038/171737a0 exist?", 3).includes("check_paper"), top("does the publication with doi 10.1038/171737a0 exist?"));
 
-const cat = catalogueText(rankTools("why does water rise", tools));
+const plainTools = tools.filter((t) => loopFits(t.name, {})); // a model without a story, questions or sliders
+assert.ok(!plainTools.some((t) => t.name === "set_slider") && plainTools.some((t) => t.name === "add_slider") && loopFits("set_slider", { notebook: { sliders: [{}] } }));
+const cat = catalogueText(rankTools("why does water rise", plainTools));
 assert.equal(cat.split("\n").length, 13, "twelve with one line, then the other names");
 assert.match(cat.split("\n").at(-1), /^Other tools: /);
-assert.ok(new TokenCounter().text(cat) < 1000, `the catalogue is small: ${new TokenCounter().text(cat)} tokens`);
+assert.ok(new TokenCounter().text(cat) < 980, `the catalogue is small: ${new TokenCounter().text(cat)} tokens`);
 assert.deepEqual(chooseSchema(["a", "b"]).properties.tools.items.enum, ["a", "b"]);
 const rv = tools.find((t) => t.name === "read_variable"), sv = tools.find((t) => t.name === "set_variant_value");
 const cs = callSchema([rv], ["read_variable", "read_loops"]);

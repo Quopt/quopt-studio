@@ -24,7 +24,7 @@ import { TOPICS, topicOf, helpTopicFor, helpText, helpPlain, licenceName } from 
 import { NOTICES } from "./notices.js";
 import { INTENTS, byId, pattern, matchCommand, recognise, SLASH_INTENTS, toolList, LANGUAGES, findModule, needsConfirmation } from "./intents.js";
 import { rx, PACKS, words, language, fixedAnswer } from "../locales/index.js";
-import { META, loopAllows } from "./tool-meta.js";
+import { META, loopAllows, loopFits } from "./tool-meta.js";
 import { stepHints, textHints, nameHints, settingsText, unknownSettings, asksChange as changeAsked, asksChoices } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
@@ -3759,7 +3759,7 @@ function loopTools(size) {
   // The web tools are offered on or off (off, they say how to turn it on); web_search only with the installation's engine.
   const custom = !!customUrl(S.site.webSearch, "x");
   const dashboard = [S.model?.pipeline, ...(S.model?.analyses ?? []).map((a) => a.pipeline)].some((w) => w?.steps?.some((s) => s.module === "viz.dashboard")); // without one the dashboard tools can only fail
-  return toolList().filter((t) => loopAllows(t.name, size) && (dashboard || !["read_dashboard", "set_dashboard_filter", "download_dashboard"].includes(t.name)) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
+  return toolList().filter((t) => loopAllows(t.name, size) && loopFits(t.name, S.model) && (dashboard || !["read_dashboard", "set_dashboard_filter", "download_dashboard"].includes(t.name)) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
 }
 // A typed command: run it and say true, or false when the text is no command.
 function runCommand(q) {
@@ -7489,6 +7489,13 @@ function wireRows(d) {
 // one comparison chart per primary variable: base solid, scenarios dashed.
 const SC_DASH = ["", "6 3", "2 3", "8 3 2 3"];
 const SC_MAX = 3;
+// The rows of the charts of a run in another calculation of the same model: [{step, rows}].
+const scenarioSeries = (charts, tables) => charts.map((ch) => {
+  const t = tables?.[`${ch.step}.series`];
+  if (!t) return null;
+  const nm = t.schema.map((f) => f.name), idx = [0, ...ch.cols.map((n) => nm.indexOf(n))];
+  return { step: ch.step, rows: t.rows.map((r) => idx.map((i) => (i < 0 ? null : r[i]))) };
+}).filter(Boolean);
 async function runScenarios(base) {
   const names = Object.keys(S.model.scenarios ?? {});
   if (!names.length || !base?.charts?.length || S.running) return;
@@ -7519,12 +7526,7 @@ async function runScenarios(base) {
     else log("INFO", "run", `scenario '${name}' finished in ${secs.toFixed(1)} s`);
     const figures = reply.errors ? {} : storyUI.scenarioFigures(name, reply.tables ?? {}); // the tables a story reads figures from
     base.scenarios.push({ name, title: sc.title || name, variants: sc.variants ?? [], seconds: secs, errors: reply.errors ?? null, ...(Object.keys(figures).length ? { figures } : {}),
-      charts: reply.errors ? [] : base.charts.map((ch) => {
-        const t = reply.tables?.[`${ch.step}.series`];
-        if (!t) return null;
-        const nm = t.schema.map((f) => f.name), idx = [0, ...ch.cols.map((n) => nm.indexOf(n))];
-        return { step: ch.step, rows: t.rows.map((r) => idx.map((i) => (i < 0 ? null : r[i]))) };
-      }).filter(Boolean) });
+      charts: reply.errors ? [] : scenarioSeries(base.charts, reply.tables) });
     saveNotebook(); renderNotebooks();
   }
   const stopped = S.runStop.signal.aborted;
@@ -7655,9 +7657,9 @@ function compareChart(key, title, xs, series, size = "") {
 }
 function scenarioCharts(c, compactView) {
   const scs = (c.scenarios ?? []).filter((s) => s.charts.length).slice(0, SC_MAX);
-  const legend = `<div class="sclegend small" data-ask="scenarios" data-cell="${c.n}"><b>Scenarios compared</b>${[{ title: "Base" }, ...scs].map((s, k) => `<span class="sckey"><svg width="26" height="8" aria-hidden="true"><line class="sc${k}" x1="1" x2="25" y1="4" y2="4" ${SC_DASH[k] ? `stroke-dasharray="${SC_DASH[k]}"` : ""}/></svg>${esc(s.title)}</span>`).join("")}${(c.scenarios ?? []).length > SC_MAX ? `<span class="muted">${c.scenarios.length - SC_MAX} more in the table</span>` : ""}${(c.scenarios ?? []).filter((s) => s.errors).map((s) => `<span class="status-bad">⚠ ${esc(s.title)} failed: ${esc(s.errors[0])}</span>`).join("")}</div>`;
+  const legend = `<div class="sclegend small" data-ask="scenarios" data-cell="${c.n}"><b>${c.live ? "Next to your choices" : "Scenarios compared"}</b>${[{ title: "Base" }, ...scs].map((s, k) => `<span class="sckey"><svg width="26" height="8" aria-hidden="true"><line class="sc${k}" x1="1" x2="25" y1="4" y2="4" ${SC_DASH[k] ? `stroke-dasharray="${SC_DASH[k]}"` : ""}/></svg>${esc(s.title)}</span>`).join("")}${(c.scenarios ?? []).length > SC_MAX ? `<span class="muted">${c.scenarios.length - SC_MAX} more in the table</span>` : ""}${(c.scenarios ?? []).filter((s) => s.errors).map((s) => `<span class="status-bad">⚠ ${esc(s.title)} failed: ${esc(s.errors[0])}</span>`).join("")}</div>`;
   if (!scs.length) return legend;
-  return legend + (c.charts ?? []).map((ch) => (scenarioView(c, ch) === "own" ? layCharts([chartItem(c, ch, compactView)]) : `<div class="${chartsClass(cellChartSize(c, ch.step, ch.size))}">${scenarioCards(c, ch, compactView).join("")}</div>`)).join("") + `${!compactView ? tableHTML(scenarioTable(c), 200) : ""}`;
+  return legend + (c.charts ?? []).map((ch) => (scenarioView(c, ch) === "own" ? layCharts([chartItem(c, ch, compactView)]) : `<div class="${chartsClass(cellChartSize(c, ch.step, ch.size))}">${scenarioCards(c, ch, compactView).join("")}</div>`)).join("") + `${!compactView && !c.live ? tableHTML(scenarioTable(c), 200) : ""}`;
 }
 // How a chart of this run is drawn next to its scenarios: "lines", "columns" or "own" (charts.js).
 const shownScenarios = (c) => (c.scenarios ?? []).filter((s) => s.charts?.length).slice(0, SC_MAX);
@@ -7929,6 +7931,7 @@ const storyUI = createStoryUI({
   startEdit: (el) => el && startEdit(el),
   render: () => { route(); },
   run: (o) => runPipeline("model", o),
+  toast, compute: computeChoices, series: scenarioSeries,
   page: () => current(), rows: (steps) => pipelineRows(steps), table: (t, n) => tableHTML(t, n), does: stepDoes,
   change: (id, params) => QS_API.do(id, params).catch((e) => { toast(e.message); }),
   changed: (r) => { S.dirty = true; remember(); log("INFO", "model", "the story or the view of the notebook changed"); storyUI.applyView(); renderMode(current()); return r; },
@@ -7936,6 +7939,15 @@ const storyUI = createStoryUI({
   chartHTML: (cell, b) => storyCharts(cell, b),
   pictures: async (cell, b) => (await notebookPictures([storyCell(cell, b)]))[cell.n] ?? [],
 });
+// The model calculated with the choices of the sliders: next to the last run, which stays as it is.
+// The data the run read are used again, so moving a slider asks no source for anything.
+async function computeChoices(model) {
+  while (S.running) await new Promise((r) => setTimeout(r, 40));
+  await refreshCodeApprovals();
+  const wf = runnable(stripPriv(model.pipeline), model, S.baseDir), base = S.results.model;
+  if (S.choicePrep?.base !== base) S.choicePrep = { base, files: (await prepareRun(wf, { quiet: true })).files };
+  return (await ensurePool()).runWorkflow(JSON.stringify(wf), { label: "your choices", files: S.choicePrep.files });
+}
 // A run cell with only the charts of one step.
 const storyCell = (c, b) => ({ ...c, charts: (c.charts ?? []).filter((x) => x.step === b.step).map((x) => ({ ...x, sources: onceEach(x.sources) })), dists: (c.dists ?? []).filter((x) => x.step === b.step),
   maps: (c.maps ?? []).filter((x) => x.step === b.step).map((x) => ({ ...x, after: 0, sources: onceEach(x.sources) })), dominance: null, scenarios: b.scenarios ? c.scenarios : undefined });

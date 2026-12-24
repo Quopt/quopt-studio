@@ -22,6 +22,7 @@ import { dataUrl as jsonstatDataUrl } from "./jsonstat.js";
 import { termsOf, termsText } from "./data-terms.js";
 import { mappingProblems } from "./compare.js";
 import { checkStory } from "./story.js";
+import { checkSliders } from "./sliders.js";
 
 // Format 1.0 (ROADMAP A29, owner 2026-12-18): the key is `qs_model`. Files of
 // format 0.1 (key `statsnow_model`, from the old product name) are migrated
@@ -185,7 +186,7 @@ export function checkModel(m) {
       if (s?.object?.type === "step" && !m.pipeline?.steps?.some((x) => x.id === s.object.id)) errs.push(`tour step ${i + 1}: step '${s.object.id}' is not in the pipeline`);
     });
   }
-  errs.push(...checkStory(m)); // the notebook as a story and what a reader sees (ADR-0039)
+  errs.push(...checkStory(m), ...checkSliders(m)); // the notebook as a story and what a reader sees (ADR-0039)
   for (const a of m.analyses ?? []) {
     if (!a.pipeline || !Array.isArray(a.pipeline.steps)) errs.push(`analysis '${a.id}': needs a pipeline`);
     if (a.origin !== undefined && !["question", "hand"].includes(a.origin)) errs.push(`analysis '${a.id}': origin is question or hand`);

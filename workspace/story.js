@@ -25,6 +25,7 @@
 //     step.column or step.output.column, then, in any order:
 //     column = value       the row (a number, a text, first or last)
 //     scenario name        the figure of a scenario; without it: the last run
+//     choices       the figure with the choices of the sliders now (sliders.js); else that of the last run
 //     decimals n, percent (x 100, with %), thousands (12,345), sign (+1.2), unit text
 //
 // A figure that is not there gives a neutral mark, never an old or an invented
@@ -33,7 +34,7 @@
 
 export const HIDEABLE = ["pipeline", "assistant", "run"];
 export const HIDE_TEXT = { pipeline: "the pipeline", assistant: "the assistant", run: "running the model" };
-export const BLOCK_TYPES = ["text", "chart", "questions", "calculation"];
+export const BLOCK_TYPES = ["text", "chart", "questions", "calculation", "sliders"];
 export const MISSING = "…";
 const MAX_TEXT = 20000;
 const REF = /\{\{([^{}]{1,400})\}\}/g;
@@ -46,17 +47,18 @@ export function parseRef(text) {
   const [head, ...parts] = String(text).split("|").map((s) => s.trim());
   const m = /^([A-Za-z_][\w-]*)\.(.+)$/.exec(head);
   if (!m) throw new Error(`“${head}” is not step.column`);
-  const r = { step: m[1], path: m[2].trim(), rows: [], scenario: "", decimals: null, percent: false, thousands: false, sign: false, unit: "" };
+  const r = { step: m[1], path: m[2].trim(), rows: [], scenario: "", choices: false, decimals: null, percent: false, thousands: false, sign: false, unit: "" };
   for (const p of parts) {
     const eq = /^([^=]+?)\s*=\s*(.+)$/.exec(p);
     if (eq) { r.rows.push([eq[1].trim(), eq[2].trim()]); continue; }
     const [, word, rest] = /^(\S+)\s*(.*)$/.exec(p) ?? [null, "", ""];
     if (word === "decimals" && /^[0-6]$/.test(rest)) r.decimals = Number(rest);
-    else if (["percent", "thousands", "sign"].includes(word) && !rest) r[word] = true;
+    else if (["percent", "thousands", "sign", "choices"].includes(word) && !rest) r[word] = true;
     else if (word === "unit" && rest && rest.length <= 40) r.unit = rest;
     else if (word === "scenario" && rest) r.scenario = rest;
-    else throw new Error(`“${p}” is not known; use column = value, scenario name, decimals 0-6, percent, thousands, sign or unit text`);
+    else throw new Error(`“${p}” is not known; use column = value, scenario name, choices, decimals 0-6, percent, thousands, sign or unit text`);
   }
+  if (r.choices && r.scenario) throw new Error("scenario and choices do not go together");
   return r;
 }
 // Every reference of a text: [{raw, ref}] or [{raw, error}].
@@ -78,7 +80,7 @@ const same = (a, b) => a === b || (a !== null && a !== undefined && (String(a) =
 // The number behind a reference. ctx.tables(scenario) gives the tables of the last run
 // ({"step.output": {columns or schema, rows, num_rows}}) or null; ctx.year is the chosen year of the time bar.
 export function valueOf(ref, ctx) {
-  const tables = ctx?.tables?.(ref.scenario || "");
+  const tables = ctx?.tables?.(ref.scenario || "", ref.choices);
   if (!tables) return { ok: false, why: ref.scenario ? `scenario ${ref.scenario} has no result yet` : "the model has not run yet" };
   const at = place(tables, ref);
   if (!at) return { ok: false, why: `step ${ref.step} has no table in the last run` };
@@ -110,7 +112,7 @@ export function formatValue(v, ref = {}) {
 export function figure(x, ctx) {
   if (x.error) return { ok: false, text: MISSING, why: x.error };
   const v = valueOf(x.ref, ctx);
-  return v.ok ? { ok: true, text: formatValue(v.value, x.ref), where: v.where } : { ok: false, text: MISSING, why: v.why };
+  return v.ok ? { ok: true, text: formatValue(v.value, x.ref), where: v.where, mine: x.ref.choices } : { ok: false, text: MISSING, why: v.why };
 }
 // A text with its figures filled in, as plain text or Markdown (exports, reports, tools).
 export function fillText(text, ctx) {
@@ -120,7 +122,7 @@ export function fillText(text, ctx) {
 export function fillHTML(text, ctx, md) {
   const found = [];
   const marked = String(text ?? "").replace(/[\uE000\uE001]/g, "").replace(REF, (raw, body) => { let x; try { x = { ref: parseRef(body) }; } catch (e) { x = { error: e.message }; } return `\uE000${found.push(figure(x, ctx)) - 1}\uE001`; });
-  return md(marked).replace(/\uE000(\d+)\uE001/g, (_, i) => { const f = found[Number(i)]; return f.ok ? `<span class="fig" title="${esc(f.where)}">${esc(f.text)}</span>` : `<span class="fig none" title="${esc(f.why)}"><span aria-hidden="true">${esc(f.text)}</span><span class="sr-only">(no figure yet)</span></span>`; });
+  return md(marked).replace(/\uE000(\d+)\uE001/g, (_, i) => { const f = found[Number(i)]; return f.ok ? `<span class="fig${f.mine ? " mine" : ""}" title="${esc(f.where)}${f.mine ? ", with your choices" : ""}">${esc(f.text)}</span>` : `<span class="fig none" title="${esc(f.why)}"><span aria-hidden="true">${esc(f.text)}</span><span class="sr-only">(no figure yet)</span></span>`; });
 }
 // The figures of a text that are not there: [{raw, why}].
 export const missingIn = (text, ctx) => refsIn(text).map((x) => ({ raw: x.raw, ...figure(x, ctx) })).filter((x) => !x.ok).map(({ raw, why }) => ({ raw, why }));
@@ -184,7 +186,8 @@ export function calcRefusal(model) {
 export function storyTexts(model) {
   return [...storyBlocks(model).flatMap((b) => (b.type === "text" ? [{ where: `notebook.story ${b.n}`, text: b.text }]
     : b.type === "calculation" ? Object.entries(b.notes ?? {}).filter(([, t]) => typeof t === "string").map(([id, t]) => ({ where: `notebook.story ${b.n}, step ${id}`, text: t })) : [])),
-  ...questionsOf(model).map((q) => ({ where: `notebook.questions ${q.n}`, text: q.answer }))];
+  ...questionsOf(model).map((q) => ({ where: `notebook.questions ${q.n}`, text: q.answer })),
+  ...(Array.isArray(model?.notebook?.sliders) ? model.notebook.sliders : []).filter((s) => typeof s?.note === "string").map((s) => ({ where: `notebook.sliders ${s.id}`, text: s.note }))];
 }
 // ------------------------------------------------------------ prewritten questions
 const goodQuestion = (q) => isObj(q) && ["question", "answer"].every((k) => typeof q[k] === "string" && q[k].trim());

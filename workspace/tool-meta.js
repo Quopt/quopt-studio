@@ -138,6 +138,7 @@ export const META = {
   find_public_sources: tool("Data and sources", "L"), read_public_source: tool("Data and sources", "L"),
   cbs_search: tool("Data and sources", "L"), cbs_table: tool("Data and sources", "L"), cbs_preview: tool("Data and sources", "L"),
   read_tour: tool("Tour", "L"), add_tour_step: tool("Tour", "W"), edit_tour_step: tool("Tour", "W"), delete_tour_step: tool("Tour", "W"), tour_step: m("Tour", "U"), end_tour: m("Tour", "U"),
+  read_sliders: tool("Notebook", "L"), set_slider: tool("Notebook", "U"), keep_choices: tool("Notebook", "W"), add_slider: tool("Notebook", "W"), edit_slider: tool("Notebook", "W"), delete_slider: tool("Notebook", "W"),
   read_questions: tool("Notebook", "L"), add_question: tool("Notebook", "W"), edit_question: tool("Notebook", "W"), delete_question: tool("Notebook", "W"), read_calculation: tool("Notebook", "L"), show_calculation: m("Navigation", "U"), set_calculation_note: tool("Notebook", "W"),
   read_story: tool("Notebook", "L"), add_story_block: tool("Notebook", "W"), edit_story_block: tool("Notebook", "W"), delete_story_block: tool("Notebook", "W"), set_notebook_view: tool("Notebook", "W"), show_view: m("Navigation", "U"),
   read_report: tool("Output", "L"), write_code_step: tool("Pipeline and steps", "W", { sizes: ["L"] }),
@@ -194,6 +195,13 @@ export const LOOP_CONTROLS = [
 ];
 
 export const CATEGORIES = ["Model", "Data and sources", "Pipeline and steps", "Runs and results", "Notebook", "Output", "Concepts and relations", "Tour", "Web search", "App and help", "Navigation"];
+
+// Tools for a part of the notebook that the model does not have are left out of the list for the
+// language model: the list goes into every question, and a small context has little room. The tools
+// that start such a part (add_story_block, add_question, add_slider) always stay.
+const PART = { story: ["read_story", "edit_story_block", "delete_story_block", "read_calculation", "set_calculation_note"], questions: ["read_questions", "edit_question", "delete_question"],
+  sliders: ["read_sliders", "set_slider", "keep_choices", "edit_slider", "delete_slider"] };
+export const loopFits = (id, model) => Object.entries(PART).every(([k, ids]) => !ids.includes(id) || (Array.isArray(model?.notebook?.[k]) && model.notebook[k].length > 0));
 
 // Whether a size may use an intent in the tool loop.
 export function loopAllows(id, size) {

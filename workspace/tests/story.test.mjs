@@ -22,7 +22,7 @@ import { mdToHTML } from "../markdown.js";
 import { toHTML, toMarkdown } from "../notebook-export.js";
 
 // ---- the notation
-assert.deepEqual(parseRef("result.pct | year = 2050 | decimals 1 | unit %"), { step: "result", path: "pct", rows: [["year", "2050"]], scenario: "", decimals: 1, percent: false, thousands: false, sign: false, unit: "%" });
+assert.deepEqual(parseRef("result.pct | year = 2050 | decimals 1 | unit %"), { step: "result", path: "pct", rows: [["year", "2050"]], scenario: "", choices: false, decimals: 1, percent: false, thousands: false, sign: false, unit: "%" });
 for (const bad of ["result", "result.pct | year", "result.pct | decimals 9", "result.pct | alert(1)", "a b.c"]) assert.throws(() => parseRef(bad), /not/, bad);
 assert.equal(refsIn("a {{x.y}} b {{z}} c { {").length, 2);
 assert.ok(refsIn("{{z}}")[0].error);

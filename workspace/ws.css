@@ -1333,3 +1333,22 @@ body.hide-assistant .cmdbar{border-color:transparent;background:none;box-shadow:
 .calcbody textarea{display:block;width:100%;margin:4px 0 6px}
 .calcarrow{text-align:center;color:var(--muted);padding:4px 0}
 .calcdlg .lnk{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit}
+/* the sliders of the notebook (ADR-0040): one accent, only for the choices of the reader */
+:root{--mine:#c2570c}
+.slbox{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px 18px;margin:0 0 18px}
+.slrow{padding:10px 0;border-bottom:1px solid var(--line2)}
+.slhead{display:flex;align-items:baseline;gap:10px}
+.slhead label{flex:1;font-weight:600}
+.slhead output{font-variant-numeric:tabular-nums;font-weight:600}
+.slhead button{padding:0 8px;min-height:26px;min-width:28px}
+.slrow input[type=range]{width:100%;margin:6px 0 0;height:24px;accent-color:var(--muted)}
+.slrow.moved input[type=range]{accent-color:var(--mine)}
+.slrow.moved output,.story .fig.mine{color:var(--mine)}
+.slends{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);line-height:1.2}
+.slnote,.slnote p{margin:4px 0 0!important;font-size:14px}
+.slfoot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-top:12px}
+.slform{margin-top:8px}
+.slform>summary{cursor:pointer}
+.slfields{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;padding:8px 0}
+.slfields label input,.slfields label select,.slfields label textarea{display:block;width:100%}
+.stbody.mine{--sc1:var(--mine)}
