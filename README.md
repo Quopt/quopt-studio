@@ -4,7 +4,7 @@
 The browser app of Quopt Studio: an AI-first workspace for statistics and simulation models. Everything is computed in the visitor's browser: Python (Pyodide) in Web Workers, an optional language model on the visitor's own GPU (WebGPU). No build step.
 
 - `workspace.html` and the modules in `compute/`, `editor/`, `llm/` and `workspace/`: the app.
-- `python/`: the Python core (`qstudio/`) and every step type (`modules/`: a JSON definition, the Python code and an explanation page), which the browser loads into Pyodide as `python/manifest.json` lists them.
+- `python/`: the Python core (`qstudio/`) and every step type (`modules/`: a JSON definition, the Python code and an explanation page), which the browser loads into Pyodide as `python/manifest.json` lists them. After a change in a JSON definition, run `python app/tools/bundle_step_types.py`: the page reads all definitions from `python/step-types.json`.
 - `data/`: the trusted data hosts, the public sources and the search index of statistical tables.
 - `tools/fetch_vendor.py`: downloads what the app loads from others (Pyodide, WebLLM, the model code and the language model weights) into `vendor/` next to this folder, checked against their published SHA-256.
 - `THIRD_PARTY_NOTICES.md` and `licenses/`: the parts made by others and their licences.

@@ -250,18 +250,19 @@ document.addEventListener("click", (e) => {
 // load is said on the page, in the log and to the assistant, with a way to try again.
 async function loadDefs() {
   // The Python core is in the app folder: python/manifest.json lists it relative to app/.
-  const man = await retrying(() => fetchJSON("app/python/manifest.json"));
+  // The definitions come in one file (tools/bundle_step_types.py, owner, 2026-12-24); one that is not in it, or all without it, one by one.
+  const [man, bundle] = await Promise.all([retrying(() => fetchJSON("app/python/manifest.json")), fetchJSON("app/python/step-types.json").catch(() => null)]);
   const files = man.mounts.map((m) => m.src).filter((s) => /^python\/modules\/[^/]+\.json$/.test(s)).map((s) => `app/${s}`);
   let read = 0;
   if (!S.started) start.stage("steps", 0, files.length);
-  const { byFile, failed } = await loadStepTypes(files, (f) => fetchJSON(f).then((d) => { if (!S.started) start.stage("steps", ++read, files.length); return d; }), S.defFiles);
+  const { byFile, failed } = await loadStepTypes(files, async (f) => bundle?.files?.[f.split("/").pop()] ?? fetchJSON(f).then((d) => { if (!S.started) start.stage("steps", ++read, files.length); return d; }), S.defFiles);
   S.defFiles = byFile;
   // Each module's explanation page (ⓘ, ROADMAP 7r) is the .md next to its .json.
   S.pageFile = Object.fromEntries([...byFile].filter(([, d]) => d.id).map(([f, d]) => [d.id, f.replace(/\.json$/, ".md")]));
   // The same list object stays: every pipeline of the model points to it (__defs).
   S.defs = Object.assign(S.defs ?? [], { failed });
   S.defs.splice(0, S.defs.length, ...byFile.values());
-  loadPages();
+  if (S.started) loadPages(); // at the start boot() does it, after the first page is shown
   S.latest = latestDefs(S.defs);
   if (failed.length) log("ERROR", "app", `${notLoadedText(failed)} Choose Try again at the top of the page.`);
   renderDefsNote();
@@ -356,6 +357,7 @@ async function boot() {
   storyUI.calcAlone();
   if (q.get("model")) orient(); // opened from a link to a model: say where you are
   refineHardware();
+  loadPages();
 }
 // ------------------------------------------------------------ browser support (A32)
 async function showSupport() {
@@ -2422,8 +2424,14 @@ async function askDataset(c, q, d, obj) {
 // One Markdown page per module (python/modules/<name>.md): what the step does,
 // the theory from the ground up, a worked example, pitfalls and references.
 // The assistant reads them too (stepFacts, explainTerm).
+// They load after the start, so the page is there sooner (owner, 2026-12-24); a question or a tool
+// in that first moment waits for them, at most two seconds (pagesHere).
 S.pages = {};
-async function loadPages() {
+function loadPages() {
+  S.pagesBusy = readPages().finally(() => { S.pagesBusy = null; });
+}
+const pagesHere = () => Promise.race([S.pagesBusy, new Promise((r) => setTimeout(r, 2000))]);
+async function readPages() {
   await Promise.all(Object.entries(S.pageFile ?? {}).map(async ([id, f]) => {
     try { S.pages[id] = await fetchText(f); } catch { /* a module without a page: no ⓘ text */ }
   }));
@@ -2624,6 +2632,7 @@ async function choicesFacts({ kind, id, label }) {
 async function ask(q, obj = null) {
   const sparked = obj, clicked = !!obj && (!String(q ?? "").trim() || obj.type === "catalogue"); // ✦ itself, not a question typed about the object
   q = String(q ?? "").trim() || (obj ? ASK_DEFAULT[obj.type]?.(obj) ?? "What is this?" : "");
+  if (S.pagesBusy && !clicked) await pagesHere(); // ✦ itself answers at once
   if (S.asking && clicked) { // the language model is at work on another question: the app answers this one
     const c = newAskCell(q, obj), f = appAnswer(obj, q);
     Object.assign(c, f, { status: "", notes: ["The assistant is still working on another question, so this is the app's own answer. Click ✦ again when it is done for the assistant's words.", ...f.notes] });
@@ -9550,6 +9559,7 @@ const QS_API = window.QuoptStudio = {
   // runs only with confirmed: true, after the person said yes (ADR-0038).
   do: async (id, params = {}, { origin = "user", confirmed = false } = {}) => {
     if (!HANDLERS[id]) throw new Error(`no intent "${id}" with an action; QuoptStudio.intents() lists them`);
+    if (S.pagesBusy) await pagesHere();
     if (needsConfirmation(id, origin) && !confirmed) {
       log("WARN", "assistant", `${id} proposed by ${origin} waits for your confirmation: ${JSON.stringify(params).slice(0, 160)}`);
       return { needs_confirmation: true, intent: id, params, description: byId[id].description };

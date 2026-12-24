@@ -20,6 +20,7 @@ test("the shares of the stages make one bar that only grows", () => {
   const seen = STAGES.flatMap((s) => [percentOf(s.id), percentOf(s.id, 1, 2), percentOf(s.id, 2, 2)]);
   assert.deepEqual(seen, [...seen].sort((a, b) => a - b));
   assert.equal(percentOf("model", 9, 3), 100);
+  assert.ok(percentOf("app", 10) > 5 && percentOf("app", 90) > percentOf("app", 30) && percentOf("app", 5000) <= percentOf("browser"));
   assert.equal(percentOf("no such stage"), 0);
 });
 

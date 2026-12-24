@@ -18,19 +18,20 @@
 // The pure functions are tested in tests/start-progress.test.mjs.
 
 export const STAGES = [
-  { id: "app", label: "Loading the app", share: 25 },
+  { id: "app", label: "Loading the app", share: 50 },
   { id: "browser", label: "Checking this browser", share: 5 },
-  { id: "steps", label: "Loading the step types", share: 45 },
-  { id: "sources", label: "Loading explanations and data sources", share: 15 },
+  { id: "steps", label: "Loading the step types", share: 25 },
+  { id: "sources", label: "Loading the data sources", share: 10 },
   { id: "model", label: "Opening the model", share: 10 },
 ];
 
-/** The width of the bar: the stages before this one, and the counted part of this one. */
+/** The width of the bar: the stages before this one, and the counted part of this one. Without a
+ *  total (the app files) every file still moves it, by less and less, and never past the stage. */
 export function percentOf(id, done = 0, total = 0) {
   const i = STAGES.findIndex((s) => s.id === id);
   if (i < 0) return 0;
   const before = STAGES.slice(0, i).reduce((n, s) => n + s.share, 0);
-  return Math.round(before + (total > 0 ? STAGES[i].share * Math.min(1, done / total) : 0));
+  return Math.round(before + STAGES[i].share * (total > 0 ? Math.min(1, done / total) : 1 - Math.exp(-done / 40)));
 }
 
 /** The line under the title. The number of app files is not known ahead, so it has no "of". */
@@ -48,7 +49,7 @@ export function createStart(now, show = () => {}) {
     stage(id, done = 0, total = 0) {
       if (ended !== null) return;
       if (begun.at(-1)?.id !== id) begun.push({ id, at: now() });
-      show({ id, line: lineOf(id, done, total), percent: percentOf(id, done, total), counted: total > 0 });
+      show({ id, line: lineOf(id, done, total), percent: percentOf(id, done, total), counted: done > 0 });
     },
     end() { ended ??= now(); },
     /** For the assistant (tool read_support): how long the start took, and each stage. */

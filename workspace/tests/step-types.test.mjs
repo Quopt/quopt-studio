@@ -37,4 +37,8 @@ const two = await loadStepTypes(list, get({}), one.byFile, [1]);
 assert.deepEqual([...two.byFile.values()].map((d) => d.id), ["data.sort", "viz.chart", "sim.monte_carlo"]);
 assert.equal(two.failed.length, 0);
 assert.equal(tries["m/data_sort.json"], 3);
+
+// the one file the page reads holds exactly the definition files (run tools/bundle_step_types.py after a change)
+const read = (f) => JSON.parse(readFileSync(new URL(f, dir), "utf8"));
+assert.deepEqual(read("../step-types.json").files, Object.fromEntries(files.map((f) => [f, read(f)])), "python/step-types.json is behind: run python app/tools/bundle_step_types.py");
 console.log("step type tests passed");
