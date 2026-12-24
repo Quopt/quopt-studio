@@ -83,6 +83,13 @@ body.dark .brand .lw i{color:#d98a5c}
 #rail .sep{width:30px;border-top:1px solid var(--line);margin:4px 0}
 #main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
 .view{display:none;flex:1;min-height:0}
+/* The start (start-progress.js): shown after a moment, so a fast start does not flash. */
+#start{position:absolute;inset:0;margin:auto;width:min(360px,80%);height:max-content;text-align:center;animation:startin .2s .25s both}
+#start p{margin:8px 0}
+.starttitle{font-size:16px;font-weight:600}
+#start .lbtrack.busy i{animation:pulse 1.2s ease-in-out infinite;min-width:8%}
+@keyframes startin{from{opacity:0}}
+@media (prefers-reduced-motion: reduce){#start .lbtrack.busy i{animation:none}#start .lbtrack i{transition:none}}
 .view.on{display:flex}
 
 /* ---------- overview grid ---------- */

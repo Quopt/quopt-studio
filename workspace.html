@@ -93,6 +93,12 @@
   </nav>
 
   <main id="main">
+    <!-- While the app starts (workspace/start-progress.js); removed when the first page is there. -->
+    <div id="start" role="status">
+      <p class="starttitle" id="start-title">Quopt Studio is starting</p>
+      <div class="lbtrack busy" id="start-bar" role="progressbar" aria-label="Start progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+      <p class="small muted" id="start-line" aria-live="off">Loading the app…</p>
+    </div>
     <!-- ======================================================== OVERVIEW -->
     <section class="view" id="v-overview">
      <div class="ov">
@@ -152,6 +158,7 @@
 <button id="spark" class="spark" hidden title="Ask about this">✦</button>
 <div id="live" class="sr-only" role="status" aria-live="polite"></div>
 <input type="file" id="file-open" accept=".qs,.json,application/json">
-<script type="module" src="workspace/ws.js"></script>
+<script type="module" src="workspace/start-progress.js"></script>
+<script type="module" src="workspace/ws.js" id="ws-script"></script>
 </body>
 </html>

@@ -80,6 +80,7 @@ import { CATEGORIES, categoryOf, searchSteps, grouped } from "./catalog.js";
 import { describeProcesses, summaryFacts } from "./des.js";
 import { seriesFacts, categoryFacts, pointFacts, distributionFacts, sourceSeriesFacts, yearStatus, peersOf, isSourceData } from "./chart-facts.js";
 import * as Charts from "./charts.js";
+import { start, endStart, appIsLoaded } from "./start-progress.js";
 import { detectEnv, detectEnvAsync, supportReport, supportLine } from "./support.js";
 import { isWorldBank, refOf as wbRefOf, versionUrl as wbVersionUrl, versionOf as wbVersionOf, answerOf as wbAnswerOf, fetchCsv as wbFetchCsv, indicatorUrl as wbIndicatorUrl, countriesUrl as wbCountriesUrl, countriesOf as wbCountriesOf, rowsOf as wbRowsOf, searchIndicators, licenceOf as wbLicenceOf, worldBankEntry, databaseIn as wbDatabaseIn, COLUMNS as WB_COLUMNS } from "./worldbank.js";
 import { isOwid, chartOf, chartId, refOf as owidRefOf, fileUrl as owidFileUrl, metadataUrl as owidMetadataUrl, indicatorUrl as owidIndicatorUrl, searchUrl as owidSearchUrl, searchResults as owidSearchResults, metaOf as owidMetaOf, licenceOf as owidLicenceOf, tableOf as owidTableOf, fetchCsv as owidFetchCsv, owidEntry } from "./owid.js";
@@ -251,7 +252,9 @@ async function loadDefs() {
   // The Python core is in the app folder: python/manifest.json lists it relative to app/.
   const man = await retrying(() => fetchJSON("app/python/manifest.json"));
   const files = man.mounts.map((m) => m.src).filter((s) => /^python\/modules\/[^/]+\.json$/.test(s)).map((s) => `app/${s}`);
-  const { byFile, failed } = await loadStepTypes(files, fetchJSON, S.defFiles);
+  let read = 0;
+  if (!S.started) start.stage("steps", 0, files.length);
+  const { byFile, failed } = await loadStepTypes(files, (f) => fetchJSON(f).then((d) => { if (!S.started) start.stage("steps", ++read, files.length); return d; }), S.defFiles);
   S.defFiles = byFile;
   // Each module's explanation page (ⓘ, ROADMAP 7r) is the .md next to its .json.
   S.pageFile = Object.fromEntries([...byFile].filter(([, d]) => d.id).map(([f, d]) => [d.id, f.replace(/\.json$/, ".md")]));
@@ -293,6 +296,8 @@ const loadTrustedHosts = () => (trustedBusy ??= loadTrusted(() => fetchJSON("app
   return r;
 }).finally(() => { trustedBusy = null; }));
 async function boot() {
+  appIsLoaded();
+  start.stage("browser");
   applyTheme(localStorage.getItem("qs.theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
   await showSupport(); // A32: say at once what this browser cannot do
   if (S.support.level === "unsupported") return;
@@ -304,6 +309,7 @@ async function boot() {
     S.latest = [];
     renderDefsNote();
   }
+  start.stage("sources");
   const trusted = await loadTrustedHosts();
   // A9b: the browser fetches sources itself, from trusted hosts and hosts the person added.
   // No server in between (owner, 2026-12-20): the old serve.py relay is gone.
@@ -317,6 +323,7 @@ async function boot() {
   S.cache = localStorage.getItem("qs.dataCache") === "off" ? null : await openCache();
   S.hwMax = hardwareMaxSize();
   S.drafts = createDrafts((await opfsStore()) ?? localStore()); // A30: unsaved work kept per model
+  start.stage("model");
   S.booting = true; // opening at start-up keeps the stored results; opening a file later resets them
   const q = new URLSearchParams(location.search);
   try {
@@ -344,6 +351,7 @@ async function boot() {
   if (!location.hash) history.replaceState(null, "", `${location.pathname}${location.search}${storyUI.startPage()}`); // start on Home (A4), or in the notebook when the model says so
   if (q.get("help")) openHelp(q.get("help")); // ?help=privacy: the landing page's links to Help (A26)
   checkVersion();
+  endStart();
   route();
   storyUI.calcAlone();
   if (q.get("model")) orient(); // opened from a link to a model: say where you are
@@ -3209,7 +3217,7 @@ const HANDLERS = {
   list_help: () => ({ topics: TOPICS.map((x) => ({ id: x.id, title: x.title })), experimental: true, version: S.site.version }),
   read_help: ({ topic } = {}) => { const x = topicOf(topic ?? ""); if (!x) throw new Error(`No Help topic '${topic}'. Topics: ${TOPICS.map((y) => y.id).join(", ")}`); return { id: x.id, title: x.title, text: helpMd(x.id) }; },
   open_help: ({ topic } = {}) => { const x = openHelp(topic ?? "start"); return { opened: x.id, title: x.title }; },
-  read_support: () => ({ ...(S.support ?? supportReport(detectEnv(window))), requirements: "Help › System requirements (read_help with topic requirements)" }),
+  read_support: () => ({ ...(S.support ?? supportReport(detectEnv(window))), start: start.report(), requirements: "Help › System requirements (read_help with topic requirements)" }),
   storage_status: async () => {
     const est = await navigator.storage?.estimate?.().catch(() => null);
     return { drafts: S.drafts?.kind ?? "none", persisted: S.persisted ?? (await navigator.storage?.persisted?.().catch(() => null)) ?? null,
@@ -9512,7 +9520,7 @@ function startFrameMeter() {
   requestAnimationFrame(tick);
 }
 
-boot();
+boot().finally(endStart); // also when the browser is not supported or the start fails: the page says that itself
 
 // ------------------------------------------------------------ automation interface (A6b)
 // The AI scenario tests (test/assistant/*.json, test/browser/assistant.mjs)
