@@ -33,8 +33,11 @@ export const config = {
 // Sizes: download from the Hugging Face repository listing, GPU memory from
 // WebLLM's own model list (vram_required_MB).
 export const WEBLLM_VERSION = "0.2.89";
+// Raised whenever app/tools/fetch_vendor.py changes its patches to WebLLM's index.js: the server
+// lets browsers keep vendor/ files for a year, so the address must change for them to load the new one.
+export const WEBLLM_BUILD = 2; // 2: shards load as they download, one GPU wait per shard (2026-12-24)
 export const llmConfig = {
-  webllmURL: `${VENDOR_URL}web-llm/${WEBLLM_VERSION}/index.js`,
+  webllmURL: `${VENDOR_URL}web-llm/${WEBLLM_VERSION}/index.js?build=${WEBLLM_BUILD}`,
   // Four sizes, XS to L (ADR-0015, addenda 3 and 6; a fifth, XL, was removed on 2026-12-24, owner:
   // Docs/01-architecture/ASSISTANT_SIZES.md). XS is the default; a larger
   // size answers with the extended question form (S) or takes a free question

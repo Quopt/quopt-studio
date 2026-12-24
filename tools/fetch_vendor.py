@@ -181,20 +181,164 @@ WEBLLM_PATCH_OLD = (
 )
 
 
+def _tvm(s):
+    """A piece of WebLLM's bundled TVM runtime: every line there starts with two tabs."""
+    return "".join("\t\t" + line if line.strip() else line for line in s.splitlines(keepends=True))
+
+
+# Faster model loading (owner, 2026-12-24): two more changes to WebLLM 0.2.89, in
+# fetchTensorCacheInternal of its bundled TVM runtime. Each entry is (name, original, changed) and
+# stands alone: to undo one, delete its entries here and vendor/web-llm/<v>/index.js, run this
+# script again, and raise WEBLLM_BUILD in app/config.js.
+#   B: one GPU wait per shard instead of one per tensor. WebGPU's writeBuffer copies the bytes
+#      when it is called, so the browser holds at most one shard (tens of MB) waiting for the GPU.
+#   A: the shards download in order, 4 at a time as before, and each goes onto the GPU as soon as
+#      it is in the cache, instead of after the last download. A stopped download continues: a
+#      shard already in the cache is not fetched again (addToCache).
+# No entry's anchor is touched by another entry, so each can be removed on its own.
+WEBLLM_LOAD_PATCHES = (
+    ("B: one GPU wait per shard (1/2)", _tvm(
+        "                            else {\n"
+        "                                yield device.sync();\n"
+        "                                this.tensorCacheUpdate(rec.name, gpu_arr, false);\n"
+        "                            }\n"
+    ), _tvm(
+        "                            else {\n"
+        "                                // Quopt Studio patch B (app/tools/fetch_vendor.py): the wait is once per shard, below.\n"
+        "                                this.tensorCacheUpdate(rec.name, gpu_arr, false);\n"
+        "                            }\n"
+    )),
+    ("B: one GPU wait per shard (2/2)", _tvm(
+        "                            gpu_arr === null || gpu_arr === void 0 ? void 0 : gpu_arr.dispose();\n"
+        "                        }\n"
+        "                    }\n"
+    ), _tvm(
+        "                            gpu_arr === null || gpu_arr === void 0 ? void 0 : gpu_arr.dispose();\n"
+        "                        }\n"
+        "                    }\n"
+        "                    // Quopt Studio patch B (app/tools/fetch_vendor.py): wait for the GPU once per shard.\n"
+        "                    if (device.deviceType !== DeviceStrToEnum.cpu) {\n"
+        "                        yield device.sync();\n"
+        "                    }\n"
+    )),
+    ("A: load each shard as soon as it is downloaded (1/3)", _tvm(
+        "                // First download all shards to cache parallely if not yet in cache\n"
+        "                const downloadCache = (start, end) => __awaiter(this, void 0, void 0, function* () {\n"
+        "                    // Download params [start, end) from `list`\n"
+        "                    for (let i = start; i < end; i++) {\n"
+        "                        const shard = list[i];\n"
+        "                        const dataUrl = new URL(shard.dataPath, tensorCacheUrl).href;\n"
+        "                        try {\n"
+        "                            yield artifactCache.addToCache(dataUrl, \"arraybuffer\", signal);\n"
+        "                        }\n"
+        "                        catch (err) {\n"
+        "                            this.env.logger(\"Error: Cannot fetch \" + dataUrl + \" err= \" + err);\n"
+        "                            throw err;\n"
+        "                        }\n"
+        "                        timeElapsed = Math.ceil((perf.now() - tstart) / 1000);\n"
+        "                        fetchedBytes += shard.nbytes;\n"
+        "                        reportCallback(++fetchedShards, /*loading=*/ false);\n"
+        "                    }\n"
+        "                });\n"
+        "                // We launch 4 parallel for loops to limit the max concurrency to 4 download\n"
+        "                if (!cacheOnly) {\n"
+        "                    const loopSize = Math.floor(list.length / 4);\n"
+        "                    yield Promise.all([\n"
+        "                        downloadCache(0, loopSize),\n"
+        "                        downloadCache(loopSize, 2 * loopSize),\n"
+        "                        downloadCache(2 * loopSize, 3 * loopSize),\n"
+        "                        downloadCache(3 * loopSize, list.length)\n"
+        "                    ]);\n"
+        "                }\n"
+        "                // Reset for the loading phase to avoid double counting with download phase\n"
+        "                fetchedBytes = 0;\n"
+        "                fetchedShards = 0;\n"
+    ), _tvm(
+        "                // Quopt Studio patch A (app/tools/fetch_vendor.py): the shards download in order,\n"
+        "                // 4 at a time, and the loop below loads each one as soon as it is in the cache.\n"
+        "                const shardWaits = list.map(() => {\n"
+        "                    const w = {};\n"
+        "                    w.promise = new Promise((resolve, reject) => { w.resolve = resolve; w.reject = reject; });\n"
+        "                    w.promise.catch(() => { });\n"
+        "                    return w;\n"
+        "                });\n"
+        "                let nextShard = 0;\n"
+        "                let downloadError = null;\n"
+        "                const downloadFailed = (err) => {\n"
+        "                    if (downloadError === null) {\n"
+        "                        downloadError = err;\n"
+        "                    }\n"
+        "                    shardWaits.forEach((w) => w.reject(err));\n"
+        "                };\n"
+        "                const downloadCache = () => __awaiter(this, void 0, void 0, function* () {\n"
+        "                    while (downloadError === null && nextShard < list.length) {\n"
+        "                        const i = nextShard++;\n"
+        "                        const shard = list[i];\n"
+        "                        const dataUrl = new URL(shard.dataPath, tensorCacheUrl).href;\n"
+        "                        try {\n"
+        "                            yield artifactCache.addToCache(dataUrl, \"arraybuffer\", signal);\n"
+        "                        }\n"
+        "                        catch (err) {\n"
+        "                            this.env.logger(\"Error: Cannot fetch \" + dataUrl + \" err= \" + err);\n"
+        "                            throw err;\n"
+        "                        }\n"
+        "                        timeElapsed = Math.ceil((perf.now() - tstart) / 1000);\n"
+        "                        fetchedBytes += shard.nbytes;\n"
+        "                        reportCallback(++fetchedShards, /*loading=*/ false);\n"
+        "                        shardWaits[i].resolve();\n"
+        "                    }\n"
+        "                });\n"
+        "                if (cacheOnly) {\n"
+        "                    shardWaits.forEach((w) => w.resolve());\n"
+        "                }\n"
+        "                else {\n"
+        "                    for (let k = 0; k < 4; k++) {\n"
+        "                        downloadCache().catch(downloadFailed);\n"
+        "                    }\n"
+        "                }\n"
+        "                let loadedBytes = 0;\n"
+        "                let loadedShards = 0;\n"
+    )),
+    ("A: load each shard as soon as it is downloaded (2/3)", _tvm(
+        "                        buffer = yield artifactCache.fetchWithCache(dataUrl, \"arraybuffer\");\n"
+    ), _tvm(
+        "                        yield shardWaits[i].promise; // Quopt Studio patch A: this shard is in the cache\n"
+        "                        buffer = yield artifactCache.fetchWithCache(dataUrl, \"arraybuffer\");\n"
+    )),
+    ("A: load each shard as soon as it is downloaded (3/3)", _tvm(
+        "                    fetchedBytes += shard.nbytes;\n"
+        "                    timeElapsed = Math.ceil((perf.now() - tstart) / 1000);\n"
+        "                    reportCallback(++fetchedShards, /*loading=*/ true);\n"
+    ), _tvm(
+        "                    // Quopt Studio patch A: while shards still download, the progress shows the download.\n"
+        "                    loadedBytes += shard.nbytes;\n"
+        "                    loadedShards++;\n"
+        "                    if (cacheOnly || fetchedShards === list.length) {\n"
+        "                        fetchedBytes = loadedBytes;\n"
+        "                        timeElapsed = Math.ceil((perf.now() - tstart) / 1000);\n"
+        "                        reportCallback(loadedShards, /*loading=*/ true);\n"
+        "                    }\n"
+    )),
+)
+
+
 def patch_webllm(out, check):
     text = out.read_text(encoding="utf-8")
-    if WEBLLM_PATCH[1] in text:
+    patches = [("prefill chunk size", WEBLLM_PATCH[0], WEBLLM_PATCH[1]), *WEBLLM_LOAD_PATCHES]
+    todo = [p for p in patches if p[2] not in text]
+    if not todo:
         return text, []
     if check:
         return text, [f"web-llm/{WEBLLM_VERSION}/index.js is not patched (run fetch_vendor.py)"]
     for old in WEBLLM_PATCH_OLD:
         if text.count(old) == 1:
             text = text.replace(old, WEBLLM_PATCH[0])
-    if text.count(WEBLLM_PATCH[0]) != 1:
-        raise RuntimeError("WebLLM: the line to patch (prefill chunk size) was not found once; check WEBLLM_PATCH for this version")
-    text = text.replace(WEBLLM_PATCH[0], WEBLLM_PATCH[1])
+    for name, before, after in todo:
+        if text.count(before) != 1:
+            raise RuntimeError(f"WebLLM: the code to patch ({name}) was not found once; check WEBLLM_PATCH and WEBLLM_LOAD_PATCHES for this version")
+        text = text.replace(before, after)
     out.write_text(text, encoding="utf-8", newline="\n")
-    print(f"web-llm {WEBLLM_VERSION}: patched (every model prefills in chunks of at most 256)")
+    print(f"web-llm {WEBLLM_VERSION}: patched ({', '.join(n for n, _, _ in todo)})")
     return text, []
 
 

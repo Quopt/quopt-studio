@@ -29,6 +29,8 @@ Pyodide, WebLLM, the model libraries and the language models are not in the sour
 | Literata (weight 600, Latin), for the logo | fontsource 5.3.1 | OFL-1.1 | https://github.com/googlefonts/literata | [Literata-OFL-1.1.txt](licenses/Literata-OFL-1.1.txt) |
 | Fira Sans (weight 600, Latin), for the logo | fontsource 5.3.1 | OFL-1.1 | https://github.com/mozilla/Fira | [FiraSans-OFL-1.1.txt](licenses/FiraSans-OFL-1.1.txt) |
 
+WebLLM's `lib/index.js` is modified by `app/tools/fetch_vendor.py` (Apache-2.0, section 4): every changed line is marked "Quopt Studio" in the file. The changes: smaller prefill chunks, the weights loaded onto the GPU while the rest downloads, and one GPU wait per shard instead of one per tensor.
+
 Pyodide is used unmodified, as a separate library: MPL-2.0 is a file-level licence, so it does not extend to Quopt Studio's own files. If Quopt ever changes a Pyodide file, that file stays under MPL-2.0 and its source must be published.
 
 NumPy bundles some parts under other permissive licences (BSD-3-Clause, MIT, 0BSD, Apache-2.0). Their texts are inside the NumPy wheel, in `numpy-*.dist-info/licenses/`.

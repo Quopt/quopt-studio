@@ -15,7 +15,8 @@
 // Then no error reaches the app. So while a model is put on the GPU or writes, a note is kept
 // in localStorage; it is removed when that ends, also with an error, and when the page is
 // closed. A note found at the next start, from a page that no longer lives, means it stopped
-// in the middle, and the app starts one size lower. Downloading is not noted.
+// in the middle, and the app starts one size lower. Downloading the model code is not noted; the
+// weights are, because shards go onto the GPU while the rest downloads (fetch_vendor.py, patch A).
 // A living page holds a Web Lock with its own name, which the browser frees when it dies.
 
 const KEY = "qs.gpuTry";

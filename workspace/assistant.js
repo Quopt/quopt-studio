@@ -526,7 +526,9 @@ export class Assistant {
     const t0 = performance.now();
     this.#bar("load", `Loading ${size} · ${m.id}`, 0);
     const load = () => this.llm.load(m.id, { onProgress: (r) => {
-      if (/^Loading (model from cache|GPU shader)/.test(r.text ?? "")) this.gpuTry.begin(size, "loading"); // on the GPU now, no longer downloading
+      // On the GPU now. With the WebLLM patch A (fetch_vendor.py) shards go onto the GPU while the rest
+      // downloads, so "Fetching param cache" counts as loading too.
+      if (/^(Loading (model from cache|GPU shader)|Fetching param cache)/.test(r.text ?? "")) this.gpuTry.begin(size, "loading");
       this.#bar("load", `Loading ${size} · ${r.text ?? ""}`, r.progress ?? 0);
     }, contextTokens: this.#contextFor(m.id) });
     const storageFull = (e) => /\bCache\b|quota/i.test(String(e?.message ?? e));
