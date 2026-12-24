@@ -16,7 +16,7 @@
 // 2026-12-20): ranking, the compact catalogue, schemas, the loop with a
 // scripted engine (no language model), grammar fallback, refused changes.
 import assert from "node:assert/strict";
-import { rankTools, catalogueText, chooseSchema, callSchema, argSchema, signature, checkArgs, parseCall, runAgent, resultNumbers, MAX_STEPS } from "../agent.js";
+import { rankTools, catalogueText, chooseSchema, callSchema, argSchema, signature, checkArgs, parseCall, runAgent, MAX_STEPS } from "../agent.js";
 import { toolList, INTENTS } from "../intents.js";
 import { META, AGENT_INTENTS, loopAllows, loopFits, catalogueRow, LOOP_CONTROLS } from "../tool-meta.js";
 import { TokenCounter } from "../../llm/context-budget.js";
@@ -34,7 +34,7 @@ for (const it of INTENTS) {
   assert.ok(row.description && row.sizes, `${it.id}: catalogue row`);
 }
 for (const id of Object.keys(META)) assert.ok(INTENTS.some((x) => x.id === id), `META ${id}: no such intent`);
-assert.equal(AGENT_INTENTS.length, 71); // read_calculated + read_question_kind + calculate_once + add_calculation + explain_series + 43 + the eight web search tools + the two switches of data sources + read_data_terms + explain_contribution, explain_prediction, explain_spread + nine build recipe tools (SPEC-006)
+assert.equal(AGENT_INTENTS.length, 72); // check_numbers + read_calculated + read_question_kind + calculate_once + add_calculation + explain_series + 43 + the eight web search tools + the two switches of data sources + read_data_terms + explain_contribution, explain_prediction, explain_spread + nine build recipe tools (SPEC-006)
 assert.ok(loopAllows("read_variable", "M") && loopAllows("read_variable", "S") && !loopAllows("read_variable", "XS") && !loopAllows("go_log", "L") && !loopAllows("confirm_relation", "L"));
 assert.deepEqual(LOOP_CONTROLS.map((x) => x.id), ["answer", "ask_user"]);
 
@@ -109,7 +109,7 @@ const script = (outs, seen = []) => async (msgs, schema, opts) => { seen.push({ 
   assert.equal(seen[0].opts.maxTokens, 120, "a small room for the choice");
   assert.match(seen[1].msgs[0].content, /read_variable\(variable: string, year\?: number\)/, "step 2 has the full schema of the chosen tool");
   assert.ok(!seen[1].msgs[0].content.includes("set_variant_value"), "and not the others");
-  assert.ok(resultNumbers(r.seen).includes(240));
+  assert.ok(r.seen.some((x) => x.includes("240")));
 }
 { // more tools, an invalid call, the step limit, older results shrink
   const seen = [];
@@ -170,3 +170,15 @@ const script = (outs, seen = []) => async (msgs, schema, opts) => { seen.push({ 
   assert.deepEqual([r.chosen, r.steps[0].tool], [["add_step"], "add_step"]);
 }
 console.log(`agent: ${tools.length} loop tools, ranking in English and Dutch, two-step loop, grammar fallback, refusals ok`);
+{ // Numbers from nowhere (2026-12-24): not into a calculation, not into the answer, and an error repeats none as a fact.
+  const known = (text, seen) => [...String(text).matchAll(/\d+/g)].map((m) => m[0]).filter((x) => !seen.some((s) => s.includes(x)));
+  const seen = [], ran = [];
+  const r = await runAgent({ question: "How big is the difference?", tools, unknown: known, madeUp: (name, args, changes, s) => (name === "compute" ? known(`${args.a} ${args.b}`, s) : []),
+    complete: script([{ tools: ["compute", "read_variable"] }, { tool: "compute", args: { op: "difference", a: 777, b: 240 } }, { tool: "read_variable", args: { variable: "water" } }, { tool: "answer", text: "It is 555." }, { tool: "answer", text: "It ends at 240." }], seen),
+    runTool: async (name) => { ran.push(name); return { variable: "water", end: 240 }; } });
+  assert.deepEqual(ran, ["read_variable"], "the calculation with made-up numbers does not run");
+  assert.ok(seen.some((s) => /777.* not in the question or in a tool result/.test(s.msgs.at(-1).content)));
+  assert.match(seen.at(-1).msgs.at(-1).content, /555/); assert.equal(r.text, "It ends at 240."); assert.deepEqual(r.warned, ["555"]);
+  const e = await runAgent({ question: "q", tools, complete: script([{ tools: ["read_variable"] }, { tool: "read_variable", args: { variable: "v8841" } }, { tool: "answer", text: "No." }]), runTool: async () => { throw new Error("no variable v8841"); } });
+  assert.ok(!e.seen.some((x) => x.includes("8841")));
+}

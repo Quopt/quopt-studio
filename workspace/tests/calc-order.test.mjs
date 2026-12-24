@@ -4,7 +4,7 @@
 // Which statistic of which column a question asks for (calc-once.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asksFigure, orderList, orderMessages, readOrder, doubles, chosen, findValue, filterWhere, filterText, leftOver, wordChoices, readWords, rowChoices, guessed, baseless } from "../calc-order.js";
+import { asksFigure, orderList, orderMessages, readOrder, doubles, chosen, findValue, filterWhere, filterText, leftOver, wordChoices, readWords, rowChoices, guessed, baseless, notInData, totalRow, vague, amounts, amountMessages, amountOf, ORDER_SCHEMA } from "../calc-order.js";
 import { aggregateParams, figuresOf } from "../calc-once.js";
 
 const col = (name, values, extra = {}) => ({ name, label: "", number: values.every((v) => typeof v === "number"), values: [...new Set(values)], all: true, ...extra });
@@ -110,4 +110,48 @@ test("what the model is about, an exclusion, the longest, and a name in another 
   assert.deepEqual(readWords(w, ["electric"], choices, out, "the petrol and electric cars").unknown, ["electric"]);
   const a = { id: "a", title: "Share", rows: 2, columns: [col("rank", [1, 2]), col("pct", [40, 50])] }, b = { id: "b", title: "Sorted", rows: 2, columns: [col("county", ["Oslo - Oslove", "Bergen"]), col("pct", [40, 50])] };
   assert.match(read({ column: "pct", table: 1 }, "What is the mean pct in Oslo?", [a, b]).fault, /names “oslo”, which stands in table 2 \(column county\)/);
+});
+test("rows or what a column adds up to, every value of a column, a kind that is asked for, and endings (2026-12-24)", () => {
+  const loans = { id: "loans", title: "Library loans", rows: 3, columns: [col("title", ["A", "B", "C"]), col("reader", ["children", "adults"]), col("year", [2023, 2024]), col("loans", [88, 64, 41]), col("fine", [1.25, 2])] }, list = orderList("q", [loans]);
+  const calc = { source: "loans", columns: [], stats: ["count"], group: null, where: [], by: "count" }, cols = amounts(list, calc);
+  assert.deepEqual(cols.map((c) => c.name), ["loans"], "no year and no amount of money");
+  assert.deepEqual(amounts(list, { ...calc, by: "sum" }), []);
+  assert.match(amountMessages(list, calc, cols, "How many were borrowed?")[1].content, /- rows: .*\n- loans: .*\n- none of these/);
+  assert.equal(amountOf(cols, { count: "loans" }).name, "loans"); assert.equal(amountOf(cols, { count: "rows" }), null); assert.equal(amountOf(cols, null), null);
+  const both = [{ column: "reader", is: "=", value: "children" }, { column: "reader", is: "=", value: "adults" }];
+  assert.deepEqual(read({ column: "loans", where: both }, "What is the average number of loans?", [loans]).calc.where, [], "all kinds are no filter");
+  assert.match(read({ do: "count", column: "reader" }, "Which reader borrows the most?", [loans]).fault, /asks which reader/);
+  assert.match(read({ do: "value", column: "reader", pick: "highest" }, "Which reader borrows the most?", [loans]).fault, /per is reader/);
+  const rode = { source: "k", columns: ["n"], stats: ["sum"], group: null, where: [{ column: "kleur", is: "=", value: "rood" }], by: "sum" }, k = orderList("q", [{ id: "k", title: "K", rows: 4, columns: [col("kleur", ["rood", "zwart"]), col("n", [1, 2])] }]);
+  assert.deepEqual(guessed(k, rode, { limits: ["rode"] }, "Hoeveel rode zijn er verkocht?"), [], "rode is rood in a Dutch question");
+  assert.equal(ORDER_SCHEMA.properties.n.default, 1);
+});
+test("a moment of a run, a mean nobody asked for, a row that says what a name is, a question about nothing (2026-12-24)", () => {
+  const sim = { id: "sim", title: "Run", rows: 4, columns: [col("time", [0, 1, 2, 3]), col("water", [10, 40, 30, 20])] }, k = { id: "k", title: "Constants", rows: 2, columns: [col("name", ["saving_rate", "growth"]), col("value", [0.2, 0.03]), col("doc", ["Share of output saved", "Growth of the population"])], records: { names: ["name", "value", "doc"], rows: [["saving_rate", 0.2, "Share of output saved"], ["growth", 0.03, "Growth of the population"]] } };
+  const at = (q, o = {}) => read({ do: "value", column: "water", ...o }, q, [sim]);
+  assert.deepEqual(at("How much water is there at the end of the run?").calc.where, [{ column: "time", is: "=", value: 3 }]);
+  assert.deepEqual(at("How much water was there at the start?", { where: [{ column: "time", is: "=", value: "0" }] }).calc.where, [{ column: "time", is: "=", value: 0 }]);
+  assert.match(at("What is the water?", { do: "mean" }).fault, /does not ask for an average/); assert.ok(at("What is the water on average?", { do: "mean" }).calc);
+  const q = "what is the share of output saved", list = orderList(q, [k]), calc = { source: "k", columns: ["value"], stats: [], group: null, where: [{ column: "name", is: "=", value: "saving_rate" }], by: "value" };
+  assert.match(orderMessages(list, q)[1].content, /a row with words of the question: name = saving_rate, value = 0.2/);
+  assert.deepEqual(guessed(list, calc, { limits: ["share", "saved"] }, q), []); assert.deepEqual(leftOver(list, calc, q), []);
+  assert.ok(vague("how much is it") && vague("What is the value?") && !vague("How much is the water?"));
+});
+test("a column with a name of one letter is named", () => {
+  const t = { id: "t", title: "Run", rows: 2, columns: [col("c", [1, 2]), col("value", [3, 4])] }, list = orderList("q", [t]);
+  assert.ok(!vague("What is the [C] at the end of the run?", list)); assert.ok(vague("What is the value?", list));
+});
+test("a limit in the words of the table is a condition", () => {
+  assert.match(read({ do: "max", limits: ["petrol"], pick: "highest" }, "What is the highest price of the gasoline ones?").fault, /limits names “petrol”, which stands in the column fuel/);
+});
+test("a total row, words the model does not have (2026-12-24)", () => {
+  const rows = [["Adelie", 152], ["Gentoo", 124], ["Chinstrap", 68], ["(total)", 344]];
+  const t = { id: "count.table", title: "Penguins per species", rows: 4, columns: [col("species", rows.map((r) => r[0])), col("count", rows.map((r) => r[1]))], records: { names: ["species", "count"], rows } };
+  const r = (q, o) => read({ do: "sum", column: "count", ...o }, q, [t]).calc;
+  assert.deepEqual([r("What is the total count?").by, r("What is the total count?").where], ["value", [{ column: "species", is: "=", value: "(total)" }]]);
+  assert.deepEqual(r("What is the average count?", { do: "mean" }).where, [{ column: "species", is: "not", value: "(total)" }]);
+  assert.equal(totalRow({ source: { records: { names: ["a", "b"], rows: [["x", 6], ["y", 1], ["z", 2], ["w", 3]] } } }, "b"), null, "a figure that happens to be the sum of the others");
+  const list = orderList("q", [t]);
+  assert.deepEqual(notInData(list, "What was the score of the final?"), ["score", "final"]);
+  assert.deepEqual(notInData(list, "How many penguins are there?"), []); assert.deepEqual(notInData(list, "how much is it"), []);
 });

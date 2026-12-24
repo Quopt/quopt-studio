@@ -17,14 +17,16 @@
 // which column, which operation, which group and filter, by the names in a list. The app
 // checks the order against the table and the question, calculates it, and writes the figures.
 // The same list, text and checks for every language model; "none" leaves the question free.
-import { rx, words as phrases } from "../locales/index.js";
+import { rx, words as phrases, language, bareForm } from "../locales/index.js";
 import { STATS } from "./calc-once.js";
 
 const text = (s) => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/_/g, " ");
 const parts = (s) => text(s).split(/[^\p{L}\p{N}.]+/u).map((w) => w.replace(/^\.+|\.+$/g, "")).filter(Boolean);
-const stem = (w) => (w.length > 4 ? w.replace(/(?:en|es|s|e|n)$/, "") : w);
+const stem = (w) => (w.length > 4 ? w.replace(/(?<=.{4})(?:ing|ed)$|(?:en|es|s|e|n)$/, "") : w);
 const same = (a, b) => a === b || (a.length > 2 && b.length > 2 && (`${a}s` === b || `${b}s` === a)) || (a.length > 2 && b.length > 2 && stem(a) === stem(b));
 const near = (a, b) => same(a, b) || (a.length > 4 && b.length > 4 && stem(a).slice(0, Math.max(4, Math.ceil(a.length * 0.7))) === stem(b).slice(0, Math.max(4, Math.ceil(a.length * 0.7))));
+// The same word with another ending, in the language of the question ("rode" for "rood").
+const bent = (question) => { const lang = language(question); return (a, b) => near(a, b) || (a.length > 2 && b.length > 2 && !!lang.inflections && bareForm(a, lang) === bareForm(b, lang)); };
 const cut = (s, n = 40) => (String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s));
 const inside = (q, name) => name.length > 0 && q.some((_, i) => i + name.length <= q.length && name.every((w, k) => same(w, q[i + k])));
 const figure = (v) => (Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(5))));
@@ -33,9 +35,9 @@ export const DO = ["none", "value", "mean", "median", "sum", "min", "max", "std"
 export const IS = ["=", "not", "<", "<=", ">", ">="];
 const SAME_IS = { "": "=", "==": "=", in: "=", "!=": "not", "<>": "not", "≠": "not", "≤": "<=", "≥": ">=" };
 export const ORDER_SCHEMA = { type: "object", properties: {
-  do: { type: "string", enum: DO }, table: { type: "integer" }, column: { type: "string" }, per: { type: "string" }, limits: { type: "array", items: { type: "string" } },
-  where: { type: "array", items: { type: "object", properties: { column: { type: "string" }, is: { type: "string", enum: IS }, value: { type: "string" } }, required: ["column", "is", "value"] } },
-  pick: { type: "string", enum: ["all", "highest", "lowest"] }, n: { type: "integer" }, or: { type: "string" },
+  do: { type: "string", enum: DO }, table: { type: "integer" }, column: { type: "string" }, per: { type: "string", default: "" }, limits: { type: "array", items: { type: "string" }, default: [] },
+  where: { type: "array", items: { type: "object", properties: { column: { type: "string" }, is: { type: "string", enum: IS }, value: { type: "string" } }, required: ["column", "is", "value"] }, default: [] },
+  pick: { type: "string", enum: ["all", "highest", "lowest"], default: "all" }, n: { type: "integer", default: 1 }, or: { type: "string", default: "" },
 }, required: ["do", "table", "column", "per", "limits", "where", "pick", "n", "or"] };
 
 // Does the question ask for a figure, or for what has one? The words stand in locales/.
@@ -62,6 +64,15 @@ export function orderList(question, sources, max = 40) {
   }
   return { tables, left: all.length - kept.size };
 }
+// The rows of a table that share the most words with the question: a name such as saving_rate often
+// stands next to a text that says what it is.
+const plainWord = (w) => w.length < 3 || /^\d/.test(w) || ["calc_filler", "calc_small", "figure_ask"].some((k) => rx(`^{${k}}$`, "iu").test(w));
+export function rowsLike(source, question, n = 3) {
+  const { names, rows } = source.records ?? {}, q = [...new Set(parts(question))].filter((w) => !plainWord(w) && !STATS.some((k) => rx(`^{stat_${k}}$`, "iu").test(w)));
+  if (!rows?.length || !q.length || !names.some((_, j) => rows.some((r) => typeof r[j] === "string" && /\s/.test(r[j])))) return [];
+  const all = rows.map((r) => { const w = r.flatMap((v) => (typeof v === "string" ? parts(v) : [])); return { r, score: q.filter((x) => w.some((y) => near(x, y))).length }; }), best = Math.max(...all.map((x) => x.score)), top = all.filter((x) => x.score === best);
+  return best >= Math.min(2, q.length) && top.length <= n ? top.map((x) => Object.fromEntries(names.map((k, j) => [k, x.r[j]]))) : [];
+}
 function describe(c, q) {
   const v = c.values ?? [];
   if (c.number) { const n = v.filter((x) => typeof x === "number"); return n.length ? `number, ${figure(n.reduce((a, b) => Math.min(a, b)))} to ${figure(n.reduce((a, b) => Math.max(a, b)))}` : "number"; }
@@ -70,7 +81,7 @@ function describe(c, q) {
 }
 export function orderMessages(list, question) {
   const q = parts(question);
-  const shown = list.tables.map((t) => `Table ${t.no}: “${cut(t.title, 70)}”${t.rows ? ` (${t.rows} rows)` : ""}\n${t.cols.map((c) => `  - ${c.name}${c.label && c.label !== c.name ? ` = ${cut(c.label, 60)}` : ""} (${describe(c, q)})`).join("\n")}`).join("\n");
+  const shown = list.tables.map((t) => `Table ${t.no}: “${cut(t.title, 70)}”${t.rows ? ` (${t.rows} rows)` : ""}\n${t.cols.map((c) => `  - ${c.name}${c.label && c.label !== c.name ? ` = ${cut(c.label, 60)}` : ""} (${describe(c, q)})`).join("\n")}${rowsLike(t.source, question).map((r) => `\n  a row with words of the question: ${Object.entries(r).filter(([, v]) => v !== null && v !== "").map(([k, v]) => `${k} = ${cut(v, 60)}`).join(", ")}`).join("")}`).join("\n");
   return [
     { role: "system", content: "You turn a question about tables into one calculation order. An app calculates it; you never calculate and never answer the question yourself. The question may use other words than the tables, or another language: think of what the words mean. Write JSON only." },
     { role: "user", content: `${shown}
@@ -100,15 +111,14 @@ export function readOrder(list, out, question, again = false) {
   const no = Number(out.table), said = list.tables.find((t) => t.no === no) ?? (list.tables.length === 1 ? list.tables[0] : null);
   const named = (n) => { const v = String(n ?? "").trim(); return /^(?:0|none|null|-)?$/i.test(v) ? null : v; };
   const inTable = (t, n) => t.cols.find((c) => c.name === n) ?? t.cols.find((c) => text(c.name).trim() === text(n).trim() || (c.label && text(c.label).trim() === text(n).trim())) ?? null;
-  const at = (n) => {
+  const at = (n, home = said) => { // first in the table of the column that is calculated
     if (!named(n)) return null;
-    const here = said && inTable(said, named(n));
-    if (here) return { table: said, column: here };
+    for (const t of new Set([home, said])) { const here = t && inTable(t, named(n)); if (here) return { table: t, column: here }; }
     const all = list.tables.map((t) => ({ table: t, column: inTable(t, named(n)) })).filter((x) => x.column);
     return all.length === 1 ? all[0] : null;
   };
-  const c = at(out.column), per = at(out.per), where = Array.isArray(out.where) ? out.where.filter((w) => w && (named(w.column) || String(w.value ?? "") !== "")) : [];
-  const conds = where.map((w) => ({ ...w, at: at(w.column) })), known = said ? `; table ${said.no} has ${said.cols.map((x) => x.name).slice(0, 25).join(", ")}` : "";
+  const c = at(out.column), per = at(out.per, c?.table ?? said), where = Array.isArray(out.where) ? out.where.filter((w) => w && (named(w.column) || String(w.value ?? "") !== "")) : [];
+  const conds = where.map((w) => ({ ...w, at: at(w.column, c?.table ?? said) })), known = said ? `; table ${said.no} has ${said.cols.map((x) => x.name).slice(0, 25).join(", ")}` : "";
   if (!c && act !== "count") return { fault: `“${out.column ?? ""}” is no column in the list${known}` };
   if (named(out.per) && !per) return { fault: `per: “${out.per}” is no column in the list${known}` };
   const bad = conds.find((w) => !w.at);
@@ -117,8 +127,12 @@ export function readOrder(list, out, question, again = false) {
   if (!table) return { fault: "say which table to count" };
   const other = [per, ...conds.map((w) => w.at)].find((x) => x && x.table !== table);
   if (other) return { fault: `${other.column.name} stands in table ${other.table.no} and not in table ${table.no}; use columns of one table` };
-  if (!["count", "different", "value"].includes(act) && !c.column.number) return { fault: `${c.column.name} holds texts; column must be the one with the numbers to calculate with${act === "row" || rankOf(out) ? `. To find which ${c.column.name} has the highest or lowest: per is ${c.column.name}, column is what to add up or average (do: sum or mean), and pick says highest or lowest` : ""}` };
+  if ((!["count", "different", "value"].includes(act) || (act === "value" && rankOf(out))) && !c.column.number) return { fault: `${c.column.name} holds texts; column must be the one with the numbers to calculate with${act === "row" || act === "max" || act === "min" || rankOf(out) ? `. To find which ${c.column.name} has the highest or lowest: per is ${c.column.name}, column is what to add up or average (do: sum or mean), and pick says highest or lowest` : ""}` };
+  if (!per && ["count", "different", "value"].includes(act) && c && !c.column.number && rx("^(?:{ask_lead}[ ,]*)*{calc_which}(?![\\p{L}\\d])", "iu").test(String(question).trim())) return { fault: `the question asks which ${c.column.name}, not how many rows there are: name in column the numbers to calculate with, in per ${c.column.name}, and say with pick highest or lowest` };
   if (per && per.column === c?.column) return { fault: "per is the same column as the one to calculate; use another column, or leave it empty" };
+  // "At the end", "at the start": the last or first moment of a table with one row per moment.
+  const says = (k) => rx(`(?<![\\p{L}\\p{N}]){${k}}(?![\\p{L}\\p{N}])`, "iu").test(question), edge = says("at_end") === says("at_start") ? null : says("at_end") ? "end" : "start";
+  const series = momentsOf(table), clock = edge && series !== c?.column ? series : null, moment = clock ? clock.values.reduce((a, b) => (edge === "end" ? Math.max(a, b) : Math.min(a, b))) : null;
   const q = parts(question), digits = parts(String(question).replace(/(?<=\d)[,](?=\d{3}(?!\d))/g, "")).filter((w) => /^\d/.test(w)).map(Number), filters = [];
   for (const w of conds) {
     const col = w.at.column, is = SAME_IS[String(w.is ?? "=").trim()] ?? String(w.is).trim(), raw = String(w.value ?? "").trim();
@@ -126,6 +140,7 @@ export function readOrder(list, out, question, again = false) {
     if (col.number) {
       const v = Number(raw.replace(/(?<=\d),(?=\d{3}\b)/g, "").match(/-?\d+(?:\.\d+)?/)?.[0] ?? NaN);
       if (!Number.isFinite(v)) return { fault: `where: the column ${col.name} holds numbers, “${cut(raw)}” is none` };
+      if (col === clock && !digits.includes(v)) continue; // the moment itself is added below
       if (!digits.some((d) => d === v || d === -v)) { // a limit nobody asked for, next to one that was asked for, is left out
         if (conds.some((x) => x !== w && x.at.column === col && digits.includes(Number(x.value)))) continue;
         return { fault: `where: the number ${raw} is not in the question` };
@@ -142,6 +157,12 @@ export function readOrder(list, out, question, again = false) {
       filters.push({ column: col.name, is, value: v });
     }
   }
+  if (clock && act === "value" && !filters.some((f) => f.column === clock.name)) filters.push({ column: clock.name, is: "=", value: moment });
+  // Every value of a column that is known in full limits nothing.
+  for (const col of table.source.columns) {
+    const all = (col.values ?? []).filter((v) => v !== null && v !== ""), mine = filters.filter((f) => f.column === col.name && f.is === "=");
+    if (!col.number && col.all !== false && all.length > 1 && all.every((v) => mine.some((f) => f.value === v))) filters.splice(0, filters.length, ...filters.filter((f) => !mine.includes(f)));
+  }
   // "Deaths per 10000" names that column, and not the column deaths.
   if (c) {
     const mine = parts(c.column.name), fuller = table.source.columns.find((x) => x !== c.column && x.number && c.column.number && parts(x.name).length > mine.length && inside(q, parts(x.name)) && mine.every((w) => parts(x.name).some((y) => same(y, w))));
@@ -157,20 +178,35 @@ export function readOrder(list, out, question, again = false) {
   }
   // Figures and names of the question that the order leaves out would give the figure of something else.
   const used = new Set(filters.map((f) => text(f.value))), groups = new Set([per?.column.name]);
+  // A row that is the total of the other rows would count everything twice.
+  const whole = c?.column.number && ["sum", "mean", "median", "max", "min", "row"].includes(act) ? totalRow(table, c.column.name) : null;
+  if (whole && !filters.some((f) => f.column === whole.column)) {
+    if (act === "sum" && !per) { act = "value"; filters.push({ column: whole.column, is: "=", value: whole.value }); }
+    else filters.push({ column: whole.column, is: "not", value: whole.value });
+  }
+  // What the other texts of the chosen row say needs no condition of its own.
+  const told = new Set(describes(table, filters).map(text));
   for (const col of table.source.columns) {
     if (groups.has(col.name) || filters.some((f) => f.column === col.name)) continue;
     if (!col.number) {
-      const v = (col.values ?? []).find((x) => typeof x === "string" && !used.has(text(x)) && (String(x).length > 2 ? inside(q, parts(x)) && !means(x, table) : inside(q, [...parts(col.name), ...parts(x)]) || (col.label && inside(q, [...parts(col.label), ...parts(x)]))));
+      const v = (col.values ?? []).find((x) => typeof x === "string" && !used.has(text(x)) && !told.has(text(x)) && (String(x).length > 2 ? inside(q, parts(x)) && !means(x, table) : inside(q, [...parts(col.name), ...parts(x)]) || (col.label && inside(q, [...parts(col.label), ...parts(x)]))));
       if (v !== undefined) return { fault: `the question names “${cut(v)}”, which stands in the column ${col.name}; use it in where` };
     } else if (isWhen(col) && c?.column !== col) {
       const y = digits.find((d) => (col.values ?? []).includes(d) && d > 31 && !filters.some((f) => f.value === d));
       if (y !== undefined) return { fault: `the question names ${y}, which stands in the column ${col.name}; use it in where` };
     }
   }
+  // A limit in the words of the table ("max_power") that no condition uses: it is the row that is meant.
+  for (const x of Array.isArray(out.limits) ? out.limits.map(String) : []) {
+    const col = !inside(q, parts(x)) && !filters.some((f) => typeof f.value === "string") && table.source.columns.find((y) => !y.number && y.name !== per?.column.name && (y.values ?? []).length > 1 && y.values.some((v) => v === x));
+    if (col) return { fault: `limits names “${cut(x)}”, which stands in the column ${col.name}; use it in where, and do is value when the question asks for that one figure` };
+  }
   const limits = (Array.isArray(out.limits) ? out.limits : []).map(String).filter((x) => !statWords(x) && parts(x).length && parts(x).length <= Math.min(5, q.length / 2) && inside(q, parts(x)));
   // Heard, and written again: the words that no condition holds are for the person to explain.
   const loose = again && limits.length > filters.length + (per ? 1 : 0) ? limits.filter((x) => !filters.some((f) => parts(f.value).some((v) => parts(x).some((y) => near(v, y)))) && !(per && parts(per.column.name).some((v) => parts(x).some((y) => near(v, y))))) : [];
   if (!again && limits.length > filters.length + (per ? 1 : 0)) return { fault: `limits names ${limits.map((x) => `“${cut(x)}”`).join(", ")}, but where has ${filters.length || "no"} condition${filters.length === 1 ? "" : "s"}; add a condition for each, or leave out of limits what limits nothing` };
+  // A mean or total nobody asked for is no answer: over the moments of a run it says nothing.
+  if (["mean", "sum"].includes(act) && series && !namesStatistic(question) && !rx("(?<![\\p{L}\\p{N}]){calc_typical}(?![\\p{L}\\p{N}])", "iu").test(question) && !(per && rankOf(out))) return { fault: `the question does not ask for ${act === "sum" ? "a total" : "an average"}; do is value for one figure as it stands in a table, with where for its row, also when another table holds it` };
   // A statistic the question names by its own word is the one to calculate.
   const asked = STATS.filter((k) => rx(`(?<![\\p{L}\\p{N}]){stat_${k}}(?![\\p{L}\\p{N}])`, "iu").test(question));
   if (asked.length === 1 && ["mean", "median", "std", "variance"].includes(asked[0]) && STATS.includes(act) && act !== asked[0] && !(c && inside(parts(c.column.name), [asked[0]]))) return { fault: `the question asks for the ${asked[0]}, not the ${act}` };
@@ -184,6 +220,19 @@ export function readOrder(list, out, question, again = false) {
   if (rank && (act === "row" || (calc.group && act !== "value"))) calc.top = { n, rank };
   const or = at(out.or);
   return { calc, loose, or: or && c && or.table === table && or.column !== c.column && or.column.number === c.column.number && !conds.some((w) => w.at === or) && or !== per ? or.column.name : null };
+}
+// A column that is called "value" or "a" is not named by that word in a question.
+const plainName = (n) => /^a$/i.test(n) || (parts(n).every((w) => w.length > 2 && rx("^{calc_filler}$", "iu").test(w)));
+// "How much is it?" names nothing: no column, no kind of row, no name.
+export const vague = (question, list = { tables: [] }) => !list.tables.some((t) => t.cols.some((c) => inside(parts(question), parts(c.name)) && !plainName(c.name))) && parts(question).every((w) => plainWord(w) || STATS.some((k) => rx(`^{stat_${k}}$`, "iu").test(w)));
+// The column with the moments of a table that has one row for each of them.
+const momentsOf = (t) => (t.rows > 2 && t.source.columns.find((x) => x.number && x.all !== false && isWhen(x) && x.values?.length === t.rows)) || null;
+// The words of a question that name something, when none of them stands in the tables, the columns or
+// what the model says about itself; empty when one does. Then no figure can be the answer.
+export function notInData(list, question) {
+  const w = [...new Set(parts(question))].filter((x) => !plainWord(x) && !STATS.some((k) => rx(`^{stat_${k}}$`, "iu").test(x)));
+  const said = new Set([list.about, ...list.tables.flatMap((t) => [t.title, t.id, ...t.source.columns.flatMap((c) => [c.name, c.label, ...(c.number ? [] : c.values ?? []).filter((v) => typeof v === "string")])])].flatMap(parts));
+  return w.some((x) => [...said].some((y) => near(x, y))) ? [] : w;
 }
 const statWords = (x) => parts(x).every((w) => STATS.some((k) => rx(`^{stat_${k}}$`, "iu").test(w)));
 const isWhen = (col) => rx("^{when_column}$", "iu").test(text(col.name)) || parts(col.name).some((w) => rx("^{when_column}$", "iu").test(w));
@@ -206,18 +255,33 @@ const plainWords = (s) => String(s ?? "").split(/[^\p{L}\p{N}]+/u).filter((w) =>
 // Words of the question that have no place in the order. One of them may say which rows count, in
 // other words than the table ("flat" for "apartment") or for something the table does not hold
 // ("red"): without it the figure would be right for another question. Found without a language model.
+// The row of a table that holds the total of all other rows, named by its text: {column, value}, or null.
+export function totalRow(t, column) {
+  const { names, rows } = t.source.records ?? {}, j = names?.indexOf(column) ?? -1, k = names?.findIndex((n, i) => i !== j && rows.every((r) => typeof r[i] === "string") && new Set(rows.map((r) => r[i])).size === rows.length) ?? -1;
+  if (j < 0 || k < 0 || rows.length < 4 || !rows.every((r) => typeof r[j] === "number" && r[j] >= 0)) return null;
+  const sum = rows.reduce((a, r) => a + r[j], 0), hit = rows.filter((r) => r[j] > 0 && rx("(?<![\\p{L}\\p{N}]){total_row}(?![\\p{L}\\p{N}])", "iu").test(r[k]) && Math.abs(2 * r[j] - sum) <= 1e-9 * sum);
+  return hit.length === 1 ? { column: names[k], value: hit[0][k] } : null;
+}
+// What the other texts of a row say about it, when a condition names one row or a few.
+function describes(t, where) {
+  const { names, rows } = t.source.records ?? {}, mine = where.filter((f) => typeof f.value === "string" && f.is === "=" && names?.includes(f.column));
+  const hit = mine.length ? rows.filter((r) => mine.every((f) => r[names.indexOf(f.column)] === f.value)) : [];
+  return hit.length && hit.length <= 3 ? hit.flatMap((r) => r.filter((v) => typeof v === "string")) : [];
+}
 export function leftOver(list, calc, question) {
   question = String(question).replace(rx("(?<![\\p{L}\\p{N}]){calc_per}\\s+[\\p{L}]+", "giu"), " "); // "per month" says how it is counted
   if (calc.where.some((f) => typeof f.value === "number")) question = question.replace(rx("[\\p{L}]+(?=\\s+{calc_than}\\s+[\\d])", "giu"), " "); // "older than 60" is in the filter already
   const t = list.tables.find((x) => x.id === calc.source), nums = calc.where.map((f) => f.value).filter((v) => typeof v === "number");
-  const known = [t.title, t.id, ...t.source.columns.flatMap((c) => [c.name, c.label]), ...calc.where.map((f) => f.value),
+  const moments = momentsOf(t), at = moments && calc.where.some((f) => f.column === moments.name && f.is === "=");
+  const known = [t.title, t.id, ...describes(t, calc.where), ...t.source.columns.flatMap((c) => [c.name, c.label]), ...calc.where.map((f) => f.value),
     // what the whole model is about, when this table has no kinds of rows that such a word could choose
     ...(kindsLeft(t, calc).length ? [] : [plainWords(list.about)])].flatMap(parts);
-  const plain = [rx("^{calc_filler}$", "iu"), rx("^{calc_small}$", "iu"), rx("^{figure_ask}$", "iu"), ...STATS.map((k) => rx(`^{stat_${k}}$`, "iu"))];
+  const alike = bent(question), plain = [rx("^{calc_filler}$", "iu"), rx("^{calc_small}$", "iu"), rx("^{figure_ask}$", "iu"), ...STATS.map((k) => rx(`^{stat_${k}}$`, "iu"))];
+  if (at) plain.push(rx("^{at_end}$", "iu"), rx("^{at_start}$", "iu"));
   if (calc.top || calc.by === "max" || calc.by === "min") plain.push(rx("^{calc_most}$", "iu"));
   return [...new Set(parts(String(question).replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")))].filter((w) => (/^\d/.test(w)
     ? !nums.some((v) => Math.abs(v) === Number(w)) && !(calc.top && calc.top.n === Number(w)) && !known.includes(w)
-    : w.length > 2 && !plain.some((re) => re.test(w)) && !known.some((k) => k.length > 2 && near(k, w)))).slice(0, 8);
+    : w.length > 2 && !plain.some((re) => re.test(w)) && !known.some((k) => k.length > 2 && alike(k, w)))).slice(0, 8);
 }
 // The columns that sort the rows into kinds: a name that every row has for itself is none.
 const kindColumns = (t) => t.source.columns.filter((c) => !c.number && c.all !== false && c.values?.length > 1 && c.values.length <= 40 && !(t.rows && c.values.filter((v) => v !== null && v !== "").length >= t.rows));
@@ -271,7 +335,7 @@ export function readWords(calc, words, choices, out, question = "") {
     heard.add(word);
     if (m.role === "rows" && choices.length) all.push(word);
     if (m.role === "limit") { unknown.push(word); continue; }
-    if (!hit || calc.columns.includes(hit.column) || [...calc.where, ...add].some((f) => f.column === hit.column && f.value === hit.value)) continue;
+    if (!hit || calc.columns.includes(hit.column) || (calc.top && calc.group === hit.column) || [...calc.where, ...add].some((f) => f.column === hit.column && f.value === hit.value)) continue;
     // Another kind than the one the question names would widen the rows.
     if (calc.where.some((f) => f.column === hit.column)) { if (!not(word)) unknown.push(word); } else add.push(hit), from.push({ word, filter: hit });
   }
@@ -286,8 +350,10 @@ export const sameMessages = (word, value) => [
 ];
 // Text values of the order that do not stand in the question, with the words of the question they may come from.
 export function guessed(list, calc, out, question) {
-  const q = parts(question), t = list.tables.find((x) => x.id === calc.source), limits = (Array.isArray(out?.limits) ? out.limits : []).map(String).filter((x) => parts(x).length && inside(q, parts(x)));
-  return calc.where.filter((f) => typeof f.value === "string" && !parts(f.value).some((v) => q.some((w) => near(v, w)))).map((filter) => {
+  const near = bent(question), q = parts(question), t = list.tables.find((x) => x.id === calc.source), limits = (Array.isArray(out?.limits) ? out.limits : []).map(String).filter((x) => parts(x).length && inside(q, parts(x)));
+  // A name next to a text with words of the question ("saving_rate: share of output saved") is no guess.
+  const told = (f) => { const d = describes(t, [f]).flatMap(parts); return q.filter((w) => !plainWord(w) && d.some((v) => near(v, w))).length >= 2; };
+  return calc.where.filter((f) => typeof f.value === "string" && !parts(f.value).some((v) => q.some((w) => near(v, w))) && !told(f)).map((filter) => {
     const free = limits.filter((x) => !calc.where.some((f) => f !== filter && parts(f.value).some((v) => parts(x).some((w) => near(v, w)))));
     const word = free.length ? free.join(" ") : leftOver(list, { ...calc, where: calc.where.filter((f) => f !== filter) }, question).join(" ");
     return { word, filter };
@@ -297,6 +363,32 @@ export function guessed(list, calc, out, question) {
 export function baseless(list, calc, guesses) {
   return guesses.filter((x) => !leftOver(list, { ...calc, where: calc.where.filter((f) => f !== x.filter), top: calc.top ?? { n: 1, rank: "highest" } }, x.word).length).map((x) => x.filter);
 }
+// "How many books were borrowed?" may count the rows, or add up a column that says how many a row
+// stands for. The columns that can: whole numbers from 0 that are no year or number of a row.
+export function amounts(list, calc) {
+  if (calc.by !== "count") return [];
+  const t = list.tables.find((x) => x.id === calc.source);
+  return t.source.columns.filter((c) => { const v = (c.values ?? []).filter((x) => x !== null); return c.number && !isWhen(c) && !rx("^{id_column}$", "iu").test(text(c.name)) && v.length > 1 && v.every((x) => Number.isInteger(x) && x >= 0) && !calc.where.some((f) => f.column === c.name); }).slice(0, 6);
+}
+const ROWS = "rows";
+export const OTHER = "none of these";
+export const amountSchema = (cols) => ({ type: "object", properties: { count: { type: "string", enum: [ROWS, ...cols.map((c) => c.name), OTHER] } }, required: ["count"] });
+export function amountMessages(list, calc, cols, question) {
+  const t = list.tables.find((x) => x.id === calc.source);
+  return [
+    { role: "system", content: "You say how an app must count what a question asks for. Write JSON only." },
+    { role: "user", content: `Table “${cut(t.title, 70)}”${t.rows ? ` (${t.rows} rows)` : ""}\n${t.cols.map((c) => `  - ${c.name}${c.label && c.label !== c.name ? ` = ${cut(c.label, 60)}` : ""} (${describe(c, parts(question))})`).join("\n")}
+
+The person asks: ${String(question).trim()}
+
+What gives the number that is asked for?
+- ${ROWS}: count the rows, when each row is one of the things that are counted
+${cols.map((c) => `- ${c.name}: add up this column, when it holds how many of those things each row stands for`).join("\n")}
+- ${OTHER}
+Write {"count": …}.` },
+  ];
+}
+export const amountOf = (cols, out) => cols.find((c) => c.name === out?.count) ?? null;
 // What the person can choose from when a word fits nothing: the kinds of rows there are, and all rows.
 // maybe: what the words may mean; then only the kinds of those columns, these first.
 export function rowChoices(list, calc, maybe = []) {
@@ -315,7 +407,7 @@ export function doubles(list, calc, or, question) {
   const q = parts(question), t = list.tables.find((x) => x.id === calc.source), me = t.source.columns.find((c) => c.name === calc.columns[0]);
   const w = (c) => [...new Set([...parts(c.name), ...parts(c.label ?? "")])], asked = (x) => x.length > 2 && q.some((y) => near(x, y));
   if ([me.name, me.label].some((x) => x && parts(x).length > 1 && inside(q, parts(x)))) return []; // named in full
-  const shared = w(me).filter(asked), full = parts(me.name).every((x) => asked(x) || x.length < 3), out = [];
+  const shared = w(me).filter(asked), full = parts(me.name).every((x) => asked(x) || x.length < 3 || (x.length > 3 && q.some((y) => y.startsWith(x)))), out = [];
   for (const c of t.source.columns) {
     if (c === me || c.number !== me.number || calc.group === c.name || calc.where?.some((f) => f.column === c.name)) continue;
     const both = shared.filter((x) => parts(c.name).some((y) => same(x, y)));

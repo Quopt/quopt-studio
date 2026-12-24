@@ -14,8 +14,8 @@
 // The assistant in the workspace (ROADMAP 7g, ADR-0015/0017 carried over from
 // the retired question page). It turns a question into an analysis pipeline
 // and, from size S, explains the computed result in words. The language model
-// only writes a short JSON form; the modules compute every number, and every
-// number in an explanation is checked against the result (ADR-0012).
+// only writes a short JSON form; the modules compute every number, and a number
+// in an explanation that is not in the result is not shown (number-check.js, ADR-0012).
 //
 // Size (XS..L) belongs to this computer, not to the model (owner, 2026-12-20).
 // The model loads on the first question that needs it, not
@@ -31,8 +31,11 @@ import { gpuMemoryError } from "../llm/size-gate.js";
 import { GpuTry } from "../llm/gpu-try.js";
 import { pruneWeights, firstLoad } from "../llm/weights-cache.js";
 import * as P from "../llm/workflow-prompt.js";
+import { fixedAnswer } from "../locales/index.js";
+import { asksFigure } from "./calc-order.js";
 import { digitsIn, TokenCounter, fitMessages, promptLimit, historyLimit, ANSWER_RESERVE, digest } from "../llm/context-budget.js";
-import { runAgent, resultNumbers } from "./agent.js";
+import { runAgent } from "./agent.js";
+import { knownFacts, onlyKnown, onlyLinks, urlsIn, madeUp } from "./number-check.js";
 
 export const TIER = { XS: 1, S: 2, M: 3, L: 4 };
 // Typical seconds to prepare a size for a dataset (compile the answer format,
@@ -186,12 +189,8 @@ export function whyPipeline(pipeline, defs, target, year, question, extra = {}) 
     description: question ? `From the question: ${question.trim()}` : "", steps };
 }
 
-// Numbers that may appear in the story: every number in the computed chain.
-export function chainNumbers(lines) {
-  const out = [];
-  for (const l of lines) for (const m of String(l).matchAll(/\d[\d,]*(\.\d+)?/g)) out.push(Number(m[0].replace(/,/g, "")));
-  return out.filter(Number.isFinite);
-}
+// Said to the language model when its text has numbers that are nowhere in the facts: one more try.
+export const NOT_KNOWN = (bad, lang) => `These numbers in your answer are not in the facts, or belong to something else there: ${bad.slice(0, 8).join(", ")}. Write the whole answer again in ${lang}, in the same form. Use only numbers that stand in the facts, next to the name or year they belong to; leave out what the facts do not say, and compute nothing. If the facts do not hold the figure that was asked for, say so.`;
 
 // Dutch names for the variables in the lines, from the model's aliases
 // (assistant.aliases: word -> code): the first word per code whose title
@@ -303,6 +302,9 @@ export const hasWords = (t) => /[\p{L}\p{N}]/u.test(String(t ?? ""));
 // session that part (WebAssembly) aborts. Until the model loads again, in a new Worker, every
 // answer in a fixed format then fails: M started no build recipes any more (regression test, 2026-12-24).
 export const grammarStopped = (e) => /GrammarMatcherInitError[^]*Aborted\(/.test(`${e?.name ?? ""} ${e?.message ?? e}`);
+
+// Failures that end a question, whatever the model was doing.
+const STOPS = ["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"];
 
 export class Assistant {
   // engine / gpuCheck: a fake language model for the page tests.
@@ -684,13 +686,41 @@ export class Assistant {
     }
     let kind = a.kind;
     if (!simulation && !basis && P.WHY.test(question) && kind !== "not_answerable") kind = "not_answerable"; // a table shows how, not why
-    const bad = P.checkNumbers(`${a.before} ${a.after}`, t, [...P.workflowNumbers(wf), ...(basis ? chainNumbers([question, ...[].concat(ds?.notes ?? [])]) : [])]);
-    this.log(bad.length ? "WARN" : "INFO", `explanation (${kind}) in ${out.seconds.toFixed(1)} s${bad.length ? `; numbers not in the result: ${bad.join(", ")}` : ""}`);
-    return { kind, before: a.before, after: a.after, bad, hasNumbers: /\d/.test(`${a.before} ${a.after}`), ...(basis ? { basis } : {}), ...(refused ? { refused } : {}) };
+    // Only the rows the model read count as known: in thousands of rows nearly every number occurs somewhere.
+    const shown = Object.fromEntries(Object.entries(t).map(([k, x]) => [k, { ...x, rows: x.rows.slice(0, 40) }]));
+    const facts = knownFacts({ tables: shown, texts: [title, ds?.title, ...[].concat(ds?.notes ?? [])], question, numbers: P.workflowNumbers(wf) });
+    const known = await this.#known([a.before, a.after], facts, async (bad) => {
+      const b = P.parseAnswer((await this.#complete([...msgs, { role: "assistant", content: out.text }, { role: "user", content: NOT_KNOWN(bad, P.answerLanguage(question)) }], null, { onText: (x) => onText(P.parseAnswer(x).before) })).text);
+      return [b.before, b.after];
+    }, facts.urls);
+    let [before, after] = known.parts;
+    if (!hasWords(before)) [before, after] = [after, ""];
+    const hasNumbers = /\d/.test(`${before} ${after}`);
+    this.log(known.first.length ? "WARN" : "INFO", `explanation (${kind}) in ${out.seconds.toFixed(1)} s${known.said}`);
+    // Nothing is left, or not the figure that was asked for: the app says that it is not sure.
+    if (!hasWords(before) || (known.left.length && !hasNumbers && asksFigure(question))) return { kind: "none", unsure: true, text: fixedAnswer("not_sure", question), left_out: known.left };
+    return { kind, before, after, bad: [], hasNumbers, ...(known.left.length ? { left_out: known.left } : {}), ...(basis ? { basis } : {}), ...(refused ? { refused } : {}) };
   }
 
-  // Tell the computed why-chain as a short story (S and up); every number is
-  // checked against the chain.
+  // The number check on what the language model wrote (number-check.js), the same for every size
+  // and every route: with a number that is not known it writes once more (again: bad -> parts),
+  // and then the sentences that still have one are left out. Links the app does not know go too.
+  // -> {parts, left: numbers left out, first: those of the first try, said: for the log}
+  async #known(parts, facts, again = null, urls = []) {
+    const look = (ps) => ps.map((p) => onlyKnown(p, facts)), bad = (rs) => [...new Set(rs.flatMap((r) => r.bad))];
+    let r = look(parts);
+    const first = bad(r);
+    if (first.length && again) {
+      this.log("INFO", `numbers not in the facts: ${first.join(", ")}; the language model writes it once more`);
+      const next = await again(first).catch((e) => { if (STOPS.includes(e?.cause)) throw e; this.log("WARN", `no second answer: ${String(e?.message ?? e).split("\n")[0]}`); return null; });
+      if (next?.some(hasWords)) { const r2 = look(next); if (bad(r2).length <= first.length) r = r2; }
+    }
+    const left = bad(r), links = r.map((x) => onlyLinks(x.text, urls ?? [])), gone = links.flatMap((x) => x.removed);
+    return { parts: links.map((x) => x.text), left, first, said: `${first.length ? `; numbers not in the facts: ${first.join(", ")}` : ""}${left.length ? `; left out with their sentence: ${left.join(", ")}` : first.length ? "; the second answer has none" : ""}${gone.length ? `; links that no source gave, taken out: ${gone.join(", ")}` : ""}` };
+  }
+
+  // Tell the computed why-chain as a short story (S and up); a number that is not in the
+  // chain is not shown.
   async why(question, lines, { size, aliases = {}, loopNames = {}, labels = [], onText = () => {} } = {}) {
     await this.ensure(size);
     const msgs = whyMessages(question, lines, aliases, loopNames, labels);
@@ -703,15 +733,20 @@ export class Assistant {
       text = clean(out.text) || text;
     }
     if (!hasWords(text)) throw new Error("empty answer");
-    const bad = P.checkNumbers(text, {}, chainNumbers(lines));
-    this.log(bad.length ? "WARN" : "INFO", `why-explanation in ${out.seconds.toFixed(1)} s${bad.length ? `; numbers not in the chain: ${bad.join(", ")}` : ""}`);
-    return { kind: "why", before: text, after: "", bad, hasNumbers: /\d/.test(text) };
+    const known = await this.#known([text], knownFacts({ texts: lines, question }), async (bad) => [clean((await this.#complete([...msgs, { role: "assistant", content: text }, { role: "user", content: NOT_KNOWN(bad, P.answerLanguage(question)) }], null, { onText, task: "story" })).text)]);
+    this.log(known.first.length ? "WARN" : "INFO", `why-explanation in ${out.seconds.toFixed(1)} s${known.said}`);
+    return this.#story(known, question);
+  }
+
+  #story(known, question) {
+    const text = known.parts[0], left = known.left.length ? { left_out: known.left } : {};
+    return hasWords(text) ? { kind: "why", before: text, after: "", bad: [], hasNumbers: /\d/.test(text), ...left } : { kind: "none", unsure: true, text: fixedAnswer("not_sure", question), ...left };
   }
 
   // From size M: the language model investigates with the explain step's tools
   // (at most MAX_TOOL_STEPS), then answers. runTool(params) -> lines runs one
-  // tool in a Worker. Every number in the answer is checked against the chain
-  // and the tool results; loop names it suggests are offered to the user.
+  // tool in a Worker. A number that is not in the chain or a tool result is not
+  // shown; loop names it suggests are offered to the user.
   async investigate(question, chain, { size, labels = [], aliases = {}, loopNames = {}, runTool, onStatus = () => {}, onText = () => {} } = {}) {
     await this.ensure(size);
     const schema = toolSchema();
@@ -719,7 +754,7 @@ export class Assistant {
     const msgs = toolMessages(question, chain, aliases, loopNames, labels);
     const steps = [];
     const seen = [...chain];
-    let retried = false;
+    let retried = false, warned = false;
     for (let i = 0; i <= MAX_TOOL_STEPS; i++) {
       if (i === MAX_TOOL_STEPS) msgs.push({ role: "user", content: 'No more steps. Write your answer now: {"step":"answer",...}.' });
       // Older tool results shrink to one line; the latest stays whole (context budget, rule 4).
@@ -739,11 +774,18 @@ export class Assistant {
           i -= 1;
           continue;
         }
-        const bad = P.checkNumbers(text, {}, chainNumbers(seen));
+        const facts = knownFacts({ texts: seen, question }), bad = onlyKnown(text, facts).bad;
+        if (bad.length && !warned) { // once more, with what is wrong; it may look something up first
+          warned = true;
+          msgs.push({ role: "user", content: `${NOT_KNOWN(bad, P.answerLanguage(question))} Write {"step":"answer",...}.` });
+          i -= 1;
+          continue;
+        }
+        const known = await this.#known([text], facts);
         const names = (call.loop_names ?? []).filter((x) => x?.loop && x?.name && seen.some((l) => l.includes(String(x.loop).trim())))
           .map((x) => ({ loop: String(x.loop).trim(), name: String(x.name).trim().slice(0, 60) }));
-        this.log(bad.length ? "WARN" : "INFO", `why-investigation: ${steps.length} tool step(s)${bad.length ? `; numbers not in the results: ${bad.join(", ")}` : ""}`);
-        return { kind: "why", before: text, after: "", bad, hasNumbers: /\d/.test(text), steps, loopNames: names };
+        this.log(warned ? "WARN" : "INFO", `why-investigation: ${steps.length} tool step(s)${known.said}`);
+        return { ...this.#story(known, question), steps, loopNames: names };
       }
       const variable = resolveVariable(call.variable, labels, aliases);
       const tool = WHY_TOOLS.includes(call.step) ? call.step : null;
@@ -768,18 +810,22 @@ export class Assistant {
   // language model chooses tools of the intent registry, the app runs them
   // (runTool, which asks the person before a change), the model answers.
   // tools: the registry entries the loop may offer ({name, description, parameters, changes}).
-  // Every number in the answer is checked against the tool results.
+  // A number in the answer that no tool result, no fact on screen and not the question holds is
+  // not shown; the model hears of it once and may look it up. urls: the pages the web tools gave.
   async agent(question, { size, tools, card = "", recent = "", prefer = [], asksChange = false, hasChanged, runTool, onStatus = () => {}, onStep = () => {}, onText = () => {} } = {}) {
     await this.ensure(size);
-    const lang = P.answerLanguage(question);
+    const lang = P.answerLanguage(question), facts = (seen) => knownFacts({ texts: [...seen, card, recent], question });
     const r = await runAgent({
       question, lang, card, recent, prefer, asksChange, hasChanged, tools, runTool, onStatus, onStep,
+      unknown: (text, seen) => onlyKnown(text, facts(seen)).bad, madeUp: (name, args, changes, seen) => madeUp(name, args, { changes, facts: facts(seen) }),
       counter: this.counter(), context: this.contextTokens,
       complete: (msgs, schema, opts) => this.#complete(msgs, schema, { ...opts, onText }),
     });
-    const bad = r.asked ? [] : P.checkNumbers(r.text, {}, [...resultNumbers(r.seen), ...resultNumbers([card, recent, question])]);
-    this.log(bad.length ? "WARN" : "INFO", `tool loop: ${r.steps.length} tool call(s) (${r.steps.map((x) => x.tool).join(", ") || "none"})${bad.length ? `; numbers not in the results: ${bad.join(", ")}` : ""}`);
-    return { kind: "agent", before: r.text, after: "", bad, hasNumbers: /\d/.test(r.text), steps: r.steps, asked: r.asked ?? null, chosen: r.chosen, grammar: r.grammar, changed: !!r.changed, refused: !!r.refused };
+    const known = await this.#known([r.text], facts(r.seen), null, urlsIn([...r.seen, question])), text = known.parts[0], hasNumbers = /\d/.test(text);
+    const asked = r.asked ? { ...r.asked, question: text, options: r.asked.options.filter((x) => !onlyKnown(x, facts(r.seen)).bad.length) } : null;
+    const unsure = !hasWords(text) || (known.left.length > 0 && !hasNumbers && !r.asked && asksFigure(question));
+    this.log(known.first.length ? "WARN" : "INFO", `tool loop: ${r.steps.length} tool call(s) (${r.steps.map((x) => x.tool).join(", ") || "none"})${r.warned?.length ? `; told that these numbers are not in the results: ${r.warned.join(", ")}` : ""}${known.said}`);
+    return { kind: "agent", before: unsure ? "" : text, after: "", bad: [], hasNumbers, ...(known.left.length ? { left_out: known.left } : {}), ...(unsure ? { unsure } : {}), steps: r.steps, asked, chosen: r.chosen, grammar: r.grammar, changed: !!r.changed, refused: !!r.refused };
   }
 
   // Load a size and prepare it for one dataset now, before any question (a
@@ -808,6 +854,8 @@ export class Assistant {
       const parsed = P.parseModelOutput(out.text);
       const qs = parsed.error ? null : parsed.workflow?.questions;
       if (!Array.isArray(qs) || qs.length !== events.length) return null;
+      const facts = knownFacts({ texts: events.map((e) => `${e.quantity} ${e.year}`) });
+      if (qs.some((q) => onlyKnown(q, facts).bad.length)) return null; // another year than the app found
       return qs.map((q) => String(q).trim()).every((q) => q.length >= 8 && q.length <= 140 && q.endsWith("?")) ? qs.map((q) => String(q).trim()) : null;
     } finally { clearTimeout(timer); }
   }
@@ -818,7 +866,8 @@ export class Assistant {
   async json(msgs, schema, { size, task = "form" } = {}) {
     await this.ensure(size);
     const out = await this.#complete(msgs, schema, { task });
-    const parsed = P.parseModelOutput(out.text);
+    const parsed = P.parseModelOutput(out.text), misfit = /^The answer cannot be used: (.*)\.$/s.exec(out.text)?.[1]; // the engine's own words (litert-engine.js)
+    if (misfit) throw Object.assign(new Error(`the assistant's answer did not have the form that was asked for: ${misfit}`), { cause: "misfit", why: misfit });
     if (parsed.error) throw new Error(`the assistant's answer was not valid JSON (${parsed.error}); use the form`);
     return parsed.workflow;
   }

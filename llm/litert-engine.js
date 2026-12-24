@@ -20,7 +20,7 @@
 // the tool loop was not valid at first (Gemma 4 12B, 2026-12-24). So every JSON answer is checked
 // here. One that is not valid is asked once more, and what is then still not valid comes back as a
 // sentence without JSON: every caller takes that as "no answer", never as a change to make.
-import { schemaTools, callText, jsonInText, isToolChoice, misfit } from "./litert-schema.js";
+import { schemaTools, callText, jsonInText, isToolChoice, misfit, filled } from "./litert-schema.js";
 
 const PLAIN = "Write only the JSON object, nothing else."; // as agent.js asks without a grammar
 
@@ -54,7 +54,7 @@ export async function createLiteRTEngine(worker, { lib, model, maxNumTokens, onP
     const asText = () => chat(messages.map((m, i) => (i === messages.length - 1 ? { ...m, content: `${m.content}\n\n${PLAIN}` } : m)), null);
     // The JSON of an answer, or why there is none.
     const read = (r) => {
-      const call = tools && callText(tools, r.toolCalls), text = call ?? jsonInText(r.text);
+      const call = tools && callText(tools, r.toolCalls), raw = call ?? jsonInText(r.text), text = raw === null || choice ? raw : JSON.stringify(filled(schema, JSON.parse(raw)));
       const bad = text === null ? "it is not one JSON object" : choice ? null : misfit(schema, JSON.parse(text));
       return { text, bad, way: call ? "tool" : "text" };
     };

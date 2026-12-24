@@ -15,7 +15,7 @@
 // The LiteRT-LM adapter without a GPU or a model: the schemas of the app as tools and back, and
 // the engine against a Worker that answers by script. Run: node app/llm/tests/litert.test.mjs
 import assert from "node:assert/strict";
-import { schemaTools, callText, jsonInText, toLiteRT, misfit } from "../litert-schema.js";
+import { schemaTools, callText, jsonInText, toLiteRT, misfit, filled } from "../litert-schema.js";
 import { createLiteRTEngine, errorOf } from "../litert-engine.js";
 import { checkWebGPU, LanguageModel } from "../llm-client.js";
 import { callSchema, chooseSchema } from "../../workspace/agent.js";
@@ -100,6 +100,13 @@ for (const [why, first] of [["not one of the choices", { call: { recipe: "made u
   assert.equal(c.length, 1); assert.equal(c[0].tools, null); assert.equal(r.text, '{"v":{"a":1}}'); }
 { const { e } = await make((m, re) => re({ error: { message: "GPU device was lost" } })); // any other error is not hidden
   await assert.rejects(async () => collect(await e.chat.completions.create(req({ response_format: rf }))), /device was lost/); }
+// A missing or unusable part gets the default of its schema; without a default it stays wrong.
+{
+  const s = { type: "object", properties: { do: { type: "string" }, pick: { type: "string", enum: ["all", "highest"], default: "all" }, n: { type: "integer", default: 1 } }, required: ["do", "pick", "n"] };
+  assert.deepEqual(filled(s, { do: "sum", pick: null }), { do: "sum", pick: "all", n: 1 });
+  assert.deepEqual(filled(s, { do: "sum", pick: "highest", n: 3 }), { do: "sum", pick: "highest", n: 3 });
+  assert.equal(misfit(s, filled(s, { n: 1 })), "do is missing"); assert.ok(!("default" in toLiteRT(s).properties.n));
+}
 // X or null, and what misfit() sees.
 const orNull = { type: "object", properties: { row: { anyOf: [{ type: "string", enum: ["a"] }, { type: "null" }] } }, required: ["row"] };
 assert.deepEqual(round(orNull, { name: "write_json", arguments: { row: "null" } }), { row: null });

@@ -22,7 +22,7 @@ const store = {};
 globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
 globalThis.addEventListener = () => {};
 
-const { modelForSize, usesTools, promptDatasets, toModelPipeline, route, answerFormat, explainTables, Assistant, whyTarget, whyYear, whyPipeline, chainNumbers, whyMessages, WHY_RE, resolveVariable, toolSchema, toolMessages, glossary, sentenceCount } = await import("../assistant.js");
+const { modelForSize, usesTools, promptDatasets, toModelPipeline, route, answerFormat, explainTables, Assistant, whyTarget, whyYear, whyPipeline, whyMessages, WHY_RE, resolveVariable, toolSchema, toolMessages, glossary, sentenceCount } = await import("../assistant.js");
 const { canonicalLoop } = await import("../loops.js");
 const { modelDatasets } = await import("../model-file.js");
 
@@ -141,7 +141,8 @@ assert.equal(calls.length, n);
 const tables = { "stats.table": { schema: [{ name: "regio_naam" }, { name: "mean" }], rows: [["Utrecht", 65.1], ["Groningen", 48.4]], num_rows: 2 } };
 const ex = await a.explain("Welke provincie verdient het meest?", inc, "t", tables, out.workflow, { size: "S" });
 assert.equal(ex.kind, "with_numbers");
-assert.deepEqual(ex.bad, ["99.9"]);
+assert.deepEqual(ex.left_out, ["99.9"]);
+assert.ok(ex.before.includes("65.1") && !`${ex.before} ${ex.after}`.includes("99.9"), "a number that is not in the table is not shown");
 assert.ok(calls.includes("load gemma-4-E4B-it-litert-lm"), "size S loads Gemma 4 E4B");
 
 // a why-question about a simulation run (a chart of the clinic DES model) is
@@ -185,7 +186,6 @@ assert.ok(calls.includes("load gemma-4-E4B-it-litert-lm"), "size S loads Gemma 4
   assert.equal(why.inputs.labels, "variables.data");
   assert.ok(!wf.steps.some((s) => s.module === "viz.chart" || s.module === "sim.world3_solve"), "no charts, no second solver run");
   assert.equal(whyPipeline({ steps: [] }, defs, { name: "x", title: "x" }, null, q), null, "a model without an explainable solver");
-  assert.deepEqual(chainNumbers(["7.06 billion, 1,841 -> 1,344 (+27%)"]), [7.06, 1841, 1344, 27]);
   assert.ok(whyMessages(q, ["a", "b"])[1].content.includes("Computed chain:\na\nb"));
 }
 // tools from size M (7k): the model asks, the app computes, numbers checked
@@ -206,6 +206,7 @@ assert.ok(calls.includes("load gemma-4-E4B-it-litert-lm"), "size S loads Gemma 4
     JSON.stringify({ step: "answer", text: "De bevolking groeit.", loop_names: [] }),
     JSON.stringify({ step: "answer", text: "De gezinsgrootte-lus remt de groei af: haar aandeel is 15%. Iets met 77.7. De bevolking piekt rond 2027. Daarna daalt ze.", loop_names: [{ loop, name: "gezinsgrootte" }, { loop: "x -> y -> x", name: "verzonnen" }] }),
   ];
+  answers.push(answers.at(-1)); // told of 77.7, it writes the same again
   const fake = { loaded: true, modelId: "Qwen3-8B-q4f16_1-MLC", isWarm: () => true, async load() {}, async unload() {},
     async complete() { return { text: answers.shift(), seconds: 0.1, finishReason: "stop" }; } };
   const a = new Assistant({ engine: fake, gpuCheck: async () => ({ ok: true, f16: true }) });
@@ -217,10 +218,11 @@ assert.ok(calls.includes("load gemma-4-E4B-it-litert-lm"), "size S loads Gemma 4
     size: "M", labels, runTool: async (p) => { asked.push(p); return [`Feedback loops through Population [persons], 2000-2040 (141 found; share = ...):`, `- ${loop}: balancing, share 15%`]; } });
   assert.deepEqual(asked, [{ tool: "loops", target: "pop", from: 2000, to: 2040, loop: null }]);
   assert.equal(r.steps.length, 1);
-  assert.deepEqual(schemas, [false, true, true], "no answer before the first tool step");
-  assert.deepEqual(r.bad, ["77.7"], "a number that is in no result is flagged");
+  assert.deepEqual(schemas, [false, true, true, true], "no answer before the first tool step");
+  assert.deepEqual(r.left_out, ["77.7"]);
+  assert.ok(!r.before.includes("77.7") && r.before.includes("15%"), "a number that is in no result is not shown, the rest is");
   assert.deepEqual(r.loopNames, [{ loop, name: "gezinsgrootte" }], "only loops that a result showed get a name");
-  assert.ok(seenMsgs.at(-1).includes("four to six sentences"), "a story of one sentence is sent back once");
+  assert.ok(seenMsgs.at(-2).includes("four to six sentences"), "a story of one sentence is sent back once");
   assert.ok(r.before.startsWith("De gezinsgrootte-lus"));
 }
 // the story rules (ADR-0028): Dutch names, loops, 4-6 sentences

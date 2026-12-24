@@ -30,7 +30,8 @@ import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
 import { questionKind } from "./question-kind.js";
 import { STATS, calculation, asksStatistic, asksToCalculate, aggregateParams, figuresOf, figureColumn } from "./calc-once.js";
-import { ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
+import { knownFacts, traceNumbers } from "./number-check.js";
+import { OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
 import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
@@ -843,9 +844,9 @@ function modelFacts() {
   const kinds = [...new Set(steps.map((x) => findDef(S.defs, x.module, x.version)?.title || x.module))];
   const text = `“${m.title || "This model"}”${notes.length ? `: ${notes.slice(0, 2).join(" ")}` : "."}`;
   const more = [
-    ds.length ? `Data: ${ds.join("; ")}.` : "It has no data of its own.",
+    ds.length ? `Data: ${ds.length} data source(s): ${ds.join("; ")}.` : "It has no data of its own.",
     `Pipeline: ${steps.length} step(s), with ${kinds.join(", ")}.`,
-    scen.length ? `Scenarios: ${scen.join("; ")}.` : "No scenarios besides the base.",
+    scen.length ? `${scen.length} scenario(s): ${scen.join("; ")}.` : "No scenarios besides the base.",
     ...notes.slice(2, 5),
   ];
   return { text, notes: more, tables: { pipeline: pipelineTable("model") } };
@@ -1336,6 +1337,9 @@ const ANSWER_HEAD = (a) => (a.kind === "why"
   : `Answer ${KIND_TEXT[a.kind] ?? ""}, written by the language model from the computed result`);
 const OBJ_ICON = { step: "⇣", dataset: "▤", chart: "📈", log: "≡", error: "⚠", pipeline: "⇊", run: "▶", scenarios: "⇄", sources: "🌐", dominance: "⟳", runbook: "☰", notebook: "▣", model: "◇", result: "★" };
 const objChip = (c) => (c.object ? `<a class="objchip" data-goto="${c.n}" title="Go to ${esc(c.object.label)}">${OBJ_ICON[c.object.type] ?? "✦"} ${esc(c.object.label)}</a>` : "");
+// While the language model writes, only how far it is: its text is shown after the number check.
+const writing = (x) => (x ? `The language model is writing… ${x.length} characters` : "The language model is writing…");
+const LEFT_OUT = "A sentence was left out here: a number in it is not in the data or a result.";
 const TERMS = termMatcher(PACKS); // clickable terms in answers (A11)
 // A tool call's arguments as one short line (the tool loop's steps).
 const argLine = (args) => Object.entries(args ?? {}).map(([k, v]) => `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`).join(" ").slice(0, 160);
@@ -1345,9 +1349,11 @@ function askCellHTML(c, compactView) {
   const a = c.answer;
   const short = a?.before ? `${a.before}${a.after ? `\n\n${a.after}` : ""}` : c.text ?? "";
   const check = a?.bad?.length ? `<div class="small warn">⚠ Not in the result or the pipeline: ${esc(a.bad.join(", "))}. Treat these numbers as unreliable.</div>`
-    : a?.hasNumbers ? `<div class="small muted">Every number in this text is in the result or the pipeline.</div>` : "";
+    : a?.left_out?.length && a.before ? `<div class="small muted leftout">${LEFT_OUT}</div>`
+    : a?.hasNumbers ? `<div class="small muted">Every number in this text is in the data, a result, a source or your question.</div>` : "";
+  const sources = (c.sources ?? []).filter((x) => /^https:\/\//.test(x.url));
   const more = [];
-  if (a && c.text) more.push(`<p class="small">${esc(c.text)}</p>`);
+  if (a?.before && c.text) more.push(`<p class="small">${esc(c.text)}</p>`);
   if (c.chain) more.push(`<details class="chain"><summary class="small">Causes computed from the model's equations (${c.chain.length} lines)</summary><pre>${esc(c.chain.join("\n"))}</pre></details>`);
   if (a?.steps?.length) more.push(`<details class="chain"><summary class="small">${a.steps.length} step(s) the language model took; the model computed each result</summary><pre>${esc(a.steps.map((s) => `▸ ${stepToolName(s)} ${s.args ? argLine(s.args) : s.variable ?? ""}${s.from ? ` ${s.from}` : ""}${s.to ? `–${s.to}` : ""}${s.loop ? ` (${s.loop})` : ""}\n${(s.lines ?? []).join("\n")}`).join("\n\n"))}</pre></details>`);
   if (c.loopsNamed?.length) more.push(`<div class="small muted">Named ${c.loopsNamed.length} feedback loop(s): ${c.loopsNamed.map((x) => `“${esc(x)}”`).join(", ")}. Rename them on the <a href="#model">Model</a> page.</div>`);
@@ -1358,7 +1364,8 @@ function askCellHTML(c, compactView) {
   return `<div class="askq">${objChip(c)}<i>${esc(c.question)}</i></div>
     ${c.status ? `<div class="cstatus small muted"><span class="spin"></span><span class="st">${esc(c.status)}</span></div>` : ""}
     ${c.lead ? `<div class="ans plain"><p>${terms(c.lead)}</p></div>` : ""}
-    ${a ? `<div class="ans"><div class="small muted">${esc(ANSWER_HEAD(a))}</div>${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}${check}</div>` : short ? `<div class="ans plain">${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}</div>` : ""}
+    ${a?.before ? `<div class="ans"><div class="small muted">${esc(ANSWER_HEAD(a))}</div>${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}${check}</div>` : short ? `<div class="ans plain">${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}</div>` : ""}
+    ${sources.length ? `<div class="small websources">Sources: ${sources.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a> (${esc(x.name)})`).join("; ")}</div>` : ""}
     ${!a && c.chain ? `<pre class="chainshort">${esc(c.chain.slice(0, 6).join("\n"))}</pre>` : ""}
     ${list("errs", c.errors)}${result}${showChart}
     ${c.calc && !S.readOnly ? `<button class="small" data-addcalc="${c.n}" title="Add this calculation to the model pipeline as a step">+ Add as a step</button>` : ""}
@@ -1513,7 +1520,7 @@ async function askWhy(q, c, plan, obj = null) {
   c.text = `The model computed which inputs changed ${plan.target.title} most (analysis “${plan.pipeline.title}”; every number is in the pipeline of this answer).${compared.length ? ` What the chart shows: ${[shown.text, ...compared].join(" ")}` : ""}`;
   const size = modelForSize(S.size).size;
   if (!modelHere() || TIER[size] < 2) { c.notes = ["From size S the language model also tells these causes as a short story; from M it can also look at feedback loops itself."]; return; }
-  const onText = (x) => cellStatus(c, x ? `${x.slice(-160)}` : "The language model is writing…");
+  const onText = (x) => cellStatus(c, writing(x));
   const glossary = { aliases: S.model.assistant?.aliases ?? {}, labels: plan.labels };
   c.answer = await smallerOnNoRoom(c, async (sz) => {
     if (TIER[modelForSize(sz).size] >= 3) {
@@ -1531,6 +1538,7 @@ async function askWhy(q, c, plan, obj = null) {
     cellStatus(c, "The language model is telling the story…");
     return assistant.why(q, c.chain, { size: sz, aliases: glossary.aliases, labels: plan.labels, loopNames: S.model.assistant?.loop_names ?? {}, onText });
   });
+  if (c.answer?.kind === "none") { c.answer = null; c.notes = [...(c.notes ?? []), "The story of the language model is not shown: it had numbers that are not in the computed causes."]; }
 }
 
 // The latest result and the source it read, for "explain this".
@@ -1707,7 +1715,7 @@ function orderSources() {
     const e = S.model.data?.[t.id]?.embedded, res = t.id.includes(".") ? S.results.model?.tables?.[t.id] : null, rows = e?.rows ?? res?.rows ?? null;
     const known = rows ? null : S.datasets.find((x) => x.name === t.id)?.columns, n = e ? e.rows.length : res?.num_rows ?? S.datasets.find((x) => x.name === t.id)?.rows ?? null;
     const names = rows ? (e ? e.columns.map((x) => (typeof x === "string" ? x : x.name)) : res.schema.map((f) => f.name)) : null;
-    return { ...t, rows: n, columns: t.columns.flatMap((c) => {
+    return { ...t, rows: n, ...(rows && rows.length <= MANY ? { records: { names, rows } } : {}), columns: t.columns.flatMap((c) => {
       const k = known?.find((x) => x.name === c.name), j = names?.indexOf(c.name) ?? -1;
       const values = rows ? [...new Set(rows.slice(0, MANY).map((r) => r[j]))] : k?.values ?? (typeof k?.min === "number" ? [k.min, k.max] : []);
       const same = rows ? `${c.name}|${rows.length}|${rows[0]?.[j]}|${rows.at(-1)?.[j]}` : null; // the same column in the data and in a result of it
@@ -1854,7 +1862,7 @@ async function askWhich(c, q) {
   const i = a ? chosen(q, a.choices) : -1;
   if (i < 0) return false;
   const f = a.filters?.[i]; // a choice of rows; the last one is all rows
-  const r = await runOrder(c, a.filters ? { ...a.calc, where: [...a.calc.where, ...(f ? [f] : [])] } : { ...a.calc, columns: [a.choices[i]] }, a.q).catch((e) => ({ fault: String(e?.message ?? e).split("\n")[0] }));
+  const r = await runOrder(c, a.calcs ? a.calcs[i] : a.filters ? { ...a.calc, where: [...a.calc.where, ...(f ? [f] : [])] } : { ...a.calc, columns: [a.choices[i]] }, a.q).catch((e) => ({ fault: String(e?.message ?? e).split("\n")[0] }));
   if (r.fault) c.text = r.fault;
   return true;
 }
@@ -1878,11 +1886,14 @@ async function unplaced(list, calc, loose, q, size) {
   log("INFO", "assistant", `calculation words: ${(out.words ?? []).map((x) => `${x.word}: ${x.means}`).join(", ")} → ${r.add.length ? `also ${filterText(r.add)}` : "no condition added"}${r.unknown.length ? `; not in the table: ${r.unknown.join(", ")}` : ""} (${Math.round(performance.now() - t0)} ms)`);
   return r;
 }
+const notFound = (q, words) => fixedAnswer("not_in_data", q).replace("{words}", words.map((x) => `“${x}”`).join(", "));
 async function askOrder(c, q) {
   if (!modelHere() || new URLSearchParams(location.search).get("order") === "0" || !asksFigure(q)) return false;
   for (const d of S.datasets.filter((x) => !x.columns?.length)) await profileSource(d).catch((e) => log("WARN", "data", `Could not read the columns of '${d.name}': ${e.message}`));
   const list = orderList(q, orderSources());
   if (!list.tables.length) return false;
+  // The steps, scenarios and data sources of the model are no rows of a table, unless a table has them by that word.
+  if (rx("\\b{own_parts}\\b").test(q) && !list.tables.some((t) => rx("\\b{own_parts}\\b").test([t.title, ...t.cols.map((x) => `${x.name} ${x.label ?? ""}`)].join(" ").replace(/_/g, " ")))) return false;
   list.about = [S.model.title, S.model.description].filter((x) => typeof x === "string").join(" ");
   const msgs = orderMessages(list, q), size = S.size;
   const askRows = (calc, words, maybe = []) => {
@@ -1902,7 +1913,7 @@ async function askOrder(c, q) {
       if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e;
       log("WARN", "assistant", `no calculation order: ${String(e?.message ?? e).split("\n")[0].slice(0, 160)}`);
       if (go > 1) return false;
-      msgs[1] = { ...msgs[1], content: `${msgs[1].content}\n\nWrite the JSON order and no other text.` };
+      msgs[1] = { ...msgs[1], content: `${msgs[1].content}\n\nWrite the JSON order and no other text.${e?.cause === "misfit" ? ` An earlier answer could not be used: ${e.why}.` : ""}` };
       continue;
     }
     const r = readOrder(list, out, q, heard !== null && heard === JSON.stringify(out?.limits ?? null));
@@ -1917,6 +1928,10 @@ async function askOrder(c, q) {
     if (r.calc && one && !["value", "row", "count", "different"].includes(r.calc.by) && !namesStatistic(q)) { log("INFO", "assistant", "the question asks for one figure, not for a statistic; it goes on as usual"); return false; }
     if (r.calc?.by === "value") one = true;
     let fault = r.fault;
+    if (r.calc && vague(q, list) && (r.calc.by !== "count" || list.tables.length > 1) && list.tables.flatMap((t) => t.cols.filter((x) => x.number)).length > 1) { // which figure? the person says it
+      c.text = fixedAnswer("calc_vague", q).replace("{columns}", [...new Set(list.tables.flatMap((t) => t.cols.filter((x) => x.number).map((x) => x.name)))].slice(0, 12).join(", "));
+      return true;
+    }
     if (r.calc) {
       const choices = doubles(list, r.calc, r.or, q);
       if (choices.length) {
@@ -1935,6 +1950,20 @@ async function askOrder(c, q) {
       for (const x of [...rest.from, ...guesses.filter((g) => !drop.includes(g.filter))]) if (!await meansSame(x.word, x.filter.value, size)) { maybe.push(x.filter); doubt.push(x.word); }
       if (maybe.length) return askRows({ ...r.calc, where: [...r.calc.where, ...rest.add].filter((f) => !maybe.includes(f)) }, doubt, maybe);
       r.calc.where.push(...rest.add);
+      // Rows, or what a column adds up to? A second look; when the two differ the person says it.
+      const cols = amounts(list, r.calc);
+      if (cols.length) {
+        const says = await assistant.json(amountMessages(list, r.calc, cols, q), amountSchema(cols), { size }).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; return null; }), col = amountOf(cols, says);
+        log("INFO", "assistant", `calculation order: count the rows, or add up a column (${cols.map((x) => x.name).join(", ")}): ${says?.count ?? "no answer"}`);
+        const gone = says?.count === OTHER ? notInData(list, q) : [];
+        if (gone.length) { c.text = notFound(q, gone); return true; }
+        if (col) {
+          const choices = [fixedAnswer("calc_total_of", q).replace("{column}", col.name), fixedAnswer("calc_count_rows", q)];
+          c.text = `${fixedAnswer("calc_mean_which", q)}\n\n${choices.map((x, i) => `${i + 1}. ${x}`).join("\n")}`;
+          c.calcAsk = { calc: r.calc, calcs: [{ ...r.calc, columns: [col.name], stats: ["sum"], by: "sum" }, r.calc], choices, q };
+          return true;
+        }
+      }
       const did = await runOrder(c, r.calc, q).catch((e) => ({ fault: String(e?.message ?? e).split("\n")[0] }));
       if (did.ok) {
         if (rest.unclear.length) c.notes = [...(c.notes ?? []), fixedAnswer("calc_unused", q).replace("{words}", rest.unclear.map((x) => `“${x}”`).join(", "))];
@@ -1989,7 +2018,15 @@ async function askAgent(c, q) {
   }
   S.agentQuestion = null;
   clearTries();
-  if (!a?.before?.trim()) return false;
+  // Asked on the internet and nothing came back: the app says so, and the language model does not
+  // answer from memory. Results of other tools do count.
+  const web = (a?.steps ?? []).filter((x) => META[x.tool]?.category === "Web search" && META[x.tool].kind === "L" && x.tool !== "list_web_sources");
+  if (web.length && !S.webSources.length && !a.asked && !a.changed && !a.steps.some((x) => !x.error && !web.includes(x))) {
+    const failed = web.findLast((x) => x.error);
+    Object.assign(c, { answer: { ...a, before: "", after: "" }, text: fixedAnswer(!webOn() ? "web_off" : failed ? "web_failed" : "web_nothing", q), notes: failed ? [failed.error] : [] });
+    return true;
+  }
+  if (!a?.unsure && !a?.before?.trim()) return false;
   if (change && !a.changed && !a.asked) {
     // The language model said "the title has been changed" while no tool changed anything (size M,
     // 2026-12-23). The app knows: such an answer is not shown, and any other one starts with the fact.
@@ -2001,13 +2038,20 @@ async function askAgent(c, q) {
     }
     c.lead = fixedAnswer("nothing_changed", q);
   }
+  if (a.unsure) { // its figure was in no result: what the tools gave stands under Details
+    const done = a.changed ? a.steps.findLast((x) => !x.error && META[x.tool]?.kind === "W") : null;
+    Object.assign(c, { answer: a, text: done ? String(done.lines?.join(" ") ?? "").slice(0, 300) : fixedAnswer("not_sure", q), ...(S.webSources.length ? { sources: webFound() } : {}) });
+    return true;
+  }
   c.answer = a;
   if (a.asked) c.notes = ["The assistant asks you something back: answer it in the command bar."];
   if (noBuild && !a.asked) c.tip = fixedAnswer("to_build", q);
   // what came from outside is marked, with its sources
-  if (S.webUsed) c.notes = [...(c.notes ?? []), `🌐 This answer used the web${S.webSources.length ? `: ${S.webSources.length} result(s)` : ""}. Check what comes from outside.`, ...S.webSources.slice(0, 8)];
+  if (S.webUsed) c.notes = [...(c.notes ?? []), `🌐 This answer used the web${S.webSources.length ? `: ${S.webSources.length} result(s)` : ""}. Check what comes from outside.`];
+  if (S.webSources.length) c.sources = webFound();
   return true;
 }
+const webFound = () => S.webSources.filter((x, i, all) => all.findIndex((y) => y.url === x.url) === i).slice(0, 8);
 // Why the language model could not be used, in words for a person; null: only the log says it.
 // The errors the app makes itself carry a cause or a plain sentence; any other is the engine's own text.
 const plainReason = (e) => (e?.cause === "gpu_memory" ? "it does not fit in this computer's GPU memory" : ["too_long", "storage", "other_tab", "gpu_blocked", "stalled", "reloaded"].includes(e?.cause) || /^No language model in this browser/.test(e?.message ?? "") ? String(e.message).split("\n")[0] : null);
@@ -2023,7 +2067,7 @@ async function askTables(c, q, title, facts, { simulation = false } = {}) {
   let a;
   try {
     a = await smallerOnNoRoom(c, (size) => assistant.explain(q, { title, notes: [facts.text, ...(facts.notes ?? [])] }, title, tables, { steps: [] },
-      { size, simulation, basis: facts.basis ?? null, onText: (x) => cellStatus(c, x ? `${x.slice(-160)}` : "The language model is writing…") }));
+      { size, simulation, basis: facts.basis ?? null, onText: (x) => cellStatus(c, writing(x)) }));
   } catch (e) {
     // The computed facts are the answer; a language model that cannot load or answer only loses the wording.
     const msg = String(e?.message ?? e).split("\n")[0];
@@ -2032,7 +2076,7 @@ async function askTables(c, q, title, facts, { simulation = false } = {}) {
     if (assistant.llm.broken) await assistant.unload().catch(() => {});
     return;
   }
-  if (a.kind === "none") { c.text = facts.text; return; }
+  if (a.kind === "none") { c.text = facts.text || a.text; if (a.unsure && facts.text) c.notes = ["The language model's own words are not shown: they had a number that is not in these figures.", ...c.notes]; return; }
   if (a.refused) { c.text = facts.text; c.notes = ["The language model gave no answer from these figures, so this is the app's own answer.", ...c.notes]; return; }
   c.answer = a; c.text = facts.text;
 }
@@ -2415,7 +2459,7 @@ async function askDataset(c, q, d, obj) {
   };
   cellStatus(c, "The language model is reading the statistics and the first rows…");
   c.answer = await assistant.explain(q, { title: d.title, notes: d.description ? [d.description] : [] }, `${d.title}: column statistics and the first rows`, tables, { steps: [] },
-    { size: S.size, onText: (x) => cellStatus(c, x ? `${x.slice(-160)}` : "The language model is writing…") });
+    { size: S.size, onText: (x) => cellStatus(c, writing(x)) });
   if (c.answer?.kind === "none") { c.text = c.answer.text; c.answer = null; return; }
   c.text = `Answered from the column statistics and the first ${e ? Math.min(30, e.rows.length) : 0} rows of ${d.title} (${fmt.format(d.rows ?? 0)} rows in all).`;
 }
@@ -2849,6 +2893,7 @@ async function ask(q, obj = null) {
     }
     let datasets = promptDatasets(S.model, S.datasets, sourceStep);
     if (obj?.type === "dataset") datasets = datasets.filter((d) => d.id === obj.id || d.name === obj.name);
+    if (!obj && rx("\\b{own_parts}\\b").test(q) && asksFigure(q)) { await askTables(c, q, "What this model has", modelFacts()); return; } // how many scenarios, data sources
     // No source the assistant can read (embedded tables), but the model ran: a
     // free question is about its result, so answer from that (A6b benchmark).
     if (!obj && !datasets.length && S.results.model && !S.results.model.errors) { await askTables(c, q, "The main result of the model", resultFacts(), { simulation: isSimulation() }); return; }
@@ -2856,7 +2901,8 @@ async function ask(q, obj = null) {
     const last = lastResult();
     if (obj?.type !== "dataset" && routeQuestion(about, datasets, !!last).kind === "explain") {
       cellStatus(c, "Explaining the latest result…");
-      c.answer = await assistant.explain(about, last.ds, last.wf.title ?? "", last.reply.tables, last.wf, { size: S.size, onText: (x) => cellStatus(c, x ? `${x.slice(-160)}` : "The language model is writing…") });
+      c.answer = await assistant.explain(about, last.ds, last.wf.title ?? "", last.reply.tables, last.wf, { size: S.size, onText: (x) => cellStatus(c, writing(x)) });
+      if (c.answer?.kind === "none") { c.text = c.answer.text; c.answer = null; }
       return;
     }
     // Tables in the model itself, which this route does not read: say so, not that there are no data.
@@ -2885,7 +2931,8 @@ async function ask(q, obj = null) {
     const size = modelForSize(S.size).size;
     if (!out.fixed && TIER[size] >= 2) {
       cellStatus(c, "Explaining the result…");
-      c.answer = await assistant.explain(q, out.ds, out.workflow.title ?? "", reply.tables, out.workflow, { size: S.size, onText: (x) => cellStatus(c, x ? `${x.slice(-160)}` : "The language model is writing…") });
+      c.answer = await assistant.explain(q, out.ds, out.workflow.title ?? "", reply.tables, out.workflow, { size: S.size, onText: (x) => cellStatus(c, writing(x)) });
+      if (c.answer?.kind === "none") c.answer = null; // the computed table is the answer
     }
   } catch (err) {
     let e = err;
@@ -3408,7 +3455,7 @@ function workspaceCard() {
 }
 // Short text of the latest answers, for follow-up questions ("and for 2020?").
 function recentAnswers(n = 2) {
-  return S.cells.filter((c) => c.kind === "ask" && !c.status).slice(0, n)
+  return S.cells.filter((c) => c.kind === "ask" && !c.status && !c.answer?.bad?.length).slice(0, n)
     .map((c) => `[${c.n}] ${c.question}${c.object ? ` (about ${c.object.type} ${c.object.label ?? ""})` : ""} → ${String(cellPlain(c)).split("\n")[0].slice(0, 160)}`).join("\n");
 }
 const scenarioCell = () => S.cells.find((x) => x.kind === "run" && x.scenarios?.length);
@@ -3632,6 +3679,17 @@ const AGENT_HANDLERS = {
     const calc = S.lastCalc ?? cell?.calc;
     if (!calc) return { text: "Nothing was calculated yet." };
     return { table: calc.source, columns: calc.columns, calculated: calc.by ?? calc.stats.join(", "), group_by: calc.group ?? null, only: filterText(calc.where ?? []) || "all rows", ...(calc.top ? { pick: `${calc.top.rank}, ${calc.top.n}` } : {}), question: cell?.calc === calc ? cell.question : undefined };
+  },
+  check_numbers: ({ text = null, cell = null } = {}) => {
+    const c = cell === null ? null : S.cells.find((x) => x.n === Number(cell));
+    if (cell !== null && !c) throw new Error(`no cell ${cell} in the notebook`);
+    const said = String(text ?? [c?.answer?.before, c?.answer?.after, c?.text].filter(Boolean).join("\n"));
+    if (!said.trim()) throw new Error("give the text to check, or the number of a notebook cell");
+    const stored = Object.entries(S.model.data ?? {}).filter(([, d]) => d?.embedded?.rows).map(([k, d]) => [k, d.embedded]);
+    const tables = Object.fromEntries([...stored, ...["model", "analysis"].flatMap((k) => Object.entries(S.results[k]?.tables ?? {})), ...Object.entries(c?.tables ?? {}).map(([k, t]) => [`cell ${c.n}: ${k}`, t])]);
+    const r = traceNumbers(said, knownFacts({ tables, texts: [...(c?.chain ?? []), ...(c?.answer?.steps ?? []).flatMap((x) => x.lines ?? []), ...(c?.notes ?? [])], question: c?.question ?? "" }));
+    const other = r.bad.filter((x) => !r.misplaced.some((m) => m.raw === x)), left = c?.answer?.left_out ?? [];
+    return { numbers: r.numbers, not_found: other, other_row: r.misplaced, left_out: left, text: `${r.numbers} number(s) checked against the data and the results.${other.length ? ` Not found: ${other.join(", ")}.` : ""}${r.misplaced.length ? ` Found, but not for the row the sentence names: ${r.misplaced.map((m) => `${m.raw} (${m.row})`).join(", ")}.` : ""}${!r.bad.length && r.numbers ? " All were found; that does not say that each is the figure that was asked for." : ""}${left.length ? ` Left out of this answer, because they were in no result: ${left.join(", ")}.` : ""}` };
   },
   calculate_once: async ({ columns, statistics, group_by = null, table = null, where = [], pick = null, n = 1 } = {}) => {
     const cols = [columns ?? []].flat().map(String), stats = [statistics ?? ["mean", "std"]].flat().map((x) => String(x).toLowerCase()).map((x) => ({ average: "mean", stdev: "std", sd: "std", "standard deviation": "std", total: "sum", minimum: "min", maximum: "max", var: "variance", number: "count", rows: "count" })[x] ?? x);
@@ -4068,7 +4126,7 @@ async function webFetch(url, name, { missing } = {}) {
 }
 // Every web result an answer used, for the answer's sources (askAgent).
 function webNote(r, name) {
-  for (const x of r.results) (S.webSources ??= []).push(`${x.title}${x.date ? ` (${x.date})` : ""}, ${name}: ${x.url}`);
+  for (const x of r.results) (S.webSources ??= []).push({ title: `${x.title}${x.date ? ` (${x.date})` : ""}`, name, url: x.url });
   return r;
 }
 // Run a tool of the registry as the language model would: changes keep the
@@ -9536,7 +9594,7 @@ boot().finally(endStart); // also when the browser is not supported or the start
 // drive the assistant through this, as a person would through the command bar:
 // a command runs as a command, anything else is a question, optionally about an
 // object (the same objects the ✦ buttons pass). Answers are what the notebook shows.
-const cellPlain = (c) => (!c ? "" : [c.answer?.before, c.answer?.after, c.text, ...(c.notes ?? []), ...(c.warnings ?? [])].filter(Boolean).join("\n"));
+const cellPlain = (c) => (!c ? "" : [c.answer?.before, c.answer?.after, c.text, ...(c.sources ?? []).map((x) => `Source: ${x.title}, ${x.name}: ${x.url}`), ...(c.notes ?? []), ...(c.warnings ?? [])].filter(Boolean).join("\n"));
 const QS_API = window.QuoptStudio = {
   ready: () => !!S.model && !S.booting && !!S.started && !!S.defs?.length,
   // The slash commands, as tools of the assistant (AI-first): their names and
@@ -9605,7 +9663,7 @@ const QS_API = window.QuoptStudio = {
     const fresh = c && c.n > top ? c : null;
     // llm: whether the language model wrote the answer, and the numbers in it
     // that the result does not hold (the app's own check), for the benchmark.
-    const llm = fresh?.answer?.before ? { used: true, text: [fresh.answer.before, fresh.answer.after].filter(Boolean).join("\n"), bad: fresh.answer.bad ?? [], model: assistant.modelId } : { used: false };
+    const llm = fresh?.answer?.before ? { used: true, text: [fresh.answer.before, fresh.answer.after].filter(Boolean).join("\n"), bad: fresh.answer.bad ?? [], left_out: fresh.answer.left_out ?? [], model: assistant.modelId } : { used: false };
     return { command: !!cmd, text: fresh ? cellPlain(fresh) : "", log: S.log.slice(0, Math.max(0, S.log.length - before)).map((l) => `${l.level} ${l.source}: ${l.msg}`), llm };
   },
   // An object of objects() by a scenario's description: "model", {step}, {dataset: i}, {log}.

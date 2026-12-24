@@ -81,6 +81,7 @@ export function toMarkdown(cells, meta = {}) {
       if (c.answer.bad?.length) out.push(`⚠ Not in the result or the pipeline: ${c.answer.bad.join(", ")}.`, "");
     }
     if (c.text) out.push(String(c.text), "");
+    if (c.sources?.length) out.push(`Sources: ${webSources(c).map((x) => `[${x.title}](${x.url}) (${x.name})`).join("; ")}`, "");
     if (c.chain?.length) out.push("```", ...c.chain, "```", "");
     for (const s of c.answer?.steps ?? []) out.push(`*Step: ${stepToolName(s)} ${s.variable ?? ""}*`, "", "```", ...(s.lines ?? []), "```", "");
     if (c.errors) { out.push(...c.errors.map((e) => `- ❌ ${e}`), ""); continue; }
@@ -96,6 +97,9 @@ export function toMarkdown(cells, meta = {}) {
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n") + "\n";
 }
+
+// The pages on the internet an answer used.
+function webSources(c) { return c.sources.filter((x) => /^https:\/\//.test(x.url)); }
 
 // ------------------------------------------------------------ HTML
 const COLORS = ["#2457c5", "#c2410c", "#2e9d5b", "#8a5cd1", "#b4231f", "#0e7490", "#a16207", "#be185d", "#4d7c0f"];
@@ -144,6 +148,7 @@ export function toHTML(cells, meta = {}) {
     if (c.question) parts.push(`<p class="q">✦ ${esc(c.question)}</p>`);
     if (c.answer?.before) parts.push(`<div class="a"><p class="m">Answer ${esc(KIND[c.answer.kind] ?? "")}, written by the language model</p><p>${esc(c.answer.before)}${c.answer.after ? ` ${esc(c.answer.after)}` : ""}</p>${c.answer.bad?.length ? `<p class="w">⚠ Not in the result or the pipeline: ${esc(c.answer.bad.join(", "))}.</p>` : ""}</div>`);
     if (c.text) parts.push(`<p>${esc(c.text)}</p>`);
+    if (c.sources?.length) parts.push(`<p class="m">Sources: ${webSources(c).map((x) => `<a href="${esc(x.url)}">${esc(x.title)}</a> (${esc(x.name)})`).join("; ")}</p>`);
     if (c.chain?.length) parts.push(`<details><summary>Causes computed from the model's equations</summary><pre>${esc(c.chain.join("\n"))}</pre></details>`);
     for (const s of c.answer?.steps ?? []) parts.push(`<details><summary>Step: ${esc(stepToolName(s))} ${esc(s.variable ?? "")}</summary><pre>${esc((s.lines ?? []).join("\n"))}</pre></details>`);
     if (c.errors) { parts.push(`<ul class="e">${c.errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>`); return `<section>${parts.join("")}</section>`; }

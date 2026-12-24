@@ -68,6 +68,7 @@ export const AGENT_INTENTS = [
   { id: "read_question_kind", kind: "tool", description: "How the app takes a typed question while the model has data and no pipeline yet: plain (answered, nothing is built), calculate (a statistic of a column) or build (a build recipe may be chosen), and why", params: { question: S }, required: ["question"] },
   { id: "calculate_once", kind: "tool", description: "Calculate statistics of columns once, also per group and for part of the rows (where), without changing the model; value reads the figure as it stands; pick: the highest or lowest n groups, or with value the rows", params: { columns: { type: "array", items: S }, statistics: { type: "array", items: { enum: ["mean", "median", "std", "variance", "sum", "min", "max", "count", "different", "value"] } }, group_by: S, table: S, where: { type: "array", items: { type: "object", properties: { column: S, is: { enum: ["=", "not", "<", "<=", ">", ">="] }, value: {} } } }, pick: { enum: ["highest", "lowest"] }, n: I }, required: ["columns", "statistics"] },
   { id: "read_calculated", kind: "tool", description: "What the app calculated last, or which column it asked about: table, column, operation, group and filter", params: {}, required: [] },
+  { id: "check_numbers", kind: "tool", description: "Check whether the numbers in a text, or in the answer of notebook cell n, stand in the data or in a result; names those that do not, and those left out of that answer", params: { text: S, cell: I }, required: [] },
   { id: "add_calculation", changes: true, kind: "tool", description: "Add the last calculation (or that of notebook cell n) to the pipeline as a step", params: { cell: I }, required: [] },
   { id: "ask_analysis", kind: "tool", description: "Make and run an analysis of one data source from a question in words (the question form); returns the result table", params: { question: S, dataset: S }, required: ["question"] },
   { id: "run_scenario", kind: "tool", description: "Run the model with its scenarios and compare one scenario with the base", params: { name: S }, required: ["name"] },
@@ -182,7 +183,7 @@ export const META = {
   compute: tool("Runs and results", "R"), compare_scenarios: tool("Runs and results", "R"), why_chain: tool("Runs and results", "R"),
   why_causes: tool("Runs and results", "R"), why_loops: tool("Runs and results", "R"), why_loop_score: tool("Runs and results", "R"),
   why_compare: tool("Runs and results", "R"), why_dominance: tool("Runs and results", "R"), explain_contribution: tool("Runs and results", "R"),
-  explain_prediction: tool("Runs and results", "R"), explain_spread: tool("Runs and results", "R"), ask_analysis: tool("Data and sources", "R"), calculate_once: tool("Data and sources", "R"), read_calculated: tool("Data and sources", "L"), add_calculation: tool("Pipeline and steps", "W"), read_question_kind: tool("App and help", "R"),
+  explain_prediction: tool("Runs and results", "R"), explain_spread: tool("Runs and results", "R"), ask_analysis: tool("Data and sources", "R"), calculate_once: tool("Data and sources", "R"), read_calculated: tool("Data and sources", "L"), check_numbers: tool("Data and sources", "L"), add_calculation: tool("Pipeline and steps", "W"), read_question_kind: tool("App and help", "R"),
   run_scenario: tool("Runs and results", "R"),
   remove_step: tool("Pipeline and steps", "W"), move_step: tool("Pipeline and steps", "W"), connect_step: tool("Pipeline and steps", "W"),
   rename_step: tool("Pipeline and steps", "W"), build_pipeline: tool("Pipeline and steps", "W", { sizes: ["L"] }),
@@ -210,7 +211,7 @@ const PART = { story: ["read_story", "edit_story_block", "delete_story_block", "
 const STORED = ["read_stored_data", "check_new_data"]; // only where a table is stored with its source
 // Tools that can only fail otherwise: made for data without a pipeline, for a model with something to calculate, after a calculation.
 const hasData = (m) => Object.keys(m?.data ?? {}).length > 0, hasSteps = (m) => !!m?.pipeline?.steps?.length;
-const NEEDS = { read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated, read_calculated: (m, now) => !!now?.calculated };
+const NEEDS = { read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), check_numbers: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated, read_calculated: (m, now) => !!now?.calculated };
 export const loopFits = (id, model, now = {}) => (!NEEDS[id] || NEEDS[id](model, now)) && (!STORED.includes(id) || Object.values(model?.data ?? {}).some((d) => d?.refresh)) && Object.entries(PART).every(([k, ids]) => !ids.includes(id) || (k === "time" ? !!model?.notebook?.time : Array.isArray(model?.notebook?.[k]) && model.notebook[k].length > 0));
 
 // Whether a size may use an intent in the tool loop.

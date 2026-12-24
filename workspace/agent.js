@@ -192,11 +192,13 @@ export function checkArgs(t, args) {
 //   tools: [{name, description, parameters, changes, examples}] the loop may offer,
 //   complete(msgs, schema, {task}) -> {text, usage?}; throws {cause:"grammar"} when the JSON grammar breaks,
 //   runTool(name, args) -> any JSON value (a refused change throws {cause:"refused"}),
-//   counter (TokenCounter), context (tokens), maxSteps, onStatus(text), onStep(step).
+//   counter (TokenCounter), context (tokens), maxSteps, onStatus(text), onStep(step),
+//   unknown(text, seen) -> the numbers of an answer that nothing holds (number-check.js),
+//   madeUp(name, args, changes, seen) -> the numbers of a call that come from nowhere.
 // Returns {kind: "agent", text, steps: [{tool, args, lines, error?}], seen: [text], asked?: {question, options}, chosen: [names]}.
 export async function runAgent(ctx) {
   const { question, lang = "English", card = "", recent = "", prefer = [], tools, complete, runTool, counter = new TokenCounter(), context = 4096, maxSteps = MAX_STEPS,
-    onStatus = () => {}, onStep = () => {}, asksChange = false, hasChanged = () => false } = ctx;
+    onStatus = () => {}, onStep = () => {}, asksChange = false, hasChanged = () => false, unknown = () => [], madeUp = () => [] } = ctx;
   const byName = new Map(tools.map((t) => [t.name, t]));
   const best = prefer.filter((n) => byName.has(n)); // the tools the app is sure the request needs (step-hints.js)
   const ranked = rankTools(question, tools);
@@ -224,7 +226,7 @@ export async function runAgent(ctx) {
   // 2. Call.
   const steps = [], seen = [];
   const msgs = callMessages({ question, lang, card, recent, chosen, maxSteps });
-  let calls = 0, invalid = 0, closed = false, changed = false, told = false, refused = false;
+  let calls = 0, invalid = 0, closed = false, changed = false, told = false, refused = false, warned = null;
   for (let turn = 0; turn < maxSteps + 4; turn++) {
     if (calls >= maxSteps && !closed && (closed = true)) msgs.push({ role: "user", content: 'No more tool calls. Write your answer now: {"tool":"answer","text":...}.' });
     // Older tool results shrink to one line: the latest stays whole.
@@ -249,7 +251,14 @@ export async function runAgent(ctx) {
         msgs.push({ role: "user", content: "Nothing has been changed yet: no tool that changes the model has run. Call the tool that makes this change now (more_tools gives other tools), or answer that it was not done and why." });
         continue;
       }
-      return { kind: "agent", text, changed, refused, steps, seen, chosen: chosen.map((t) => t.name), grammar };
+      // Numbers that no result holds: once more, and it may still look them up.
+      const loose = warned ? [] : unknown(text, seen);
+      if (loose.length) {
+        warned = loose;
+        msgs.push({ role: "user", content: `These numbers in your answer are in no tool result, or belong to something else there: ${loose.slice(0, 8).join(", ")}. ${calls < maxSteps ? "Call the tool that gives the right figure, or answer" : "Answer"} again with only numbers from the results, next to the name or year they belong to. If the results do not hold the figure that was asked for, say so.` });
+        continue;
+      }
+      return { kind: "agent", text, changed, refused, steps, seen, ...(warned ? { warned } : {}), chosen: chosen.map((t) => t.name), grammar };
     }
     if (call.tool === "ask_user") {
       const q = String(call.question ?? "").trim();
@@ -269,7 +278,8 @@ export async function runAgent(ctx) {
       if (++invalid > 2) break;
       continue;
     }
-    const { args, problems } = checkArgs(t, call.args);
+    const { args, problems } = checkArgs(t, call.args), invented = problems.length ? [] : madeUp(t.name, args, !!t.changes, seen);
+    if (invented.length) problems.push(`${invented.slice(0, 6).join(", ")} ${invented.length > 1 ? "are" : "is"} not in the question or in a tool result; first get the figure with a tool, or leave it out`);
     calls += 1;
     let body, error = null;
     if (problems.length) { body = `Not run: ${problems.join("; ")}.`; error = body; }
@@ -281,7 +291,7 @@ export async function runAgent(ctx) {
         body = toolText(res, 300, counter);
       } catch (e) { error = String(e?.message ?? e).split("\n")[0]; refused ||= e?.cause === "refused"; body = e?.cause === "refused" ? `The person did not allow ${t.name}. Do not try it again; answer without it.` : `Error: ${error}`; }
     }
-    seen.push(body);
+    seen.push(error ? withoutArgs(body, args, question) : body);
     const step = { tool: t.name, args, lines: body.split("\n").slice(0, 14), ...(error ? { error } : {}) };
     steps.push(step);
     onStep(step);
@@ -291,9 +301,8 @@ export async function runAgent(ctx) {
   throw Object.assign(new Error("the language model gave no usable answer in the tool loop"), { cause: "no_answer", steps });
 }
 
-// Every number in the tool results the answer may use (for P.checkNumbers).
-export function resultNumbers(seen) {
-  const out = [];
-  for (const s of seen) for (const m of String(s).matchAll(/-?\d[\d,]*(\.\d+)?/g)) out.push(Number(m[0].replace(/,/g, "")));
-  return out.filter(Number.isFinite);
+// An error repeats what the model asked for ("no row 1234"): that makes its number no fact.
+function withoutArgs(body, args, question) {
+  const own = new Set([...JSON.stringify(args ?? {}).matchAll(/\d+(?:\.\d+)?/g)].map((m) => m[0]).filter((x) => !String(question).includes(x)));
+  return String(body).replace(/\d+(?:\.\d+)?/g, (x) => (own.has(x) ? "…" : x));
 }

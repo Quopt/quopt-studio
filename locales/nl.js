@@ -17,6 +17,8 @@
 export default {
   id: "nl",
   name: "Dutch",
+  // rode -> rood, witte -> wit, grijze -> grijs: what makes both forms the same (calc-order.js)
+  inflections: [["(.)\\1?e$", "$1"], ["([aeou])\\1", "$1"], ["z$", "s"], ["v$", "f"]],
   detect: ["de", "het", "een", "en", "van", "waarom", "wat", "hoe", "welke", "is er", "zijn", "deze", "dit", "daalt", "stijgt", "toon", "laat", "geef", "hoeveel", "per jaar", "gemiddelde", "niet"],
   words: {
     question_words: ["waarom","hoe","komt","het","dat","de","een","van","in","op","na","voor","rond","sinds","tot","door","met","en","of","wat","wanneer","waar","welke","dit","deze","die","zo","veel","meer","minder","dan","er","daalt","dalen","daalde","zakt","stijgt","stijgen","steeg","groeit","groeien","groeide","neemt","nam","toe","af","piekt","piek","verandert","veranderen","blijft","gaat","omhoog","omlaag","hoog","laag","hoger","lager","jaar","jaren","model","grafiek","zoveel"],
@@ -43,6 +45,14 @@ export default {
     figure_ask: ["wat", "hoeveel", "hoe (?!(?:kan|kun|moet|werkt|kom|maak|doe|zit|krijg|zet|voeg|gaat)\\b)\\S+", "welke?", "wie", "wiens", "wanneer", "(?:op|in|bij|voor|van|met|tot|uit) (?:welke?|hoeveel)", "tot hoe", "geef", "toon", "laat", "noem", "vertel", "tel", "bereken", "reken"],
     pick_lead: ["de", "het", "ik bedoel(?:de)?", "ik bedoel(?:de)? de", "neem", "neem de", "gebruik", "doe", "doe maar", "nummer", "optie", "kies", "graag"], pick_tail: ["kolom", "optie", "graag", "maar"],
     pick_one: ["eerste", "1e"], pick_two: ["tweede", "2e"], pick_three: ["derde", "3e"], pick_four: ["vierde", "4e"], pick_five: ["vijfde", "5e"], pick_six: ["zesde", "6e"], pick_last: ["laatste"],
+    num_units: ["een", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen"], num_teens: ["elf", "twaalf", "dertien", "veertien", "vijftien", "zestien", "zeventien", "achttien", "negentien"],
+    num_tens: ["twintig", "dertig", "veertig", "vijftig", "zestig", "zeventig", "tachtig", "negentig"], num_tens_unit: ["{unit}en{ten}", "{unit}ën{ten}"],
+    id_column: ["nummer", "volgnummer", "rang"],
+    num_thousand: ["duizend"], num_million: ["miljoen(?:en)?", "mln"], num_billion: ["miljard(?:en)?", "mld"], num_trillion: ["biljoen(?:en)?"],
+    num_percent: ["procent(?:punt(?:en)?)?"], num_about: ["ongeveer", "circa", "ruim", "bijna", "rond(?: de)?", "zo'n", "krap", "grofweg", "omstreeks"],
+    num_falls: ["daal(?:t|de)?", "da(?:len|lende|ling)", "gedaald", "zakt(?:e)?", "gezakt", "lager", "minder", "verlies", "verl(?:iest|oor|oren)", "onder", "min", "negatief", "af(?:name|genomen)?", "neemt", "kleiner", "krimp(?:t|en)?", "gekrompen"],
+    num_compare: ["dan", "vergeleken", "tegenover", "versus", "gemiddeld(?:e|en)?", "mediaan", "totaal", "verschil", "beide", "andere", "alle"],
+    num_rank: ["eerste", "laatste", "volgende", "vorige"], num_example: ["voorbeeld(?:en)?", "verzonnen", "fictief", "fictieve", "testdata"],
     when_column: ["jaar", "jaartal", "periode", "maand", "kwartaal", "week", "dag", "datum", "tijd", "leeftijd"],
     calc_per: ["(?:per|voor elke?|voor ieder[e]?|van elke?|van iedere?|binnen elke?|uitgesplitst naar|gegroepeerd (?:op|naar|per))"],
     // small words and units of time: they limit nothing by themselves; a number beside them is checked by itself
@@ -50,6 +60,8 @@ export default {
     calc_than: ["dan"],
     calc_which: ["welke?", "wie", "wiens", "(?:in|op|bij|voor|van|uit|naar|met) welke?"],
     calc_not: ["niet", "geen", "nooit", "behalve", "zonder"],
+    at_end: ["eind", "einde", "laatste", "slot", "uiteindelijk"], at_start: ["begin", "start", "eerste", "beginwaarde"],
+    calc_typical: ["typische?", "meestal", "doorgaans", "normaal", "gewoonlijk", "gebruikelijke?", "ongeveer"],
     calc_most: ["\\p{L}+ste", "meest", "minst", "top"], // the highest or lowest of something
     calc_filler: ["graag", "kun", "kan", "wil", "zou", "je", "jij", "ik", "mij", "ons", "even", "eens", "weten", "zien", "hebben", "geef", "vertel", "toon", "laat", "noem", "bereken", "reken", "uit", "bepaal", "wat", "is", "zijn", "was", "waren", "hoe", "hoog", "hoeveel", "groot", "de", "het", "een", "en", "van", "voor", "bij", "in", "op", "met", "uit", "ervan", "er", "die", "dat", "deze", "dit", "alle", "alles", "hele", "gehele", "samen", "beide", "ook", "naast", "daarnaast", "plus", "erbij", "tegelijk", "nog", "maar", "waardes?", "waarden", "cijfers?", "getallen", "kolom(?:men)?", "velden", "veld", "tabel(?:len)?", "gegevens", "dataset", "lijst", "rijen", "regels", "steekproef", "over", "nu", "hier", "mijn", "onze", "zelfde", "aantal", "me", "eigenlijk", "meestal", "doorgaans", "normaal", "gewoonlijk", "ongeveer", "circa", "ieder", "iedere", "elk", "elke", "euro", "euro's", "dollar", "dollars", "procent", "percentage", "eenheden"],
     // What a typed question is when there is data and no pipeline yet (question-kind.js, owner 2026-12-24).
@@ -93,6 +105,8 @@ export default {
     dominance_q: ["welke (?:terugkoppel)?lus(?:sen)?"],
     scenarios_q: ["scenario's", "varianten"],
     pipeline_q: ["stappen", "traag"],
+    total_row: ["totaal", "totalen", "alle", "alles", "samen", "som"],
+    own_parts: ["pijplijn", "pipeline", "stap(?:pen)?", "scenario'?s?", "varianten?", "data ?sets?", "(?:data|gegevens)bron(?:nen)?", "grafiek(?:en)?"],
     whole_pipeline: ["pijplijn", "pipeline", "stappen"],
     runbook_q: ["draaiboek"],
     notebook_q: ["cellen", "antwoorden tot nu"],
@@ -352,6 +366,9 @@ export default {
     calc_low: "laagste",
     calc_only: "Alleen de rijen met {filters}.",
     calc_read: "Gelezen uit de tabel {table}; je model is niet veranderd.",
+    calc_count_rows: "het aantal rijen",
+    calc_total_of: "het totaal van {column}",
+    calc_vague: "Welk getal bedoel je? Deze bevatten getallen: {columns}. Zeg welke, en bijvoorbeeld of je het gemiddelde, het totaal of het hoogste wilt.",
     calc_mean_which: "Welke bedoel je?",
     calc_unplaced: "Ik heb dit nog niet uitgerekend: ik vind {words} niet in deze tabel. Welke rijen bedoel je?",
     calc_all_rows: "alle rijen",
@@ -359,6 +376,11 @@ export default {
     calc_which: "Van welke kolom? Deze bevatten getallen: {columns}.",
     to_build: "Voor deze vraag is geen pijplijn gemaakt. Wil je er wel een? Begin met “Maak” of “Bouw”, bijvoorbeeld: “Maak een rapport van de omzet per maand”.",
     nothing_changed: "Er is niets gewijzigd.",
+    not_in_data: "Ik kan {words} niet vinden in dit model, de gegevens of de resultaten, dus ik geef geen getal. Vraag het met een naam uit het model, of vraag wat er in dit model zit.",
+    not_sure: "Ik weet het niet zeker. Het getal dat het taalmodel gaf staat niet in de gegevens of in een resultaat, dus het wordt niet getoond. Vraag om een berekening met de naam van de kolom, bijvoorbeeld: “de gemiddelde prijs per regio”.",
+    web_off: "Er is niets op internet gezocht: zoeken op het web staat uit. Zet Web search aan bij Settings, laad de pagina één keer opnieuw en vraag het nog eens.",
+    web_failed: "Ik heb niets op internet gevonden: de bron was niet bereikbaar of gaf geen antwoord. Probeer het later nog eens.",
+    web_nothing: "De bronnen die aanstaan gaven geen resultaat voor deze vraag, dus ik kan hem niet beantwoorden. Probeer andere woorden, of zet meer bronnen aan bij Settings.",
     not_changed: "Er is niets gewijzigd: het taalmodel heeft dit verzoek niet uitgevoerd. Zeg precies wat er moet veranderen en wat het moet worden, of pas het zelf aan op de pagina waar het staat.",
     not_allowed: "Er is niets gewijzigd, omdat je het niet hebt toegestaan. Vraag het opnieuw als je deze wijziging toch wilt.",
     assistant_failed: "De assistent kon deze vraag niet beantwoorden: er ging iets mis terwijl hij ermee bezig was. Stel de vraag opnieuw, of in andere woorden. Blijft het misgaan, kies dan een andere grootte voor de assistent of laad de pagina opnieuw.",

@@ -41,6 +41,15 @@ export default {
     stat_mean: ["means?", "averages?", "avg"], stat_median: ["medians?"], stat_std: ["standard deviations?", "std\\.? ?dev\\.?", "st\\.? ?dev\\.?", "stdev", "std", "sd"], stat_variance: ["variances?"],
     stat_sum: ["altogether", "totals?", "sums?", "add(?:ed)? up"], stat_min: ["minimums?", "minima", "min", "lowest", "smallest"], stat_max: ["maximums?", "maxima", "max", "highest", "largest", "biggest"], stat_range: ["range"],
     // a question for a figure, and how someone points at one of the choices the app gives
+    // How numbers are written in an answer (number-check.js, owner 2026-12-24).
+    num_units: ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"], num_teens: ["eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"],
+    num_tens: ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"], num_tens_unit: ["{ten}-{unit}"],
+    id_column: ["id", "nr", "no", "number", "code", "rank", "index", "\\S+ (?:id|code)"], // a number that names a row and counts nothing
+    num_thousand: ["thousand"], num_million: ["millions?", "mln", "mn"], num_billion: ["billions?", "bn"], num_trillion: ["trillions?"],
+    num_percent: ["percent(?:age points?)?", "per cent", "pct"], num_about: ["about", "around", "approximately", "approx\\.?", "roughly", "nearly", "almost", "over", "some", "circa", "ca\\."],
+    num_falls: ["fall(?:s|en|ing)?", "fell", "drop(?:s|ped|ping)?", "decreas(?:e|es|ed|ing)", "declin(?:e|es|ed|ing)", "lower", "less", "fewer", "loss(?:es)?", "lost", "loses?", "below", "minus", "negative", "down", "shr[aiu]nks?", "reduc(?:es?|ed|tion)", "under"],
+    num_compare: ["than", "compared", "versus", "vs", "average", "mean", "median", "overall", "total", "difference", "both", "others?", "all"],
+    num_rank: ["top", "first", "last", "next", "previous"], num_example: ["examples?", "made[- ]up", "dummy", "test data", "fictional"],
     figure_lead: ["and", "so", "then", "but", "ok", "okay", "now"],
     figure_ask: ["what", "what's", "whats", "how (?!(?:do|does|did|can|could|should|would|to|come|about)\\b)\\S+", "which", "who", "whose", "when", "(?:at|in|for|on|from|to|by|with) (?:which|what)", "by how much", "give", "show", "tell", "find", "count", "calculate", "compute", "work out"],
     pick_lead: ["the", "i mean", "i meant", "take", "use", "number", "option", "choose", "please"], pick_tail: ["one", "column", "option", "please"],
@@ -52,6 +61,8 @@ export default {
     calc_than: ["than"],
     calc_which: ["which", "who", "whose", "(?:at|in|for|on|from|to|by|with) which"], // asks for one of them, not for a figure of all
     calc_not: ["not", "no", "never", "except", "without"],
+    at_end: ["end", "ending", "last", "latest", "final(?:ly)?", "finish"], at_start: ["start", "starting", "beginning", "begin", "first", "initial(?:ly)?"], // a moment of a run or a series
+    calc_typical: ["typical(?:ly)?", "usual(?:ly)?", "normal(?:ly)?", "generally", "expect(?:ed)?", "roughly", "mostly"], // asks for an average without the word
     calc_most: ["\\p{L}+est", "most", "least", "top", "best", "worst"], // the highest or lowest of something
     calc_filler: ["please", "can you", "could you", "would you", "i", "want", "would", "like", "need", "to", "know", "see", "have", "me", "us", "you", "give", "tell", "show", "find", "get", "calculate", "compute", "work", "out", "determine", "what", "what's", "whats", "is", "are", "was", "were", "how", "much", "high", "big", "large", "the", "a", "an", "and", "of", "for", "in", "on", "with", "from", "it", "its", "this", "that", "these", "all", "whole", "entire", "overall", "together", "both", "also", "as", "well", "too", "besides", "next", "alongside", "along", "plus", "at", "once", "just", "quickly", "values?", "figures?", "numbers?", "columns?", "fields?", "tables?", "data", "dataset", "list", "rows?", "records?", "sample", "do", "does", "across", "so", "now", "here", "there", "my", "our", "same", "number", "typically", "usually", "normally", "generally", "about", "roughly", "around", "each", "every", "there", "euros?", "dollars?", "percent", "percentage", "units?"],
     // What a typed question is when there is data and no pipeline yet (question-kind.js, owner 2026-12-24).
@@ -99,6 +110,8 @@ export default {
     dominance_q: ["dominan*", "loops? that matter", "which (?:feedback )?loops?"],
     scenarios_q: ["scenarios?", "variants?"],
     pipeline_q: ["steps?", "pipeline", "stages?", "slow(?:est)?", "cache[ds]?", "workers?", "bottleneck", "execution", "run took"],
+    total_row: ["totals?", "all", "overall", "sum", "altogether", "together"],
+    own_parts: ["pipeline", "steps?", "scenarios?", "variants?", "data ?sets?", "data ?sources?", "charts?"], // what a model is made of, no rows of a table
     whole_pipeline: ["pipeline", "steps"],
     runbook_q: ["runbook"],
     notebook_q: ["notebook", "cells?", "answers so far"],
@@ -341,6 +354,9 @@ export default {
     calc_low: "lowest",
     calc_only: "Only the rows with {filters}.",
     calc_read: "Read from the table {table}; your model did not change.",
+    calc_count_rows: "the number of rows",
+    calc_total_of: "the total of {column}",
+    calc_vague: "Which figure do you mean? These hold numbers: {columns}. Say which one, and for example whether you want the average, the total or the highest.",
     calc_mean_which: "Which one do you mean?",
     calc_unplaced: "I did not calculate this yet: I cannot find {words} in this table. Which rows do you mean?",
     calc_all_rows: "all rows",
@@ -348,6 +364,11 @@ export default {
     calc_which: "Of which column? These hold numbers: {columns}.",
     to_build: "No pipeline was made for this question. Do you want one? Start with “Make” or “Build”, for example: “Make a report of the revenue per month”.",
     nothing_changed: "Nothing was changed.",
+    not_in_data: "I cannot find {words} in this model, its data or its results, so I give no figure. Ask it with a name from the model, or ask what this model has.",
+    not_sure: "I am not sure. The figure the language model gave is not in the data or in a result, so it is not shown. Ask for a calculation with the name of the column, for example: “the average price per region”.",
+    web_off: "Nothing was searched on the internet: web search is off. Turn on Web search in Settings, reload the page once, and ask again.",
+    web_failed: "I found nothing on the internet: the source could not be reached or gave no answer. Try again later.",
+    web_nothing: "The sources that are switched on gave no result for this question, so I cannot answer it. Try other words, or switch on more sources in Settings.",
     not_changed: "Nothing was changed: the language model did not carry out this request. Say exactly what to change and what it must become, or change it yourself on the page where it stands.",
     not_allowed: "Nothing was changed, because you did not allow it. Ask it again if you do want this change.",
     assistant_failed: "The assistant could not answer this question: something went wrong while it was working on it. Ask it again, or in other words. If it keeps going wrong, choose another assistant size or reload the page.",

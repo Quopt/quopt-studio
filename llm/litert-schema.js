@@ -144,6 +144,15 @@ export function misfit(s, v, at = "the answer") {
   return null;
 }
 
+// A part of an answer that is missing or has no usable form gets the default of its schema, when it
+// has one: "n is missing" is then no reason to throw away an order that is right.
+export function filled(s, v) {
+  if (!s.properties || !v || typeof v !== "object" || Array.isArray(v)) return v;
+  const out = { ...v };
+  for (const [k, x] of Object.entries(s.properties)) if (x.default !== undefined && (!Object.hasOwn(v, k) || misfit(x, v[k]))) out[k] = x.default;
+  return out;
+}
+
 // The first tool call as JSON text, or null when it is none of these tools.
 export function callText(tools, calls) {
   const f = calls?.[0]?.function, t = f && tools.find((x) => x.tool.name === f.name);

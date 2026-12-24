@@ -50,6 +50,8 @@ export function language(text) {
   }
   return best;
 }
+// A word without the ending its language gives it before a noun ("rode" and "rood" are the same).
+export const bareForm = (word, lang) => (lang.inflections ?? []).reduce((w, [from, to]) => w.replace(new RegExp(from, "u"), to), String(word));
 // Words per concept that point to tools of the assistant's tool loop, every pack together.
 export function toolWords() {
   const out = {};
