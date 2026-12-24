@@ -158,6 +158,7 @@ export const META = {
   owid_search: tool("Data and sources", "L"), owid_table: tool("Data and sources", "L"), add_owid_data: tool("Data and sources", "W"),
   wb_search: tool("Data and sources", "L"), wb_table: tool("Data and sources", "L"), add_wb_data: tool("Data and sources", "W"),
   add_cbs_data: tool("Data and sources", "W"), add_sdmx_data: tool("Data and sources", "W"), add_data: tool("Data and sources", "W"), add_table_data: tool("Data and sources", "W"), embed_data: tool("Data and sources", "W"),
+  read_stored_data: tool("Data and sources", "L"), check_new_data: tool("Data and sources", "L"), replace_data: m("Data and sources", "W", { note: "a person confirms after seeing what changes; never offered to the language model" }),
   list_model_file_data: tool("Data and sources", "L"), copy_model_file_data: tool("Data and sources", "W"),
   find_sources_for_question: tool("Data and sources", "L"), read_data_rows: tool("Data and sources", "L"), find_data_rows: tool("Data and sources", "L"), open_data_rows: tool("Navigation", "U"),
   open_add_data: m("Navigation", "U"), open_model: m("Model", "W", { note: "throws the open model away; only the person opens another model" }),
@@ -202,7 +203,8 @@ export const CATEGORIES = ["Model", "Data and sources", "Pipeline and steps", "R
 // that start such a part (add_story_block, add_question, add_slider) always stay.
 const PART = { story: ["read_story", "edit_story_block", "delete_story_block", "read_calculation", "set_calculation_note", "set_time_bar"], questions: ["read_questions", "edit_question", "delete_question"],
   sliders: ["read_sliders", "set_slider", "keep_choices", "edit_slider", "delete_slider"], time: ["read_time", "show_time", "delete_time_bar"] };
-export const loopFits = (id, model) => Object.entries(PART).every(([k, ids]) => !ids.includes(id) || (k === "time" ? !!model?.notebook?.time : Array.isArray(model?.notebook?.[k]) && model.notebook[k].length > 0));
+const STORED = ["read_stored_data", "check_new_data"]; // only where a table is stored with its source
+export const loopFits = (id, model) => (!STORED.includes(id) || Object.values(model?.data ?? {}).some((d) => d?.refresh)) && Object.entries(PART).every(([k, ids]) => !ids.includes(id) || (k === "time" ? !!model?.notebook?.time : Array.isArray(model?.notebook?.[k]) && model.notebook[k].length > 0));
 
 // Whether a size may use an intent in the tool loop.
 export function loopAllows(id, size) {

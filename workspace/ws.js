@@ -83,6 +83,8 @@ import { isOwid, chartOf, chartId, refOf as owidRefOf, fileUrl as owidFileUrl, m
 import { PROFILES, sdmxEntry, catalogueUrl, structureUrl, dimensionsOf, definitionDiffs, hasCodes, codesUrl as sdmxCodesUrl, tableOf as sdmxTableOf, previewUrl as sdmxPreviewUrl, seriesOf as sdmxSeriesOf, describeSeries, keepOf, buildKey, profileOf } from "./sdmx.js";
 import { createRecipeUI } from "./recipe-ui.js";
 import { createStoryUI } from "./story-ui.js";
+import { createRefresh } from "./refresh-ui.js";
+import { refreshFrom } from "./refresh.js";
 
 const WORKSPACE = new URL("../../", import.meta.url);
 const $ = (id) => document.getElementById(id);
@@ -2889,6 +2891,7 @@ const HANDLERS = {
   copy_model_file_data: async ({ path, name }) => { const { model } = parseModel(await fetchText(path)); const e = model.data?.[name]; if (!e) return { error: `${path} has no data '${name}'` }; await addData(name, null, JSON.parse(JSON.stringify(e)), { lenient: true }); return { ok: true, name, terms: termsOfData(name) }; },
   add_table_data: (p) => addTableData(p),
   embed_data: (p) => embedData(p),
+  read_stored_data: (p) => refreshUI.handlers.read_stored_data(p), check_new_data: (p) => refreshUI.handlers.check_new_data(p), replace_data: (p) => refreshUI.handlers.replace_data(p),
   read_data_rows: async ({ name, n = 20, from = 1 }) => {
     const count = Math.min(200, Math.max(1, Math.round(n))), first = Math.max(1, Math.round(from));
     const t = await rowsReader(dataNamed(name))({ from: first - 1, count });
@@ -4733,7 +4736,7 @@ function statedVersion(url) {
   });
 }
 // The stated version, or that of the local copy when the source does not say it in time.
-async function versionNow(d, cached, ask, quiet) {
+async function versionNow(d, cached, ask, quiet, fresh = false) {
   let why = "";
   try {
     const got = await within(ask(), CHECK_MS);
@@ -4744,21 +4747,22 @@ async function versionNow(d, cached, ask, quiet) {
     why = err.message;
   }
   if (!cached?.stored) return {};
+  if (fresh) throw new Error(`data '${d.name}': the source could not be asked for newer figures (${why.replace(/\.$/, "")})`);
   if (!quiet) log("INFO", "data", `'${d.name}' could not be checked for newer figures (${why.replace(/\.$/, "")}); the local copy of ${copyDate(cached)} is used.`);
   return { fingerprint: cached.fingerprint };
 }
 // A second answer of a source, fetched next to the local copy: {file}, {late: true} when it
 // takes too long (it is kept and used by a next run), or {error}. Not tried again within
 // a quarter of an hour after a failure.
-async function newerFile(d) {
+async function newerFile(d, patient = false) { // patient: a person asked for new figures and waits for them
   const jobs = (S.newer ??= {}), failed = (S.newerFailed ??= {})[d.url];
   if (failed && Date.now() - failed.at < SEEN_MS) return { error: failed.error };
   const waiting = !!jobs[d.url];
   jobs[d.url] ??= makeFile(d).then(({ file }) => ({ file, at: Date.now() }), (err) => ({ error: err.message, at: Date.now() }));
-  const got = await within(jobs[d.url], waiting ? 50 : REFRESH_MS);
+  const got = await within(jobs[d.url], patient ? SOURCE_IDLE_S * 1000 : waiting ? 50 : REFRESH_MS);
   if (got.late) return { late: true };
   delete jobs[d.url];
-  if (Date.now() - got.value.at > SEEN_MS) return newerFile(d); // an answer nobody used in time is asked for again
+  if (Date.now() - got.value.at > SEEN_MS) return newerFile(d, patient); // an answer nobody used in time is asked for again
   if (got.value.error) S.newerFailed[d.url] = { at: Date.now(), error: got.value.error.replace(/\.$/, "") };
   return got.value;
 }
@@ -4769,13 +4773,14 @@ async function putFile(d, file, fingerprint, keep) {
 }
 // A source that states no version: its answer is fetched again when the local copy is
 // older than six hours, and the two are compared. The version is the hash of the answer.
-async function versionByContent(d, e, cached, { quiet, keep }) {
+async function versionByContent(d, e, cached, { quiet, keep, fresh = false }) {
   if (!S.cache || !cached?.stored) return {};
   const sized = !canMake(d.url) && Number.isInteger(e.bytes); // the size counts for a file, not for an answer made on request
   const mine = { fingerprint: cached.fingerprint, ...(sized ? { bytes: cached.bytes } : {}) };
-  if (!isOld(cached)) return mine;
-  const got = await newerFile(d);
+  if (!fresh && !isOld(cached)) return mine;
+  const got = await newerFile(d, fresh);
   if (!got.file) {
+    if (fresh) throw new Error(`data '${d.name}': the source did not give its figures (${got.late ? "it is still answering; try again in a moment" : got.error})`);
     if (!quiet) log("INFO", "data", `'${d.name}' could not be checked for newer figures (${got.late ? `${hostOf(d.url)} is still answering; a next run uses its answer` : got.error}); the local copy of ${copyDate(cached)} is used.`);
     return mine;
   }
@@ -4809,17 +4814,21 @@ function quietLimit(work, d) {
 // The version found at the source is noted in the open model, but looking at data or running is no
 // change of the model (owner, 2026-12-22: whoever had only run an example kept that copy as unsaved
 // work, also after the example was repaired). It goes into the file on a save or with a real change.
-async function prepareRun(wf, { quiet = false } = {}) {
+// own: {data, sets}: other sources than those of the model, asked for anew (refresh a stored table);
+// the references of the model stay as they are, and an old copy is never taken for new figures.
+async function prepareRun(wf, { quiet = false, own = null } = {}) {
+  const fromSource = !!own;
   const files = {}, later = [];
   const fresh = httpDatasetResolver(WORKSPACE.href); // no memory: sees a re-made file
-  const keep = new Set(S.datasets.filter((d) => d.url).map((d) => d.url));
+  const sets = own?.sets ?? S.datasets, entries = () => own?.data ?? S.model.data;
+  const keep = new Set([...S.datasets, ...(own?.sets ?? [])].filter((d) => d.url).map((d) => d.url));
   let changed = false;
-  const reads = wf.steps.filter((x) => x.params?.path && S.datasets.some((y) => y.path === x.params.path && S.model.data[y.name]));
+  const reads = wf.steps.filter((x) => x.params?.path && sets.some((y) => y.path === x.params.path && entries()[y.name]));
   for (const step of wf.steps) {
     const p = step.params?.path;
     if (!p) continue;
-    const d = S.datasets.find((x) => x.path === p);
-    const e = d && S.model.data[d.name];
+    const d = sets.find((x) => x.path === p);
+    const e = d && entries()[d.name];
     if (!e) continue;
     const say = (what) => prepBar(`Data ${reads.indexOf(step) + 1} of ${reads.length} · ${d.title || d.name} · ${what}`);
     say(d.url && !isUpload(d.url) ? `asking ${hostOf(d.url)} for the version of its figures` : "checking the file");
@@ -4836,20 +4845,20 @@ async function prepareRun(wf, { quiet = false } = {}) {
       // A HEAD that the host does not allow (no CORS) falls back on the local copy, or on the GET below.
       const cached = S.cache?.entry(d.url);
       const ask = statedVersion(d.url);
-      if (ask) now = await versionNow(d, cached, ask, quiet);
-      else if (isSdmx(d.url) || isPaged(d.url) || isOpenData(d.url)) now = await versionByContent(d, e, cached, { quiet, keep }); // the ECB, OData, paged JSON and some of open-data.js state no version
+      if (ask) now = await versionNow(d, cached, ask, quiet, fromSource);
+      else if (isSdmx(d.url) || isPaged(d.url) || isOpenData(d.url)) now = await versionByContent(d, e, cached, { quiet, keep, fresh: fromSource }); // the ECB, OData, paged JSON and some of open-data.js state no version
       else {
         try {
           const r = await fetchSource(d.url, { method: "HEAD" });
           if (!r.ok) throw Object.assign(new Error(`data '${d.name}': ${explainFetch(null, { url: d.url, status: r.status }).message}`), { kind: "http" });
           now = { fingerprint: versionOf(r.headers), bytes: Number(r.headers.get("Content-Length")) };
           if (!Number.isFinite(now.bytes)) delete now.bytes;
-          if (!now.fingerprint && cached?.stored && cached.bytes <= SMALL_BYTES) now = await versionByContent(d, e, cached, { quiet, keep });
+          if (!now.fingerprint && cached?.stored && cached.bytes <= SMALL_BYTES) now = await versionByContent(d, e, cached, { quiet, keep, fresh: fromSource });
         } catch (err) {
           if (err.kind === "http" || err.kind === "not_allowed") throw new Error(`data '${d.name}': ${err.message}`);
-          if (!cached?.stored && err.kind === "offline") throw new Error(`data '${d.name}': ${err.message}`);
+          if ((!cached?.stored || fromSource) && err.kind === "offline") throw new Error(`data '${d.name}': ${err.message}`);
           if (!quiet) log("INFO", "data", `'${d.name}': ${hostOf(d.url)} gives no version information to a web page; ${cached?.stored ? "the local copy is used" : "the whole file is fetched"}.`);
-          now = cached?.stored ? (cached.bytes <= SMALL_BYTES ? await versionByContent(d, e, cached, { quiet, keep }) : { fingerprint: cached.fingerprint }) : {};
+          now = cached?.stored ? (cached.bytes <= SMALL_BYTES || fromSource ? await versionByContent(d, e, cached, { quiet, keep, fresh: fromSource }) : { fingerprint: cached.fingerprint }) : {};
         }
       }
     } else {
@@ -4875,8 +4884,9 @@ async function prepareRun(wf, { quiet = false } = {}) {
     if (entry?.stored && entry.fingerprint !== (e.fingerprint ?? "")) { // old version: replaced only once the new one is here
       if (canMake(d.url) || (e.bytes ?? entry.bytes) <= SMALL_BYTES) {
         say(`fetching the newer figures from ${hostOf(d.url)}`);
-        const got = await newerFile(d);
+        const got = await newerFile(d, fromSource);
         if (got.file) await putFile(d, got.file, e.fingerprint ?? "", keep);
+        else if (fromSource) throw new Error(`data '${d.name}': there are newer figures, but ${got.late ? "they have not arrived yet; try again in a moment" : `they could not be fetched (${got.error})`}`);
         else {
           e.fingerprint = entry.fingerprint;
           if (!canMake(d.url)) e.bytes = entry.bytes;
@@ -4936,8 +4946,8 @@ async function prepareRun(wf, { quiet = false } = {}) {
     if (f) files[p] = f;
     else later.push({ d, e });
   }
-  if (changed) dataChanged();
-  if (changed && S.dirty) remember(); // unsaved work keeps the version with it
+  if (changed && !own) dataChanged();
+  if (changed && !own && S.dirty) remember(); // unsaved work keeps the version with it
   return { files, later, keep };
 }
 // After a run that read big sets remotely: copy them in the background.
@@ -6589,6 +6599,39 @@ async function addTableData({ name, text, title } = {}) {
   await addData(String(name ?? "").trim(), null, { title: String(title ?? "").trim() || String(name ?? "").trim(), embedded: { columns: t.columns, rows: t.rows } });
   return { name, columns: t.columns, rows: t.rows.length, separator: t.separator, stored: "in the model file (embedded)" };
 }
+// With a stored table go its source, the selection made there, the step that read it and the date (ADR-0042).
+function keptSource(name, e, step) {
+  const r = refreshFrom(name, e, { module: step.module, version: step.version ?? defVersion(step.module) ?? "1.0.0", params: step.params }), d = new Date();
+  return { ...(r ? { refresh: r } : {}), retrieved: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` };
+}
+const refreshUI = createRefresh({
+  S, $, esc, log, toast, reader: () => storyUI.reader(),
+  change: (id, params) => QS_API.do(id, params, { origin: "user" }).catch((e) => { toast(e.message); }),
+  // The table as its recorded source and steps give it now; the model is not touched.
+  fetchTable: async (name) => {
+    while (S.running) await new Promise((r) => setTimeout(r, 40));
+    const { data, steps } = JSON.parse(JSON.stringify(S.model.data[name].refresh)), last = steps.at(-1), out = outputsOf(last)[0];
+    // A source as the last step is not read by itself: the rows are asked for, one more than fits.
+    const rows = { id: "refresh_rows", module: "data.sample", version: defVersion("data.sample") ?? "1.0.0", inputs: { data: `${last.id}.${out?.name ?? out ?? "data"}` }, params: { method: "first", n: MAX_TABLE_ROWS + 1 } };
+    for (const e of Object.values(data)) { delete e.fingerprint; delete e.bytes; }
+    S.versionSeen = {}; S.newerFailed = {}; // asked by a person: what was remembered of the sources does not count
+    const m = { ...S.model, data }, wf = runnable({ schema_version: "1.0", id: "refresh", title: `Refresh ${name}`, steps: [...steps, rows] }, m, S.baseDir);
+    const prep = await prepareRun(wf, { quiet: true, own: { data, sets: modelDatasets(m, S.baseDir) } }).finally(() => prepBar(""));
+    wf.table_rows = MAX_TABLE_ROWS + 1;
+    const r = await (await ensurePool()).runWorkflow(JSON.stringify(wf), { label: "refresh", files: prep.files });
+    if (r.errors) throw new Error(r.errors.join("; "));
+    const t = Object.entries(r.tables).find(([k]) => k.startsWith("refresh_rows."))?.[1];
+    if (!t) throw new Error("the recipe gives no table");
+    if (t.num_rows > MAX_TABLE_ROWS) throw new Error(`there are more than ${MAX_TABLE_ROWS} rows now: too many to store in the model file`);
+    return t;
+  },
+  replaced: (name, same) => {
+    S.dirty = true; dataChanged(); remember();
+    if (!same) afterEdit("model"); // the results of the old figures are no longer those of this model
+    log("INFO", "data", `'${name}': ${same ? "no figure changed; the new date is recorded" : "the new figures are in the model file; run the model again"}.`);
+    checkSources(); renderDataBlock(); if (current() === "data") renderData();
+  },
+});
 // A file from the computer, the workspace or the web stored in the model file, so it can get variants.
 async function embedData({ name } = {}) {
   const e = S.model.data?.[name];
@@ -6602,7 +6645,7 @@ async function embedData({ name } = {}) {
   if (t.rows.length > MAX_TABLE_ROWS) throw new Error(`'${name}' has more than ${MAX_TABLE_ROWS} rows: too large to store in the model file. Filter it in the pipeline instead.`);
   const plain = (v) => (typeof v === "bigint" ? Number(v) : v === undefined ? null : v);
   const { source, fingerprint, bytes, read_only, columns: _stats, sdmx, cbs, jsonstat, worldbank, owid, opendata, ...keep } = e; // the licence, title and attribution stay
-  S.model.data[name] = { ...keep, embedded: { columns: t.schema.map((f) => f.name), rows: t.rows.map((r) => r.map(plain)) }, embedded_from: source };
+  S.model.data[name] = { ...keep, embedded: { columns: t.schema.map((f) => f.name), rows: t.rows.map((r) => r.map(plain)) }, embedded_from: source, ...keptSource(name, e, own ?? { ...sourceStepFor(d), version: undefined }) };
   // The steps that read the file now read the stored table.
   for (const x of readers) { x.module = "io.embedded_source"; x.version = defVersion("io.embedded_source") ?? "1.0.0"; x.params = { data: name }; }
   S.dirty = true; S.dataView = viewOf(`emb:${name}`); remember();
@@ -7379,7 +7422,7 @@ const embCols = (e) => e.columns.map((c) => (typeof c === "string" ? c : c.name)
 const variantsOf = (d) => Object.entries(S.model.variants ?? {}).filter(([, v]) => v.of === d.name);
 function rowsBar(d) {
   const vs = d.embedded ? variantsOf(d) : [], cur = S.dataView.variant, v = cur && S.model.variants?.[cur];
-  const vbar = !d.embedded ? (d.name !== undefined && S.model.data?.[d.name] ? `<span class="sep"></span><button id="emb-go" data-emb="${esc(d.name)}" title="Copy the rows into the model file, so the table travels with the model and can get variants">Store in the model file</button><span class="small muted">for variants</span>` : "") : `<span class="sep"></span><label class="small" for="var-sel">Variant</label><select id="var-sel"><option value="">Base · original, read-only</option>${vs.map(([n, x]) => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>${esc(x.title || n)} · ${x.changes?.length ?? 0} change(s)</option>`).join("")}</select>${v ? `<button id="var-del" title="Remove this variant from the model">🗑 Delete variant</button><span class="small muted">Edit a cell to change this variant.</span>` : `<input id="var-name" placeholder="new variant name" aria-label="Name of a new variant" size="16"><button id="var-new">＋ New variant</button>`}`;
+  const vbar = refreshUI.barHTML(d) + (!d.embedded ? (d.name !== undefined && S.model.data?.[d.name] ? `<span class="sep"></span><button id="emb-go" data-emb="${esc(d.name)}" title="Copy the rows into the model file, so the table travels with the model and can get variants">Store in the model file</button><span class="small muted">for variants</span>` : "") : `<span class="sep"></span><label class="small" for="var-sel">Variant</label><select id="var-sel"><option value="">Base · original, read-only</option>${vs.map(([n, x]) => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>${esc(x.title || n)} · ${x.changes?.length ?? 0} change(s)</option>`).join("")}</select>${v ? `<button id="var-del" title="Remove this variant from the model">🗑 Delete variant</button><span class="small muted">Edit a cell to change this variant.</span>` : `<input id="var-name" placeholder="new variant name" aria-label="Name of a new variant" size="16"><button id="var-new">＋ New variant</button>`}`);
   return `<div class="toolbar rowsbar"><label class="small" for="rows-filter">Filter</label><input id="rows-filter" type="search" value="${esc(S.dataView.filter)}" placeholder="text in any column" size="16" title="Show only the rows with this text"><span class="sep"></span><label class="small" for="rows-find">Search</label><input id="rows-find" type="search" value="${esc(S.dataView.find)}" placeholder="in the whole dataset" size="18" title="Enter: next hit, Shift+Enter: previous hit" aria-describedby="find-msg"><button id="find-prev" title="Previous hit (Shift+Enter)" aria-label="Previous hit" disabled>↑</button><button id="find-next" title="Next hit (Enter)" aria-label="Next hit" disabled>↓</button><span class="small" id="find-msg" role="status"></span><span class="sep"></span><label class="small" for="rows-goto">Go to row</label><input id="rows-goto" inputmode="numeric" size="7" title="A row number of the # column, then Enter">${vbar}<span class="small" id="var-msg" role="status"></span></div>`;
 }
 // Above the rows, for data with a licence or from a connected source; a file of your own says it in its definition.
@@ -7390,7 +7433,7 @@ function dataTerms(d) {
 function defInfo(d) {
   const e = d.name !== undefined ? S.model.data?.[d.name] : null;
   const src = d.embedded ? "Stored in the model file" : esc(d.url ?? d.path);
-  return `<table class="grid deftbl"><tr><th scope="row">Source</th><td>${src}</td></tr>${d.rows != null ? `<tr><th scope="row">Rows</th><td>${fmt.format(d.rows)}</td></tr>` : ""}<tr><th scope="row">Columns</th><td>${(d.columns ?? []).length || "?"}</td></tr>${e?.fingerprint ? `<tr><th scope="row">Version</th><td class="mono small">${esc(String(e.fingerprint).slice(0, 40))}</td></tr>` : ""}${Number.isInteger(e?.bytes) ? `<tr><th scope="row">Size</th><td>${fmtBytes(e.bytes)}</td></tr>` : ""}${e?.licence || e?.license ? `<tr><th scope="row">Licence</th><td>${esc(e.licence ?? e.license)}</td></tr>` : ""}${e ? `<tr><th scope="row">Terms</th><td>${termsBox(termsOf(e))}</td></tr>` : ""}${e?.sdmx ? `<tr><th scope="row">Institute</th><td>${esc(PROFILES[e.sdmx.provider]?.name ?? e.sdmx.provider)} · dataflow <span class="mono">${esc(e.sdmx.flow)}</span> · key <span class="mono">${esc(e.sdmx.key ?? "all")}</span></td></tr>${e.attribution ? `<tr><th scope="row">Attribution</th><td>${esc(e.attribution)}</td></tr>` : ""}${e.definition ? Object.entries(e.definition).map(([k, v]) => `<tr><th scope="row">${esc(cap(k))}</th><td>${esc(v)}</td></tr>`).join("") : ""}` : ""}${d.embedded ? `<tr><th scope="row">Variants</th><td>${variantsOf(d).map(([n]) => esc(n)).join(", ") || "none"}</td></tr>` : ""}</table>`;
+  return `<table class="grid deftbl"><tr><th scope="row">Source</th><td>${src}</td></tr>${d.name !== undefined ? refreshUI.infoHTML(d) : ""}${d.rows != null ? `<tr><th scope="row">Rows</th><td>${fmt.format(d.rows)}</td></tr>` : ""}<tr><th scope="row">Columns</th><td>${(d.columns ?? []).length || "?"}</td></tr>${e?.fingerprint ? `<tr><th scope="row">Version</th><td class="mono small">${esc(String(e.fingerprint).slice(0, 40))}</td></tr>` : ""}${Number.isInteger(e?.bytes) ? `<tr><th scope="row">Size</th><td>${fmtBytes(e.bytes)}</td></tr>` : ""}${e?.licence || e?.license ? `<tr><th scope="row">Licence</th><td>${esc(e.licence ?? e.license)}</td></tr>` : ""}${e ? `<tr><th scope="row">Terms</th><td>${termsBox(termsOf(e))}</td></tr>` : ""}${e?.sdmx ? `<tr><th scope="row">Institute</th><td>${esc(PROFILES[e.sdmx.provider]?.name ?? e.sdmx.provider)} · dataflow <span class="mono">${esc(e.sdmx.flow)}</span> · key <span class="mono">${esc(e.sdmx.key ?? "all")}</span></td></tr>${e.attribution ? `<tr><th scope="row">Attribution</th><td>${esc(e.attribution)}</td></tr>` : ""}${e.definition ? Object.entries(e.definition).map(([k, v]) => `<tr><th scope="row">${esc(cap(k))}</th><td>${esc(v)}</td></tr>`).join("") : ""}` : ""}${d.embedded ? `<tr><th scope="row">Variants</th><td>${variantsOf(d).map(([n]) => esc(n)).join(", ") || "none"}</td></tr>` : ""}</table>`;
 }
 let grid = null; // the grid on the Data page (rows.js)
 function rowsView() {
@@ -7460,6 +7503,7 @@ function wireRows(d) {
   $("find-next").onclick = () => grid.next();
   go.onkeydown = (e) => { const n = Number(go.value.replace(/[\s,.]/g, "")); if (e.key === "Enter" && Number.isInteger(n) && go.value.trim()) { e.preventDefault(); grid.goRow(n); } };
   $("var-sel")?.addEventListener("change", (e) => { S.dataView.variant = e.target.value || null; renderData(); });
+  refreshUI.wire();
   $("emb-go")?.addEventListener("click", () => { const n = $("emb-go").dataset.emb; $("var-msg").textContent = "Reading the rows…"; QS_API.do("embed_data", { name: n }, { origin: "user" }).then((r) => toast(r.text)).catch((e) => { if ($("var-msg")) $("var-msg").textContent = e.message; }); });
   $("var-new")?.addEventListener("click", () => {
     const n = $("var-name").value.trim(), msg = $("var-msg");

@@ -1362,3 +1362,6 @@ body.hide-assistant .cmdbar{border-color:transparent;background:none;box-shadow:
 .timebar output{min-width:3.2em;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
 .minisvg .tmark{stroke:var(--muted);stroke-width:1;stroke-dasharray:2 3}
 .combosvg .outl{fill:none;stroke:var(--ink);stroke-width:1.5}.chlegend i.outl{background:var(--ink)}
+/* what changes when a stored table is refreshed (ADR-0042) */
+.refdlg .czb{max-height:calc(92vh - 130px);overflow:auto}
+.reffoot{display:flex;gap:8px;justify-content:flex-end;padding:10px 16px;border-top:1px solid var(--line)}
