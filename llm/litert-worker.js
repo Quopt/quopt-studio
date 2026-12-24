@@ -40,22 +40,22 @@ if (adapterProto?.requestDevice) {
   };
 }
 
-// After a download the library waits until the browser has kept the whole model on the disk. On a slow
-// or busy disk that takes minutes in which nothing else moves: the text says so, and signs of life
-// keep llm-client.js from ending the load. Not for ever: a copy that hangs still ends.
-const KEEP_MS = 30 * 60_000;
-let keeping = null;
-function keep(say) {
-  if (keeping) return;
-  const t0 = performance.now();
-  keeping = setInterval(() => {
-    const s = Math.round((performance.now() - t0) / 1000);
-    if (s * 1000 > KEEP_MS) { kept(); return; }
+// The library stores a download section by section, and waits while the browser writes one to the disk.
+// The weights of Gemma 4 12B are one section that ends at 97% of the file: there the download stands
+// still, on a slow or busy disk for minutes. The text then says why, and signs of life keep
+// llm-client.js from ending the load. Not for ever: a copy that hangs still ends.
+const KEEP_FROM = 0.95, KEEP_QUIET_MS = 2000, KEEP_MS = 30 * 60_000;
+let coming = null; // the download: {done: part of the file, at: time of the last progress, timer}
+function follow(done, say) {
+  coming ??= { timer: setInterval(() => {
+    const quiet = performance.now() - coming.at;
+    if (coming.done < KEEP_FROM || quiet < KEEP_QUIET_MS || quiet > KEEP_MS) return;
     beat();
-    say(1, `Loading GPU shaders and weights: downloaded, now keeping the model on this computer for the next time (${s} s)`);
-  }, 1000);
+    say(coming.done, `Loading GPU shaders and weights: keeping the model on this computer for the next time (${Math.round(quiet / 1000)} s)`);
+  }, 1000) };
+  Object.assign(coming, { done, at: performance.now() });
 }
-function kept() { clearInterval(keeping); keeping = null; }
+function arrived() { clearInterval(coming?.timer); coming = null; }
 
 let L = null, engine = null, conv = null, stopped = false;
 
@@ -76,9 +76,9 @@ async function load({ lib, model, maxNumTokens }) {
       net = p.source === "network" ? 1 : 0;
       beat();
       say(all ? got / all : 0, `Loading GPU shaders and weights${net ? ", downloading" : ""}: ${(got / 1e9).toFixed(1)}${all ? ` of ${(all / 1e9).toFixed(1)}` : ""} GB`);
-      if (net && all && got >= all) keep(say);
+      if (net && all) follow(got / all, say);
     },
-  }); } finally { kept(); }
+  }); } finally { arrived(); }
   net = 0;
   return true;
 }
@@ -145,7 +145,7 @@ const giveBack = () => { for (const d of devices.splice(0)) { try { d.destroy();
 let work = Promise.resolve(); // one thing at a time: a request waits until the stopped one has ended
 self.addEventListener("message", (ev) => {
   const m = ev.data;
-  if (m?.kind === "qs-end") { giveBack(); return; } // llm-client.js, hard reset
+  if (m?.kind === "qs-end") { giveBack(); self.close(); return; } // llm-client.js, hard reset; the page may be gone before it can stop this Worker
   if (m?.kind !== "qs-litert") return;
   if (m.op === "stop" || m.op === "unload") { stopped = true; try { conv?.cancel(); } catch { /* it had ended */ } }
   if (m.op === "stop") return;
