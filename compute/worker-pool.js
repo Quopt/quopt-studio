@@ -44,7 +44,8 @@
 //   pool:   { type: "pool", size }             after resize()
 //
 // The cache never changes a result (ADR-0008): a cached reply is a copy of
-// the reply the Worker gave for the same fingerprint. It lives in this page's
+// the reply the Worker gave for the same fingerprint, the same step names (the tables
+// of a reply are named after them) and the same number of rows. It lives in this page's
 // memory, least recently used out first, capped at cacheMB.
 
 import { ComputeWorker } from "./compute-client.js";
@@ -53,6 +54,10 @@ import { httpDatasetResolver, workflowFingerprints } from "./fingerprint.js";
 const WORKSPACE_URL = new URL("../../", import.meta.url).href;
 const MAX_STARTING = 4;
 const START_RETRY_MS = 1500;
+
+// What a kept reply is found by. The fingerprint says which calculation it is and leaves the step
+// names out (ADR-0007), but a reply names its tables after the steps and holds at most table_rows rows.
+const cacheKey = (fingerprint, wf) => JSON.stringify([fingerprint, wf.steps.map((s) => s.id), wf.table_rows ?? null]);
 
 export class WorkerPool {
   static get maxSize() {
@@ -70,9 +75,9 @@ export class WorkerPool {
   #slots = []; // {index, client, state, task}
   #queue = [];
   #listeners = new Set();
-  #cache = new Map(); // fingerprint -> {reply, bytes}
+  #cache = new Map(); // key (cacheKey) -> {reply, bytes}
   #cacheBytes = 0;
-  #inflight = new Map(); // fingerprint -> Promise<reply>
+  #inflight = new Map(); // key (cacheKey) -> Promise<reply>
   #nextTask = 1;
   #info = null;
   #startPromise = null;
@@ -138,7 +143,7 @@ export class WorkerPool {
   // files: {path: File}, local copies of workflow.refs entries (ADR-0022).
   runWorkflow(workflow, { label = "", onEvent = () => {}, cache = true, files = {} } = {}) {
     const text = typeof workflow === "string" ? workflow : JSON.stringify(workflow);
-    const task = { id: this.#nextTask++, label, text, files, onEvent, fingerprint: null, worker: null, state: null, useCache: cache && this.cacheEnabled };
+    const task = { id: this.#nextTask++, label, text, files, onEvent, fingerprint: null, key: null, worker: null, state: null, useCache: cache && this.cacheEnabled };
     const promise = new Promise((resolve, reject) => Object.assign(task, { resolve, reject }));
     this.#event(task, "queued");
     this.#admit(task);
@@ -254,9 +259,9 @@ export class WorkerPool {
   // Fingerprints are computed in parallel, but tasks are routed (cache, same
   // as a running task, or queue) strictly in the order they were submitted.
   #admit(task) {
-    const fp = task.useCache ? this.#fingerprintOf(task.text) : Promise.resolve(null);
+    const fp = task.useCache ? this.#fingerprintOf(task.text) : Promise.resolve({ fingerprint: null, key: null });
     this.#admitChain = this.#admitChain.then(async () => {
-      task.fingerprint = await fp;
+      Object.assign(task, await fp);
       this.#route(task);
     });
   }
@@ -264,23 +269,24 @@ export class WorkerPool {
   async #fingerprintOf(text) {
     try {
       await this.start();
-      return (await workflowFingerprints(JSON.parse(text), this.#info.registry, this.#info.versions.core, this.datasetFp)).workflow;
+      const wf = JSON.parse(text), fingerprint = (await workflowFingerprints(wf, this.#info.registry, this.#info.versions.core, this.datasetFp)).workflow;
+      return { fingerprint, key: cacheKey(fingerprint, wf) };
     } catch {
-      return null; // invalid or unknown: no cache, the Worker reports the problem
+      return { fingerprint: null, key: null }; // invalid or unknown: no cache, the Worker reports the problem
     }
   }
 
   #route(task) {
     if (task.useCache) {
       if (task.state !== "queued") return; // cancelled meanwhile
-      const fp = task.fingerprint;
-      const hit = fp && this.#cache.get(fp);
+      const fp = task.fingerprint, key = task.key;
+      const hit = key && this.#cache.get(key);
       if (hit) {
-        this.#cache.delete(fp); // move to the end: most recently used
-        this.#cache.set(fp, hit);
+        this.#cache.delete(key); // move to the end: most recently used
+        this.#cache.set(key, hit);
         return this.#finish(task, "cached", { from_cache: true }, { ...structuredClone(hit.reply), fingerprint: fp, from_cache: true, worker: null });
       }
-      const same = fp && this.#inflight.get(fp);
+      const same = key && this.#inflight.get(key);
       if (same) {
         // The same workflow is already queued or running: wait for it.
         return same.then(
@@ -292,10 +298,10 @@ export class WorkerPool {
           () => task.state === "queued" && this.#admitUncached(task),
         );
       }
-      if (fp) {
+      if (key) {
         task.done = new Promise((res, rej) => Object.assign(task, { doneResolve: res, doneReject: rej }));
         task.done.catch(() => {});
-        this.#inflight.set(fp, task.done);
+        this.#inflight.set(key, task.done);
       }
     }
     if (task.state !== "queued") return;
@@ -432,7 +438,7 @@ export class WorkerPool {
     if (reply.errors) {
       this.#finish(task, "error", { message: reply.errors.join("; "), errors: reply.errors, step: reply.step }, out, null, seconds);
     } else {
-      if (task.useCache && task.fingerprint) this.#store(task.fingerprint, reply);
+      if (task.useCache && task.key) this.#store(task.key, reply);
       const steps = reply.report?.steps ?? [];
       const info = { seconds_worker: reply.worker_seconds, steps: steps.map((x) => ({ id: x.id, seconds: x.seconds, info: x.info })) };
       this.#finish(task, "done", info, out, null, seconds);
@@ -444,8 +450,8 @@ export class WorkerPool {
     const i = this.#queue.indexOf(task);
     if (i >= 0) this.#queue.splice(i, 1);
     this.#event(task, state, info, seconds);
-    if (task.fingerprint && this.#inflight.get(task.fingerprint) === task.done) {
-      this.#inflight.delete(task.fingerprint);
+    if (task.key && this.#inflight.get(task.key) === task.done) {
+      this.#inflight.delete(task.key);
       if (reply && state === "done") task.doneResolve(reply);
       else task.doneReject?.(err ?? new Error(state));
     }
@@ -453,7 +459,7 @@ export class WorkerPool {
     else task.resolve(reply);
   }
 
-  #store(fp, reply) {
+  #store(key, reply) {
     let bytes;
     try {
       bytes = JSON.stringify(reply).length * 2;
@@ -462,7 +468,7 @@ export class WorkerPool {
     }
     const cap = this.cacheMB * 2 ** 20;
     if (bytes > cap / 4) return; // one huge result would push out everything else
-    this.#cache.set(fp, { reply: structuredClone(reply), bytes });
+    this.#cache.set(key, { reply: structuredClone(reply), bytes });
     this.#cacheBytes += bytes;
     for (const [k, v] of this.#cache) {
       if (this.#cacheBytes <= cap) break;

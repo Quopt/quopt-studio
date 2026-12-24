@@ -132,6 +132,24 @@ test("a repeated workflow comes from the cache without running", async () => {
   assert.equal(live.runs, 2);
 });
 
+test("a reply has the names of the steps that were asked, and the rows (owner, 2026-12-24)", async () => {
+  const { pool, live } = makePool();
+  const named = (id, more = {}) => ({ ...world3(2030), ...more, steps: [{ ...world3(2030).steps[0], id }] });
+  // The same calculation under another step name has the same fingerprint (ADR-0007), but its tables
+  // are named after its own steps: a cached reply for the other names would miss every table.
+  const a = await pool.runWorkflow(named("head"));
+  const b = await pool.runWorkflow(named("refresh_rows"));
+  assert.equal(b.fingerprint, a.fingerprint);
+  assert.equal(b.from_cache, false);
+  // More rows asked than the kept reply holds: not that reply.
+  assert.equal((await pool.runWorkflow(named("head", { table_rows: 5001 }))).from_cache, false);
+  assert.equal(live.runs, 3);
+  // Also when both are asked at once.
+  const [c, d] = await Promise.all([pool.runWorkflow(named("x")), pool.runWorkflow(named("y"))]);
+  assert.deepEqual([c.from_cache, d.from_cache], [false, false]);
+  assert.equal((await pool.runWorkflow(named("head"))).from_cache, true);
+});
+
 test("the same workflow submitted twice at once runs once", async () => {
   const { pool, live, events } = makePool();
   const [a, b] = await Promise.all([pool.runWorkflow(world3(2050)), pool.runWorkflow(world3(2050))]);
