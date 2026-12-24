@@ -1089,6 +1089,8 @@ body.dark .pill.exp{background:#3a2a10;color:#ffd79a;border-color:#6b4c1c}
 .llmmenu button:hover,.llmmenu button:focus{background:var(--accent-soft);outline:none}
 .llmmenu button[aria-checked="true"]{background:var(--accent-soft)}
 .llmmenu button[aria-checked="true"] b::after{content:" ✓"}
+.llmmenu .llmname{color:var(--ink)}
+.llmmenu button b{white-space:nowrap}
 .llmmenu button[disabled]{opacity:.45;cursor:default}
 .llmmenu .llmload{color:var(--accent);border-top:1px solid var(--line);border-radius:0 0 6px 6px;margin-top:2px}
 .llmmenu p{margin:4px 8px}

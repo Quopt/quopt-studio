@@ -2761,9 +2761,9 @@ const HANDLERS = {
   },
   set_chart_size: ({ size, step = null, pipeline = null } = {}) => setChartSize(size, step, pipeline),
   read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, removed: XL_GONE, recommended: recommendedText(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: S.gate?.why ?? null,
-    // Per size one line: may it be chosen here, and if not why; a warning; measured speed.
+    // Per size one line: the language model behind it; may it be chosen here, and if not why; a warning; measured speed.
     sizes: Object.fromEntries(SIZES.map((z) => { const x = S.gate?.sizes?.[z] ?? {}, off = sizeOff(z);
-      return [z, [off ? `disabled: ${off}` : z === recommendedText() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, gpu_blocked_by_browser: !!S.gpuBlocked, context_tokens: assistant.contextTokens ?? null }),
+      return [z, [SIZE_MODEL[z], off ? `disabled: ${off}` : z === recommendedText() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, gpu_blocked_by_browser: !!S.gpuBlocked, context_tokens: assistant.contextTokens ?? null }),
   set_load_at_start: ({ on = true } = {}) => {
     try { localStorage.setItem("qs.autoload", on ? "1" : "0"); } catch { /* private mode */ }
     $("set-autoload").checked = !!on;
@@ -4333,6 +4333,9 @@ function chooseSize(size) {
   if (loadedSize() === size && S.llm.state !== "loading") { clearTries(); preload(size); }
   else reloadLlm().catch((e) => log("ERROR", "assistant", `not loaded: ${e?.message ?? e}`));
 }
+// The language model behind each size ("Qwen3 8B"), from the labels in config.js.
+const SIZE_MODEL = Object.fromEntries(SIZES.map((z, i) => [z, /· (.+?)(?: \(|:)/.exec(llmConfig.models.find((m) => m.tier === i + 1)?.label ?? "")?.[1] ?? ""]));
+
 // The size chip in the command bar opens a small menu: the four sizes (those this
 // computer can run), and loading the chosen one now.
 function openSizeMenu() {
@@ -4358,7 +4361,7 @@ function openSizeMenu() {
   m.innerHTML = SIZES.map((z) => {
     const off = sizeOff(z), gz = S.gate?.sizes?.[z];
     const extra = off ? ` · ${off}` : z === recommendedText() ? " · recommended for this computer" : z === S.gate?.offer ? ` · ${S.size} runs smoothly here: you can try this one` : gz?.warn ? ` · ${gz.warn}${gz.slow ? ` (${gz.tps} tokens/s)` : ""}` : "";
-    return `<button role="menuitemradio" aria-checked="${z === S.size}" data-size="${z}"${off ? ` disabled title="${esc(off)}"` : ""}><b>${z}</b> <span class="small muted">${esc(label[z])}${esc(extra)}</span></button>`;
+    return `<button role="menuitemradio" aria-checked="${z === S.size}" data-size="${z}"${off ? ` disabled title="${esc(off)}"` : ""}><b>${z}</b> <span class="small muted"><span class="llmname">${esc(SIZE_MODEL[z])}</span> · ${esc(label[z])}${esc(extra)}</span></button>`;
   }).join("") + (canLoad ? `<button role="menuitem" class="llmload">Load ${esc(S.size)} now</button>` : "")
     + `<p class="small muted">${deviceSize() ? "Your choice, kept on this computer for every model" : `Not chosen yet: the recommended size (${esc(recommendedText())})${S.storageQuotaGB ? `, with ${S.storageQuotaGB.toFixed(1)} GB of browser storage for this site` : ""}`}; also under ⚙ Settings.</p>`;
   m.hidden = false;
