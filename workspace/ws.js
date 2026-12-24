@@ -5658,6 +5658,16 @@ function pickDataset(wf, step, def) {
   const [name] = fits.find(([n]) => !read.has(n)) ?? fits[0];
   step.params = { data: name, ...Object.fromEntries(Object.entries(step.params ?? {}).filter(([k]) => k !== "table" && k !== "path")) };
 }
+// A chart nobody has changed yet starts again when it gets another table: what fitted the
+// first table (its column along the bottom, bars for words) need not fit the next one.
+function startChart(kind, s) {
+  const was = (S.chartAuto ??= {})[s.id];
+  if (was) for (const k of Object.keys(was)) delete s.params?.[k];
+  const st = chartStart(choicesFor(s, colCtx(kind)).columns) ?? {};
+  s.params = { ...(s.params ?? {}), ...st };
+  S.chartAuto[s.id] = JSON.parse(JSON.stringify(st));
+}
+const chartUntouched = (s) => { const was = S.chartAuto?.[s.id]; return !!was && s.module === "viz.chart" && Object.entries(was).every(([k, v]) => JSON.stringify(s.params?.[k]) === JSON.stringify(v)) && Object.keys(s.params ?? {}).every((k) => k in was || isEmpty(s.params[k])); };
 function addChosen(kind, modId) {
   const p = S.pending; if (!p) return;
   const def = S.latest.find((d) => d.id === modId);
@@ -5679,7 +5689,7 @@ function addChosen(kind, modId) {
     }
   }
   // A new chart draws at once: what stands along the bottom and what goes up are filled in from the columns.
-  if (def.id === "viz.chart") { const st = chartStart(choicesFor(step, colCtx(kind)).columns); if (st) step.params = { ...(step.params ?? {}), ...st }; }
+  if (def.id === "viz.chart") { delete S.chartAuto?.[step.id]; startChart(kind, step); }
   S.pending = null;
   S.sel[kind] = step.id;
   afterEdit(kind);
@@ -6176,7 +6186,9 @@ function drawInspector(kind) {
   box.oninput = (e) => { if (e.target.matches("[data-walkrange]")) walkTo(kind, s, e.target.value); };
   box.querySelectorAll("select[data-inp]").forEach((el) => (el.onchange = () => {
     snapshot(kind);
+    const again = el.dataset.inp === "data" && chartUntouched(s);
     if (el.value) (s.inputs ??= {})[el.dataset.inp] = el.value; else delete s.inputs?.[el.dataset.inp];
+    if (again) startChart(kind, s);
     afterEdit(kind);
     previewSoon(kind, s.id);
   }));
