@@ -17,7 +17,7 @@
 import assert from "node:assert/strict";
 import { schemaTools, callText, jsonInText, toLiteRT, misfit } from "../litert-schema.js";
 import { createLiteRTEngine, errorOf } from "../litert-engine.js";
-import { litertOff } from "../llm-client.js";
+import { litertOff, LanguageModel } from "../llm-client.js";
 import { callSchema, chooseSchema } from "../../workspace/agent.js";
 
 // ---- every form a schema of the app takes
@@ -106,6 +106,15 @@ assert.deepEqual(round(orNull, { name: "write_json", arguments: { row: "null" } 
 assert.equal(misfit(orNull, { row: "a" }), null); assert.ok(misfit(orNull, { row: "b" }));
 assert.ok(misfit({ type: "array", minItems: 1, items: { type: "string" } }, [])); assert.ok(misfit({ type: "array", items: { type: "string" } }, [1]));
 assert.ok(misfit({ type: "integer" }, 1.5)); assert.equal(misfit({ type: "integer" }, 2), null); assert.ok(misfit({ type: "object" }, []));
+// The tools are part of the prompt: a long list of choices stays out, and the app counts the rest.
+{ const many = Array.from({ length: 200 }, (_, i) => `some_tool_${i}`), all = callSchema(chosen, many), more = schemaTools(all).find((x) => x.tool.name === "more_tools");
+  assert.equal(more.tool.parameters.properties.names.items.enum, undefined);
+  assert.deepEqual(round(all, { name: "more_tools", arguments: { names: ["some_tool_7"] } }), { tool: "more_tools", names: ["some_tool_7"] });
+  assert.deepEqual(round(all, { name: "more_tools", arguments: { names: "some_tool_7" } }), { tool: "more_tools", names: ["some_tool_7"] });
+  const lm = new LanguageModel(); lm.modelId = "gemma-4-12B-it-litert-lm";
+  assert.ok(lm.schemaText(all).includes("read_result") && lm.schemaText(all).length < 2000, `${lm.schemaText(all).length} characters`);
+  assert.equal(lm.schemaText(null), "");
+  lm.modelId = "Qwen3-8B-q4f16_1-MLC"; assert.equal(lm.schemaText(all), "", "WebLLM's grammar costs no tokens"); }
 // Which browsers: JSPI, relaxed SIMD and Storage Buckets.
 const wasm = { Suspending: class {}, validate: () => true };
 assert.equal(litertOff({ wasm, buckets: {} }), "");

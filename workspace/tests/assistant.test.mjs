@@ -286,5 +286,21 @@ assert.ok(calls.includes("load Qwen3-4B-q4f16_1-MLC"), "size S loads the 4B mode
   await assert.rejects(a3.json([{ role: "user", content: "q" }], { type: "object" }, { size: "M" }), (e) => e.cause === "grammar");
   assert.equal(loads, 2);
 }
+// A conversation starts afresh at the same share of every context: of the 4096 tokens of XS to M
+// as before (3200 * 0.6), of the 3072 of L sooner. And L counts its schema as part of the prompt.
+{
+  const sent = [], llm = { ...fake, loaded: false, modelId: null, warm: new Set(), contextTokens: 4096, async complete(msgs) { sent.push(msgs); return { text: JSON.stringify(inc.form.simple.examples[0].simple), seconds: 0.1, finishReason: "stop" }; } };
+  const b = new Assistant({ engine: llm, gpuCheck: async () => ({ ok: true, f16: true, gpu: "fake" }), progress: () => {} });
+  b.budget = { reserve: async () => ({ ok: true }), release: async () => {} };
+  const askAgain = () => b.ask(q, { size: "XS", datasets: ds, modules: defs, validate });
+  await askAgain();
+  const keeps = async (context, chars) => { llm.contextTokens = context; b.conv.turns = [{ role: "user", content: `mark${"x".repeat(chars - 4)}` }]; sent.length = 0; await askAgain(); return sent[0].some((m) => String(m.content).startsWith("mark")); };
+  assert.deepEqual([await keeps(4096, 5100), await keeps(4096, 5300)], [true, false], "4096: 1920 tokens, as before");
+  assert.deepEqual([await keeps(3072, 3800), await keeps(3072, 4000)], [true, false], "3072: 1440 tokens");
+  const sizes = async (form) => { llm.contextTokens = 1500; llm.schemaText = () => form; b.conv.turns = []; sent.length = 0; await askAgain(); return JSON.stringify(sent[0]).length; };
+  const whole = await sizes(""), less = await sizes("x".repeat(1600));
+  assert.ok(less < whole, `the prompt leaves room for the schema (${less} of ${whole})`);
+}
+
 console.log("assistant tests passed");
 process.exit(0);

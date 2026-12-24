@@ -67,7 +67,7 @@ export const llmConfig = {
   oneAssistantTab: true, // one tab holds the assistant (owner, 2026-12-21); another tab offers "Use it here" (gpu-budget.js)
   gpuBudgetGB: 7.5, // all tabs together (gpu-budget.js, ADR-0017): one M or L (5.7 / 7.4 GB) or up to three XS (2 GB each); ?gpuBudget=N overrides
   slowSeconds: 20, // later answers above this (or a first answer above 3x): the page suggests a smaller model
-  historyTokens: 3200, // start a fresh conversation when it grows beyond this (context is 4096, 3072 for L)
+  historyTokens: 3200, // start a fresh conversation when it grows beyond this with a context of 4096; the same share of another context (2400 of 3072 for L)
   // Context window per size (tokens). WebLLM builds these Qwen models with 4096; a larger
   // window costs GPU memory (Qwen3-8B: ~150 MB per 1000 tokens). ?ctx=N tries another value
   // for one page. Measured 2026-12-20 on an 8 GB RTX 4060 (test/poc/ctx_measure.mjs): M at 8192

@@ -78,6 +78,7 @@ export function fromLiteRT(schema, v) {
     for (const [n, x] of Object.entries(v)) { const k = back.get(n) ?? n; if (x === null && !s.required?.includes(k) && misfit(s.properties?.[k] ?? {}, x)) continue; out[k] = s.properties?.[k] ? fromLiteRT(s.properties[k], x) : x; }
     return out;
   }
+  if (type === "array" && typeof v === "string") v = [v]; // one item, written without its list
   if (type === "array" && Array.isArray(v)) return v.slice(0, s.maxItems ?? Infinity).map((x) => fromLiteRT(s.items ?? {}, x));
   if (s.enum && !s.enum.includes(v)) {
     if (v === NULL && s.enum.includes(null)) return null;
@@ -96,12 +97,19 @@ export function schemaTools(schema) {
       const name = o.properties.tool.enum[0], { tool: _, ...rest } = o.properties;
       const nested = Object.keys(rest).length === 1 && rest.args; // {tool, args:{...}}
       const params = nested ? rest.args : { type: "object", properties: rest, required: (o.required ?? []).filter((k) => k !== "tool") };
-      return { tool: { name, description: DESCRIBE[name] ?? `The tool ${name} of the app.`, parameters: toLiteRT(params) },
+      return { tool: { name, description: DESCRIBE[name] ?? `The tool ${name} of the app.`, parameters: withoutLong(toLiteRT(params)) },
         back: (args) => (nested ? { tool: name, args: fromLiteRT(params, args ?? {}) } : { tool: name, ...fromLiteRT(params, args ?? {}) }) };
     });
   }
   if (!holds(schema)) return null; // no form the template can hold: asked as text
   return [{ tool: { name: "write_json", description: "Give the answer. The parameters are the JSON object asked for.", parameters: toLiteRT(schema) }, back: (args) => fromLiteRT(schema, args ?? {}) }];
+}
+// The tools stand in the prompt, so every choice of an enum costs tokens: the 200 tool names of
+// more_tools took 900 of the 3072. A longer list than this is left out; agent.js checks the value.
+const LONGEST = 40;
+function withoutLong(s) {
+  if (s.enum?.length > LONGEST) { const { enum: _, ...rest } = s; return rest; }
+  return { ...s, ...(s.items ? { items: withoutLong(s.items) } : {}), ...(s.properties ? { properties: Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, withoutLong(v)])) } : {}) };
 }
 const DESCRIBE = {
   more_tools: "Ask for other tools of the catalogue, by name.",

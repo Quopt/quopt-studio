@@ -61,6 +61,10 @@ export function promptLimit(task = "default", context = DEFAULT_CONTEXT) {
   return Math.floor((context - reserve) * 0.95);
 }
 
+// How long a conversation may grow before a fresh one starts: at4096 (config.js historyTokens) for
+// a context of 4096, the same share of any other context.
+export const historyLimit = (at4096, context = DEFAULT_CONTEXT) => Math.floor((at4096 * context) / DEFAULT_CONTEXT);
+
 // The first and last lines of a text, with a line that says how many were left out.
 export function shortenLines(text, maxLines) {
   const lines = String(text ?? "").split("\n");

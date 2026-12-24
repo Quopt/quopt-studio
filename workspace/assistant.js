@@ -32,7 +32,7 @@ import { gpuMemoryError } from "../llm/size-gate.js";
 import { GpuTry } from "../llm/gpu-try.js";
 import { pruneWeights } from "../llm/weights-cache.js";
 import * as P from "../llm/workflow-prompt.js";
-import { digitsIn, TokenCounter, fitMessages, promptLimit, ANSWER_RESERVE, digest } from "../llm/context-budget.js";
+import { digitsIn, TokenCounter, fitMessages, promptLimit, historyLimit, ANSWER_RESERVE, digest } from "../llm/context-budget.js";
 import { runAgent, resultNumbers } from "./agent.js";
 
 export const TIER = { XS: 1, S: 2, M: 3, L: 4 };
@@ -444,14 +444,14 @@ export class Assistant {
   // for the answer. After the request the counter learns from WebLLM's own count.
   async #complete(msgs, schema, opts = {}) {
     const task = opts.task ?? (schema ? "form" : "explain");
-    const counter = this.counter();
-    const limit = opts.limit ?? promptLimit(task, this.contextTokens), fit = fitMessages(msgs, limit, counter);
+    const counter = this.counter(), form = this.llm.schemaText?.(schema) ?? ""; // what the schema adds to the prompt (LiteRT-LM)
+    const limit = opts.limit ?? promptLimit(task, this.contextTokens) - counter.text(form), fit = fitMessages(msgs, limit, counter);
     if (!fit.fits) throw Object.assign(new Error(`this question is about ${fit.tokens} tokens long even when shortened; ${this.llm.modelId} reads at most ${this.contextTokens} in this browser`), { cause: "too_long" });
     if (fit.trimmed) this.log("INFO", `the prompt was shortened to fit the context (${fit.tokens} of ${limit} tokens)`);
     msgs = fit.msgs;
     opts = { ...opts, maxTokens: opts.maxTokens ?? ANSWER_RESERVE[task] ?? llmConfig.maxTokens };
     this.gpuTry.begin(this.#sizeOf(this.llm.modelId), "writing");
-    const learn = (res) => { if (res?.usage?.prompt_tokens) counter.calibrate(msgs.reduce((n, x) => n + String(x.content ?? "").length, 0), res.usage.prompt_tokens, msgs.reduce((n, x) => n + digitsIn(x.content), 0)); this.#speed(res?.usage?.extra?.decode_tokens_per_s, res?.usage?.completion_tokens); return res; };
+    const learn = (res) => { if (res?.usage?.prompt_tokens) counter.calibrate(msgs.reduce((n, x) => n + String(x.content ?? "").length, form.length), res.usage.prompt_tokens, msgs.reduce((n, x) => n + digitsIn(x.content), digitsIn(form))); this.#speed(res?.usage?.extra?.decode_tokens_per_s, res?.usage?.completion_tokens); return res; };
     try {
       return learn(await this.#again(() => this.llm.complete(msgs, schema, opts)));
     } catch (e) {
@@ -578,7 +578,9 @@ export class Assistant {
     this.#bar("prepare", `Preparing for ${ds.title}`, null, PREP_SECONDS[tier] ?? 15);
     this.gpuTry.begin(this.#sizeOf(this.llm.modelId), "writing");
     try {
-      const pr = await this.#again(() => this.llm.prepare(fmt.msgs(testQ, []), fmt.schema));
+      const form = this.llm.schemaText?.(fmt.schema) ?? "", counter = this.counter(); // a schema in the prompt (LiteRT-LM): made to fit, as in #complete
+      const msgs = form ? fitMessages(fmt.msgs(testQ, []), promptLimit("form", this.contextTokens) - counter.text(form), counter).msgs : fmt.msgs(testQ, []);
+      const pr = await this.#again(() => this.llm.prepare(msgs, fmt.schema));
       this.log("INFO", `prepared ${this.llm.modelId} for ${ds.name} (${fmt.name}) in ${pr.seconds.toFixed(1)} s`);
       this.#speed(pr.decodePerSecond, pr.answerTokensSeen);
       if (pr.finishReason === "stop" && pr.text) this.conv = { key: `${this.llm.modelId}|${ds.name}|${fmt.name}`, turns: [{ role: "user", content: testQ }, { role: "assistant", content: pr.text }] };
@@ -590,7 +592,7 @@ export class Assistant {
 
   #conversation(key) {
     const chars = this.conv.turns.reduce((a, t) => a + String(t.content).length, 0);
-    if (this.conv.key !== key || chars / 2.7 > llmConfig.historyTokens * 0.6) this.conv = { key, turns: [] };
+    if (this.conv.key !== key || chars / 2.7 > historyLimit(llmConfig.historyTokens, this.contextTokens) * 0.6) this.conv = { key, turns: [] };
     return this.conv;
   }
 

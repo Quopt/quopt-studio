@@ -17,6 +17,7 @@
 
 import { llmConfig, VENDOR_URL } from "../config.js";
 import { createLiteRTEngine } from "./litert-engine.js";
+import { schemaTools } from "./litert-schema.js";
 import { weightsCached, storageRoom } from "./weights-cache.js";
 
 // Is WebGPU there, and which GPU does the browser offer? Never throws.
@@ -375,6 +376,14 @@ export class LanguageModel {
       prefillSeconds: (x.time_to_first_token_s ?? NaN) - grammarSeconds,
       decodePerSecond: x.decode_tokens_per_s || NaN,
     };
+  }
+
+  // What the loaded model reads besides the messages for an answer in this format, as text: LiteRT-LM
+  // puts the schema in the prompt as tools. WebLLM's grammar costs no tokens: "".
+  schemaText(schema) {
+    if (!schema || !llmConfig.models.find((m) => m.id === this.modelId)?.litert) return "";
+    const tools = schemaTools(schema);
+    return tools ? JSON.stringify(tools.map((x) => x.tool)) : "";
   }
 
   isWarm(schema) {
