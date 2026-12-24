@@ -44,7 +44,7 @@ export const llmConfig = {
   litertURL: `${VENDOR_URL}litert-lm/${LITERT_VERSION}/`,
   webllmURL: `${VENDOR_URL}web-llm/${WEBLLM_VERSION}/index.js?build=${WEBLLM_BUILD}`,
   // Four sizes, XS to L (ADR-0015, addenda 3 and 6; a fifth, XL, was removed on 2026-12-24, owner:
-  // Docs/01-architecture/ASSISTANT_SIZES.md). XS is the default; a larger
+  // Docs/01-architecture/AI_TOOLS.md). XS is the default; a larger
   // size answers with the extended question form (S) or takes a free question
   // without a dataset list (M, L). tier: 1 XS (any recent laptop), 2 S (fast
   // integrated GPU), 3 M (dedicated GPU), 4 L (dedicated GPU with more

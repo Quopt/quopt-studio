@@ -89,7 +89,7 @@ export function cardMemoryGB(name) {
 }
 
 // The size the app starts with, before any speed is measured (owner, 2026-12-22 and 23; the
-// table with the reasons: Docs/01-architecture/ASSISTANT_SIZES.md):
+// table with the reasons: Docs/01-architecture/AI_TOOLS.md):
 //   a graphics card known by name: no model with 1 GB (noModel: the default prompts, until a
 //     person picks a size), XS with 2 GB, S with 4 or 6 GB, M with 8 GB, L with more;
 //   a modern built-in GPU in a computer that reports 16 GB of memory or more: S;
@@ -115,7 +115,7 @@ export function estimateSize(g, { deviceMemory = 8, platform = "other", gpuGB = 
   else if (platform === "mac" && /apple/.test(gpu)) {
     // Metal's largest buffer is about half of the memory, and the WebGPU limit follows it where
     // the browser passes it on: a hint above the 8 GB of deviceMemory. To be checked on real
-    // Macs (ASSISTANT_SIZES); a failed load falls back anyway.
+    // Macs (AI_TOOLS.md); a failed load falls back anyway.
     if (g.maxBufferMB >= 4096) ram = Math.max(ram, Math.round((g.maxBufferMB / 1024) * 2));
     budgetGB = ram * 0.7 - 1; why = `a Mac: about 70 % of ${ram} GB shared memory for the GPU, minus what else is open`;
   } else if (same && modernBuiltIn(name)) return ram >= 16 ? { size: "S", why: `a modern built-in GPU, and ${ram} GB of memory or more`, budgetGB: null }
