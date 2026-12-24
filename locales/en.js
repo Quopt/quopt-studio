@@ -37,6 +37,19 @@ export default {
     explain: ["explain"],
     why: ["\\bwhy\\b"],
     // A request to change something, at the start of a text: for the tool loop, never a question about the pipeline.
+    // What a typed question is when there is data and no pipeline yet (question-kind.js, owner 2026-12-24).
+    ask_lead: ["please", "can you", "could you", "would you", "i (?:want|would like|need)(?: you)?(?: to)?", "help me(?: to)?"],
+    make_word: ["make", "build", "create", "set up", "prepare", "remove", "clean", "check", "combine", "merge", "join", "match", "add", "do", "divide", "split", "group", "report", "forecast", "predict", "screen", "reconcile", "explain", "compare", "analy[sz]e", "turn", "draw", "plot", "chart", "start", "sort"],
+    tell_word: ["give(?: me)?", "tell(?: me)?", "name", "list", "show(?: me)?", "look up", "find"],
+    ask_word: ["(?:for|to|from|at|with|by|since|until) (?:which|what|whom|when)", "how", "what|what's", "which", "in which", "who", "whose", "where", "when", "is", "are", "was", "were", "does", "do", "did", "has", "have"],
+    calc_word: ["calculate", "compute", "work out"],
+    statistic: ["highest", "lowest", "maximum", "minimum", "max", "min", "total", "sum", "average", "mean", "median", "variance", "standard deviation", "std\\.? ?dev", "stdev", "sd", "range"],
+    more_than_lookup: ["per", "by", "every", "each", "versus", "vs", "between", "difference", "compared", "trend", "develop\\w*", "together", "twice", "else", "why", "percentages?", "over time", "overdue", "late", "map", "chart", "graph", "report", "pivot"],
+    drawn: ["trend", "chart", "graph", "map", "report", "pivot"],
+    the_data: ["table", "data", "dataset", "file", "list"], about_data: ["about", "contains?", "in"],
+    data_fault: ["wrong", "mistakes?", "errors?", "duplicates?"],
+    first_last: ["first", "last"], row_word: ["rows?", "records?"], column_word: ["columns?"], turn_table: ["across", "down", "swap", "unpivot"],
+    are_there: ["are there", "do we have"], which_many: ["how many", "which", "what"], how_many: ["how many"],
     change_lead: ["please", "now", "then", "and", "(?:can|could|will|would) you"],
     change_verb: ["add", "insert", "remove", "delete", "drop", "change", "set", "replace", "rename", "move", "connect", "sort", "filter", "keep", "group", "undo", "redo"],
     build_verb: ["add", "insert", "change", "set", "replace", "sort", "filter", "keep", "group"],
@@ -294,6 +307,7 @@ export default {
   answers: {
     chart_size: "Three ways to change how big a chart is:\n\n1. To see it large once: click ⤢ on the chart, or type “show this chart full size”. Esc closes it.\n\n2. To keep it bigger: type “make it bigger” or “make the chart full width”.\n\n3. In the pipeline: select the chart step and choose chart size: small, medium or full. It is saved with the model and needs no new run.\n\nWhy some charts are small and others big: without a chosen size, the chart type decides. Line, step, area, bar and scatter draw one small chart per column; types that put all columns in one chart, such as lines, column or pie, use the full width.",
     chart_size_more: "More in Help › Charts and their size.",
+    to_build: "No pipeline was made for this question. Do you want one? Start with “Make” or “Build”, for example: “Make a report of the revenue per month”.",
     nothing_changed: "Nothing was changed.",
     not_changed: "Nothing was changed: the language model did not carry out this request. Say exactly what to change and what it must become, or change it yourself on the page where it stands.",
     not_allowed: "Nothing was changed, because you did not allow it. Ask it again if you do want this change.",

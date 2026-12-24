@@ -137,6 +137,8 @@ You can also type it: "make it bigger", "make this chart smaller", "make the cha
 
 **The assistant went to a smaller size by itself.** The larger size did not fit in the GPU's memory, was too slow, or made the GPU stop (the screen may go black for a moment). A size that makes the GPU stop is not tried again by itself; a size you chose that only does not fit is tried three times. The size menu shows the reason.
 
+**Does a question change my model?** No. With data and no pipeline yet, a question about what stands in your data is answered and nothing is built. Ask for something to be made ("Make a report of the revenue per month") and the assistant proposes a build recipe; it asks you before it adds anything.
+
 **Can I trust the numbers?** ${EXPERIMENTAL}
 
 **Something went wrong.** Open *Settings › Diagnostics* (or ask "read diagnostics"), copy the report and send it to support. Nothing is sent automatically.` },

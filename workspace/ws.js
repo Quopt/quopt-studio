@@ -28,6 +28,7 @@ import { META, loopAllows, loopFits } from "./tool-meta.js";
 import { stepHints, textHints, nameHints, settingsText, unknownSettings, asksChange as changeAsked, asksChoices } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
+import { questionKind } from "./question-kind.js";
 import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
@@ -1371,6 +1372,7 @@ function askCellHTML(c, compactView) {
     ${a ? `<div class="ans"><div class="small muted">${esc(ANSWER_HEAD(a))}</div>${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}${check}</div>` : short ? `<div class="ans plain">${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}</div>` : ""}
     ${!a && c.chain ? `<pre class="chainshort">${esc(c.chain.slice(0, 6).join("\n"))}</pre>` : ""}
     ${list("errs", c.errors)}${result}${showChart}
+    ${c.tip ? `<p class="small muted tip">${esc(c.tip)}</p>` : ""}
     ${more.length ? `<details class="more"><summary class="small">Details</summary>${more.join("")}</details>` : ""}`;
 }
 // All places that show the notebook: the overview block, the sidebar in a work
@@ -1673,6 +1675,22 @@ async function askRecipe(c, q, { recipe, title }) {
   await askTables(c, q, title, { text: out.text, notes: out.about, tables });
   if (c.answer) c.lead = out.text;
 }
+// What a typed question is while there is data and no pipeline yet; null: that does not apply.
+// It looks at the tables stored in the model file and at the columns of the other data.
+const BUILDS = new Set(["use_recipe", "start_recipe", "build_recipe", "find_recipes", "read_recipe", "open_recipe_catalogue", "build_pipeline", "add_step"]);
+function tablesOfData() {
+  const out = {};
+  for (const [k, d] of Object.entries(S.model.data ?? {})) {
+    const e = d.embedded, known = S.datasets.find((x) => x.name === k);
+    if (e?.rows) out[k] = { columns: e.columns.map((x) => (typeof x === "string" ? x : x.name)), rows: e.rows };
+    else if (known?.columns?.length) out[k] = { columns: known.columns.map((x) => x.name), rows: known.columns.flatMap((x) => (Array.isArray(x.values) ? x.values.map((v) => [v]) : [])) };
+  }
+  return out;
+}
+function kindOfQuestion(q) {
+  if (!Object.keys(S.model.data ?? {}).length || S.model.pipeline.steps.length) return null;
+  return questionKind(q, tablesOfData());
+}
 // Ask with the tool loop; false when it gave no answer (the routes below then answer).
 async function askAgent(c, q) {
   cellStatus(c, "The language model is choosing tools…");
@@ -1680,14 +1698,19 @@ async function askAgent(c, q) {
   S.agentQuestion = q; // a tool finds the row the question names when the call leaves it out
   const size = S.size, change = asksChange(q), before = change ? modelSnap() : ""; // S.size changes when the GPU stops
   const hasChanged = () => change && modelSnap() !== before;
+  let noBuild = false; // a plain question about the data: say how to have a pipeline made
   let a;
   try {
-    // Data and no pipeline yet: the build recipe for this question, or none (SPEC-006).
+    // Data and no pipeline yet: a plain question is answered and builds nothing (question-kind.js);
+    // any other gets the build recipe for this question, or none (SPEC-006).
     // A GPU that fails, or another tab that holds the assistant, is for the catch below.
-    const fit = await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
+    const asked = kindOfQuestion(q), plain = asked?.kind === "plain";
+    noBuild = plain;
+    if (asked) log("INFO", "assistant", `kind of question: ${asked.kind} (${asked.why})`);
+    const fit = plain ? null : await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
     if (fit?.recipe) { clearTries(); await askRecipe(c, q, fit); return true; }
     const hints = nameHints(q, S.model) ?? textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // the name of a step, a text of the model, or a step to add or change: its settings and columns
-    a = await assistant.agent(q, { size, tools: loopTools(size), card: [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, hasChanged, recent: recentAnswers(),
+    a = await assistant.agent(q, { size, tools: loopTools(size).filter((t) => !plain || !BUILDS.has(t.name)), card: [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, hasChanged, recent: recentAnswers(),
       runTool: (id, args) => { if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c }); },
       onStatus: (x) => cellStatus(c, x),
       onStep: (st) => { log("INFO", "assistant", `tool ${st.tool} ${argLine(st.args)}${st.error ? `: ${st.error}` : ""}`); },
@@ -1722,6 +1745,7 @@ async function askAgent(c, q) {
   }
   c.answer = a;
   if (a.asked) c.notes = ["The assistant asks you something back: answer it in the command bar."];
+  if (noBuild && !a.asked) c.tip = fixedAnswer("to_build", q);
   // what came from outside is marked, with its sources
   if (S.webUsed) c.notes = [...(c.notes ?? []), `🌐 This answer used the web${S.webSources.length ? `: ${S.webSources.length} result(s)` : ""}. Check what comes from outside.`, ...S.webSources.slice(0, 8)];
   return true;
@@ -3330,6 +3354,11 @@ const AGENT_HANDLERS = {
     const out = scenarioSpread(scenarioTable(cell).rows, v?.name ?? variable, cell.scenarios, S.model.variants ?? {});
     if (!out) throw new Error(`“${variable}” is not in the scenario results; compare_scenarios shows them`);
     return { text: out.text, tables: { scenarios: out.table } };
+  },
+  read_question_kind: ({ question } = {}) => {
+    const k = questionKind(String(question ?? ""), tablesOfData()), applies = !!kindOfQuestion(String(question ?? ""));
+    const does = { plain: "it is answered from the data and no pipeline is built", calculate: "it is a calculation on the data; the assistant may choose a build recipe for it; the person allows it first", build: "the assistant may choose a build recipe; the person allows it first" }[k.kind];
+    return { kind: k.kind, why: k.why, what_happens: applies ? does : "this check only counts while the model has data and no pipeline; now the question goes to the assistant as it is", to_have_one_built: "start with “Make” or “Build”" };
   },
   ask_analysis: async ({ question, dataset = null } = {}) => {
     let datasets = promptDatasets(S.model, S.datasets, sourceStep);

@@ -65,6 +65,7 @@ export const AGENT_INTENTS = [
   { id: "explain_prediction", kind: "tool", description: "Why a regression, forecast or machine learning step predicts a value: per term coefficient × (value − reference) for a row or between two groups, trend + season + rest for a forecast period, feature importance for a trained model", params: { step: S, row: I, by: S, from: S, to: S, period: S, where: O, pipeline: PIPE }, required: ["step"] },
   { id: "explain_spread", kind: "tool", description: "Which varied inputs make an outcome spread over the runs of a Monte Carlo, sensitivity or experiment step (ranked by influence, share of the variance, tornado), or which scenario moves a variable most from the base", params: { step: S, output: S, variable: S }, required: [] },
   { id: "why_dominance", kind: "tool", description: "Which feedback loops through a variable dominate in which period (Loops That Matter)", params: { variable: S, from: N, to: N }, required: ["variable"] },
+  { id: "read_question_kind", kind: "tool", description: "How the app takes a typed question while the model has data and no pipeline yet: plain (answered, nothing is built), calculate (a statistic of a column) or build (a build recipe may be chosen), and why", params: { question: S }, required: ["question"] },
   { id: "ask_analysis", kind: "tool", description: "Make and run an analysis of one data source from a question in words (the question form); returns the result table", params: { question: S, dataset: S }, required: ["question"] },
   { id: "run_scenario", kind: "tool", description: "Run the model with its scenarios and compare one scenario with the base", params: { name: S }, required: ["name"] },
   // Building: every change can be undone; proposed by the language model, the person confirms first.
@@ -178,7 +179,7 @@ export const META = {
   compute: tool("Runs and results", "R"), compare_scenarios: tool("Runs and results", "R"), why_chain: tool("Runs and results", "R"),
   why_causes: tool("Runs and results", "R"), why_loops: tool("Runs and results", "R"), why_loop_score: tool("Runs and results", "R"),
   why_compare: tool("Runs and results", "R"), why_dominance: tool("Runs and results", "R"), explain_contribution: tool("Runs and results", "R"),
-  explain_prediction: tool("Runs and results", "R"), explain_spread: tool("Runs and results", "R"), ask_analysis: tool("Data and sources", "R"),
+  explain_prediction: tool("Runs and results", "R"), explain_spread: tool("Runs and results", "R"), ask_analysis: tool("Data and sources", "R"), read_question_kind: tool("App and help", "R"),
   run_scenario: tool("Runs and results", "R"),
   remove_step: tool("Pipeline and steps", "W"), move_step: tool("Pipeline and steps", "W"), connect_step: tool("Pipeline and steps", "W"),
   rename_step: tool("Pipeline and steps", "W"), build_pipeline: tool("Pipeline and steps", "W", { sizes: ["L"] }),
