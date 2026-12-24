@@ -122,4 +122,17 @@ for (const x of [{ wasm: { validate: () => true }, buckets: {} }, { wasm: { ...w
 { const { e } = await make((m, re) => { re({ delta: "a" }); re({ error: { message: "boom" } }); });
   await assert.rejects(async () => collect(await e.chat.completions.create(req())), /boom/); }
 assert.match(errorOf({ message: "INVALID_ARGUMENT: Input token ids are too long. Exceeding the maximum number of tokens allowed: 5000 >= 4096" }).message, /number of prompt tokens: 5000/);
+// Leaving the page gives the GPU back: the Worker is told to end, and the model is gone.
+{ const sent = [], keep = { Worker: globalThis.Worker, fetch: globalThis.fetch, add: globalThis.addEventListener, sus: WebAssembly.Suspending }, leave = [];
+  globalThis.Worker = class extends EventTarget { postMessage(m) { sent.push(m.kind === "qs-end" ? "end" : m.op); if (m.op === "load") queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", { data: { kind: "qs-litert", id: m.id, result: true } }))); } terminate() {} };
+  globalThis.fetch = async () => new Response("", { headers: { "Content-Length": "10" } });
+  globalThis.addEventListener = (name, fn) => { if (name === "pagehide") leave.push(fn); };
+  WebAssembly.Suspending ??= class {};
+  Object.defineProperty(navigator, "storageBuckets", { value: {}, configurable: true });
+  const lm = new LanguageModel(); lm.resetMs = 0;
+  await lm.load("gemma-4-12B-it-litert-lm", { contextTokens: 3072 });
+  assert.ok(lm.loaded && leave.length === 1);
+  leave[0]();
+  assert.equal(lm.loaded, false); assert.deepEqual(sent, ["load", "end"]);
+  Object.assign(globalThis, { Worker: keep.Worker, fetch: keep.fetch, addEventListener: keep.add }); if (!keep.sus) delete WebAssembly.Suspending; delete navigator.storageBuckets; }
 console.log("litert: ok");

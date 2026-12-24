@@ -198,6 +198,9 @@ export class LanguageModel {
     if (aborts !== this.#aborts) throw reloaded();
     const worker = this.#worker = new Worker(new URL("./litert-worker.js", import.meta.url), { name: "qs-litert" });
     this.#watchGpu(worker, modelId);
+    // On leaving the page the model gives the GPU back. Without this the browser kept its 7.5 GB while
+    // the next page loaded the model again, which then took 9 GB of the computer's memory (2026-12-24).
+    globalThis.addEventListener?.("pagehide", () => { if (this.#worker === worker) this.abort(); }, { once: true });
     const failed = new Promise((_, reject) => worker.addEventListener("error", (ev) => reject(new Error(`the model Worker failed: ${ev.message || "see the console"}`))));
     this.#busy++;
     try {
