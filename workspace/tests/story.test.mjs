@@ -70,7 +70,7 @@ assert.deepEqual(parseModel(serializeModel(m)).model.notebook, m.notebook);
 
 // ---- changing it
 m = model();
-assert.deepEqual(addStoryBlock(m, { text: "# Title" }), { n: 1, blocks: 1, type: "text", text: "# Title" });
+assert.deepEqual(addStoryBlock(m, { text: "# Title" }), { n: 1, blocks: 1, type: "text", starts_with: "# Title" });
 assert.equal(addStoryBlock(m, { step: "c", scenarios: true }).n, 2);
 assert.equal(addStoryBlock(m, { after: 0, text: "first" }).n, 1);
 assert.throws(() => addStoryBlock(m, { step: "result" }), /draws no chart/);
