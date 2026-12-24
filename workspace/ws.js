@@ -82,6 +82,7 @@ import { isWorldBank, refOf as wbRefOf, versionUrl as wbVersionUrl, versionOf as
 import { isOwid, chartOf, chartId, refOf as owidRefOf, fileUrl as owidFileUrl, metadataUrl as owidMetadataUrl, indicatorUrl as owidIndicatorUrl, searchUrl as owidSearchUrl, searchResults as owidSearchResults, metaOf as owidMetaOf, licenceOf as owidLicenceOf, tableOf as owidTableOf, fetchCsv as owidFetchCsv, owidEntry } from "./owid.js";
 import { PROFILES, sdmxEntry, catalogueUrl, structureUrl, dimensionsOf, definitionDiffs, hasCodes, codesUrl as sdmxCodesUrl, tableOf as sdmxTableOf, previewUrl as sdmxPreviewUrl, seriesOf as sdmxSeriesOf, describeSeries, keepOf, buildKey, profileOf } from "./sdmx.js";
 import { createRecipeUI } from "./recipe-ui.js";
+import { createStoryUI } from "./story-ui.js";
 
 const WORKSPACE = new URL("../../", import.meta.url);
 const $ = (id) => document.getElementById(id);
@@ -335,7 +336,7 @@ async function boot() {
   await refreshDrafts();
   await restoreResults();
   S.started = true; // ready for tools: the model is open and the last results are back
-  if (!location.hash) history.replaceState(null, "", `${location.pathname}${location.search}#home`); // start on Home (A4)
+  if (!location.hash) history.replaceState(null, "", `${location.pathname}${location.search}${storyUI.startPage()}`); // start on Home (A4), or in the notebook when the model says so
   if (q.get("help")) openHelp(q.get("help")); // ?help=privacy: the landing page's links to Help (A26)
   checkVersion();
   route();
@@ -417,6 +418,7 @@ function openModelText(text, source, baseDir = "", quiet = false, edited = false
     S.suggest = null; S.cmdCtx = null;
   }
   S.cells = loadNotebook();
+  if (!S.booting) storyUI.opened();
   refreshCodeApprovals().catch(() => {}); // code steps approved on this computer before (A19)
   // Another model keeps the loaded language model (owner, 2026-12-19): the size is the
   // platform's, so it does not change with the model, and a loaded size stays.
@@ -430,7 +432,7 @@ function openModelText(text, source, baseDir = "", quiet = false, edited = false
   remember(edited);
   render();
   startTour(); // a model with a guided tour opens with it (A12)
-  if (!S.booting && current() !== "home") location.hash = "#home"; // a model that is opened starts on its Home page (owner, 2026-12-18)
+  if (!S.booting && location.hash !== storyUI.startPage()) location.hash = storyUI.startPage(); // a model that is opened starts on its Home page (owner, 2026-12-18), or in the notebook when it says so
   if (!S.booting && !quiet) setTimeout(() => orient(), 0); // after the route to Home
   checkSources();
   warmUp(model);
@@ -700,6 +702,7 @@ function route() {
   document.querySelectorAll("#rail a").forEach((a) => a.classList.toggle("on", a.dataset.m === (m === "analysis" ? "pipeline" : m))); // an answer's pipeline is part of Pipeline (owner, 2026-12-20)
   S.cmdCtx = null; S.ctxDismissed = "";
   $("spark").hidden = true;
+  storyUI.applyView();
   renderMode(m);
   if (sidebarOn()) { renderCells($("nbs-cells"), true); renderSuggest(); $("nb-dot").classList.add("hidden"); }
   if (m === "overview") $("nb-dot").classList.add("hidden");
@@ -719,12 +722,13 @@ $("btn-nb").onclick = () => {
 $("nbs-close").onclick = () => { S.nbOpen = false; localStorage.setItem("qs.nbside", "off"); route(); };
 window.addEventListener("hashchange", route);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && current() !== "overview" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) location.hash = "#";
+  if (e.key === "Escape" && current() !== "overview" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !storyUI.reader()) location.hash = "#";
 });
 
 function render() {
   $("model-title").textContent = S.model.title;
   document.title = `Quopt Studio — ${S.model.title}`;
+  storyUI.applyView();
   renderOverview();
   renderMode(current());
 }
@@ -1352,13 +1356,15 @@ function askCellHTML(c, compactView) {
 function renderNotebooks() {
   renderCells($("ov-cells"), true);
   if (sidebarOn()) renderCells($("nbs-cells"), true);
-  if (current() === "output" && $("nb-full")) renderCells($("nb-full"), false);
+  if (current() === "output" && $("nb-full") && $("nb-full").closest("details")?.open !== false) renderCells($("nb-full"), false);
   renderSuggest();
 }
 const sidebarOn = () => document.body.classList.contains("focus") && S.nbOpen && current() !== "output";
 // Where the new cell is seen: light it up and scroll it into view; when no
 // notebook is on screen, a dot on the Notebook button says there is news.
 function showCell(n) {
+  const kept = $("v-output").querySelector("details.storycells"); // under a story the cells are folded; an answer opens them
+  if (kept && !kept.open && S.cells.find((c) => c.n === n)?.kind === "ask") { kept.open = true; renderCells($("nb-full"), false); }
   const els = [...document.querySelectorAll(`.cell[data-n="${n}"]`)].filter((el) => el.offsetParent);
   for (const el of els) { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
   if (!els.length) $("nb-dot").classList.remove("hidden");
@@ -3522,16 +3528,10 @@ const AGENT_HANDLERS = {
   },
   save_model: () => { saveModel(); return { file: `${S.model.id || "model"}.qs`, text: "The model file was offered as a download." }; },
   export_notebook: async ({ format = "md" } = {}) => {
-    const meta = { title: `${S.model.title} · notebook`, model: S.model.title, version: S.model.version, at: new Date().toLocaleString() };
     const name = `${S.model.id}-notebook.${format}`;
-    if (format === "html") {
-      const pictures = await notebookPictures(S.cells);
-      download(name, toHTML(S.cells, { ...meta, pictures }), "text/html");
-      return { file: name, cells: S.cells.length, charts_and_maps: Object.values(pictures).flat().filter((x) => x.svg).length };
-    }
-    else if (format === "json") download(name, JSON.stringify({ cells: S.cells }, null, 2) + "\n");
-    else download(name, toMarkdown(S.cells, meta), "text/markdown");
-    return { file: name, cells: S.cells.length };
+    if (format === "json") { download(name, JSON.stringify({ cells: S.cells }, null, 2) + "\n"); return { file: name, cells: S.cells.length }; }
+    const { pictures, story } = await exportNotebook(format);
+    return { file: name, cells: S.cells.length, ...(story ? { story_blocks: story.length } : {}), ...(pictures ? { charts_and_maps: Object.values(pictures).flat().filter((x) => x.svg).length } : {}) };
   },
   undo: () => {
     const x = toolUndo.done.pop();
@@ -3549,6 +3549,7 @@ const AGENT_HANDLERS = {
   },
 };
 Object.assign(HANDLERS, AGENT_HANDLERS);
+queueMicrotask(() => Object.assign(HANDLERS, storyUI.handlers)); // storyUI is made further down
 // Build recipes, "Start your own pipeline" (owner, 2026-12-21; SPEC-006): the
 // window and the assistant's recipe tools share one session (recipe-ui.js).
 const recipes = createRecipeUI({
@@ -3814,7 +3815,7 @@ function startTour(force = false) {
   if (!tour) { S.tour = null; renderTour(); return null; }
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(tourKey()) ?? "null"); } catch { /* */ }
-  if (saved?.closed && !force) { S.tour = null; renderTour(); return null; }
+  if ((saved?.closed || (storyUI.has() && storyUI.startPage() === "#output")) && !force) { S.tour = null; renderTour(); return null; } // a model that opens with its story puts no tour over it; Home and /tour start it
   S.tour = { i: force ? 0 : Math.min(saved?.i ?? 0, tour.steps.length - 1) };
   renderTour();
   return S.tour;
@@ -5484,7 +5485,7 @@ function renderCells(root, compactView) {
     const head = `<div class="ch"><span class="no">[${c.n}]</span><b>${c.pipeline === "analysis" ? (c.question ? "Answer" : "Try-out") : "Model"}</b><span>· ${esc(c.at)}${compactView || !Number.isFinite(c.seconds) ? "" : ` · ${c.seconds.toFixed(1)} s${c.from_cache ? " · from cache" : ""}`}</span>${restoreBtn(c)}<button class="celldel" data-delcell="${c.n}" title="Delete this cell from the notebook" aria-label="Delete cell ${c.n}">🗑</button></div>`;
     if (c.errors) return `<div class="cell compact" data-n="${c.n}">${head}<div class="cb"><ul class="errs">${c.errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div></div>`;
     // A text cell (a note in a notebook file) and a cell of an unknown shape show what they hold; they never stop the notebook.
-    if (c.kind === "text" || !c.tables) return `<div class="cell compact" data-n="${c.n}"><div class="ch"><span class="no">[${c.n}]</span><b>Note</b>${c.at ? `<span>· ${esc(c.at)}</span>` : ""}</div><div class="cb"><p>${esc(String(c.text ?? c.title ?? ""))}</p></div></div>`;
+    if (c.kind === "text" || !c.tables) return `<div class="cell compact" data-n="${c.n}"><div class="ch"><span class="no">[${c.n}]</span><b>Note</b>${c.at ? `<span>· ${esc(c.at)}</span>` : ""}</div><div class="cb"><p>${esc(storyUI.fill(String(c.text ?? c.title ?? "")))}</p></div></div>`;
     const tables = Object.entries(c.tables);
     const body = compactView
       ? `<div class="q">${esc(c.title)}</div>${cellQA(c)}${cellCharts(c, true)}${cellFiles(c)}${c.charts?.length || c.maps?.length ? "" : tables.slice(0, 1).map(([, t]) => tableHTML(t, 6)).join("")}${!c.charts?.length && !c.maps?.length && tables[0] && tables[0][1].num_rows > 6 ? `<div class="repline">${fmt.format(tables[0][1].num_rows)} rows</div>` : ""}${c.runbook.length ? `<details class="rbcell"><summary>${c.runbook.length} step output${c.runbook.length > 1 ? "s" : ""} (runbook)</summary><div class="in small muted">${c.runbook.map((r) => `${esc(r.label)} · ${r.sample ? fmt.format(r.sample.num_rows) : "?"} rows`).join("<br>")}</div></details>` : ""}`
@@ -5715,6 +5716,7 @@ function afterEdit(kind) {
   remember();
   renderPipelineMode(kind);
   renderOverviewFlow(); renderDataBlock();
+  if (current() === "output" && storyUI.has()) storyUI.draw(); // its figures belong to the run before the change
 }
 function deleteStep(kind, id) {
   snapshot(kind);
@@ -7486,7 +7488,8 @@ async function runScenarios(base) {
     const secs = (performance.now() - t0) / 1000;
     if (reply.errors) reply.errors.forEach((e) => log("ERROR", "scenario", `${name}: ${e}`));
     else log("INFO", "run", `scenario '${name}' finished in ${secs.toFixed(1)} s`);
-    base.scenarios.push({ name, title: sc.title || name, variants: sc.variants ?? [], seconds: secs, errors: reply.errors ?? null,
+    const figures = reply.errors ? {} : storyUI.scenarioFigures(name, reply.tables ?? {}); // the tables a story reads figures from
+    base.scenarios.push({ name, title: sc.title || name, variants: sc.variants ?? [], seconds: secs, errors: reply.errors ?? null, ...(Object.keys(figures).length ? { figures } : {}),
       charts: reply.errors ? [] : base.charts.map((ch) => {
         const t = reply.tables?.[`${ch.step}.series`];
         if (!t) return null;
@@ -7855,19 +7858,62 @@ function wireSdmxForm() {
 
 // ------------------------------------------------------------ output mode
 function renderOutput() {
-  const v = $("v-output");
-  v.innerHTML = `<div class="page">${header("Notebook", "Every run and every answer becomes a cell: this is the conversation with the assistant and the log of what ran. It is yours; you can save it into the model as a base for others.")}
-    <div class="toolbar"><button id="nb-base">Save notebook into the model as base</button><button id="nb-md" title="Markdown, for a report or a wiki">⇩ Markdown</button><button id="nb-html" title="One HTML file with tables and charts, opens in any browser">⇩ HTML</button><button id="nb-export" title="The cells as JSON">⇩ JSON</button><button id="nb-clear">Clear notebook</button><span class="grow"></span><span class="small muted">${S.cells.length} cell(s) · kept in this browser</span></div>
-    <div class="pb"><div class="col grow1 scrollcol pad16"><div class="suggest" id="full-suggest"></div><div id="nb-full"></div></div></div></div>`;
-  renderCells($("nb-full"), false);
+  const v = $("v-output"), story = storyUI.has();
+  const tools = `<div class="toolbar"><button id="nb-base">Save notebook into the model as base</button><button id="nb-md" title="Markdown, for a report or a wiki">⇩ Markdown</button><button id="nb-html" title="One HTML file with tables and charts, opens in any browser">⇩ HTML</button><button id="nb-export" title="The cells as JSON">⇩ JSON</button><button id="nb-clear">Clear notebook</button><span class="grow"></span><span class="small muted">${S.cells.length} cell(s) · kept in this browser</span></div>`;
+  const head = header("Notebook", "Every run and every answer becomes a cell: this is the conversation with the assistant and the log of what ran. It is yours; you can save it into the model as a base for others.");
+  const cells = `<div class="suggest" id="full-suggest"></div><div id="nb-full"></div>`;
+  if (!story) {
+    v.innerHTML = `<div class="page">${head}
+    ${tools}
+    <div class="pb"><div class="col grow1 scrollcol pad16">${cells}</div></div></div>`;
+    renderCells($("nb-full"), false);
+  } else { // a model with a story (ADR-0039): the story first, the runs and answers under it
+    const top = v.querySelector(".storycol")?.dataset.model === S.model.id ? v.querySelector(".storycol").scrollTop : 0, open = v.querySelector("details.storycells")?.open ?? false;
+    v.innerHTML = `<div class="page">${storyUI.reader() ? "" : header("Notebook", "The story of this model, as a reader sees it; click a text to change it. Runs and answers are below it.")}
+    <div class="pb"><div class="col grow1 scrollcol storycol" data-model="${esc(S.model.id)}" tabindex="0" role="region" aria-label="The story of this model"><article class="story" id="story"></article>
+    <details class="storycells"${open ? " open" : ""}><summary>Runs and answers (${S.cells.length})</summary>${tools}${cells}</details></div></div></div>`;
+    storyUI.draw($("story"));
+    const box = v.querySelector("details.storycells"), fillCells = () => { if (box.open) renderCells($("nb-full"), false); };
+    fillCells(); box.addEventListener("toggle", fillCells);
+    v.querySelector(".storycol").scrollTop = top;
+  }
   renderSuggest();
   $("nb-dot").classList.add("hidden");
   $("nb-base").onclick = () => { S.model.notebook = { ...(S.model.notebook ?? {}), cells: S.cells.slice(0, 20) }; remember(); log("INFO", "notebook", `${Math.min(20, S.cells.length)} cell(s) stored in the model as base; save the model to keep them in the .qs`); };
   $("nb-export").onclick = () => download(`${S.model.id}-notebook.json`, JSON.stringify({ cells: S.cells }, null, 2) + "\n");
-  const meta = () => ({ title: `${S.model.title} · notebook`, model: S.model.title, version: S.model.version, at: new Date().toLocaleString() });
-  $("nb-md").onclick = () => download(`${S.model.id}-notebook.md`, toMarkdown(S.cells, meta()), "text/markdown");
-  $("nb-html").onclick = async () => download(`${S.model.id}-notebook.html`, toHTML(S.cells, { ...meta(), pictures: await notebookPictures(S.cells) }), "text/html");
+  $("nb-md").onclick = () => exportNotebook("md");
+  $("nb-html").onclick = () => exportNotebook("html");
   $("nb-clear").onclick = () => { S.cells = []; S.suggest = null; saveNotebook(); renderOutput(); renderNotebooks(); };
+}
+// The notebook as a Markdown or an HTML file, with the story of the model first when it has one.
+async function exportNotebook(format) {
+  const meta = { title: storyUI.has() ? S.model.title : `${S.model.title} · notebook`, model: S.model.title, version: S.model.version, at: new Date().toLocaleString(), fill: storyUI.fill };
+  const story = await storyUI.forExport();
+  if (story) meta.story = story;
+  const pictures = format === "html" ? await notebookPictures(S.cells) : null;
+  if (pictures) download(`${S.model.id}-notebook.html`, toHTML(S.cells, { ...meta, pictures }), "text/html");
+  else download(`${S.model.id}-notebook.md`, toMarkdown(S.cells, meta), "text/markdown");
+  return { pictures, story };
+}
+const storyUI = createStoryUI({
+  S, $, esc, md: mdToHTML, stepLabel, log, announce,
+  startEdit: (el) => el && startEdit(el),
+  render: () => { route(); },
+  run: () => runPipeline("model"),
+  change: (id, params) => QS_API.do(id, params).catch((e) => { toast(e.message); }),
+  changed: (r) => { S.dirty = true; remember(); log("INFO", "model", "the story or the view of the notebook changed"); storyUI.applyView(); renderMode(current()); return r; },
+  // The charts of one step of a run, drawn as the notebook draws them; scenarios: next to the scenarios of the run.
+  chartHTML: (cell, b) => storyCharts(cell, b),
+  pictures: async (cell, b) => (await notebookPictures([storyCell(cell, b)]))[cell.n] ?? [],
+});
+// A run cell with only the charts of one step.
+const storyCell = (c, b) => ({ ...c, charts: (c.charts ?? []).filter((x) => x.step === b.step).map((x) => ({ ...x, sources: onceEach(x.sources) })), dists: (c.dists ?? []).filter((x) => x.step === b.step),
+  maps: (c.maps ?? []).filter((x) => x.step === b.step).map((x) => ({ ...x, after: 0, sources: onceEach(x.sources) })), dominance: null, scenarios: b.scenarios ? c.scenarios : undefined });
+// In running text a source is named once under a chart, not once per table.
+const onceEach = (sources = []) => { const m = new Map(); for (const x of sources) { const y = { ...x, attribution: String(x.attribution ?? "").replace(/^source:\s*/i, "") }; m.set(`${y.attribution || y.title}|${y.licence}`, y); } return [...m.values()]; };
+function storyCharts(cell, b) {
+  const c = storyCell(cell, b);
+  return c.charts.length || c.dists.length || c.maps.length ? cellCharts(c, false) : "";
 }
 
 // ------------------------------------------------------------ model mode (7b)
@@ -7903,6 +7949,7 @@ function renderModel() {
     ${sourcesCard(m)}
     <div class="card"><h4>Scenarios</h4><p class="small">${Object.keys(m.scenarios ?? {}).length} scenario(s) and ${Object.keys(m.variants ?? {}).length} variant(s). Make and compare them on the <a href="#scenarios">Scenarios</a> page.</p></div>
     <div class="card"><h4>Guided tour</h4><p class="small">${tourOf() ? `${esc(tourOf().title ?? "Tour")}: ${tourOf().steps.length} step(s). <button id="m-tour">Open the tour</button> Change, add or remove steps under “Edit this tour” in its panel.` : "No tour yet. Make one from the notebook with /maketour, or start one here."} <button id="m-tourstep">＋ Add a tour step</button></p></div>
+    ${storyUI.cardHTML()}
     ${loopsCard(m)}
     ${aboutCard(m)}
    </div>
@@ -7911,6 +7958,7 @@ function renderModel() {
    <h3>Start link</h3><div class="pad small muted">Open the workspace with a model: <span class="mono">workspace.html?model=models/…qs</span>. Everyone who opens that link sees the same model.</div>
    <h3>Before it runs</h3><div class="pad small muted">Opening a model reads only the file and the statistics at rest. Nothing runs until you press Run.</div></aside></div></div>`;
   wireRelations($("v-model") ?? document);
+  storyUI.wireCard(v);
   $("m-open").onclick = () => $("file-open").click();
   $("m-new").onclick = () => { openEmpty(); location.hash = "#data"; };
   $("m-openurl").onclick = () => openFromURL($("m-url").value.trim()).catch((e) => log("ERROR", "model", e.message));
@@ -8391,7 +8439,7 @@ async function reportParts(kind, s, res) {
   const wf = wfOf(kind), parts = [];
   for (const it of s.params?.items ?? []) {
     const st = wf.steps.find((x) => x.id === it.step), def = st && findDef(S.defs, st.module, st.version);
-    const caption = it.caption || (st ? `${stepLabel(st)} (${def?.title ?? st.module})` : it.step);
+    const caption = (it.caption && storyUI.fill(it.caption)) || (st ? `${stepLabel(st)} (${def?.title ?? st.module})` : it.step);
     if (!st) { parts.push({ caption, error: `There is no step '${it.step}' in this pipeline.` }); continue; }
     const tables = res?.tables ?? {};
     const textOf = (html) => (/<div class="chtxt">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "").replace(/<table[\s\S]*?<\/table>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
@@ -8459,7 +8507,7 @@ async function buildPublication(kind, s) {
   const parts = (await reportParts(kind, s, S.results[kind])).map((p) => (p.table ? { ...p, fullTable: p.table } : p));
   const meta = { ...reportMeta(kind), description: S.model.description ?? "", tour: (tourOf()?.steps ?? []).map((x) => ({ title: x.title, text: x.text })) };
   const name = `${String(s.params?.title || S.model.id || "results").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "results"}.html`;
-  return { name, html: toPublication(s.params ?? {}, parts, meta), parts, meta };
+  return { name, html: toPublication(filledTexts(s.params), parts, meta), parts, meta };
 }
 function reportMeta(kind) {
   const m = S.model, wf = wfOf(kind), res = S.results[kind];
@@ -8471,12 +8519,18 @@ function reportMeta(kind) {
 async function buildReport(kind, s) {
   const parts = await reportParts(kind, s, S.results[kind]), meta = reportMeta(kind), md = (s.params?.format ?? "html") === "markdown";
   const name = `${String(s.params?.title || S.model.id || "report").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "report"}.${md ? "md" : "html"}`;
-  return { name, md, text: md ? toReportMarkdown(s.params ?? {}, parts, meta) : toReport(s.params ?? {}, parts, meta), markdown: toReportMarkdown(s.params ?? {}, parts, meta), parts };
+  const spec = filledTexts(s.params);
+  return { name, md, text: md ? toReportMarkdown(spec, parts, meta) : toReport(spec, parts, meta), markdown: toReportMarkdown(spec, parts, meta), parts };
+}
+// The texts of a report or a page with their figures filled in (story.js), as in the notebook.
+const REPORT_TEXTS = ["title", "question", "conclusions", "caveats", "summary", "uncertainty"];
+function filledTexts(params = {}) {
+  return { ...params, ...Object.fromEntries(REPORT_TEXTS.filter((k) => typeof params[k] === "string").map((k) => [k, storyUI.fill(params[k])])) };
 }
 function reportPanel(kind, s, res) {
   const o = res?.tables?.[`${s.id}.outline`];
   if (!o) return `<div class="msg-empty">Run the pipeline to build the report.</div>`;
-  return `<ol class="small">${o.rows.map((r) => `<li><b>${esc(r[0])}</b>${r[1] ? ` ${esc(r[1])}` : ""}: ${esc(r[2])}</li>`).join("")}</ol>
+  return `<ol class="small">${o.rows.map((r) => `<li><b>${esc(r[0])}</b>${r[1] ? ` ${esc(r[1])}` : ""}: ${esc(storyUI.fill(r[2]))}</li>`).join("")}</ol>
     <button data-report="${esc(`${kind}:${s.id}`)}">⇩ Download the report (${(s.params?.format ?? "html") === "markdown" ? "Markdown" : "HTML; print it for a PDF"})</button>
     <div class="small muted">Made in your browser from the last run; nothing was sent anywhere.</div>`;
 }

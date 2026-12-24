@@ -62,8 +62,17 @@ function mdTable(columns, rows, total) {
 export function toMarkdown(cells, meta = {}) {
   const out = [`# ${meta.title || "Quopt Studio notebook"}`, ""];
   if (meta.model) out.push(`Model: ${meta.model}${meta.version ? ` (version ${meta.version})` : ""}. Exported ${meta.at ?? new Date().toISOString().slice(0, 16).replace("T", " ")}.`, "");
+  const fill = meta.fill ?? ((t) => t); // the figures of a text, filled in by the page (story.js)
+  const chartMd = (ch) => { const step = Math.max(1, Math.ceil(ch.rows.length / 20)); return mdTable([ch.x, ...ch.cols], ch.rows.filter((_, i) => i % step === 0), null); };
+  for (const b of meta.story ?? []) { // the story of the model comes first
+    if (b.md !== undefined) { out.push(b.md, ""); continue; }
+    const c = b.cell ?? {};
+    for (const ch of (c.charts ?? []).filter((x) => x.step === b.chart)) out.push(`*${ch.title || "Chart"}*`, "", chartMd(ch), "");
+    for (const m of [...(c.maps ?? []), ...(c.dists ?? [])].filter((x) => x.step === b.chart)) out.push(`*${m.title || "Picture"}: see the HTML version.*`, "");
+  }
+  if (meta.story?.length && cells.length) out.push("---", "", "# Runs and answers", "");
   for (const c of [...cells].map(normCell).reverse()) { // oldest first, as a report reads
-    if (c.kind === "text") { out.push(String(c.text ?? ""), ""); continue; }
+    if (c.kind === "text") { out.push(fill(String(c.text ?? "")), ""); continue; }
     out.push(`## ${head(c)}`, "");
     if (c.title) out.push(`**${c.title}**`, "");
     if (c.question) out.push(`> ✦ ${c.question}`, "");
@@ -126,8 +135,11 @@ const PIC_CSS = () => `${REPORT_SVG_CSS}
 
 export function toHTML(cells, meta = {}) {
   const title = meta.title || "Quopt Studio notebook";
-  const body = [...cells].reverse().map((c) => {
-    if (c.kind === "text") return `<section><p>${esc(c.text)}</p></section>`;
+  const fill = meta.fill ?? ((t) => t);
+  // The story of the model: html is markup of the page's own text code (story.js fillHTML), pictures as in the cells.
+  const story = meta.story?.length ? `<article class="story">${meta.story.map((b) => (b.html !== undefined ? b.html : `<div class="pics">${(b.pictures ?? []).map(picture).join("")}</div>`)).join("\n")}</article>${cells.length ? `<h1 class="sep">Runs and answers</h1>` : ""}` : "";
+  const body = story + [...cells].reverse().map((c) => {
+    if (c.kind === "text") return `<section><p>${esc(fill(String(c.text ?? "")))}</p></section>`;
     const parts = [`<h2>${esc(head(c))}</h2>${c.title ? `<h3>${esc(c.title)}</h3>` : ""}`];
     if (c.question) parts.push(`<p class="q">✦ ${esc(c.question)}</p>`);
     if (c.answer?.before) parts.push(`<div class="a"><p class="m">Answer ${esc(KIND[c.answer.kind] ?? "")}, written by the language model</p><p>${esc(c.answer.before)}${c.answer.after ? ` ${esc(c.answer.after)}` : ""}</p>${c.answer.bad?.length ? `<p class="w">⚠ Not in the result or the pipeline: ${esc(c.answer.bad.join(", "))}.</p>` : ""}</div>`);
@@ -163,6 +175,7 @@ pre{white-space:pre-wrap;font:12px/1.45 ui-monospace,monospace;background:#f6f8f
 .charts{display:flex;flex-wrap:wrap;gap:8px}svg .t{font-size:11px;fill:#1d232b}svg .n{font-size:9px;fill:#66707c}svg .ax{stroke:#dcdfe4}
 @media (prefers-color-scheme: dark){body{background:#16191e;color:#e6e8eb}section{background:#1f2329;border-color:#30353d}th,td{border-color:#30353d}svg .t{fill:#e6e8eb}svg .ax{stroke:#30353d}}
 ${meta.pictures ? PIC_CSS() : ""}
+${story ? `.story{max-width:760px;margin:0 auto 32px;font-size:16px;line-height:1.6}.story h1{font-size:30px;line-height:1.2;margin:16px 0 8px}.story h2{font-size:21px;color:inherit;margin:28px 0 8px}.story h3{font-size:17px}.story .fig{font-weight:600}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}h1.sep{margin-top:24px}` : ""}
 </style></head><body><main><h1>${esc(title)}</h1><p class="m">${meta.model ? `Model: ${esc(meta.model)}${meta.version ? ` (version ${esc(meta.version)})` : ""}. ` : ""}Exported ${esc(meta.at ?? new Date().toISOString().slice(0, 16).replace("T", " "))} from Quopt Studio. ${cells.length} cell(s), oldest first.</p>
 ${body}
 </main></body></html>

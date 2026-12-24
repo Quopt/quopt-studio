@@ -1285,3 +1285,32 @@ button.chip{cursor:pointer}button.chip:hover{border-color:var(--accent)}
 /* The round and square boxes of a list of columns keep their own size; a long name wraps beside them, a row never shrinks */
 .pfield input[type=radio],.rowcard .rc input[type=radio],.rowcard .rc input[type=checkbox]{width:auto;flex:none}
 .slot>.opts>.opt{flex:none}.slot .opt .ol{min-width:0}.slot .opt .ol~*{flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The notebook as a story and the reader view (ADR-0039) */
+.storycol{padding:24px 20px 60px}
+.story{width:100%;min-width:0;max-width:760px;margin:0 auto;font-size:16px;line-height:1.6}
+.story h1{font-size:32px;line-height:1.2;margin:8px 0 10px}
+.story h2{font-size:22px;line-height:1.3;margin:34px 0 8px}
+.story h3{font-size:18px;margin:24px 0 6px}
+.story p,.story li{margin:0 0 12px}
+.story li{margin-bottom:4px}
+.story .fig{font-weight:600;font-variant-numeric:tabular-nums}
+.story .fig.none{color:var(--muted);font-weight:400}
+.story .stblock{margin:0 0 14px;position:relative}
+.story .sttext.ed{display:block;border-radius:6px}
+.story .sttext .edfield{width:100%;font:14px/1.5 var(--mono)}
+.story .charts{margin:6px 0}
+.story .st-chart{overflow-x:auto;margin:18px 0 22px;font-size:13px;line-height:1.45}
+.strun{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:0 0 18px;font-size:14px}
+.stempty{border:1px dashed var(--line);border-radius:10px;padding:28px 14px;text-align:center}
+.sttools{display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:flex-end;font-size:12px;line-height:1.4;opacity:.65}
+.stblock:hover .sttools,.sttools:focus-within{opacity:1}
+.sttools button{padding:2px 8px;min-width:28px;min-height:26px}
+.stadd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:12px;margin-top:20px;font-size:13px}
+.storycells{width:100%;max-width:1100px;margin:36px auto 0;border-top:1px solid var(--line);padding-top:10px}
+.storycells>summary{cursor:pointer;color:var(--muted);padding:4px 0}
+.viewhide{border:0;padding:0;margin:6px 0}.viewhide legend{padding:0;color:var(--muted)}.viewhide label{margin-right:12px}
+body.hide-pipeline #rail a[data-m="pipeline"],body.hide-pipeline #rail a[data-m="overview"],body.hide-pipeline a.back,body.hide-pipeline a[href="#pipeline"],body.hide-pipeline a[href="#analysis"],body.hide-pipeline .hcard.explore{display:none}
+body.hide-run #btn-run,body.hide-run #rail a[data-m="run"],body.hide-run .hcard.run{display:none}
+body.hide-assistant #rail a[data-m="prompt"],body.hide-assistant .cmdbar>:not(#run-bar),body.hide-assistant #spark,body.hide-assistant .suggest,body.hide-assistant .hcard.ask{display:none}
+body.hide-assistant .cmdbar{border-color:transparent;background:none;box-shadow:none}
+@media (max-width:700px){.storycol{padding:14px 12px 40px}.story{font-size:15.5px}.story h1{font-size:26px}}
