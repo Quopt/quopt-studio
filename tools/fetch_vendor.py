@@ -13,10 +13,10 @@
 #
 """Copy everything the app loads from the internet into vendor/, once.
 
-    python app/tools/fetch_vendor.py              # tiers 1 and 2 (~3.4 GB)
+    python app/tools/fetch_vendor.py              # XS and S, Gemma 4 E2B and E4B (~6 GB)
     python app/tools/fetch_vendor.py --with-8b    # also M, Qwen3 8B (~4.6 GB more)
-    python app/tools/fetch_vendor.py --with-l     # also L, Gemma 4 12B, and its library LiteRT-LM (~6.4 GB more)
-    python app/tools/fetch_vendor.py --f32 --comparison   # GPU without 16-bit floats; Qwen3.5 2B/4B candidates
+    python app/tools/fetch_vendor.py --with-l     # also L, Gemma 4 12B (~6.4 GB more)
+    python app/tools/fetch_vendor.py --comparison # also the Qwen3.5 2B/4B candidates
     python app/tools/fetch_vendor.py --check      # only report what is missing
 
 After this the app needs no other server than serve.py: the page and its
@@ -29,7 +29,7 @@ What is fetched, and from where (only during this script):
                            and the wheels for numpy and duckdb (plus their
                            dependencies, from pyodide-lock.json) from cdn.jsdelivr.net
   vendor/web-llm/<v>/      WebLLM's self-contained build lib/index.js (npm package)
-  vendor/litert-lm/<v>/    LiteRT-LM (npm package @litert-lm/core), with --with-l: its JavaScript and
+  vendor/litert-lm/<v>/    LiteRT-LM (npm package @litert-lm/core): its JavaScript and
                            the one WebAssembly build the app uses
   vendor/model-libs/       compiled model code (*.wasm) from raw.githubusercontent.com
                            (github.com/mlc-ai/binary-mlc-llm-libs), names as in WebLLM's model list
@@ -69,27 +69,31 @@ VENDOR = ROOT / "vendor"
 PYODIDE_VERSION = "314.0.8"
 PYODIDE_PACKAGES = ["numpy", "duckdb", "scipy", "statsmodels", "scikit-learn"]  # app/compute/pyodide-worker.js, PACKAGES and LAZY_PACKAGES; scipy and statsmodels for the Phase 1 statistics steps (A17), with their dependencies; scikit-learn for the Phase 2 machine-learning steps (A19)
 WEBLLM_VERSION = "0.2.89"
+# XS and S were Qwen3 1.7B and 4B until 2026-12-24 (owner); the other sizes are in LITERT_MODELS.
 TIERS = {
-    1: ["Qwen3-1.7B-q4f16_1-MLC"],
-    2: ["Qwen3-4B-q4f16_1-MLC"],
     3: ["Qwen3-8B-q4f16_1-MLC"],
 }
 # LiteRT-LM and the models that run on it (config.js: LITERT_VERSION and the field litert), by tier
-# (owner, 2026-12-24: L is Gemma 4 12B, before that Qwen3.5 9B). Another model is one entry more.
+# (owner, 2026-12-24: XS, S and L are Gemma 4; L was Qwen3.5 9B). Another model is one entry more.
 LITERT_VERSION = "0.21.0"
 LITERT_PACKAGES = {  # npm package -> (version, SHA-256 of its tarball)
     "@litert-lm/core": (LITERT_VERSION, "0557df93cc1077d017378d238021fe181ec8473ce02713851518c20d00bcebd1"),
     "@litertjs/utils": ("2.6.0", "5e3c121e6cc8e1242d1a851f3a1fe44bbc05d6ebfae8babb023a596d8fc78040"),
 }
-# The package has four WebAssembly builds. This one is for browsers with JSPI and relaxed SIMD,
-# which are the only ones the app runs it in (llm-client.js litertOff).
-LITERT_WASM = ("litertlm_wasm_internal.js", "litertlm_wasm_internal.wasm")
+# The four WebAssembly builds of the package: the library picks one for the browser (dist/load.js),
+# with or without JSPI ("asyncify") and with or without relaxed SIMD ("compat").
+LITERT_WASM = tuple(f"litertlm_wasm{b}_internal.{x}" for b in ("", "_asyncify", "_compat", "_compat_asyncify") for x in ("js", "wasm"))
 LITERT_MODELS = {
+    1: [{"id": "gemma-4-E2B-it-litert-lm", "repo": "litert-community/gemma-4-E2B-it-litert-lm",
+         "revision": "c6a1202a829ddd234650c1adaebfa7215c935c8b", "file": "gemma-4-E2B-it-gpu.litertlm",
+         "size": 2386877044, "sha256": "3128b3d7ac7f261fce24d69fb25f1c6138be9abda54f54d6693c759564121396"}],
+    2: [{"id": "gemma-4-E4B-it-litert-lm", "repo": "litert-community/gemma-4-E4B-it-litert-lm",
+         "revision": "b36a48015f01c40eb6f973fc4dd3b7e67d1f734e", "file": "gemma-4-E4B-it-gpu.litertlm",
+         "size": 3357796980, "sha256": "06ae3ca30bb4d7f98b4a34444cf67d31ce822d71af91de7ad5b3f808d4508e2a"}],
     4: [{"id": "gemma-4-12B-it-litert-lm", "repo": "litert-community/gemma-4-12B-it-litert-lm",
          "revision": "605165c0f60f56592983fdf2a4a46af608ff37a0", "file": "gemma-4-12B-it-gpu.litertlm",
          "size": 6410108448, "sha256": "c5906aebced63602be5e2681b7df34a44eee222c9143fd7d296a6aa75967cf7d"}],
 }
-F32 = ["Qwen3-1.7B-q4f32_1-MLC"]  # for GPUs without 16-bit floats (the page says so)
 COMPARISON = ["Qwen3.5-2B-q4f16_1-MLC", "Qwen3.5-4B-q4f16_1-MLC"]  # Apache-2.0 only
 # Mistral models WebLLM can run, Apache-2.0 only, for comparison (owner, 2026-12-20).
 MISTRAL = ["Mistral-7B-Instruct-v0.3-q4f16_1-MLC", "Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC"]
@@ -376,11 +380,10 @@ def fetch_webllm(check):
 
 
 def fetch_litert(check):
-    """LiteRT-LM without its source maps, type files and the builds the app does not use. Its two
+    """LiteRT-LM without its source maps and type files. Its two
     imports of @litertjs/utils become a path: a browser cannot find a package by its name."""
     out = VENDOR / "litert-lm" / LITERT_VERSION
-    done = out / "wasm" / LITERT_WASM[1]  # written last
-    if done.exists():
+    if all((out / "wasm" / name).exists() for name in LITERT_WASM):  # written last
         return []
     if check:
         return [f"litert-lm/{LITERT_VERSION}/"]
@@ -547,8 +550,8 @@ def fetch_own(model_id, check, verify=False, sums=None):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--with-8b", action="store_true", help="also size M, Qwen3 8B (about 4.6 GB)")
-    ap.add_argument("--with-l", action="store_true", help="also size L, Gemma 4 12B, and its library LiteRT-LM (about 6.4 GB)")
-    ap.add_argument("--f32", action="store_true", help="also Qwen3 1.7B q4f32, for a GPU without shader-f16 (about 1 GB)")
+    ap.add_argument("--with-l", action="store_true", help="also size L, Gemma 4 12B (about 6.4 GB)")
+    ap.add_argument("--f32", action="store_true", help="does nothing any more: every size but M runs on a GPU without 16-bit floats")
     ap.add_argument("--comparison", action="store_true", help="also the Qwen3.5 2B and 4B comparison models (about 3.9 GB)")
     ap.add_argument("--mistral", action="store_true", help="also the Mistral 7B and Ministral 3B candidates of the POC (about 6 GB)")
     ap.add_argument("--with-xl", action="store_true", help="also our build of Ministral 3 14B (about 6.1 GB, from the quopt-studio-deploy releases): assistant size XL until 2026-12-24, the app does not use it any more")
@@ -556,7 +559,7 @@ def main():
     ap.add_argument("--verify", action="store_true", help="also check the weight files already there against the hashes Hugging Face publishes")
     args = ap.parse_args()
 
-    models = TIERS[1] + TIERS[2] + (TIERS[3] if args.with_8b else []) + (F32 if args.f32 else []) + (COMPARISON if args.comparison else []) + (MISTRAL if args.mistral else [])
+    models = (TIERS[3] if args.with_8b else []) + (COMPARISON if args.comparison else []) + (MISTRAL if args.mistral else [])
     gaps = fetch_pyodide(args.check)
     js, g = fetch_webllm(args.check)
     gaps += g
@@ -580,10 +583,9 @@ def main():
             g, total, n = fetch_model(mid, args.check, args.verify, sums)
             gaps += g
             manifest["models"][mid] = {"model_lib": lib, "files": n, "bytes": total}
-    litert = LITERT_MODELS[4] if args.with_l else []
-    if litert:
-        gaps += fetch_litert(args.check)
-        manifest["litert_lm"] = LITERT_VERSION
+    gaps += fetch_litert(args.check)
+    manifest["litert_lm"] = LITERT_VERSION
+    litert = LITERT_MODELS[1] + LITERT_MODELS[2] + (LITERT_MODELS[4] if args.with_l else [])
     for m in litert:
         print(f"model {m['id']}", flush=True)
         gaps += fetch_litert_model(m, args.check, args.verify, sums)

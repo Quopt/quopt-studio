@@ -17,22 +17,23 @@ import assert from "node:assert/strict";
 import { budgetCheck, memoryCheck, STALE_MS } from "../gpu-budget.js";
 import { llmConfig } from "../../config.js";
 
-const model = (tier) => llmConfig.models.find((m) => m.tier === tier && m.needsF16);
+const model = (tier) => llmConfig.models.find((m) => m.tier === tier);
 const now = 1_000_000;
 const tabs = (...gbs) => Object.fromEntries(gbs.map((gb, i) => [`t${i}`, { gb, model: `m${gb}`, t: now - 1000 }]));
 const check = (entries, tier) => budgetCheck(entries, { tabId: "me", needGB: model(tier).gpuGB, budgetGB: llmConfig.gpuBudgetGB, now });
 
-test("three tabs with Small fit, a fourth does not", () => {
+test("five tabs with XS (1.3 GB) fit, a sixth does not", () => {
+  const xs = model(1).gpuGB;
   assert.ok(check(tabs(), 1).ok);
-  assert.ok(check(tabs(2), 1).ok);
-  assert.ok(check(tabs(2, 2), 1).ok);
-  assert.ok(!check(tabs(2, 2, 2), 1).ok);
+  assert.ok(check(tabs(xs, xs, xs, xs), 1).ok);
+  assert.ok(!check(tabs(xs, xs, xs, xs, xs), 1).ok);
 });
 
-test("Large only alone", () => {
+test("M not next to S, L only alone", () => {
   assert.ok(check(tabs(), 3).ok);
   assert.ok(!check(tabs(2), 3).ok);
-  assert.ok(!check(tabs(model(3).gpuGB), 1).ok);
+  assert.ok(!check(tabs(model(3).gpuGB), 2).ok);
+  assert.ok(!check(tabs(model(4).gpuGB), 1).ok);
 });
 
 test("this tab's own entry and stale entries do not count", () => {
@@ -43,6 +44,7 @@ test("this tab's own entry and stale entries do not count", () => {
 test("little main memory: Medium and Large are refused", () => {
   assert.ok(!memoryCheck(model(3), 4).ok);
   assert.ok(!memoryCheck(model(2), 4).ok);
+  assert.match(memoryCheck(model(2), 4).reason, /about 5 GB of free memory/, "S takes little of the card, and much of the computer's memory");
   assert.ok(memoryCheck(model(1), 4).ok);
   assert.ok(memoryCheck(model(3), 8).ok);
   assert.ok(memoryCheck(model(3), undefined).ok);

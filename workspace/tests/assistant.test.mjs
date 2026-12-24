@@ -22,7 +22,7 @@ const store = {};
 globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
 globalThis.addEventListener = () => {};
 
-const { modelForSize, promptDatasets, toModelPipeline, route, answerFormat, explainTables, Assistant, whyTarget, whyYear, whyPipeline, chainNumbers, whyMessages, WHY_RE, resolveVariable, toolSchema, toolMessages, glossary, sentenceCount } = await import("../assistant.js");
+const { modelForSize, usesTools, promptDatasets, toModelPipeline, route, answerFormat, explainTables, Assistant, whyTarget, whyYear, whyPipeline, chainNumbers, whyMessages, WHY_RE, resolveVariable, toolSchema, toolMessages, glossary, sentenceCount } = await import("../assistant.js");
 const { canonicalLoop } = await import("../loops.js");
 const { modelDatasets } = await import("../model-file.js");
 
@@ -33,13 +33,14 @@ const defs = JSON.parse(readFileSync(new URL("app/python/manifest.json", root), 
   .map((f) => JSON.parse(readFileSync(new URL(`app/${f}`, root), "utf8")));
 
 // sizes -> models
-assert.equal(modelForSize("XS").model.id, "Qwen3-1.7B-q4f16_1-MLC");
+assert.equal(modelForSize("XS").model.id, "gemma-4-E2B-it-litert-lm");
+assert.equal(modelForSize("S").model.id, "gemma-4-E4B-it-litert-lm");
+assert.equal(modelForSize("M").model.id, "Qwen3-8B-q4f16_1-MLC");
+// Looking things up and choosing recipes goes with the model.
+assert.deepEqual(["XS", "S", "M", "L"].map((z) => usesTools(z)), [false, true, true, true]);
+// Only M needs a GPU with 16-bit floats.
+assert.deepEqual(["XS", "S", "M", "L"].map((z) => !!modelForSize(z).model.needsF16), [false, false, true, false]);
 assert.equal(modelForSize("L").model.id, "gemma-4-12B-it-litert-lm");
-const noF16 = modelForSize("M", { f16: false });
-assert.equal(noF16.size, "XS");
-assert.ok(noF16.model.id.includes("q4f32"));
-assert.ok(noF16.note.includes("16-bit"));
-
 // datasets with the hints from cbs.qs
 const ds = promptDatasets(cbs, modelDatasets(cbs));
 assert.equal(ds.length, 3);
@@ -124,7 +125,7 @@ assert.equal(out.ds.name, "income_86161NED");
 assert.ok(out.workflow.steps.some((s) => s.module === "stats.describe"));
 assert.equal(out.workflow.steps[0].params.data, "income_86161NED");
 assert.ok(!("path" in out.workflow.steps[0].params));
-assert.deepEqual(calls.slice(0, 3), ["load Qwen3-1.7B-q4f16_1-MLC", "prepare", "form"]);
+assert.deepEqual(calls.slice(0, 3), ["load gemma-4-E2B-it-litert-lm", "prepare", "form"]);
 // progress: load phase, prepare phase, then hidden
 assert.ok(bars.some((p) => p?.phase === "load"));
 assert.ok(bars.some((p) => p?.phase === "prepare"));
@@ -141,7 +142,7 @@ const tables = { "stats.table": { schema: [{ name: "regio_naam" }, { name: "mean
 const ex = await a.explain("Welke provincie verdient het meest?", inc, "t", tables, out.workflow, { size: "S" });
 assert.equal(ex.kind, "with_numbers");
 assert.deepEqual(ex.bad, ["99.9"]);
-assert.ok(calls.includes("load Qwen3-4B-q4f16_1-MLC"), "size S loads the 4B model");
+assert.ok(calls.includes("load gemma-4-E4B-it-litert-lm"), "size S loads Gemma 4 E4B");
 
 // a why-question about a simulation run (a chart of the clinic DES model) is
 // explained from the run; about a dataset table it cannot be answered
@@ -237,7 +238,7 @@ assert.ok(calls.includes("load Qwen3-4B-q4f16_1-MLC"), "size S loads the 4B mode
   assert.ok(en[0].content.includes("in English") && en[1].content.endsWith("Answer in English.") && !en[1].content.includes("bevolking"), "an English question gets an English story, without the Dutch names");
   // a short why-story is asked once more
   const outs = ["Kort.", "Een. Twee. Drie. Vier."];
-  const eng = { loaded: true, modelId: "Qwen3-4B-q4f16_1-MLC", isWarm: () => true, async load() {}, async unload() {}, async complete() { return { text: outs.shift(), seconds: 0.1 }; } };
+  const eng = { loaded: true, modelId: "gemma-4-E4B-it-litert-lm", isWarm: () => true, async load() {}, async unload() {}, async complete() { return { text: outs.shift(), seconds: 0.1 }; } };
   const a = new Assistant({ engine: eng, gpuCheck: async () => ({ ok: true, f16: true }) });
   assert.equal((await a.why("Waarom?", ["a"], { size: "S" })).before, "Een. Twee. Drie. Vier.");
   // thinking along: reworded within the timebox, or nothing

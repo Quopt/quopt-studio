@@ -20,13 +20,14 @@ import { createLiteRTEngine } from "./litert-engine.js";
 import { schemaTools } from "./litert-schema.js";
 import { weightsCached, storageRoom, firstLoad } from "./weights-cache.js";
 
-// Is WebGPU there, and which GPU does the browser offer? Never throws.
+// Is WebGPU there, and which GPU does the browser offer? Never throws. Where it is not, cause says
+// what a person can do about it: "browser" (update it) or "gpu" (this computer cannot do it).
 export async function checkWebGPU() {
   if (!globalThis.isSecureContext) {
     return { ok: false, reason: "WebGPU needs a secure page. Open the app as http://localhost:8000/app/ (not via an IP address or file://)." };
   }
-  if (!("gpu" in navigator)) {
-    return { ok: false, reason: "This browser has no WebGPU (navigator.gpu is missing). Use a recent Chrome or Edge (version 113 or later) on Windows or macOS, or Firefox 141 or later on Windows." };
+  if (!navigator.gpu) {
+    return { ok: false, cause: "browser", reason: "This browser is too old for the assistant's language models, or WebGPU is switched off in it. Update the browser, or use a recent Chrome, Edge, Firefox or Safari." };
   }
   let adapter = null;
   try {
@@ -34,10 +35,10 @@ export async function checkWebGPU() {
     // (crbug.com/369219127): there the Windows graphics setting decides.
     adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
   } catch (err) {
-    return { ok: false, reason: `WebGPU is present but asking for a GPU failed: ${err.message}` };
+    return { ok: false, cause: "gpu", reason: `The browser could not use this computer's graphics card (${err.message}). A newer graphics driver may help.` };
   }
   if (!adapter) {
-    return { ok: false, reason: "WebGPU is present, but the browser offers no GPU adapter. The GPU or its driver may be blocked; in Chrome or Edge, open chrome://gpu (edge://gpu) and look at the WebGPU line." };
+    return { ok: false, cause: "gpu", reason: "The browser is new enough, but this computer's graphics card cannot run the assistant's language models, or the browser blocks it. A newer graphics driver may help; in Chrome or Edge, chrome://gpu (edge://gpu) says why on the WebGPU line." };
   }
   const info = adapter.info ?? {};
   // After the GPU's driver crashed, Chrome can hand out a GPU made of software (SwiftShader, on
@@ -45,7 +46,7 @@ export async function checkWebGPU() {
   // hasCard: this computer does have a GPU, the browser only does not use it now.
   if (softwareGpu(adapter)) {
     const card = cardName();
-    return { ok: false, software: true, card, hasCard: !!card && !SOFTWARE.test(card),
+    return { ok: false, cause: "gpu", software: true, card, hasCard: !!card && !SOFTWARE.test(card),
       reason: "The browser runs WebGPU in software on the processor, not on a GPU, which is too slow for a language model. After a GPU crash: refresh the page, or close the browser and open it again." };
   }
   return {
@@ -55,17 +56,7 @@ export async function checkWebGPU() {
     maxBufferMB: Math.round(adapter.limits.maxBufferSize / 2 ** 20),
     maxStorageMB: Math.round(adapter.limits.maxStorageBufferBindingSize / 2 ** 20),
     card: cardName(),
-    litertOff: litertOff(),
   };
-}
-
-// Why this browser cannot run a model on LiteRT-LM (config.js litert), or "". The app has one build
-// of that library, which needs WebAssembly that can wait for the GPU (JSPI) and relaxed SIMD. And
-// without Storage Buckets the library keeps no model: gigabytes to download at every start.
-// Chrome and Edge have all three from version 137.
-const RELAXED_SIMD = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 15, 1, 13, 0, 65, 1, 253, 15, 65, 2, 253, 15, 253, 128, 2, 11]);
-export function litertOff({ wasm = globalThis.WebAssembly, buckets = globalThis.navigator?.storageBuckets } = {}) {
-  return wasm && "Suspending" in wasm && wasm.validate(RELAXED_SIMD) && buckets ? "" : "It needs Chrome or Edge, version 137 or later";
 }
 
 const SOFTWARE = /swiftshader|basic render|llvmpipe|softpipe/i;
@@ -136,7 +127,7 @@ export class LanguageModel {
     const litert = llmConfig.models.find((m) => m.id === modelId)?.litert;
     if (litert) return this.#loadLiteRT(modelId, litert, { aborts, onProgress, contextTokens });
     const ready = await fetch(`${VENDOR_URL}models/${modelId}/resolve/main/mlc-chat-config.json`, { method: "HEAD" }).catch(() => null);
-    if (!ready?.ok) throw new Error(`${modelId} is not in vendor/ on this server. Run python app/tools/fetch_vendor.py${modelId.startsWith("Ministral-3-14B") ? " --with-xl" : modelId.includes("8B") ? " --with-8b" : modelId.includes("q4f32") ? " --f32" : modelId.startsWith("Qwen3.5-") ? " --comparison" : ""} once, then reload.`);
+    if (!ready?.ok) throw new Error(`${modelId} is not in vendor/ on this server. Run python app/tools/fetch_vendor.py${modelId.startsWith("Ministral-3-14B") ? " --with-xl" : modelId.includes("8B") ? " --with-8b" : modelId.startsWith("Qwen3.5-") ? " --comparison" : ""} once, then reload.`);
     const webllm = await import(llmConfig.webllmURL);
     // WebLLM's own record for this model (context size, GPU memory, ...), with
     // weights and compiled code taken from this server instead of the internet.
@@ -182,11 +173,9 @@ export class LanguageModel {
   // A model on LiteRT-LM (config.js litert): another engine in another Worker, with the same watch,
   // stop, reload and errors. The Worker is a classic one, see litert-worker.js.
   async #loadLiteRT(modelId, { file }, { aborts, onProgress, contextTokens }) {
-    const off = litertOff();
-    if (off) throw new Error(`${modelId} cannot run in this browser. ${off}.`);
     const model = `${VENDOR_URL}models/${modelId}/${file}`;
     const ready = await fetch(model, { method: "HEAD" }).catch(() => null);
-    if (!ready?.ok) throw new Error(`${modelId} is not in vendor/ on this server. Run python app/tools/fetch_vendor.py --with-l once, then reload.`);
+    if (!ready?.ok) throw new Error(`${modelId} is not in vendor/ on this server. Run python app/tools/fetch_vendor.py${modelId.includes("12B") ? " --with-l" : ""} once, then reload.`);
     // Too little storage: said before gigabytes are downloaded. The library would go on without
     // keeping the model. assistant.js makes room and tries again ("quota"). The temporary file of the
     // first load is outside that quota (firstLoad in weights-cache.js), so only the message names it.

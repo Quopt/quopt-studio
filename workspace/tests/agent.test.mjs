@@ -35,7 +35,7 @@ for (const it of INTENTS) {
 }
 for (const id of Object.keys(META)) assert.ok(INTENTS.some((x) => x.id === id), `META ${id}: no such intent`);
 assert.equal(AGENT_INTENTS.length, 67); // explain_series + 43 + the eight web search tools + the two switches of data sources + read_data_terms + explain_contribution, explain_prediction, explain_spread + nine build recipe tools (SPEC-006)
-assert.ok(loopAllows("read_variable", "M") && !loopAllows("read_variable", "S") && !loopAllows("go_log", "L") && !loopAllows("confirm_relation", "L"));
+assert.ok(loopAllows("read_variable", "M") && loopAllows("read_variable", "S") && !loopAllows("read_variable", "XS") && !loopAllows("go_log", "L") && !loopAllows("confirm_relation", "L"));
 assert.deepEqual(LOOP_CONTROLS.map((x) => x.id), ["answer", "ask_user"]);
 
 const tools = toolList().filter((t) => loopAllows(t.name, "L")).map((t) => ({ ...t, changes: !!t.confirm }));

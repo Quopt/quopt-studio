@@ -48,24 +48,29 @@ export const llmConfig = {
   // size answers with the extended question form (S) or takes a free question
   // without a dataset list (M, L). tier: 1 XS (any recent laptop), 2 S (fast
   // integrated GPU), 3 M (dedicated GPU), 4 L (dedicated GPU with more
-  // than 8 GB; 8 GB, such as an RTX 4060, is tight). L was Qwen3.5 9B until 2026-12-24. Qwen3 normally
+  // than 8 GB; 8 GB, such as an RTX 4060, is tight). L was Qwen3.5 9B until 2026-12-24.
+  // XS and S are Gemma 4 E2B and E4B since that day (owner); they were Qwen3 1.7B and 4B.
+  // needsF16: only runs on a GPU with 16-bit floats (shader-f16). The Gemma models run without, as
+  // fast and in the same memory (measured 2026-12-24).
+  // tools: this model may look things up and choose build recipes (the tool loop). E4B answers
+  // better with it, E2B does not (measured 2026-12-24). Qwen3 normally
   // writes a "thinking" block first; noThinking switches that off (WebLLM
-  // enable_thinking: false). Download sizes of 4B and 8B are approximate.
+  // enable_thinking: false). The download size of 8B is approximate.
   models: [
-    { id: "Qwen3-1.7B-q4f16_1-MLC", tier: 1, format: "simple", label: "XS · Qwen3 1.7B: choose a dataset, short question (default)", downloadGB: 0.98, gpuGB: 2.0, needsF16: true, noThinking: true },
-    { id: "Qwen3-4B-q4f16_1-MLC", tier: 2, format: "form", label: "S · Qwen3 4B: choose a dataset, longer question", downloadGB: 2.3, gpuGB: 3.4, needsF16: true, noThinking: true },
-    { id: "Qwen3-8B-q4f16_1-MLC", tier: 3, format: "form", label: "M · Qwen3 8B: free question (dedicated GPU)", downloadGB: 4.6, gpuGB: 5.7, needsF16: true, noThinking: true },
-    // gpuGB measured on an RTX 4060 with a context of 3072 tokens (2026-12-24).
-    { id: "gemma-4-12B-it-litert-lm", tier: 4, format: "form", label: "L · Gemma 4 12B: free question (dedicated GPU, more than 8 GB)", downloadGB: 6.4, gpuGB: 7.4, needsF16: true, noThinking: true, litert: { file: "gemma-4-12B-it-gpu.litertlm" } },
+    // gpuGB of the Gemma models measured on an RTX 4060 (2026-12-24): E2B and E4B with 4096 tokens, 12B with 3072.
+    // ramGB: the free memory of the computer it took while loading and answering.
+    { id: "gemma-4-E2B-it-litert-lm", tier: 1, format: "simple", label: "XS · Gemma 4 E2B: choose a dataset, short question (default)", downloadGB: 2.4, gpuGB: 1.3, ramGB: 3, noThinking: true, litert: { file: "gemma-4-E2B-it-gpu.litertlm" } },
+    { id: "gemma-4-E4B-it-litert-lm", tier: 2, format: "form", label: "S · Gemma 4 E4B: free question", downloadGB: 3.4, gpuGB: 2.9, ramGB: 5, noThinking: true, tools: true, litert: { file: "gemma-4-E4B-it-gpu.litertlm" } },
+    { id: "Qwen3-8B-q4f16_1-MLC", tier: 3, format: "form", label: "M · Qwen3 8B: free question (dedicated GPU)", downloadGB: 4.6, gpuGB: 5.7, needsF16: true, noThinking: true, tools: true },
+    { id: "gemma-4-12B-it-litert-lm", tier: 4, format: "form", label: "L · Gemma 4 12B: free question (dedicated GPU, more than 8 GB)", downloadGB: 6.4, gpuGB: 7.4, noThinking: true, tools: true, litert: { file: "gemma-4-12B-it-gpu.litertlm" } },
     // (maxPromptTokens on a model hands a longer question to the next smaller size.)
-    { id: "Qwen3-1.7B-q4f32_1-MLC", tier: 1, format: "simple", label: "XS · Qwen3 1.7B (GPU without 16-bit floats): choose a dataset, short question", downloadGB: 1.0, gpuGB: 2.6, needsF16: false, noThinking: true },
     // ?advanced only: candidates to replace XS and S. Only Apache-2.0 models (ADR-0025).
     { id: "Qwen3.5-2B-q4f16_1-MLC", format: "simple", label: "Comparison: Qwen3.5 2B (candidate for XS)", downloadGB: 1.3, gpuGB: 2.2, needsF16: true, noThinking: true },
     { id: "Qwen3.5-4B-q4f16_1-MLC", format: "form", label: "Comparison: Qwen3.5 4B (candidate for S)", downloadGB: 2.6, gpuGB: 3.9, needsF16: true, noThinking: true },
   ],
   answerTokens: 260, // typical length of a workflow answer, used for the time estimate
   oneAssistantTab: true, // one tab holds the assistant (owner, 2026-12-21); another tab offers "Use it here" (gpu-budget.js)
-  gpuBudgetGB: 7.5, // all tabs together (gpu-budget.js, ADR-0017): one M or L (5.7 / 7.4 GB) or up to three XS (2 GB each); ?gpuBudget=N overrides
+  gpuBudgetGB: 7.5, // all tabs together (gpu-budget.js, ADR-0017): one M or L (5.7 / 7.4 GB) or up to five XS (1.3 GB each); ?gpuBudget=N overrides
   slowSeconds: 20, // later answers above this (or a first answer above 3x): the page suggests a smaller model
   historyTokens: 3200, // start a fresh conversation when it grows beyond this with a context of 4096; the same share of another context (2400 of 3072 for L)
   // Context window per size (tokens). WebLLM builds these Qwen models with 4096; a larger

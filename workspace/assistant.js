@@ -17,9 +17,8 @@
 // only writes a short JSON form; the modules compute every number, and every
 // number in an explanation is checked against the result (ADR-0012).
 //
-// Size (XS..L) belongs to this computer, not to the model (owner, 2026-12-20);
-// a GPU without 16-bit floats runs XS
-// in its f32 build. The model loads on the first question that needs it, not
+// Size (XS..L) belongs to this computer, not to the model (owner, 2026-12-20).
+// The model loads on the first question that needs it, not
 // when the page opens; "summary" and "first N rows" never need it.
 //
 // Pure helpers are exported for the Node tests; the Assistant class holds the
@@ -40,16 +39,12 @@ export const TIER = { XS: 1, S: 2, M: 3, L: 4 };
 // answer one test question) on a fast GPU: drives the progress bar.
 export const PREP_SECONDS = { 1: 6, 2: 15, 3: 15, 4: 20 };
 
-// The language model for a size on this GPU, and why it differs if it does.
-export function modelForSize(size, gpu = { f16: true }) {
-  const tiers = llmConfig.models.filter((m) => m.tier);
-  const t = TIER[size] ?? 1;
-  if (!gpu.f16) {
-    const f32 = tiers.find((m) => !m.needsF16);
-    return { model: f32, size: "XS", note: t > 1 ? `This GPU has no 16-bit floats (shader-f16); only XS runs here, so XS is used instead of ${size}.` : "" };
-  }
-  return { model: tiers.find((m) => m.tier === t && m.needsF16), size, note: "" };
+// The language model for a size (config.js tier).
+export function modelForSize(size) {
+  return { model: llmConfig.models.find((m) => m.tier === (TIER[size] ?? 1)), size };
 }
+// May the language model of this size look things up and choose build recipes (config.js tools)?
+export const usesTools = (size) => !!modelForSize(size).model?.tools;
 
 // The model's data sources as the prompt code wants them: the dataset record
 // (modelDatasets) plus the assistant hints a model file may carry per source
@@ -509,9 +504,8 @@ export class Assistant {
     if (!g.ok) throw new Error(`No language model in this browser: ${g.reason}`);
     const off = this.modelOff?.(); // a card with 1 GB, until a person picks a size (ws.js)
     if (off) throw new Error(off);
-    const pick = modelForSize(size, g);
+    const pick = modelForSize(size);
     const m = pick.model;
-    if (pick.note) this.log("WARN", pick.note);
     if (this.llm.loaded && this.llm.modelId === m.id && !this.llm.broken) return pick;
     const mem = memoryCheck(m);
     if (!mem.ok) this.log("WARN", mem.reason); // a person may try any size (owner, 2026-12-22)
@@ -770,7 +764,7 @@ export class Assistant {
     throw new Error("no answer");
   }
 
-  // The tool loop (owner, 2026-12-20; ADR-0035 layer 3), from size M: the
+  // The tool loop (owner, 2026-12-20; ADR-0035 layer 3), for the models with tools (usesTools): the
   // language model chooses tools of the intent registry, the app runs them
   // (runTool, which asks the person before a change), the model answers.
   // tools: the registry entries the loop may offer ({name, description, parameters, changes}).

@@ -21,10 +21,11 @@
 // kind: L reads, R computes or runs (changes no model text), W changes the
 // model, data or notebook (asks the person first when the language model
 // proposes it), U changes only the screen.
-// loop: the tool loop may offer it to the language model (sizes M and L).
+// loop: the tool loop may offer it to the language model (sizes S, M and L;
+// assistant.js usesTools).
 // via: for an intent the loop does not offer, the tool that gives the model the same facts.
 
-const LOOP = ["M", "L"];
+const LOOP = ["S", "M", "L"];
 const m = (category, kind, extra = {}) => ({ category, kind, loop: false, ...extra });
 const tool = (category, kind, extra = {}) => ({ category, kind, loop: true, sizes: LOOP, ...extra });
 

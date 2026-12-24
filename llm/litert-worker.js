@@ -61,8 +61,12 @@ let L = null, engine = null, conv = null, stopped = false;
 
 async function load({ lib, model, maxNumTokens }) {
   L = await import(`${lib}dist/index.js`);
-  // The one build of the library the app has: for browsers with JSPI (litertOff in llm-client.js).
-  await L.loadLiteRtLm(`${lib}wasm/litertlm_wasm_internal.js`);
+  // The library picks one of its four builds: with or without WebAssembly that can wait for the
+  // GPU (JSPI), and with or without relaxed SIMD.
+  await L.loadLiteRtLm(`${lib}wasm/`);
+  // Without Storage Buckets (Firefox, Safari) the library keeps no model by itself, and would
+  // download it at every start. The browser's Cache Storage keeps it there (weights-cache.js).
+  const keep = self.navigator.storageBuckets ? {} : { modelCache: (await import(`${lib}dist/model_cache/index.js`)).createCacheApiModelCache() };
   const say = (progress, text) => self.postMessage({ kind: "qs-litert-progress", progress, text });
   say(0, "Loading GPU shaders and weights");
   try { engine = await L.Engine.create({
@@ -70,6 +74,7 @@ async function load({ lib, model, maxNumTokens }) {
     // The library keeps the model in the browser's storage while it goes onto the GPU, and reads it
     // from there the next time (weights-cache.js finds it and removes it).
     persistentStorage: false,
+    ...keep,
     benchmarkEnabled: true, // counts the tokens and the speed of a turn
     onModelLoadProgress: (p) => {
       const got = p.loadedBytes ?? p.loaded ?? 0, all = p.totalBytes ?? p.total ?? 0;

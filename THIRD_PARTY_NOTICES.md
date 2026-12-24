@@ -43,11 +43,13 @@ NumPy bundles some parts under other permissive licences (BSD-3-Clause, MIT, 0BS
 
 | Model | Licence | Made by |
 |---|---|---|
-| Qwen3 1.7B (q4f16 and q4f32) | Apache-2.0 | Qwen team, Alibaba Cloud; MLC conversion by mlc-ai |
-| Qwen3 4B | Apache-2.0 | idem |
+| Qwen3 1.7B (q4f16 and q4f32) | Apache-2.0 | Qwen team, Alibaba Cloud; MLC conversion by mlc-ai. Size XS until 2026-12-24; earlier installations may still hold it |
+| Qwen3 4B | Apache-2.0 | idem. Size S until 2026-12-24; earlier installations may still hold it |
 | Qwen3 8B | Apache-2.0 | idem |
 | Qwen3.5 2B, 4B and 9B | Apache-2.0 | idem. 9B was size L until 2026-12-24; earlier installations may still hold it |
-| Gemma 4 12B | Apache-2.0 | Google DeepMind; conversion for LiteRT-LM by litert-community. Google does not endorse Quopt Studio |
+| Gemma 4 E2B | Apache-2.0 | Google DeepMind; conversion for LiteRT-LM by litert-community. Google does not endorse Quopt Studio |
+| Gemma 4 E4B | Apache-2.0 | idem |
+| Gemma 4 12B | Apache-2.0 | idem |
 | Ministral 3 8B Instruct (2512, own build) | Apache-2.0 | Mistral AI. Modified by Quopt: quantized to 4 bits and compiled for WebGPU with patched mlc-llm and TVM (Apache-2.0), see vendor-builds/README.md. Not selectable yet. Mistral AI does not endorse these builds or Quopt Studio |
 | Ministral 3 14B Instruct (2512, own build) | Apache-2.0 | idem, quantized to 3 bits |
 | Mistral Small 3.2 24B Instruct (2506, own build) | Apache-2.0 | idem, quantized to 3 bits |

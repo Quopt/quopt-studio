@@ -21,7 +21,8 @@
 // Files from elsewhere are left alone.
 // Models on LiteRT-LM (config.js litert) are kept by that library in a Storage Bucket of its own,
 // in pieces: a "manifest" per model names its address and its sections. The names below are those
-// of @litert-lm/core 0.21.0 (dist/model_cache/); such a bucket exists in Chrome and Edge only.
+// of @litert-lm/core 0.21.0 (dist/model_cache/). Such a bucket exists in Chrome and Edge only; in
+// another browser the same entries are in Cache Storage (litert-worker.js).
 
 const LITERT_CACHE = "litertlm-models";
 const MANIFEST = "https://litertlm-model-cache.invalid/model/";
@@ -29,16 +30,18 @@ const urlOf = (r) => (typeof r === "string" ? r : r.url);
 const modelOf = (url) => decodeURIComponent(/\/vendor\/models\/([^/]+)\//.exec(url ?? "")?.[1] ?? "");
 const pageBuckets = () => globalThis.navigator?.storageBuckets;
 
-// The library's bucket: {cache, bucket, models: [{url, size, sections, request}], keys}, or null.
-async function litertCache(buckets) {
-  if (!buckets?.keys || !(await buckets.keys()).includes(LITERT_CACHE)) return null;
-  const bucket = await buckets.open(LITERT_CACHE), cache = await bucket.caches.open(LITERT_CACHE);
+// What the library keeps: {cache, bucket, models: [{url, size, sections, request}], keys}, or null.
+// bucket is null where it is in Cache Storage.
+async function litertCache(buckets, store) {
+  const home = buckets?.keys ? buckets : store;
+  if (!home?.keys || !(await home.keys()).includes(LITERT_CACHE)) return null;
+  const bucket = home === buckets ? await buckets.open(LITERT_CACHE) : null, cache = await (bucket?.caches ?? store).open(LITERT_CACHE);
   const keys = await cache.keys(), models = [];
   for (const r of keys.filter((k) => urlOf(k).startsWith(MANIFEST))) {
     const m = await (await cache.match(r))?.json().catch(() => null);
     if (m) models.push({ url: m.url ?? "", size: m.size ?? 0, sections: (m.sections ?? []).map((s) => s.url), request: r });
   }
-  return { bucket, cache, keys, models };
+  return { bucket, home, cache, keys, models };
 }
 
 // How much disk the first load of a model takes, for each byte it keeps. LiteRT-LM (config.js litert)
@@ -51,7 +54,7 @@ export const firstLoad = (model) => (model?.litert ? 2.05 : 1);
 export async function storageRoom(storage = globalThis.navigator?.storage, buckets = pageBuckets()) {
   const est = await storage?.estimate?.().catch(() => null);
   if (!est?.quota) return null;
-  const b = await litertCache(buckets).catch(() => null);
+  const b = await litertCache(buckets).catch(() => null); // Cache Storage is in est.usage already
   return Math.max(0, est.quota - (est.usage ?? 0) - ((await b?.bucket.estimate?.().catch(() => null))?.usage ?? 0));
 }
 
@@ -69,9 +72,9 @@ export async function pruneWeights(store, models, buckets = pageBuckets()) {
   const stems = [...ids].map((id) => id.replace(/-MLC$/, ""));
   const removed = [];
   let kept = 0;
-  const lit = await litertCache(buckets).catch(() => null);
+  const lit = await litertCache(buckets, store).catch(() => null);
   if (lit && !models.some((m) => m.litert)) { // also what a stopped download left
-    await buckets.delete(LITERT_CACHE);
+    await lit.home.delete(LITERT_CACHE);
     removed.push(...lit.models.map((m) => m.url));
   } else if (lit) {
     const old = lit.models.filter((m) => !ids.has(modelOf(m.url))), stay = new Set(lit.models.filter((m) => !old.includes(m)).flatMap((m) => m.sections));
@@ -100,7 +103,7 @@ export async function pruneWeights(store, models, buckets = pageBuckets()) {
 // shards (tensor-cache.json; ndarray-cache.json in older releases) next to the shards themselves; all must be there,
 // so loading reads nothing from the network (auto-load at start, ADR-0017).
 export async function weightsCached(store, modelId, buckets = pageBuckets()) {
-  const lit = await litertCache(buckets).catch(() => null), have = new Set(lit?.keys.map(urlOf));
+  const lit = await litertCache(buckets, store).catch(() => null), have = new Set(lit?.keys.map(urlOf));
   if (lit?.models.some((m) => modelOf(m.url) === modelId && m.sections.length && m.sections.every((s) => have.has(s)))) return true;
   if (!store?.keys || !(await store.keys()).includes("webllm/model")) return false;
   const cache = await store.open("webllm/model");

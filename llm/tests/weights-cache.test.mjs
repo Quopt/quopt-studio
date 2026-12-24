@@ -69,4 +69,11 @@ pr = await pruneWeights(undefined, models, bk);
 assert.ok(pr.removed.length === 1 && !bk.all.size, "no model on LiteRT-LM to keep: the whole bucket goes");
 assert.equal(await storageRoom({ estimate: async () => ({ quota: 10e9, usage: 2e9 }) }, fakeBuckets([])), 5e9);
 assert.equal(await storageRoom({ estimate: async () => ({}) }, null), null);
+// A browser without Storage Buckets keeps the same entries in Cache Storage (litert-worker.js).
+{ const b = fakeBuckets([{ url: lm("old-lm"), sections: ["a"] }, { url: lm("new-lm"), sections: ["b"] }]);
+  const plain = { keys: b.keys, delete: b.delete, open: async (n) => (await b.open()).caches.open(n) };
+  assert.equal(await weightsCached(plain, "new-lm", undefined), true);
+  assert.deepEqual(await pruneWeights(plain, [New], undefined), { removed: [lm("old-lm")], kept: 1 });
+  assert.equal(await weightsCached(plain, "old-lm", undefined), false);
+  assert.ok((await pruneWeights(plain, models, undefined)).removed.length === 1 && !b.all.size, "and all of it goes when no model needs it"); }
 console.log("weights-cache tests passed");

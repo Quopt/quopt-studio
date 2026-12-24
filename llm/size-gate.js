@@ -42,7 +42,7 @@ export function platformOf({ uaPlatform = "", userAgent = "", touchPoints = 0 } 
 }
 
 // GPU memory each size needs (config.js gpuGB of the 16-bit models).
-export const GPU_GB = { XS: 2.0, S: 3.4, M: 5.7, L: 7.4 };
+export const GPU_GB = { XS: 1.3, S: 2.9, M: 5.7, L: 7.4 };
 // A web page cannot read a card's memory, but the browser gives the card's name (llm-client.js).
 // The memory each card comes with; where one name covers several, the smallest (nvidia.com,
 // amd.com, Intel and Wikipedia tables, 2026-12-23). The first line that fits counts. Null: not known.
@@ -99,15 +99,14 @@ export function cardMemoryGB(name) {
 // deviceMemory: Chrome and Edge report up to 32 GB from version 147; before that at most 8,
 // and Firefox and Safari report nothing. Then "16 GB or more" is not known: XS.
 export function estimateSize(g, { deviceMemory = 8, platform = "other", gpuGB = GPU_GB } = {}) {
-  if (!g?.ok) return { size: "XS", why: "no WebGPU in this browser", budgetGB: 0, xsOnly: true };
+  if (!g?.ok) return { size: "XS", why: g?.cause === "gpu" ? "this graphics card cannot run a language model" : "no WebGPU in this browser", budgetGB: 0, xsOnly: true };
   const gpu = String(g.gpu ?? "").toLowerCase(), name = String(g.card ?? "");
   // The card's name counts only when WebGPU runs on that maker's GPU: a laptop with two GPUs
   // may give the browser the built-in one.
   const maker = ["nvidia", "amd", "intel"].find((m) => gpu.includes(m));
   const same = !!maker && { nvidia: /nvidia|geforce/i, amd: /amd|radeon/i, intel: /intel/i }[maker].test(name);
   const cardGB = same ? cardMemoryGB(name) : null;
-  if (cardGB === 1) return { size: "XS", why: "a graphics card with 1 GB, too little for a language model", budgetGB: 1, cardGB, noModel: true, xsOnly: !g.f16 };
-  if (!g.f16) return { size: "XS", why: "this GPU has no 16-bit floats", budgetGB: 0, xsOnly: true };
+  if (cardGB === 1) return { size: "XS", why: "a graphics card with 1 GB, too little for a language model", budgetGB: 1, cardGB, noModel: true };
   let ram = deviceMemory || 8;
   if (cardGB) return { size: cardSize(cardGB), why: `a graphics card with ${cardGB} GB`, budgetGB: cardGB, cardGB };
   let budgetGB, why;
@@ -133,20 +132,20 @@ export function estimateSize(g, { deviceMemory = 8, platform = "other", gpuGB = 
 //   noRoom  the smallest size that failed here, or null
 //   crashed that size made the GPU (or the page) stop, instead of a plain "out of memory"
 //   size    the size in use now, for the offer
-//   off     { size: why this browser cannot run its language model } (llm-client.js litertOff)
+//   off     { size: why its language model cannot run here } (ws.js, a GPU without 16-bit floats)
 export function sizeGate({ est, speeds = {}, noRoom = null, crashed = false, size = null, off = {} }) {
   let e = SIZES.indexOf(est?.size ?? "XS");
   let why = est?.why ?? "";
-  const f32Only = !!est?.xsOnly, failed = noRoom ? SIZES.indexOf(noRoom) : SIZES.length;
+  const xsOnly = !!est?.xsOnly, failed = noRoom ? SIZES.indexOf(noRoom) : SIZES.length;
   for (const z of [...SIZES].reverse()) {
     if (Number.isFinite(speeds[z]) && speeds[z] < SLOW_TPS && SIZES.indexOf(z) <= e) { e = Math.max(0, SIZES.indexOf(z) - 1); why = `${z} measured ${fmt(speeds[z])} tokens/s here`; }
   }
   if (failed <= e) { e = Math.max(0, failed - 1); why = crashed ? `${noRoom} made the GPU stop here` : `${noRoom} did not fit in the GPU memory`; }
-  while (e > 0 && off[SIZES[e]]) { why = `${why}; ${SIZES[e]} cannot run in this browser`; e--; }
+  while (e > 0 && off[SIZES[e]]) { why = `${why}; ${SIZES[e]} cannot run here`; e--; }
   const sizes = {};
   for (const z of SIZES) {
     const i = SIZES.indexOf(z), tps = speeds[z], known = Number.isFinite(tps);
-    const reason = f32Only && i > 0 ? `This computer runs only XS (${est.why})` : off[z] ?? "";
+    const reason = xsOnly && i > 0 ? `This computer runs only XS (${est.why})` : off[z] ?? "";
     const warn = reason ? "" : i === failed ? (crashed ? `${z} made this computer's GPU stop` : `${z} did not fit in this computer's GPU memory`)
       : i > failed ? `larger than ${noRoom}, which failed here`
       : known && tps < FLOOR_TPS ? "very slow here"
@@ -158,8 +157,8 @@ export function sizeGate({ est, speeds = {}, noRoom = null, crashed = false, siz
   }
   // Smooth with the size in use: offer the next one, if it is not known here yet.
   const i = SIZES.indexOf(size ?? at(e)), next = SIZES[i + 1];
-  const offer = !f32Only && next && i + 1 <= SIZES.indexOf(AUTO_MAX) && i + 1 < failed && !off[next] && speeds[SIZES[i]] >= SMOOTH_TPS && !Number.isFinite(speeds[next]) ? next : null;
-  return { estimate: at(e), why, max: f32Only ? "XS" : [...SIZES].reverse().find((z) => !off[z]) ?? "XS", sizes, offer };
+  const offer = !xsOnly && next && i + 1 <= SIZES.indexOf(AUTO_MAX) && i + 1 < failed && !off[next] && speeds[SIZES[i]] >= SMOOTH_TPS && !Number.isFinite(speeds[next]) ? next : null;
+  return { estimate: at(e), why, max: xsOnly ? "XS" : [...SIZES].reverse().find((z) => !off[z]) ?? "XS", sizes, offer };
 }
 
 const round = (x) => Math.round(x * 10) / 10;

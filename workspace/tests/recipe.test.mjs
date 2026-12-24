@@ -253,7 +253,9 @@ const other = R.profileData({ jan, x: { columns: ["p", "q"], rows: [[1, 2]] } })
 assert.match(R.whyNot(byId("stack_files"), R.matchRecipe(byId("stack_files"), other), other), /same columns/);
 
 // AI jobs by assistant size.
-assert.equal(R.canAI("map_columns", "S"), false);
+// S since 2026-12-24 (Gemma 4 E4B); its fallback model counts as XS (ws.js).
+assert.ok(R.canAI("map_columns", "S") && R.canAI("pick_recipe", "S") && !R.canAI("rule", "S"));
+assert.ok(!R.canAI("map_columns", "XS") && !R.canAI("pick_recipe", "XS"));
 assert.equal(R.canAI("map_columns", "M"), true);
 assert.equal(R.canAI("rule", "M"), false);
 assert.equal(R.canAI("rule", "L"), true);

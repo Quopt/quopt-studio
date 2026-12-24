@@ -32,6 +32,7 @@ for (const it of INTENTS) {
 }
 for (const id of Object.keys(META)) assert.ok(INTENTS.some((it) => it.id === id), `${id}: META without intent`);
 // XS and S get no tool loop except the workspace card; M and L get the loop tools.
-assert.ok(loopAllows("read_variable", "M") && loopAllows("read_variable", "L") && !loopAllows("read_variable", "S"));
+assert.ok(["S", "M", "L"].every((z) => loopAllows("read_variable", z)) && !loopAllows("read_variable", "XS"));
+assert.ok(["S", "M"].every((z) => !loopAllows("write_code_step", z) && !loopAllows("build_pipeline", z)), "what only L has stays with L");
 assert.ok(!loopAllows("theme_dark", "L"), "screen-only commands stay out of the loop");
 console.log(`tool-meta: ${INTENTS.length} intents with category, kind and description; ${INTENTS.filter((it) => META[it.id].loop).length} in the loop`);

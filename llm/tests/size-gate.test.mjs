@@ -41,7 +41,7 @@ for (const [n, size] of [["GeForce MX450", "XS"], ["GeForce GTX 1650 Ti", "S"], 
   for (const on of [W, L8]) assert.equal(estimateSize(nv(`NVIDIA ${n}`), on).size, size, n);
 }
 const one = estimateSize({ ...nv("NVIDIA GeForce GT 710"), f16: false }, W);
-assert.ok(one.noModel && one.size === "XS" && one.xsOnly);
+assert.ok(one.noModel && one.size === "XS" && !one.xsOnly);
 assert.ok(!estimateSize(nv("NVIDIA GeForce MX450"), W).noModel);
 assert.match(sizeGate({ est: one }).sizes.XS.warn, /more than this graphics card holds/);
 // A modern built-in GPU: S when the browser reports 16 GB or more. Anything else built in, or not known: XS.
@@ -78,9 +78,13 @@ assert.equal(g.estimate, "S");
 assert.equal(g.max, "L");
 assert.ok(Object.values(g.sizes).every((x) => x.allowed));
 assert.ok(!g.sizes.XS.warn && !g.sizes.S.warn && /larger than recommended/.test(g.sizes.M.warn) && g.sizes.M.above);
-// Only a GPU without 16-bit floats has no other size.
-g = sizeGate({ est: estimateSize({ ok: true, f16: false, gpu: "x" }) });
-assert.ok(g.max === "XS" && !g.sizes.S.allowed && /only XS/.test(g.sizes.S.reason));
+// Without WebGPU there is no other size; the estimate says whether the browser or the card is the cause.
+g = sizeGate({ est: estimateSize({ ok: false, cause: "browser" }) });
+assert.ok(g.max === "XS" && !g.sizes.S.allowed && /no WebGPU in this browser/.test(g.sizes.S.reason));
+assert.match(estimateSize({ ok: false, cause: "gpu" }).why, /this graphics card cannot run/);
+// A GPU without 16-bit floats runs every size but M: one lower than M is recommended.
+g = sizeGate({ est: estimateSize({ ...nv("NVIDIA GeForce RTX 4060"), f16: false }), off: { M: "no 16-bit floats" } });
+assert.ok(g.estimate === "S" && !g.sizes.M.allowed && g.sizes.S.allowed && g.sizes.L.allowed && g.max === "L", JSON.stringify(g));
 
 // Slow lowers the recommendation; fast never raises it, but offers the next size.
 g = sizeGate({ est, speeds: { S: 3 } });
@@ -102,7 +106,7 @@ assert.deepEqual(keepSpeed({ S: 20 }, "XL", 9), { S: 20 });
 // L runs on another library, which not every browser can run (owner, 2026-12-24).
 const off = { L: "It needs Chrome or Edge, version 137 or later" };
 g = sizeGate({ est: estimateSize(nv("NVIDIA GeForce RTX 4070"), W), off });
-assert.ok(g.estimate === "M" && g.max === "M" && !g.sizes.L.allowed && g.sizes.L.reason === off.L && !g.sizes.L.warn && /L cannot run in this browser/.test(g.why));
+assert.ok(g.estimate === "M" && g.max === "M" && !g.sizes.L.allowed && g.sizes.L.reason === off.L && !g.sizes.L.warn && /L cannot run here/.test(g.why));
 assert.equal(sizeGate({ est: { size: "M" }, speeds: { M: 25 }, size: "M", off }).offer, null, "L is not offered where it cannot run");
 g = sizeGate({ est: estimateSize(nv("NVIDIA GeForce RTX 4060 Laptop GPU"), W) });
 assert.ok(g.estimate === "M" && g.sizes.L.allowed && /about 5 GB of free memory/.test(g.sizes.L.warn), "8 GB: M, and L with what it needs");

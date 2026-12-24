@@ -345,6 +345,20 @@ export const NOTICES = [
   "source": "https://huggingface.co/litert-community/gemma-4-12B-it-litert-lm"
  },
  {
+  "name": "Gemma 4 E2B",
+  "version": "",
+  "kind": "model",
+  "license": "Apache-2.0",
+  "source": "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm"
+ },
+ {
+  "name": "Gemma 4 E4B",
+  "version": "",
+  "kind": "model",
+  "license": "Apache-2.0",
+  "source": "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm"
+ },
+ {
   "name": "Ministral 3 14B Instruct",
   "version": "",
   "kind": "model",

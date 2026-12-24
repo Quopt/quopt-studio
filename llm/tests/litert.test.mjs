@@ -17,7 +17,7 @@
 import assert from "node:assert/strict";
 import { schemaTools, callText, jsonInText, toLiteRT, misfit } from "../litert-schema.js";
 import { createLiteRTEngine, errorOf } from "../litert-engine.js";
-import { litertOff, LanguageModel } from "../llm-client.js";
+import { checkWebGPU, LanguageModel } from "../llm-client.js";
 import { callSchema, chooseSchema } from "../../workspace/agent.js";
 
 // ---- every form a schema of the app takes
@@ -115,20 +115,24 @@ assert.ok(misfit({ type: "integer" }, 1.5)); assert.equal(misfit({ type: "intege
   assert.ok(lm.schemaText(all).includes("read_result") && lm.schemaText(all).length < 2000, `${lm.schemaText(all).length} characters`);
   assert.equal(lm.schemaText(null), "");
   lm.modelId = "Qwen3-8B-q4f16_1-MLC"; assert.equal(lm.schemaText(all), "", "WebLLM's grammar costs no tokens"); }
-// Which browsers: JSPI, relaxed SIMD and Storage Buckets.
-const wasm = { Suspending: class {}, validate: () => true };
-assert.equal(litertOff({ wasm, buckets: {} }), "");
-for (const x of [{ wasm: { validate: () => true }, buckets: {} }, { wasm: { ...wasm, validate: () => false }, buckets: {} }, { wasm, buckets: null }, { wasm: null, buckets: {} }]) assert.match(litertOff(x), /Chrome or Edge, version 137/);
+// No language model here: the browser is too old, or the graphics card cannot do it.
+{ const secure = globalThis.isSecureContext, gpu = Object.getOwnPropertyDescriptor(navigator, "gpu") ?? Object.getOwnPropertyDescriptor(Object.getPrototypeOf(navigator), "gpu");
+  globalThis.isSecureContext = true;
+  if (!("gpu" in navigator)) { const r = await checkWebGPU(); assert.ok(!r.ok && r.cause === "browser" && /too old.*Update the browser/.test(r.reason), r.reason); }
+  Object.defineProperty(navigator, "gpu", { value: { requestAdapter: async () => null }, configurable: true });
+  const r = await checkWebGPU(); assert.ok(!r.ok && r.cause === "gpu" && /new enough, but this computer's graphics card cannot run/.test(r.reason), r.reason);
+  Object.defineProperty(navigator, "gpu", { value: { requestAdapter: async () => ({ info: { vendor: "nvidia" }, features: new Set(), limits: { maxBufferSize: 1, maxStorageBufferBindingSize: 1 } }) }, configurable: true });
+  const ok = await checkWebGPU(); assert.ok(ok.ok && ok.f16 === false, "a card without 16-bit floats is fine");
+  if (gpu) Object.defineProperty(navigator, "gpu", gpu); else delete navigator.gpu;
+  globalThis.isSecureContext = secure; }
 { const { e } = await make((m, re) => { re({ delta: "a" }); re({ error: { message: "boom" } }); });
   await assert.rejects(async () => collect(await e.chat.completions.create(req())), /boom/); }
 assert.match(errorOf({ message: "INVALID_ARGUMENT: Input token ids are too long. Exceeding the maximum number of tokens allowed: 5000 >= 4096" }).message, /number of prompt tokens: 5000/);
 // Leaving the page gives the GPU back: the Worker is told to end, and the model is gone.
-{ const sent = [], keep = { Worker: globalThis.Worker, fetch: globalThis.fetch, add: globalThis.addEventListener, sus: WebAssembly.Suspending }, leave = [];
+{ const sent = [], keep = { Worker: globalThis.Worker, fetch: globalThis.fetch, add: globalThis.addEventListener }, leave = [];
   globalThis.Worker = class extends EventTarget { postMessage(m) { sent.push(m.kind === "qs-end" ? "end" : m.op); if (m.op === "load") queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", { data: { kind: "qs-litert", id: m.id, result: true } }))); } terminate() {} };
   globalThis.fetch = async () => new Response("", { headers: { "Content-Length": "10" } });
   globalThis.addEventListener = (name, fn) => { if (name === "pagehide") leave.push(fn); };
-  WebAssembly.Suspending ??= class {};
-  Object.defineProperty(navigator, "storageBuckets", { value: {}, configurable: true });
   const lm = new LanguageModel(); lm.resetMs = 0;
   await lm.load("gemma-4-12B-it-litert-lm", { contextTokens: 3072 });
   assert.ok(lm.loaded && leave.length === 1);
@@ -142,14 +146,14 @@ assert.match(errorOf({ message: "INVALID_ARGUMENT: Input token ids are too long.
   sent.splice(0, sent.length, "load");
   leave[0]();
   assert.equal(lm.loaded, false); assert.deepEqual(sent, ["load", "end"]);
-  Object.assign(globalThis, { Worker: keep.Worker, fetch: keep.fetch, addEventListener: keep.add }); if (!keep.sus) delete WebAssembly.Suspending; delete navigator.storageBuckets; }
+  Object.assign(globalThis, { Worker: keep.Worker, fetch: keep.fetch, addEventListener: keep.add }); }
 // The Worker itself, with a library that waits at 97% of the download while the browser writes it to the
 // disk: it says so and gives signs of life. Told to end, it gives the GPU back and stops by itself.
 { const { readFileSync } = await import("node:fs");
-  const src = readFileSync(new URL("../litert-worker.js", import.meta.url), "utf8").replace("await import(", "await fakeLib(");
+  const src = readFileSync(new URL("../litert-worker.js", import.meta.url), "utf8").replace(/await import\(/g, "await fakeLib(");
   const posted = []; let on = null, closed = 0, stored = null;
-  const self = { postMessage: (m) => posted.push(m), addEventListener: (_, fn) => { on = fn; }, close: () => { closed++; } };
-  const lib = async () => ({ loadLiteRtLm: async () => {}, Engine: { create: async ({ onModelLoadProgress }) => { onModelLoadProgress({ source: "network", loadedBytes: 6.21e9, totalBytes: 6.41e9 }); await new Promise((r) => { stored = r; }); return {}; } } });
+  const self = { postMessage: (m) => posted.push(m), addEventListener: (_, fn) => { on = fn; }, close: () => { closed++; }, navigator: {} };
+  const kept = {}, wasm = [], lib = async (url) => (/model_cache/.test(url) ? { createCacheApiModelCache: () => kept } : { loadLiteRtLm: async (dir) => { wasm.push(dir); }, Engine: { create: async ({ onModelLoadProgress, modelCache }) => { assert.equal(modelCache, kept, "without Storage Buckets the model goes to Cache Storage"); onModelLoadProgress({ source: "network", loadedBytes: 6.21e9, totalBytes: 6.41e9 }); await new Promise((r) => { stored = r; }); return {}; } } });
   new Function("self", "fakeLib", src)(self, lib);
   on({ data: { kind: "qs-litert", id: 1, op: "load", lib: "", model: "m", maxNumTokens: 3072 } });
   const said = () => posted.filter((m) => /keeping the model on this computer for the next time/.test(m.text ?? "")).length;
@@ -158,6 +162,7 @@ assert.match(errorOf({ message: "INVALID_ARGUMENT: Input token ids are too long.
   assert.ok(!posted.some((m) => m.kind === "qs-litert"), "not ready before the model is kept");
   stored(); await new Promise((r) => setTimeout(r, 50));
   assert.equal(posted.at(-1).result, true);
+  assert.deepEqual(wasm, ["wasm/"], "the library picks the build for this browser");
   const n = said(); await new Promise((r) => setTimeout(r, 1100)); assert.equal(said(), n, "quiet once it is loaded");
   on({ data: { kind: "qs-end" } }); assert.equal(closed, 1); }
 console.log("litert: ok");

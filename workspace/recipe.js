@@ -862,10 +862,11 @@ export const record = (r, run) => ({ id: r.id, version: r.version, answers: run.
 
 // ------------------------------------------------------------------ the language model's small jobs
 // Each is one short JSON answer that the app checks; every one has a form
-// to fall back on. size: the assistant size, or null without one.
+// to fall back on. size: the assistant size, or null without one; a language model that may not
+// use tools counts as XS (ws.js).
 export const AI_JOBS = {
-  map_columns: "M", // check and improve the proposed columns
-  pick_recipe: "M", // choose a recipe from a description
+  map_columns: "S", // check and improve the proposed columns
+  pick_recipe: "S", // choose a recipe from a description
   rule: "L", // turn a rule in words into a condition
 };
 const TIER = Object.fromEntries(SIZES.map((s, i) => [s, i + 1]));

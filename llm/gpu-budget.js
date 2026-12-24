@@ -44,10 +44,11 @@ export function budgetCheck(entries, { tabId, needGB, budgetGB, now, exclusive =
 
 // Before loading: is there enough memory at all? navigator.deviceMemory is the
 // computer's main memory in GB (Chrome and Edge, rounded, at most 8). Below
-// 8 GB a model above 3 GB (Medium, Large) is refused.
+// 8 GB a model above 3 GB (Medium, Large) is refused, and so is one that takes more than 4 GB of
+// that memory itself (ramGB: Gemma 4 E4B on LiteRT-LM, measured 2026-12-24).
 export function memoryCheck(model, deviceMemory = globalThis.navigator?.deviceMemory) {
-  if (deviceMemory && deviceMemory < 8 && model.gpuGB > 3) {
-    return { ok: false, reason: `This computer reports ${deviceMemory} GB of memory; ${model.label.split(":")[0]} needs ${model.gpuGB} GB of GPU memory and could make the system hang. Use XS.` };
+  if (deviceMemory && deviceMemory < 8 && (model.gpuGB > 3 || model.ramGB > 4)) {
+    return { ok: false, reason: `This computer reports ${deviceMemory} GB of memory; ${model.label.split(":")[0]} needs ${model.gpuGB > 3 ? `${model.gpuGB} GB of GPU memory` : `about ${model.ramGB} GB of free memory`} and could make the system hang. Use XS.` };
   }
   return { ok: true };
 }
