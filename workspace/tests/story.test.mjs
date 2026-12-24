@@ -15,7 +15,7 @@
 // the checks of the file, changing blocks, and the exports.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseRef, refsIn, valueOf, formatValue, fillText, fillHTML, missingIn, checkStory, storyBlocks, viewOf, setView, addStoryBlock, editStoryBlock, deleteStoryBlock, scenarioFigures, MISSING } from "../story.js";
+import { parseRef, refsIn, valueOf, formatValue, fillText, fillHTML, missingIn, checkStory, storyBlocks, viewOf, setView, addStoryBlock, editStoryBlock, deleteStoryBlock, scenarioFigures, MISSING, findQuestion, questionsOf, addQuestion, editQuestion, deleteQuestion, notesOf, setNote, calcRefusal } from "../story.js";
 import { parseModel, checkModel, serializeModel } from "../model-file.js";
 import { readText, editText, editableTexts } from "../model-edit.js";
 import { mdToHTML } from "../markdown.js";
@@ -57,12 +57,12 @@ assert.match(h, /class="fig none"/);
 const model = () => ({ qs_model: "1.0", id: "m", title: "M", version: 1, data: {}, scenarios: { more: { variants: [] } }, analyses: [], pipeline: { id: "p", steps: [{ id: "result", module: "data.sort", params: {} }, { id: "c", module: "viz.chart", params: {} }] } });
 let m = model();
 assert.deepEqual(checkStory(m), []);
-assert.deepEqual(viewOf(m), { open: false, hide: [] });
+assert.deepEqual(viewOf(m), { open: false, calculate: false, hide: [] });
 m.notebook = { view: { open: "yes", hide: ["pipeline", "log"] }, story: [{ type: "text", text: "Hi {{gone.x}} {{result.x | scenario none}} {{bad}}" }, { type: "video" }, { type: "chart", step: "result" }, "x", { type: "chart", step: "c" }] };
 const probs = checkModel(m);
 for (const re of [/open is true or false/, /does not know “log”/, /story 2 has type “video”/, /story 3 shows step 'result', which draws no chart/, /story 4 is not a block/, /names step 'gone'/, /names scenario 'none'/, /\{\{bad\}\} cannot be read/]) assert.ok(probs.some((p) => re.test(p)), `${re} in ${probs.join("; ")}`);
 assert.deepEqual(storyBlocks(m).map((b) => b.n), [1, 5], "wrong blocks are left out, the others keep their number");
-assert.deepEqual(viewOf(m), { open: false, hide: ["pipeline"] });
+assert.deepEqual(viewOf(m), { open: false, calculate: false, hide: ["pipeline"] });
 for (const wrong of [{ view: 3, story: "x" }, { view: { hide: "run" }, story: { a: 1 } }]) { m.notebook = wrong; assert.equal(checkModel(m).length, 2); assert.deepEqual(storyBlocks(m), []); }
 // Opening and saving keeps it, with unknown fields.
 m = model(); m.notebook = { cells: [], view: { open: true, later: 1 }, story: [{ type: "text", text: "a", colour: "x" }] };
@@ -86,7 +86,7 @@ editText(m, "story.1.text", "# New");
 assert.equal(m.notebook.story[0].text, "# New");
 assert.throws(() => editText(m, "story.2.text", "x"), /no text 2/);
 assert.ok(editableTexts(m).some((x) => x.path === "story.1.text"));
-assert.deepEqual(setView(m, { open: true, hide: ["run"] }), { open: true, hide: ["run"] });
+assert.deepEqual(setView(m, { open: true, hide: ["run"] }), { open: true, calculate: false, hide: ["run"] });
 assert.throws(() => setView(m, { hide: ["log"] }), /not log/);
 setView(m, { open: false, hide: [] });
 assert.equal(m.notebook.view, undefined);
@@ -111,4 +111,34 @@ assert.ok(!toHTML(cells, { title: "M" }).includes("class=\"story\""));
 const work = parseModel(readFileSync(new URL("../../../models/institutes/cbs-work-in-2050.qs", import.meta.url), "utf8")).model;
 assert.deepEqual(checkModel(work), []);
 assert.ok(storyBlocks(work).length >= 8 && viewOf(work).open);
+
+// ---- questions and explanations of the maker
+assert.equal(findQuestion(work, "  is this a FORECAST ").n, 4);
+assert.equal(findQuestion(work, "Is this"), null);
+const w = structuredClone(work);
+assert.equal(addQuestion(w, { question: "New <one>?", answer: "{{result.extra_work_needed_pct | year = 2050}}" }).n, 5);
+assert.throws(() => addQuestion(w, { question: "new one", answer: "x" }), /there already/);
+assert.throws(() => addQuestion(w, { question: "x", answer: " " }), /needs its question/);
+assert.equal(editQuestion(w, 5, { to: 1 }).n, 1);
+editText(w, "question.1.answer", "Other"); assert.equal(questionsOf(w)[0].answer, "Other");
+deleteQuestion(w, 1); assert.deepEqual(questionsOf(w), questionsOf(work));
+setNote(w, "ages", "All ages"); assert.equal(notesOf(w).ages, "All ages");
+setNote(w, "ages", ""); assert.deepEqual(notesOf(w), notesOf(work));
+assert.throws(() => setNote(w, "nope", "x"), /no step/);
+w.notebook.questions.push({ question: "no answer" }); w.notebook.story.find((b) => b.type === "calculation").notes.gone = "x";
+assert.equal(checkModel(w).filter((e) => /left out/.test(e)).length, 2);
+assert.equal(questionsOf(w).length, 4);
+
+// ---- calculating when the story opens: read from the model itself, never from what it says
+assert.equal(calcRefusal(work), null);
+const no = (change, re) => { const x = structuredClone(work); change(x); assert.match(calcRefusal(x) ?? "allowed", re); assert.throws(() => setView(x, { calculate: true }), /cannot calculate/); assert.ok(checkModel(x).some((e) => /calculate does nothing/.test(e))); };
+no((x) => x.pipeline.steps.push({ id: "free", module: "code.python", version: "1.0.0", params: { code: "1", approved: true } }), /free.*code\.python/);
+no((x) => x.pipeline.steps.push({ id: "q", module: "data.sql", version: "1.0.0", inputs: { data: "result.data" }, params: {} }), /data\.sql/);
+no((x) => { x.pipeline.steps[0].module = "my.module"; x.notebook.view.safe = true; x.safe = true; x.provenance.trusted = true; }, /my\.module/);
+no((x) => { x.data.population.source = "https://example.org/x.csv"; }, /population/);
+no((x) => { x.pipeline.steps[0].params.path = "https://example.org/x.csv"; }, /path/);
+no((x) => { x.pipeline.refs = { a: { url: "https://example.org" } }; }, /addresses/);
+no((x) => { Object.values(x.variants)[0].steps = [{ id: "free", module: "code.python" }]; }, /variant/);
+no((x) => { x.data.live = { source: "https://example.org/x.csv" }; x.variants.v = { of: "live", changes: [] }; }, /variant 'v'/);
+no((x) => { Object.values(x.scenarios)[0].params = { result: { expr: "1" } }; }, /scenario/);
 console.log("story: notation, missing figures, escaping, checks, editing and exports ok");

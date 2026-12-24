@@ -1314,3 +1314,22 @@ body.hide-run #btn-run,body.hide-run #rail a[data-m="run"],body.hide-run .hcard.
 body.hide-assistant #rail a[data-m="prompt"],body.hide-assistant .cmdbar>:not(#run-bar),body.hide-assistant #spark,body.hide-assistant .suggest,body.hide-assistant .hcard.ask{display:none}
 body.hide-assistant .cmdbar{border-color:transparent;background:none;box-shadow:none}
 @media (max-width:700px){.storycol{padding:14px 12px 40px}.story{font-size:15.5px}.story h1{font-size:26px}}
+.stqs{border-top:1px solid var(--line);margin:0 0 10px}
+.stq{border-bottom:1px solid var(--line)}
+.stq>summary{cursor:pointer;padding:10px 2px;font-weight:600}
+.stq .sta{padding:0 2px 4px 18px}
+.calcdlg .czb{max-height:calc(92vh - 62px)}
+.calcrow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
+.calcstep{flex:1 1 220px;min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:8px 12px}
+.calcstep[open]{flex-basis:100%}
+.calcstep.noted{border-left:3px solid var(--accent)}
+.calcstep>summary{cursor:pointer}
+.calcstep>summary>span{display:block;margin-top:2px}
+.calcnote p{margin:0}
+.calcbody{border-top:1px solid var(--line2);margin-top:8px;padding-top:8px}
+.calcbody dl{display:grid;grid-template-columns:minmax(80px,max-content) 1fr;gap:2px 12px;margin:0 0 8px}
+.calcbody dt{color:var(--muted)}
+.calcbody dd{margin:0;overflow-wrap:anywhere;font-family:var(--mono)}
+.calcbody textarea{display:block;width:100%;margin:4px 0 6px}
+.calcarrow{text-align:center;color:var(--muted);padding:4px 0}
+.calcdlg .lnk{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit}

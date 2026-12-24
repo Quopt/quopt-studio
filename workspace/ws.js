@@ -340,6 +340,7 @@ async function boot() {
   if (q.get("help")) openHelp(q.get("help")); // ?help=privacy: the landing page's links to Help (A26)
   checkVersion();
   route();
+  storyUI.calcAlone();
   if (q.get("model")) orient(); // opened from a link to a model: say where you are
   refineHardware();
 }
@@ -773,7 +774,7 @@ function homeChips() {
     out.push({ q: r ? `Which ${r.group} has the highest ${r.value}?` : ASK_DEFAULT.result(obj), obj, needsRun: true });
   }
   if (Object.keys(m.scenarios ?? {}).length) out.push({ q: ASK_DEFAULT.scenarios(), obj: { type: "scenarios", id: "scenarios", label: "Scenarios compared" }, needsRun: true });
-  return out;
+  return [...storyUI.questions().slice(0, 3).map((x) => ({ q: x.question, obj: null, needsRun: true })), ...out]; // the questions of the maker first
 }
 // The main result of a table model: assistant.main_result ("step.output") or the
 // last step's table with a text and a number column. Names come from the step
@@ -2330,6 +2331,15 @@ async function ask(q, obj = null) {
     return;
   }
   if (S.asking || !q) return;
+  const written = obj ? null : storyUI.answer(q); // a question the maker answered: that answer, also without a language model
+  if (written) {
+    const c = newAskCell(q, null);
+    Object.assign(c, written, { status: "" });
+    log("INFO", "assistant", `question: ${q} (answered by the maker of the model)`);
+    announce(`Answer ready: ${c.text}`);
+    saveNotebook(); renderNotebooks(); showCell(c.n);
+    return;
+  }
   S.asking = true;
   stopThinking();
   const c = newAskCell(q, obj);
@@ -5121,7 +5131,8 @@ async function splitRuns(wf, pool, prep) {
     log("INFO", "run", `${s.id}: ${total} runs split over ${parts} workers in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   }
 }
-async function runPipeline(kind, { into = null } = {}) {
+async function runPipeline(kind, { into = null, auto = false } = {}) {
+  if (S.auto && !auto && kind === "model") return S.auto; // the story is calculating as it opened: that is this run
   if (S.running) return;
   if (!wfOf(kind)?.steps.length) { log("INFO", "run", "Nothing to run yet: add data and steps first."); return; }
   const probs = problemsOf(kind);
@@ -5565,6 +5576,7 @@ function changedAll() { S.results.analysis = null; S.stepState.analysis = {}; re
 // A step as a card (approved mockup, ROADMAP A4): what goes in, what it does,
 // what comes out, and a badge with its state.
 const KIND_GLYPH = { source: "IN", transform: "Y", streaming: "Σ", combine: "⋈", simulation: "∿", in_memory: "Σ" };
+const stepDoes = (s) => (S.pages[s.module]?.match(/^\*Module `[^`]+`\.\s*(.+?)\*\s*$/m)?.[1] ?? String(findDef(S.defs, s.module, s.version)?.description ?? "").split(/(?<=[.!?])\s+/)[0]) || "—";
 function stepCard(kind, s, { broken, blocked, rep, sm }) {
   const def = findDef(S.defs, s.module, s.version);
   const k = s.module === "viz.chart" ? "chart" : def?.kind ?? "unknown";
@@ -5584,8 +5596,7 @@ function stepCard(kind, s, { broken, blocked, rep, sm }) {
   }
   for (const r of Object.values(s.inputs ?? {})) if (typeof r === "string") chips.push(`<span class="chip2 step">${esc(r)}</span>`);
   // The page's summary line ("*Module `x`. Keeps the first n rows…*"), else the module's description.
-  const summary = S.pages[s.module]?.match(/^\*Module `[^`]+`\.\s*(.+?)\*\s*$/m)?.[1];
-  const does = (summary ?? String(def?.description ?? "").split(/(?<=[.!?])\s+/)[0]) || "—";
+  const does = stepDoes(s);
   const mo = multiOut(kind, s.id);
   let out = mo ? `${mo.n} results · ${fmt.format(mo.rows)} rows each` : sm ? `${fmt.format(sm.num_rows)} rows · ${sm.columns.length} columns` : "not run yet", outCls = sm || mo ? "" : "muted";
   if (broken) { out = "Nothing: fix the problem first"; outCls = "bad"; }
@@ -7899,7 +7910,8 @@ const storyUI = createStoryUI({
   S, $, esc, md: mdToHTML, stepLabel, log, announce,
   startEdit: (el) => el && startEdit(el),
   render: () => { route(); },
-  run: () => runPipeline("model"),
+  run: (o) => runPipeline("model", o),
+  page: () => current(), rows: (steps) => pipelineRows(steps), table: (t, n) => tableHTML(t, n), does: stepDoes,
   change: (id, params) => QS_API.do(id, params).catch((e) => { toast(e.message); }),
   changed: (r) => { S.dirty = true; remember(); log("INFO", "model", "the story or the view of the notebook changed"); storyUI.applyView(); renderMode(current()); return r; },
   // The charts of one step of a run, drawn as the notebook draws them; scenarios: next to the scenarios of the run.

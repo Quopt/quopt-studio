@@ -26,11 +26,15 @@
 //   step.<id>.title                              (a step of the model pipeline)
 //   tour.title, tour.<n>.title, tour.<n>.text     (n counts from 1)
 //   story.<n>.text                               (a text of the notebook story, n counts from 1)
+//   question.<n>.question, question.<n>.answer   (the prewritten questions of the notebook)
+//   note.<step>                                  (what the maker says about a step under How is this calculated)
 //   variant.<name>.title, scenario.<name>.title   (the names shown for them; the name itself stays)
 //   alias.<word>        the variable another word stands for; "" removes it
 //   loop.<loop>         the name of a feedback loop; "" removes it
 //   main_variable       the variable of the main chart
 // This module is pure (no DOM): ws.js shows and wires it, the tests run it in Node.
+
+import { questionsOf, editQuestion, notesOf, setNote } from "./story.js";
 
 export const LOCKED = ["id", "qs_model", "version"];
 const LOCKED_DATA = ["licence", "license", "source", "attribution", "embedded"];
@@ -43,7 +47,7 @@ const lines = (v) => clean(v).split("\n").map((s) => s.replace(/^\s*(?:[-*•]|\
 
 function split(path) {
   const p = String(path ?? "");
-  for (const pre of ["alias.", "loop."]) if (p.startsWith(pre)) return [pre.slice(0, -1), p.slice(pre.length)];
+  for (const pre of ["alias.", "loop.", "note."]) if (p.startsWith(pre)) return [pre.slice(0, -1), p.slice(pre.length)];
   return p.split(".");
 }
 function lockedWhy(model, parts) {
@@ -67,6 +71,8 @@ export function readText(model, path) {
   if (a === "step") return (model.pipeline?.steps ?? []).find((s) => s.id === b)?.title;
   if (a === "tour") return b === "title" ? model.notebook?.tour?.title : tourSteps(model)[Number(b) - 1]?.[c];
   if (a === "story") return c === "text" ? storyText(model, b)?.text : undefined;
+  if (a === "question") return ["question", "answer"].includes(c) ? questionsOf(model).find((q) => q.n === Number(b))?.[c] : undefined;
+  if (a === "note") return notesOf(model)[b];
   if (a === "variant") return c === "title" ? model.variants?.[b]?.title : undefined;
   if (a === "scenario") return c === "title" ? model.scenarios?.[b]?.title : undefined;
   if (a === "alias") return model.assistant?.aliases?.[b];
@@ -113,6 +119,11 @@ export function editText(model, path, value) {
     if (!x) throw new Error(`no text ${b} in the story of the notebook`);
     if (!v) throw new Error("a text of the story cannot be empty; remove the block instead");
     x.text = v;
+  } else if (a === "question") {
+    if (!["question", "answer"].includes(c)) throw new Error("of a question, its question and its answer can be edited");
+    editQuestion(model, b, { [c]: v });
+  } else if (a === "note") {
+    setNote(model, b, v);
   } else if (a === "variant" || a === "scenario") {
     const x = (a === "variant" ? model.variants : model.scenarios)?.[b];
     if (!x) throw new Error(`no ${a} '${b}' in this model`);
@@ -132,7 +143,7 @@ export function editText(model, path, value) {
     model.assistant = { ...(model.assistant ?? {}) };
     if (v) model.assistant.main_variable = v; else delete model.assistant.main_variable;
   } else {
-    throw new Error(`'${path}' is not a text of the model; editable: ${Object.keys(TOP).join(", ")}, data.<name>.title|description, step.<id>.title, tour.title, tour.<n>.title|text, story.<n>.text, variant.<name>.title, scenario.<name>.title, alias.<word>, loop.<loop>, main_variable`);
+    throw new Error(`'${path}' is not a text of the model; editable: ${Object.keys(TOP).join(", ")}, data.<name>.title|description, step.<id>.title, tour.title, tour.<n>.title|text, story.<n>.text, question.<n>.question|answer, note.<step>, variant.<name>.title, scenario.<name>.title, alias.<word>, loop.<loop>, main_variable`);
   }
   return { path: String(path), before: before ?? null, after: readText(model, path) ?? null };
 }
@@ -156,6 +167,8 @@ export function editableTexts(model) {
     tourSteps(model).forEach((_, i) => { add(`tour.${i + 1}.title`, `Tour step ${i + 1}: title`); add(`tour.${i + 1}.text`, `Tour step ${i + 1}: text`, true); });
   }
   (Array.isArray(model.notebook?.story) ? model.notebook.story : []).forEach((b, i) => { if (b?.type === "text") add(`story.${i + 1}.text`, `Story, text ${i + 1}`, true); });
+  for (const q of questionsOf(model)) { add(`question.${q.n}.question`, `Question ${q.n}`); add(`question.${q.n}.answer`, `Question ${q.n}: answer`, true); }
+  for (const id of Object.keys(notesOf(model))) add(`note.${id}`, `How step ${id} is calculated`, true);
   for (const n of Object.keys(model.variants ?? {})) add(`variant.${n}.title`, `Variant ${n}: title`);
   for (const n of Object.keys(model.scenarios ?? {})) add(`scenario.${n}.title`, `Scenario ${n}: title`);
   for (const w of Object.keys(model.assistant?.aliases ?? {})) add(`alias.${w}`, `Other name “${w}”`);

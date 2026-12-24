@@ -137,6 +137,7 @@ export const META = {
   find_public_sources: tool("Data and sources", "L"), read_public_source: tool("Data and sources", "L"),
   cbs_search: tool("Data and sources", "L"), cbs_table: tool("Data and sources", "L"), cbs_preview: tool("Data and sources", "L"),
   read_tour: tool("Tour", "L"), add_tour_step: tool("Tour", "W"), edit_tour_step: tool("Tour", "W"), delete_tour_step: tool("Tour", "W"), tour_step: m("Tour", "U"), end_tour: m("Tour", "U"),
+  read_questions: tool("Notebook", "L"), add_question: tool("Notebook", "W"), edit_question: tool("Notebook", "W"), delete_question: tool("Notebook", "W"), read_calculation: tool("Notebook", "L"), show_calculation: m("Navigation", "U"), set_calculation_note: tool("Notebook", "W"),
   read_story: tool("Notebook", "L"), add_story_block: tool("Notebook", "W"), edit_story_block: tool("Notebook", "W"), delete_story_block: tool("Notebook", "W"), set_notebook_view: tool("Notebook", "W"), show_view: m("Navigation", "U"),
   read_report: tool("Output", "L"), write_code_step: tool("Pipeline and steps", "W", { sizes: ["L"] }),
   export_xmile_model: tool("Pipeline and steps", "W"), import_xmile_model: tool("Pipeline and steps", "W"),

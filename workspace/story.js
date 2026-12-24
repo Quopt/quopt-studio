@@ -13,8 +13,10 @@
 //
 // A notebook that reads as a story (ADR-0039, SPEC-004 §2g; owner, 2026-12-24).
 //
-//   notebook.view   {open: true, hide: ["pipeline", "assistant", "run"]}
-//   notebook.story  [{type: "text", text}, {type: "chart", step, scenarios?}]
+//   notebook.view   {open: true, calculate: true, hide: ["pipeline", "assistant", "run"]}
+//   notebook.story  [{type: "text", text}, {type: "chart", step, scenarios?}, {type: "questions"},
+//                    {type: "calculation", notes: {step id: text}}]
+//   notebook.questions  [{question, answer}]: written by the maker, shown without the assistant too
 //
 // A text is Markdown and may hold figures of the last run, in a small fixed
 // notation (nothing in it is ever run as code):
@@ -31,7 +33,7 @@
 
 export const HIDEABLE = ["pipeline", "assistant", "run"];
 export const HIDE_TEXT = { pipeline: "the pipeline", assistant: "the assistant", run: "running the model" };
-export const BLOCK_TYPES = ["text", "chart"];
+export const BLOCK_TYPES = ["text", "chart", "questions", "calculation"];
 export const MISSING = "…";
 const MAX_TEXT = 20000;
 const REF = /\{\{([^{}]{1,400})\}\}/g;
@@ -133,6 +135,7 @@ const blockProblem = (b, model) => {
     if (!s) return `shows step '${b.step ?? ""}', which is not in the pipeline`;
     if (!PICTURES.includes(s.module)) return `shows step '${b.step}', which draws no chart or map`;
   }
+  if (b.type === "calculation" && b.notes !== undefined && !isObj(b.notes)) return "is a calculation whose notes are not {step id: text}";
   return "";
 };
 export const PICTURES = ["viz.chart", "viz.map", "viz.distribution"];
@@ -142,19 +145,108 @@ export const storyBlocks = (model) => rawBlocks(model).map((b, i) => ({ ...(isOb
 export const hasStory = (model) => storyBlocks(model).length > 0;
 export function viewOf(model) {
   const v = isObj(model?.notebook?.view) ? model.notebook.view : {};
-  return { open: v.open === true, hide: HIDEABLE.filter((h) => Array.isArray(v.hide) && v.hide.includes(h)) };
+  return { open: v.open === true, calculate: v.calculate === true, hide: HIDEABLE.filter((h) => Array.isArray(v.hide) && v.hide.includes(h)) };
+}
+// ------------------------------------------------------------ calculate when the story opens
+// The step types that may run without a click on a model of someone else (owner, 2026-12-24).
+// Each one is a standard module of the app that only reads and writes tables in memory: no
+// Python, SQL or script from the file, no address, no file, no map or package from elsewhere.
+// data.compute parses its expression and interprets it itself: columns, operators and a fixed
+// list of functions, no eval, no attributes, no imports. A new type is added here only after
+// its code was read for this.
+export const CALC_ALONE = ["io.embedded_source", "data.compute", "data.filter", "data.select", "data.sort", "data.join", "data.pivot", "data.unpivot", "data.head", "data.top_n",
+  "data.distinct", "data.missing", "data.recode", "data.stack", "data.bin", "data.window", "stats.aggregate", "harm.reference_period", "viz.chart", "viz.table", "viz.dashboard"];
+const ADDRESS = /^(path|paths|url|urls|href|file|files|source|code|sql|query|script)$/i;
+// Why this model may not calculate by itself, or null. Read from the pipeline, the data and the
+// variants themselves; nothing the file says about its own safety counts.
+export function calcRefusal(model) {
+  const steps = model?.pipeline?.steps ?? [], data = model?.data ?? {};
+  if (!steps.length) return "the model has no steps";
+  if (model.pipeline.refs !== undefined) return "the pipeline names files or addresses";
+  const live = (n) => !isObj(data[n]) || !isObj(data[n].embedded) || data[n].source !== undefined;
+  for (const s of steps) {
+    if (!CALC_ALONE.includes(s.module)) return `step '${s.id}' (${s.module}) is not a type that may start by itself`;
+    const p = isObj(s.params) ? s.params : {}, odd = Object.keys(p).find((k) => ADDRESS.test(k));
+    if (odd) return `step '${s.id}' has the setting '${odd}'`;
+    if (p.data !== undefined && (typeof p.data !== "string" || live(p.data))) return `the data '${p.data}' are not stored in the model`;
+  }
+  // A scenario only changes cells of stored tables; anything else in it is not run unasked.
+  for (const [n, v] of Object.entries(model.variants ?? {})) {
+    if (!isObj(v) || live(v.of)) return `variant '${n}' changes data that are not stored in the model`;
+    if (["steps", "pipeline", "params", "module", "code", "source"].some((k) => v[k] !== undefined)) return `variant '${n}' changes more than the cells of a table`;
+  }
+  for (const [n, c] of Object.entries(model.scenarios ?? {})) {
+    if (!isObj(c) || ["steps", "pipeline", "params", "module", "code", "source", "data"].some((k) => c[k] !== undefined)) return `scenario '${n}' changes more than the cells of a table`;
+  }
+  return null;
 }
 // Every text of the model that may hold references: [{where, text}].
 export function storyTexts(model) {
-  return storyBlocks(model).filter((b) => b.type === "text").map((b) => ({ where: `notebook.story ${b.n}`, text: b.text }));
+  return [...storyBlocks(model).flatMap((b) => (b.type === "text" ? [{ where: `notebook.story ${b.n}`, text: b.text }]
+    : b.type === "calculation" ? Object.entries(b.notes ?? {}).filter(([, t]) => typeof t === "string").map(([id, t]) => ({ where: `notebook.story ${b.n}, step ${id}`, text: t })) : [])),
+  ...questionsOf(model).map((q) => ({ where: `notebook.questions ${q.n}`, text: q.answer }))];
+}
+// ------------------------------------------------------------ prewritten questions
+const goodQuestion = (q) => isObj(q) && ["question", "answer"].every((k) => typeof q[k] === "string" && q[k].trim());
+export const questionsOf = (model) => (Array.isArray(model?.notebook?.questions) ? model.notebook.questions : []).map((q, i) => ({ q, n: i + 1 })).filter(({ q }) => goodQuestion(q)).map(({ q, n }) => ({ n, question: q.question, answer: q.answer }));
+const plain = (t) => String(t ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+// The prewritten question a person typed or clicked (case, accents and punctuation aside), or null.
+export const findQuestion = (model, text) => { const t = plain(text); return (t && questionsOf(model).find((q) => plain(q.question) === t)) || null; };
+const qBrief = (q, n, count) => ({ n, questions: count, question: q.question, answer: q.answer.length > 160 ? `${q.answer.slice(0, 157)}…` : q.answer });
+function qAt(model, n) {
+  const list = Array.isArray(model.notebook?.questions) ? model.notebook.questions : [];
+  if (!list[Number(n) - 1]) throw new Error(`no question ${n}; there are ${list.length} question(s)`);
+  return { list, i: Number(n) - 1 };
+}
+export function addQuestion(model, { question, answer } = {}) {
+  const q = { question: cleanText(question).replace(/\s+/g, " ").slice(0, 300), answer: cleanText(answer) };
+  if (!goodQuestion(q)) throw new Error("a question needs its question and its answer");
+  if (findQuestion(model, q.question)) throw new Error("this question is there already; change it with edit_question");
+  const list = Array.isArray(model.notebook?.questions) ? model.notebook.questions : [];
+  list.push(q);
+  model.notebook = { ...(model.notebook ?? {}), questions: list };
+  return qBrief(q, list.length, list.length);
+}
+export function editQuestion(model, n, { question, answer, to } = {}) {
+  const { list, i } = qAt(model, n);
+  const q = { ...list[i], ...(question !== undefined ? { question: cleanText(question).replace(/\s+/g, " ").slice(0, 300) } : {}), ...(answer !== undefined ? { answer: cleanText(answer) } : {}) };
+  if (!goodQuestion(q)) throw new Error("a question needs its question and its answer; remove it with delete_question");
+  list[i] = q;
+  let k = i;
+  if (to != null && to !== "") {
+    k = Math.trunc(Number(to)) - 1;
+    if (!(k >= 0 && k < list.length)) throw new Error(`to is a question number from 1 to ${list.length}`);
+    list.splice(i, 1); list.splice(k, 0, q);
+  }
+  return qBrief(q, k + 1, list.length);
+}
+export function deleteQuestion(model, n) {
+  const { list, i } = qAt(model, n), [gone] = list.splice(i, 1);
+  if (!list.length) delete model.notebook.questions;
+  return { deleted: gone.question ?? "", questions: list.length };
+}
+// ------------------------------------------------------------ how it is calculated
+// The notes of the maker per step, over all calculation blocks: {step id: text}.
+export const notesOf = (model) => Object.assign({}, ...storyBlocks(model).filter((b) => b.type === "calculation").map((b) => Object.fromEntries(Object.entries(b.notes ?? {}).filter(([, t]) => typeof t === "string" && t.trim()))));
+// Sets the note of a step ("" removes it); a story without a calculation block gets one.
+export function setNote(model, step, text) {
+  if (!(model.pipeline?.steps ?? []).some((s) => s.id === step)) throw new Error(`no step '${step}' in the pipeline`);
+  const t = cleanText(text), n = storyBlocks(model).find((b) => b.type === "calculation")?.n;
+  if (!n) { if (!t) return { step, note: "" }; addStoryBlock(model, { type: "calculation" }); return setNote(model, step, t); }
+  const b = rawBlocks(model)[n - 1], notes = { ...(b.notes ?? {}) };
+  if (t) notes[step] = t; else delete notes[step];
+  if (Object.keys(notes).length) b.notes = notes; else delete b.notes;
+  return { step, note: t };
 }
 // What is wrong, in words (SPEC-004 §3). What is wrong is ignored; the rest of the story shows.
 export function checkStory(model) {
   const errs = [], nb = model?.notebook ?? {}, steps = new Set((model?.pipeline?.steps ?? []).map((s) => s.id));
   if (nb.view !== undefined) {
-    if (!isObj(nb.view)) errs.push("notebook.view must be an object with open and hide; it is ignored");
+    if (!isObj(nb.view)) errs.push("notebook.view must be an object with open, calculate and hide; it is ignored");
     else {
       if (nb.view.open !== undefined && typeof nb.view.open !== "boolean") errs.push("notebook.view: open is true or false; it is ignored");
+      if (nb.view.calculate !== undefined && typeof nb.view.calculate !== "boolean") errs.push("notebook.view: calculate is true or false; it is ignored");
+      if (nb.view.calculate === true && calcRefusal(model)) errs.push(`notebook.view: calculate does nothing, because ${calcRefusal(model)}; the reader starts the calculation`);
       if (nb.view.hide !== undefined && !Array.isArray(nb.view.hide)) errs.push(`notebook.view: hide is a list of ${HIDEABLE.join(", ")}; it is ignored`);
       for (const h of Array.isArray(nb.view.hide) ? nb.view.hide : []) if (!HIDEABLE.includes(h)) errs.push(`notebook.view: hide does not know “${h}” (${HIDEABLE.join(", ")}); it is ignored`);
     }
@@ -162,6 +254,14 @@ export function checkStory(model) {
   if (nb.story !== undefined) {
     if (!Array.isArray(nb.story)) errs.push("notebook.story must be a list of blocks; it is ignored");
     else nb.story.forEach((b, i) => { const p = blockProblem(b, model); if (p) errs.push(`notebook.story ${i + 1} ${p}; it is left out`); });
+  }
+  if (nb.questions !== undefined) {
+    if (!Array.isArray(nb.questions)) errs.push("notebook.questions must be a list of {question, answer}; it is ignored");
+    else nb.questions.forEach((q, i) => { if (!goodQuestion(q)) errs.push(`notebook.questions ${i + 1} needs a question and an answer; it is left out`); });
+  }
+  for (const b of storyBlocks(model)) for (const [id, t] of Object.entries((b.type === "calculation" && b.notes) || {})) {
+    if (!steps.has(id)) errs.push(`notebook.story ${b.n} explains step '${id}', which is not in the pipeline; it is left out`);
+    else if (typeof t !== "string") errs.push(`notebook.story ${b.n}: the explanation of step '${id}' is not a text; it is left out`);
   }
   for (const { where, text } of storyTexts(model)) for (const x of refsIn(text)) {
     if (x.error) errs.push(`${where}: the figure ${x.raw} cannot be read: ${x.error}`);
@@ -183,10 +283,10 @@ export function scenarioFigures(model, name, tables) {
 
 // ------------------------------------------------------------ changing it
 const cleanText = (v) => String(v ?? "").replace(/\r\n?/g, "\n").trim().slice(0, MAX_TEXT);
-const brief = (b) => (b.type === "text" ? { type: "text", text: b.text.length > 120 ? `${b.text.slice(0, 117)}…` : b.text } : { ...b });
-function made(model, { type, text, step, scenarios }) {
-  const t = type ?? (step ? "chart" : "text");
-  const b = t === "text" ? { type: t, text: cleanText(text) } : { type: t, step: String(step ?? "") , ...(scenarios ? { scenarios: true } : {}) };
+const brief = (b) => (b.type === "text" ? { type: "text", starts_with: b.text.length > 120 ? `${b.text.slice(0, 117)}…` : b.text } : { ...b });
+function made(model, { type, text, step, scenarios, notes }) {
+  const t = type || (step ? "chart" : "text");
+  const b = t === "text" ? { type: t, text: cleanText(text) } : t === "chart" ? { type: t, step: String(step ?? ""), ...(scenarios ? { scenarios: true } : {}) } : { type: t, ...(t === "calculation" && isObj(notes) ? { notes } : {}) };
   const p = blockProblem(b, model);
   if (p) throw new Error(`this block ${p}`);
   return b;
@@ -223,9 +323,14 @@ export function deleteStoryBlock(model, n) {
   if (!left) delete model.notebook.story;
   return { deleted: brief(gone), blocks: left };
 }
-// open: the model opens in the notebook; hide: what a reader does not see.
-export function setView(model, { open, hide } = {}) {
+// open: the model opens in the notebook; calculate: the story calculates when it opens; hide: what a reader does not see.
+export function setView(model, { open, calculate, hide } = {}) {
   const v = viewOf(model);
+  if (calculate !== undefined) {
+    const no = calculate ? calcRefusal(model) : null;
+    if (no) throw new Error(`this model cannot calculate when it opens: ${no}`);
+    v.calculate = !!calculate;
+  }
   if (open !== undefined) v.open = !!open;
   if (hide !== undefined) {
     const list = Array.isArray(hide) ? hide : String(hide).split(",").map((s) => s.trim()).filter(Boolean), odd = list.filter((h) => !HIDEABLE.includes(h));
@@ -233,8 +338,8 @@ export function setView(model, { open, hide } = {}) {
     v.hide = HIDEABLE.filter((h) => list.includes(h));
   }
   const kept = { ...(isObj(model.notebook?.view) ? model.notebook.view : {}) };
-  delete kept.open; delete kept.hide;
-  const next = { ...(v.open ? { open: true } : {}), ...(v.hide.length ? { hide: v.hide } : {}), ...kept };
+  delete kept.open; delete kept.calculate; delete kept.hide;
+  const next = { ...(v.open ? { open: true } : {}), ...(v.calculate ? { calculate: true } : {}), ...(v.hide.length ? { hide: v.hide } : {}), ...kept };
   model.notebook = { ...(model.notebook ?? {}), view: next };
   if (!Object.keys(next).length) delete model.notebook.view;
   return v;
