@@ -29,7 +29,7 @@ export const FORMAT = "1.0";
 const ASKS = ["data", "roles", "options", "rule", "confirm", "pick"];
 const STEP_TYPES = ["ask", "build", "run"];
 const TYPES = ["any", "number", "text", "date"];
-const SIZES = ["XS", "S", "M", "L", "XL"];
+const SIZES = ["XS", "S", "M", "L"];
 const OPTION_TYPES = ["number", "choice", "yesno", "text", "columns", "value", "date"];
 const VALUE_PICKS = ["first", "last", "positive"], DATE_PICKS = ["latest", "last_complete", "today"];
 const MAX_VALUES = 200; // values offered for a "value" option

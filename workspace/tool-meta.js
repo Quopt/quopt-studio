@@ -21,10 +21,10 @@
 // kind: L reads, R computes or runs (changes no model text), W changes the
 // model, data or notebook (asks the person first when the language model
 // proposes it), U changes only the screen.
-// loop: the tool loop may offer it to the language model (sizes M, L and XL).
+// loop: the tool loop may offer it to the language model (sizes M and L).
 // via: for an intent the loop does not offer, the tool that gives the model the same facts.
 
-const LOOP = ["M", "L", "XL"];
+const LOOP = ["M", "L"];
 const m = (category, kind, extra = {}) => ({ category, kind, loop: false, ...extra });
 const tool = (category, kind, extra = {}) => ({ category, kind, loop: true, sizes: LOOP, ...extra });
 
@@ -137,7 +137,7 @@ export const META = {
   find_public_sources: tool("Data and sources", "L"), read_public_source: tool("Data and sources", "L"),
   cbs_search: tool("Data and sources", "L"), cbs_table: tool("Data and sources", "L"), cbs_preview: tool("Data and sources", "L"),
   read_tour: tool("Tour", "L"), add_tour_step: tool("Tour", "W"), edit_tour_step: tool("Tour", "W"), delete_tour_step: tool("Tour", "W"), tour_step: m("Tour", "U"), end_tour: m("Tour", "U"),
-  read_report: tool("Output", "L"), write_code_step: tool("Pipeline and steps", "W", { sizes: ["L", "XL"] }),
+  read_report: tool("Output", "L"), write_code_step: tool("Pipeline and steps", "W", { sizes: ["L"] }),
   export_xmile_model: tool("Pipeline and steps", "W"), import_xmile_model: tool("Pipeline and steps", "W"),
   read_publication: tool("Output", "L"), download_publication: tool("Output", "W"),
   read_dashboard: tool("Output", "L"), set_dashboard_filter: tool("Output", "W"), download_dashboard: tool("Output", "W"), download_report: tool("Output", "W"),
@@ -163,7 +163,7 @@ export const META = {
   debug_code: tool("Pipeline and steps", "R"),
   set_params: tool("Pipeline and steps", "W"),
   // The tool loop's own tools.
-  read_workspace: tool("Model", "L", { sizes: ["XS", "S", "M", "L", "XL"] }), search_model: tool("Model", "L"), read_model: tool("Model", "L"),
+  read_workspace: tool("Model", "L", { sizes: ["XS", "S", "M", "L"] }), search_model: tool("Model", "L"), read_model: tool("Model", "L"),
   list_variables: tool("Model", "L"), read_variable: tool("Model", "L"), read_loops: tool("Model", "L"), read_series: tool("Runs and results", "L"), explain_series: tool("Runs and results", "L"),
   read_pipeline: tool("Pipeline and steps", "L"), read_module: tool("Pipeline and steps", "L"), read_result: tool("Runs and results", "L"),
   read_dataset: tool("Data and sources", "L"), read_run: tool("Runs and results", "L"), list_runs: tool("Runs and results", "L"),
@@ -175,7 +175,7 @@ export const META = {
   explain_prediction: tool("Runs and results", "R"), explain_spread: tool("Runs and results", "R"), ask_analysis: tool("Data and sources", "R"),
   run_scenario: tool("Runs and results", "R"),
   remove_step: tool("Pipeline and steps", "W"), move_step: tool("Pipeline and steps", "W"), connect_step: tool("Pipeline and steps", "W"),
-  rename_step: tool("Pipeline and steps", "W"), build_pipeline: tool("Pipeline and steps", "W", { sizes: ["L", "XL"] }),
+  rename_step: tool("Pipeline and steps", "W"), build_pipeline: tool("Pipeline and steps", "W", { sizes: ["L"] }),
   create_variant: tool("Model", "W"), set_variant_value: tool("Model", "W"), delete_variant: tool("Model", "W"),
   create_scenario: tool("Model", "W"), edit_scenario: tool("Model", "W"), delete_scenario: tool("Model", "W"),
   save_model: tool("Model", "W"), export_notebook: tool("Notebook", "W"), undo: tool("App and help", "W"), redo: tool("App and help", "W"),

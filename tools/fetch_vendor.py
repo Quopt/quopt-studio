@@ -77,6 +77,8 @@ MISTRAL = ["Mistral-7B-Instruct-v0.3-q4f16_1-MLC", "Ministral-3-3B-Instruct-2512
 # Our own builds of models WebLLM has no prebuilt version of (owner, 2026-12-21). Each is one
 # release of quopt-studio-deploy, tag model-<id>, whose assets are the model's files (flat),
 # its compiled model code (*.wasm) and SHA256SUMS, which lists every asset with its SHA-256.
+# "xl" was assistant size XL until 2026-12-24 (owner). The app does not use it any more; the option
+# stays because installations pass it (quopt-studio-deploy).
 OWN = {"xl": ["Ministral-3-14B-Instruct-2512-BF16-q3f16_0-MLC"]}
 RELEASES = os.environ.get("QS_RELEASES", "https://github.com/Quopt/quopt-studio-deploy/releases/download")
 
@@ -332,7 +334,7 @@ def main():
     ap.add_argument("--f32", action="store_true", help="also Qwen3 1.7B q4f32, for a GPU without shader-f16 (about 1 GB)")
     ap.add_argument("--comparison", action="store_true", help="also the Qwen3.5 2B and 4B comparison models (about 3.9 GB)")
     ap.add_argument("--mistral", action="store_true", help="also the Mistral 7B and Ministral 3B candidates of the POC (about 6 GB)")
-    ap.add_argument("--with-xl", action="store_true", help="also size XL, our build of Ministral 3 14B (about 6.1 GB, from the quopt-studio-deploy releases)")
+    ap.add_argument("--with-xl", action="store_true", help="also our build of Ministral 3 14B (about 6.1 GB, from the quopt-studio-deploy releases): assistant size XL until 2026-12-24, the app does not use it any more")
     ap.add_argument("--check", action="store_true", help="download nothing, list what is missing")
     ap.add_argument("--verify", action="store_true", help="also check the weight files already there against the hashes Hugging Face publishes")
     args = ap.parse_args()

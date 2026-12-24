@@ -75,7 +75,7 @@ assert.equal(platformOf({ uaPlatform: "Linux" }), "linux");
 const est = { size: "S", why: "test" };
 let g = sizeGate({ est });
 assert.equal(g.estimate, "S");
-assert.equal(g.max, "XL");
+assert.equal(g.max, "L");
 assert.ok(Object.values(g.sizes).every((x) => x.allowed));
 assert.ok(!g.sizes.XS.warn && !g.sizes.S.warn && /larger than recommended/.test(g.sizes.M.warn) && g.sizes.M.above);
 // Only a GPU without 16-bit floats has no other size.
@@ -93,7 +93,11 @@ assert.equal(sizeGate({ est: { size: "XS" }, speeds: { XS: 25, S: 4 }, size: "XS
 assert.equal(sizeGate({ est: { size: "XS" }, speeds: { XS: 25 }, noRoom: "S", size: "XS" }).offer, null, "S failed here");
 assert.equal(sizeGate({ est, speeds: { M: 12 }, size: "M" }).estimate, "S", "measured fast: still not raised by itself");
 assert.equal(sizeGate({ est, speeds: { M: 12 }, size: "M" }).offer, "L");
-assert.equal(sizeGate({ est: { size: "L" }, speeds: { L: 30 }, size: "L" }).offer, null, "XL is never offered");
+assert.equal(sizeGate({ est: { size: "L" }, speeds: { L: 30 }, size: "L" }).offer, null, "nothing is larger than L");
+// Size XL is gone (owner, 2026-12-24): what a browser still keeps about it changes nothing.
+g = sizeGate({ est, speeds: { XL: 9.8 }, size: "S" });
+assert.ok(!("XL" in g.sizes) && g.estimate === "S" && g.offer === null);
+assert.deepEqual(keepSpeed({ S: 20 }, "XL", 9), { S: 20 });
 
 // A size that failed: one lower is recommended, and it may still be tried.
 g = sizeGate({ est: { size: "L" }, noRoom: "L" });

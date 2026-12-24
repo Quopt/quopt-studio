@@ -1051,6 +1051,28 @@ const personChose = (size) => (S.sizeChosen && S.size === size) || keptSize() ==
 function keptSize() {
   try { const v = localStorage.getItem("qs.size"); return SIZES.includes(v) ? v : null; } catch { return null; }
 }
+// Size XL is gone (owner, 2026-12-24): in the tests it answered no better than L and took twice as
+// long. A browser that kept it (or its speed) uses the recommended size, says so once, and
+// removes the 6 GB of weights. The other notes about a size (qs.gpuFail, qs.gpuTry, qs.gpuTries)
+// skip a size that does not exist.
+const XL_GONE = "XL no longer exists; L is the largest size";
+function dropXL() {
+  let kept = false;
+  try {
+    kept = localStorage.getItem("qs.size") === "XL";
+    const { XL, ...speeds } = JSON.parse(localStorage.getItem("qs.speed") ?? "{}") ?? {};
+    if (!kept && XL === undefined) return;
+    if (kept) localStorage.removeItem("qs.size");
+    if (XL !== undefined) localStorage.setItem("qs.speed", JSON.stringify(speeds));
+  } catch { return; } // private mode
+  if (kept) {
+    const msg = `Assistant size XL no longer exists. This computer now uses ${S.sizeEst?.noModel ? "no language model" : S.size}, the recommended choice; you can pick another size in the assistant's size menu.`;
+    toast(msg); announce(msg); log("INFO", "assistant", msg);
+  }
+  pruneWeights(globalThis.caches, llmConfig.models)
+    .then((r) => { if (r.removed.length) log("INFO", "assistant", `${r.removed.length} file(s) of language models this version no longer uses were removed from the browser's cache.`); })
+    .catch((e) => log("WARN", "assistant", `Old language model files could not be removed: ${e.message}`));
+}
 // Failed attempts in a row of the size a person picked, also over reloads: loading or writing
 // may take the page down. An answered question or a new choice starts again at zero.
 function countTry(size) {
@@ -1065,7 +1087,7 @@ function clearTries() {
   try { localStorage.removeItem("qs.gpuTries"); } catch { /* private mode */ }
 }
 // The size the app itself would use: never above what is recommended or fits in the storage.
-const recommended = () => SIZES[Math.min(SIZES.indexOf(S.gate?.estimate ?? "XS"), SIZES.indexOf(S.sizeFit ?? "XL"))];
+const recommended = () => SIZES[Math.min(SIZES.indexOf(S.gate?.estimate ?? "XS"), SIZES.indexOf(S.sizeFit ?? "L"))];
 // A graphics card with 1 GB: no language model by itself, only the default prompts and commands
 // (owner, 2026-12-23). A size a person picks is tried as on any computer. The reason, or "".
 const modelOff = () => (S.sizeEst?.noModel && !S.sizeChosen && !keptSize() ? "No language model in this browser: this computer's graphics card has 1 GB of memory, too little to load one by itself. The fixed questions and commands work without it. To try one anyway, choose a size in the assistant's size menu." : "");
@@ -1220,6 +1242,7 @@ async function refineHardware() {
   paintLlm();
   $("llm-state").title = g.ok ? "Loads when you choose a size or ask the first question" : g.reason;
   log(g.ok ? "INFO" : "WARN", "assistant", g.ok ? `WebGPU: ${g.gpu}, 16-bit floats ${g.f16 ? "yes" : "no"}${g.card ? `, ${g.card}` : ""}; recommended size ${S.sizeEst.noModel ? "none" : S.gate.estimate} (${S.gate.why})` : `No language model in this browser: ${g.reason} Summaries and “first rows” still work.`);
+  dropXL();
   if (S.model) render();
   if (g.software && g.hasCard) setGpuBlocked(true); // a GPU this browser does not use now, as after a crash
   if (g.ok) autoLoad(g).catch((e) => log("WARN", "assistant", `not loaded at start: ${e?.message ?? e}`));
@@ -2737,7 +2760,7 @@ const HANDLERS = {
     return openChartZoom(hit.key);
   },
   set_chart_size: ({ size, step = null, pipeline = null } = {}) => setChartSize(size, step, pipeline),
-  read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, recommended: recommendedText(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: S.gate?.why ?? null,
+  read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, removed: XL_GONE, recommended: recommendedText(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: S.gate?.why ?? null,
     // Per size one line: may it be chosen here, and if not why; a warning; measured speed.
     sizes: Object.fromEntries(SIZES.map((z) => { const x = S.gate?.sizes?.[z] ?? {}, off = sizeOff(z);
       return [z, [off ? `disabled: ${off}` : z === recommendedText() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, gpu_blocked_by_browser: !!S.gpuBlocked, context_tokens: assistant.contextTokens ?? null }),
@@ -2748,7 +2771,7 @@ const HANDLERS = {
     return { load_at_start: !!on, text: on ? "The assistant loads at start when its weights are in this browser and no other tab uses the GPU." : "The assistant loads at the first question that needs it." };
   },
   set_assistant_size: ({ size }) => {
-    if (!SIZES.includes(size)) return { error: `unknown size ${size}: choose XS, S, M, L or XL` };
+    if (!SIZES.includes(size)) return { error: `${size === "XL" ? XL_GONE : `unknown size ${size}`}: choose XS, S, M or L` };
     if (sizeOff(size)) return { error: `${size} cannot be chosen here: ${sizeOff(size)}; this computer can use up to ${S.hwMax}` };
     chooseSize(size);
     return { size: S.size, loading: true };
@@ -4330,7 +4353,7 @@ function openSizeMenu() {
       if (b.dataset.size) chooseSize(b.dataset.size); else if (modelOff()) chooseSize(S.size); else preload(S.size);
     });
   }
-  const label = { XS: "short questions about one dataset", S: "longer questions", M: "free questions (dedicated GPU)", L: "free questions (GPU with 8 GB)", XL: "free questions, more careful with numbers (GPU with 8 GB, slower)" };
+  const label = { XS: "short questions about one dataset", S: "longer questions", M: "free questions (dedicated GPU)", L: "free questions (GPU with 8 GB)" };
   const canLoad = S.llm.state === "idle" || (S.llm.state === "error" && assistant.gpuInfo?.ok);
   m.innerHTML = SIZES.map((z) => {
     const off = sizeOff(z), gz = S.gate?.sizes?.[z];

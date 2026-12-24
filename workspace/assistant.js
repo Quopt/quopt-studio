@@ -35,7 +35,7 @@ import * as P from "../llm/workflow-prompt.js";
 import { digitsIn, TokenCounter, fitMessages, promptLimit, ANSWER_RESERVE, digest } from "../llm/context-budget.js";
 import { runAgent, resultNumbers } from "./agent.js";
 
-export const TIER = { XS: 1, S: 2, M: 3, L: 4, XL: 5 };
+export const TIER = { XS: 1, S: 2, M: 3, L: 4 };
 // Typical seconds to prepare a size for a dataset (compile the answer format,
 // answer one test question) on a fast GPU: drives the progress bar.
 export const PREP_SECONDS = { 1: 6, 2: 15, 3: 15, 4: 20 };

@@ -256,7 +256,7 @@ assert.match(R.whyNot(byId("stack_files"), R.matchRecipe(byId("stack_files"), ot
 assert.equal(R.canAI("map_columns", "S"), false);
 assert.equal(R.canAI("map_columns", "M"), true);
 assert.equal(R.canAI("rule", "M"), false);
-assert.equal(R.canAI("rule", "XL"), true);
+assert.equal(R.canAI("rule", "L"), true);
 assert.deepEqual(R.unknownNames("amount > 5 and foo == 'x y'", ["amount"]), ["foo"]);
 
 // ------------------------------------------------------------------ run them in CPython

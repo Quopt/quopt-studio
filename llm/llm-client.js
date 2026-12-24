@@ -125,7 +125,7 @@ export class LanguageModel {
     const webllm = await import(llmConfig.webllmURL);
     // WebLLM's own record for this model (context size, GPU memory, ...), with
     // weights and compiled code taken from this server instead of the internet.
-    // Quopt's own builds (config.js ownBuild, such as XL) are not in that list: their record
+    // Quopt's own builds (ownBuild on a model in config.js; none now) are not in that list: their record
     // is made here from the same facts.
     const own = llmConfig.models.find((m) => m.id === modelId)?.ownBuild;
     const rec = own ? { model_id: modelId, model: "", model_lib: own.modelLib, vram_required_MB: own.vramMB, low_resource_required: false, required_features: ["shader-f16"] }

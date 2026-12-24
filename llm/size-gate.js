@@ -20,7 +20,7 @@
 // Pure functions: ws.js feeds them the GPU check, the browser's memory hint and the
 // speeds kept on this computer (localStorage qs.speed).
 
-export const SIZES = ["XS", "S", "M", "L", "XL"];
+export const SIZES = ["XS", "S", "M", "L"];
 export const SLOW_TPS = 5; // under this: visible progress, "slow on this computer"
 export const FLOOR_TPS = 1; // under this: "very slow"
 export const SMOOTH_TPS = 10; // from this: the next size is offered (it writes at about half the speed)
@@ -42,7 +42,7 @@ export function platformOf({ uaPlatform = "", userAgent = "", touchPoints = 0 } 
 }
 
 // GPU memory each size needs (config.js gpuGB of the 16-bit models).
-export const GPU_GB = { XS: 2.0, S: 3.4, M: 5.7, L: 6.4, XL: 6.9 };
+export const GPU_GB = { XS: 2.0, S: 3.4, M: 5.7, L: 6.4 };
 // A web page cannot read a card's memory, but the browser gives the card's name (llm-client.js).
 // The memory each card comes with; where one name covers several, the smallest (nvidia.com,
 // amd.com, Intel and Wikipedia tables, 2026-12-23). The first line that fits counts. Null: not known.
@@ -122,7 +122,6 @@ export function estimateSize(g, { deviceMemory = 8, platform = "other", gpuGB = 
   } else if (same && modernBuiltIn(name)) return ram >= 16 ? { size: "S", why: `a modern built-in GPU, and ${ram} GB of memory or more`, budgetGB: null }
     : { size: "XS", why: "a modern built-in GPU, but the browser does not report 16 GB of memory or more", budgetGB: null };
   else return { size: "XS", why: maker === "intel" ? "a small or older built-in GPU" : "a built-in GPU, or a graphics card this app does not know", budgetGB: null };
-  // XL is never the first estimate (owner, 2026-12-21): a person chooses it.
   const fit = SIZES.filter((z) => SIZES.indexOf(z) <= SIZES.indexOf(AUTO_MAX) && gpuGB[z] <= budgetGB);
   return { size: fit.length ? fit[fit.length - 1] : "XS", why, budgetGB: Math.round(budgetGB * 10) / 10 };
 }

@@ -35,7 +35,8 @@ export const config = {
 export const WEBLLM_VERSION = "0.2.89";
 export const llmConfig = {
   webllmURL: `${VENDOR_URL}web-llm/${WEBLLM_VERSION}/index.js`,
-  // Five sizes, XS to XL (ADR-0015, addenda 3 and 6; XL owner 2026-12-21). XS is the default; a larger
+  // Four sizes, XS to L (ADR-0015, addenda 3 and 6; a fifth, XL, was removed on 2026-12-24, owner:
+  // Docs/01-architecture/ASSISTANT_SIZES.md). XS is the default; a larger
   // size answers with the extended question form (S) or takes a free question
   // without a dataset list (M, L). tier: 1 XS (any recent laptop), 2 S (fast
   // integrated GPU), 3 M (dedicated GPU), 4 L (dedicated GPU with 8 GB, such
@@ -47,11 +48,6 @@ export const llmConfig = {
     { id: "Qwen3-4B-q4f16_1-MLC", tier: 2, format: "form", label: "S · Qwen3 4B: choose a dataset, longer question", downloadGB: 2.3, gpuGB: 3.4, needsF16: true, noThinking: true },
     { id: "Qwen3-8B-q4f16_1-MLC", tier: 3, format: "form", label: "M · Qwen3 8B: free question (dedicated GPU)", downloadGB: 4.6, gpuGB: 5.7, needsF16: true, noThinking: true },
     { id: "Qwen3.5-9B-q4f16_1-MLC", tier: 4, format: "form", label: "L · Qwen3.5 9B: free question (dedicated GPU, 8 GB)", downloadGB: 5.5, gpuGB: 6.4, needsF16: true, noThinking: true },
-    // XL: Quopt's own build of Ministral 3 14B (Apache-2.0, Mistral AI; 3 bits, prefill chunks of 64;
-    // vendor-builds/README.md and BENCHMARK.md in the workspace, owner 2026-12-21). WebLLM has no record
-    // for it, so ownBuild gives the record's facts (llm-client.js).
-    { id: "Ministral-3-14B-Instruct-2512-BF16-q3f16_0-MLC", tier: 5, format: "form", label: "XL · Ministral 3 14B: free question, more careful with numbers (dedicated GPU, 8 GB, slower)", downloadGB: 6.1, gpuGB: 6.9, needsF16: true, noThinking: false,
-      ownBuild: { modelLib: "Ministral-3-14B-Instruct-2512-BF16-q3f16_0-MLC-webgpu.wasm", vramMB: 6900 } },
     // (maxPromptTokens on a model hands a longer question to the next smaller size. L had 900
     // until the owner chose to let L answer everything, 2026-12-20; WebLLM is patched to prefill
     // Qwen3.5 in chunks of 256, fetch_vendor.py. See test/poc/llm_large.mjs for the GPU check.)
@@ -62,14 +58,14 @@ export const llmConfig = {
   ],
   answerTokens: 260, // typical length of a workflow answer, used for the time estimate
   oneAssistantTab: true, // one tab holds the assistant (owner, 2026-12-21); another tab offers "Use it here" (gpu-budget.js)
-  gpuBudgetGB: 7, // all tabs together (gpu-budget.js, ADR-0017): one M, L or XL (5.7 / 6.4 / 6.9 GB) or up to three XS (2 GB each); ?gpuBudget=N overrides
+  gpuBudgetGB: 7, // all tabs together (gpu-budget.js, ADR-0017): one M or L (5.7 / 6.4 GB) or up to three XS (2 GB each); ?gpuBudget=N overrides
   slowSeconds: 20, // later answers above this (or a first answer above 3x): the page suggests a smaller model
   historyTokens: 3200, // start a fresh conversation when it grows beyond this (context is 4096)
   // Context window per size (tokens). WebLLM builds these Qwen models with 4096; a larger
   // window costs GPU memory (Qwen3-8B: ~150 MB per 1000 tokens). ?ctx=N tries another value
   // for one page. Measured 2026-12-20 on an 8 GB RTX 4060 (test/poc/ctx_measure.mjs): M at 8192
   // reset the GPU driver on the World3 question, L at 8192 gained nothing; so 4096 stays.
-  contextTokens: { 1: 4096, 2: 4096, 3: 4096, 4: 4096, 5: 4096 },
+  contextTokens: { 1: 4096, 2: 4096, 3: 4096, 4: 4096 },
   maxTokens: 1024, // a workflow is 300-500 tokens
 };
 
