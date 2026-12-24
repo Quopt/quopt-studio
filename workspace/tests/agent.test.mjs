@@ -34,7 +34,7 @@ for (const it of INTENTS) {
   assert.ok(row.description && row.sizes, `${it.id}: catalogue row`);
 }
 for (const id of Object.keys(META)) assert.ok(INTENTS.some((x) => x.id === id), `META ${id}: no such intent`);
-assert.equal(AGENT_INTENTS.length, 68); // read_question_kind + explain_series + 43 + the eight web search tools + the two switches of data sources + read_data_terms + explain_contribution, explain_prediction, explain_spread + nine build recipe tools (SPEC-006)
+assert.equal(AGENT_INTENTS.length, 70); // read_question_kind + calculate_once + add_calculation + explain_series + 43 + the eight web search tools + the two switches of data sources + read_data_terms + explain_contribution, explain_prediction, explain_spread + nine build recipe tools (SPEC-006)
 assert.ok(loopAllows("read_variable", "M") && loopAllows("read_variable", "S") && !loopAllows("read_variable", "XS") && !loopAllows("go_log", "L") && !loopAllows("confirm_relation", "L"));
 assert.deepEqual(LOOP_CONTROLS.map((x) => x.id), ["answer", "ask_user"]);
 
@@ -71,6 +71,8 @@ assert.ok(top("does the publication with doi 10.1038/171737a0 exist?", 3).includ
 
 const plainTools = tools.filter((t) => loopFits(t.name, {})); // a model without a story, questions or sliders
 assert.ok(!plainTools.some((t) => t.name === "set_slider") && plainTools.some((t) => t.name === "add_slider") && loopFits("set_slider", { notebook: { sliders: [{}] } }));
+assert.ok(!loopFits("calculate_once", {}) && loopFits("calculate_once", { data: { a: {} } }) && !loopFits("add_calculation", { data: { a: {} } }) && loopFits("add_calculation", {}, { calculated: true }));
+assert.ok(loopFits("read_question_kind", { data: { a: {} } }) && !loopFits("read_question_kind", { data: { a: {} }, pipeline: { steps: [{}] } }));
 const cat = catalogueText(rankTools("why does water rise", plainTools));
 assert.equal(cat.split("\n").length, 13, "twelve with one line, then the other names");
 assert.match(cat.split("\n").at(-1), /^Other tools: /);

@@ -66,6 +66,8 @@ export const AGENT_INTENTS = [
   { id: "explain_spread", kind: "tool", description: "Which varied inputs make an outcome spread over the runs of a Monte Carlo, sensitivity or experiment step (ranked by influence, share of the variance, tornado), or which scenario moves a variable most from the base", params: { step: S, output: S, variable: S }, required: [] },
   { id: "why_dominance", kind: "tool", description: "Which feedback loops through a variable dominate in which period (Loops That Matter)", params: { variable: S, from: N, to: N }, required: ["variable"] },
   { id: "read_question_kind", kind: "tool", description: "How the app takes a typed question while the model has data and no pipeline yet: plain (answered, nothing is built), calculate (a statistic of a column) or build (a build recipe may be chosen), and why", params: { question: S }, required: ["question"] },
+  { id: "calculate_once", kind: "tool", description: "Calculate statistics of columns once, also per group, without changing the model; table: a data name or step.output", params: { columns: { type: "array", items: S }, statistics: { type: "array", items: { enum: ["mean", "median", "std", "variance", "sum", "min", "max"] } }, group_by: S, table: S }, required: ["columns", "statistics"] },
+  { id: "add_calculation", changes: true, kind: "tool", description: "Add the last calculation (or that of notebook cell n) to the pipeline as a step", params: { cell: I }, required: [] },
   { id: "ask_analysis", kind: "tool", description: "Make and run an analysis of one data source from a question in words (the question form); returns the result table", params: { question: S, dataset: S }, required: ["question"] },
   { id: "run_scenario", kind: "tool", description: "Run the model with its scenarios and compare one scenario with the base", params: { name: S }, required: ["name"] },
   // Building: every change can be undone; proposed by the language model, the person confirms first.
@@ -179,7 +181,7 @@ export const META = {
   compute: tool("Runs and results", "R"), compare_scenarios: tool("Runs and results", "R"), why_chain: tool("Runs and results", "R"),
   why_causes: tool("Runs and results", "R"), why_loops: tool("Runs and results", "R"), why_loop_score: tool("Runs and results", "R"),
   why_compare: tool("Runs and results", "R"), why_dominance: tool("Runs and results", "R"), explain_contribution: tool("Runs and results", "R"),
-  explain_prediction: tool("Runs and results", "R"), explain_spread: tool("Runs and results", "R"), ask_analysis: tool("Data and sources", "R"), read_question_kind: tool("App and help", "R"),
+  explain_prediction: tool("Runs and results", "R"), explain_spread: tool("Runs and results", "R"), ask_analysis: tool("Data and sources", "R"), calculate_once: tool("Data and sources", "R"), add_calculation: tool("Pipeline and steps", "W"), read_question_kind: tool("App and help", "R"),
   run_scenario: tool("Runs and results", "R"),
   remove_step: tool("Pipeline and steps", "W"), move_step: tool("Pipeline and steps", "W"), connect_step: tool("Pipeline and steps", "W"),
   rename_step: tool("Pipeline and steps", "W"), build_pipeline: tool("Pipeline and steps", "W", { sizes: ["L"] }),
@@ -205,7 +207,10 @@ export const CATEGORIES = ["Model", "Data and sources", "Pipeline and steps", "R
 const PART = { story: ["read_story", "edit_story_block", "delete_story_block", "read_calculation", "set_calculation_note", "set_time_bar"], questions: ["read_questions", "edit_question", "delete_question"],
   sliders: ["read_sliders", "set_slider", "keep_choices", "edit_slider", "delete_slider"], time: ["read_time", "show_time", "delete_time_bar"] };
 const STORED = ["read_stored_data", "check_new_data"]; // only where a table is stored with its source
-export const loopFits = (id, model) => (!STORED.includes(id) || Object.values(model?.data ?? {}).some((d) => d?.refresh)) && Object.entries(PART).every(([k, ids]) => !ids.includes(id) || (k === "time" ? !!model?.notebook?.time : Array.isArray(model?.notebook?.[k]) && model.notebook[k].length > 0));
+// Tools that can only fail otherwise: made for data without a pipeline, for a model with something to calculate, after a calculation.
+const hasData = (m) => Object.keys(m?.data ?? {}).length > 0, hasSteps = (m) => !!m?.pipeline?.steps?.length;
+const NEEDS = { read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated };
+export const loopFits = (id, model, now = {}) => (!NEEDS[id] || NEEDS[id](model, now)) && (!STORED.includes(id) || Object.values(model?.data ?? {}).some((d) => d?.refresh)) && Object.entries(PART).every(([k, ids]) => !ids.includes(id) || (k === "time" ? !!model?.notebook?.time : Array.isArray(model?.notebook?.[k]) && model.notebook[k].length > 0));
 
 // Whether a size may use an intent in the tool loop.
 export function loopAllows(id, size) {

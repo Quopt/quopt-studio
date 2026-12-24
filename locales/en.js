@@ -37,6 +37,11 @@ export default {
     explain: ["explain"],
     why: ["\\bwhy\\b"],
     // A request to change something, at the start of a text: for the tool loop, never a question about the pipeline.
+    // One statistic of a column, calculated once (calc-once.js, owner 2026-12-24).
+    stat_mean: ["means?", "averages?", "avg"], stat_median: ["medians?"], stat_std: ["standard deviations?", "std\\.? ?dev\\.?", "st\\.? ?dev\\.?", "stdev", "std", "sd"], stat_variance: ["variances?"],
+    stat_sum: ["altogether", "totals?", "sums?", "add(?:ed)? up"], stat_min: ["minimums?", "minima", "min", "lowest", "smallest"], stat_max: ["maximums?", "maxima", "max", "highest", "largest", "biggest"], stat_range: ["range"],
+    calc_per: ["(?:per|by|for each|for every|in each|of each|within each|split by|grouped by)"],
+    calc_filler: ["please", "can you", "could you", "would you", "i", "want", "would", "like", "need", "to", "know", "see", "have", "me", "us", "you", "give", "tell", "show", "find", "get", "calculate", "compute", "work", "out", "determine", "what", "what's", "whats", "is", "are", "was", "were", "how", "much", "high", "big", "large", "the", "a", "an", "and", "of", "for", "in", "on", "with", "from", "it", "its", "this", "that", "these", "all", "whole", "entire", "overall", "together", "both", "also", "as", "well", "too", "besides", "next", "alongside", "along", "plus", "at", "once", "just", "quickly", "values?", "figures?", "numbers?", "columns?", "fields?", "tables?", "data", "dataset", "list", "rows?", "records?", "sample", "do", "does", "across", "so", "now", "here", "there", "my", "our", "same", "number"],
     // What a typed question is when there is data and no pipeline yet (question-kind.js, owner 2026-12-24).
     ask_lead: ["please", "can you", "could you", "would you", "i (?:want|would like|need)(?: you)?(?: to)?", "help me(?: to)?"],
     make_word: ["make", "build", "create", "set up", "prepare", "remove", "clean", "check", "combine", "merge", "join", "match", "add", "do", "divide", "split", "group", "report", "forecast", "predict", "screen", "reconcile", "explain", "compare", "analy[sz]e", "turn", "draw", "plot", "chart", "start", "sort"],
@@ -307,6 +312,18 @@ export default {
   answers: {
     chart_size: "Three ways to change how big a chart is:\n\n1. To see it large once: click ⤢ on the chart, or type “show this chart full size”. Esc closes it.\n\n2. To keep it bigger: type “make it bigger” or “make the chart full width”.\n\n3. In the pipeline: select the chart step and choose chart size: small, medium or full. It is saved with the model and needs no new run.\n\nWhy some charts are small and others big: without a chosen size, the chart type decides. Line, step, area, bar and scatter draw one small chart per column; types that put all columns in one chart, such as lines, column or pie, use the full width.",
     chart_size_more: "More in Help › Charts and their size.",
+    calc_mean: "mean",
+    calc_median: "median",
+    calc_std: "standard deviation",
+    calc_variance: "variance",
+    calc_sum: "total",
+    calc_min: "lowest value",
+    calc_max: "highest value",
+    calc_count: "values",
+    calc_missing: "empty and left out",
+    calc_of: "Calculated once from the table {table}; your model did not change.",
+    calc_per_row: "{what} of {columns} per {group}: {n} groups.",
+    calc_which: "Of which column? These hold numbers: {columns}.",
     to_build: "No pipeline was made for this question. Do you want one? Start with “Make” or “Build”, for example: “Make a report of the revenue per month”.",
     nothing_changed: "Nothing was changed.",
     not_changed: "Nothing was changed: the language model did not carry out this request. Say exactly what to change and what it must become, or change it yourself on the page where it stands.",

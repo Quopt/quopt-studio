@@ -139,6 +139,8 @@ You can also type it: "make it bigger", "make this chart smaller", "make the cha
 
 **Does a question change my model?** No. With data and no pipeline yet, a question about what stands in your data is answered and nothing is built. Ask for something to be made ("Make a report of the revenue per month") and the assistant proposes a build recipe; it asks you before it adds anything.
 
+**Can I have something calculated without adding a step?** Yes: "Calculate the mean and the standard deviation of the price", also "per region". The app calculates it once, without the language model, and your model stays as it is. *+ Add as a step* under the answer puts the calculation in the pipeline.
+
 **Can I trust the numbers?** ${EXPERIMENTAL}
 
 **Something went wrong.** Open *Settings › Diagnostics* (or ask "read diagnostics"), copy the report and send it to support. Nothing is sent automatically.` },

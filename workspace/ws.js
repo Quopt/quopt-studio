@@ -29,6 +29,7 @@ import { stepHints, textHints, nameHints, settingsText, unknownSettings, asksCha
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
 import { questionKind } from "./question-kind.js";
+import { STATS, calculation, asksStatistic, asksToCalculate, aggregateParams, figuresOf } from "./calc-once.js";
 import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
@@ -1372,6 +1373,7 @@ function askCellHTML(c, compactView) {
     ${a ? `<div class="ans"><div class="small muted">${esc(ANSWER_HEAD(a))}</div>${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}${check}</div>` : short ? `<div class="ans plain">${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}</div>` : ""}
     ${!a && c.chain ? `<pre class="chainshort">${esc(c.chain.slice(0, 6).join("\n"))}</pre>` : ""}
     ${list("errs", c.errors)}${result}${showChart}
+    ${c.calc && !S.readOnly ? `<button class="small" data-addcalc="${c.n}" title="Add this calculation to the model pipeline as a step">+ Add as a step</button>` : ""}
     ${c.tip ? `<p class="small muted tip">${esc(c.tip)}</p>` : ""}
     ${more.length ? `<details class="more"><summary class="small">Details</summary>${more.join("")}</details>` : ""}`;
 }
@@ -1690,6 +1692,97 @@ function tablesOfData() {
 function kindOfQuestion(q) {
   if (!Object.keys(S.model.data ?? {}).length || S.model.pipeline.steps.length) return null;
   return questionKind(q, tablesOfData());
+}
+// ------------------------------------------------------------ calculate once (owner, 2026-12-24)
+// A statistic of a column, calculated beside the model: the step stats.aggregate runs on a
+// table of the model or on a result of the last run, and nothing is added. The answer has a
+// button that adds the same step to the pipeline (add_calculation).
+function calcSources() {
+  const isNumber = (t) => /^(?:number|integer|float|double|int\d*|float\d*)$/i.test(String(t ?? "")), data = [], results = [];
+  for (const [k, d] of Object.entries(S.model.data ?? {})) {
+    const e = d.embedded, known = S.datasets.find((x) => x.name === k);
+    if (e?.rows) data.push({ id: k, title: d.title ?? k, columns: e.columns.map((x, j) => { const name = typeof x === "string" ? x : x.name, v = e.rows.map((r) => r[j]); return { name, number: v.some((y) => typeof y === "number") && v.every((y) => y === null || y === undefined || y === "" || typeof y === "number") }; }) });
+    else if (known?.columns?.length) data.push({ id: k, title: d.title ?? known.title ?? k, columns: known.columns.map((x) => ({ name: x.name, number: isNumber(x.type) })) });
+  }
+  const done = S.results.model;
+  if (done?.tables && !done.errors) for (const [ref, t] of Object.entries(done.tables)) {
+    const [id] = ref.split("."), step = S.model.pipeline.steps.find((x) => x.id === id);
+    if (!step || /^(?:io|out|viz)\./.test(step.module) || !t.schema || !(findDef(S.defs, step.module, step.version)?.outputs ?? []).some((o) => `${id}.${o.name}` === ref && o.type === "dataset")) continue;
+    results.push({ id: ref, title: step.title ?? id, columns: t.schema.map((f) => ({ name: f.name, number: f.type === "number" })) });
+  }
+  return { data, results };
+}
+// Runs one calculation: {source, columns, stats, group}; source is a data name or step.output.
+async function calculateOnce({ source, columns, stats, group = null }) {
+  const src = calcSources(), t = [...src.data, ...src.results].find((x) => x.id === source);
+  if (!t) throw new Error(`no table “${source}”; the tables are ${[...src.data, ...src.results].map((x) => x.id).join(", ") || "none"}`);
+  const has = (n) => t.columns.find((x) => x.name === n);
+  for (const n of columns) if (!has(n)?.number) throw new Error(has(n) ? `the column “${n}” of ${source} holds no numbers` : `no column “${n}” in ${source}; it has ${t.columns.map((x) => x.name).join(", ")}`);
+  if (group && !has(group)) throw new Error(`no column “${group}” in ${source}; it has ${t.columns.map((x) => x.name).join(", ")}`);
+  const steps = calcSteps({ source, columns, stats, group }), last = steps.at(-1).id;
+  const run = runnable({ ...stripPriv(S.model.pipeline), steps }, S.model, S.baseDir);
+  delete run.__defs;
+  const reply = await runBeside(run, "calculated once");
+  if (reply.errors) throw new Error(reply.errors[0]);
+  const table = reply.tables[`${last}.data`];
+  return { figures: figuresOf({ columns, stats, group }, table), title: t.title };
+}
+// The steps it needs: those that make the table, and the one that calculates.
+function calcSteps({ source, columns, stats, group }) {
+  const wf = JSON.parse(JSON.stringify(stripPriv(S.model.pipeline))), have = wf.steps;
+  const agg = (ref) => ({ id: uniqueId(have, "calculated"), module: "stats.aggregate", version: defVersion("stats.aggregate"), title: `Calculated: ${stats.join(", ")} of ${columns.join(", ")}${group ? ` per ${group}` : ""}`.slice(0, 90), inputs: { data: ref }, params: aggregateParams({ columns, stats, group }) });
+  const above = (id, set = new Set()) => { const s = have.find((x) => x.id === id); if (!s || set.has(id)) return set; set.add(id); for (const v of Object.values(s.inputs ?? {}).flat()) above(String(v).split(".")[0], set); return set; };
+  if (source.includes(".")) { const need = above(source.split(".")[0]); return [...have.filter((x) => need.has(x.id)), agg(source)]; }
+  const reads = have.find((x) => x.params?.data === source && /^io\./.test(x.module));
+  if (reads) return [reads, agg(`${reads.id}.${findDef(S.defs, reads.module, reads.version)?.outputs?.find((o) => o.type === "dataset")?.name ?? "data"}`)];
+  const k = S.model.data[source].embedded ? { module: "io.embedded_source", params: {} } : sourceStepFor(S.datasets.find((x) => x.name === source) ?? { name: source, ...S.model.data[source] });
+  const first = { id: uniqueId(have, source), module: k.module, version: defVersion(k.module), params: { data: source, ...k.params } };
+  return [first, { ...agg(`${first.id}.${findDef(S.defs, first.module, first.version)?.outputs?.find((o) => o.type === "dataset")?.name ?? "data"}`) }];
+}
+const calcNumber = (v) => (typeof v === "number" ? (Number.isInteger(v) ? fmt.format(v) : new Intl.NumberFormat("en-US", { maximumSignificantDigits: 6 }).format(v)) : "–");
+// The answer in the language of the question; the app writes it, not the language model.
+function calcAnswer(calc, { figures, title }, q) {
+  const say = (k) => fixedAnswer(`calc_${k}`, q), cap = (s) => s[0].toUpperCase() + s.slice(1), of = say("of").replace("{table}", `“${title}”`);
+  const label = calc.stats.map(say), list = new Intl.ListFormat(language(q).id ?? "en", { type: "conjunction" });
+  if (!calc.group) {
+    const text = figures.map((f) => `${f.column}: ${calc.stats.map((k, i) => `${label[i]} ${calcNumber(f.stats[k])}`).join(", ")} (${fmt.format(f.count)} ${say("count")}${f.missing ? `, ${fmt.format(f.missing)} ${say("missing")}` : ""}).`).join("\n\n");
+    return { text: `${text}\n\n${of}`, tables: calc.columns.length > 1 || calc.stats.length > 1 ? calcTable(calc, figures) : {} };
+  }
+  const n = new Set(figures.map((f) => f.group)).size;
+  return { text: `${cap(say("per_row").replace("{what}", list.format(label)).replace("{columns}", list.format(calc.columns)).replace("{group}", calc.group).replace("{n}", fmt.format(n)))}\n\n${of}`, tables: calcTable(calc, figures) };
+}
+function calcTable(calc, figures) {
+  const columns = [...(calc.group ? [calc.group] : []), "column", ...calc.stats, "count", "missing"];
+  return { calculated: { columns, rows: figures.map((f) => [...(calc.group ? [f.group] : []), f.column, ...calc.stats.map((k) => f.stats[k]), f.count, f.missing]), num_rows: figures.length } };
+}
+// What a typed question asks to calculate: {calc}, {ask, choices} or null (the question goes on as it always did).
+function calcFor(q) {
+  if (!asksStatistic(q) || !Object.keys(S.model.data ?? {}).length) return null;
+  const { data, results } = calcSources(), steps = S.model.pipeline.steps.length, asked = asksToCalculate(q);
+  const before = S.cells.find((x) => x.calc)?.calc, last = before ? { source: before.source, columns: before.columns, group: before.group } : null;
+  let r = calculation(q, data, last);
+  { const r2 = calculation(q, results, last); if ((r2.columns && (!r.columns || r2.score > r.score)) || (!r.columns && !r.ask && r2.ask)) r = r2; }
+  // The last run may hold this figure already, made by the maker's own steps: that one is the
+  // answer, unless the person says "calculate". So: no result has a column with a word of this one (mean_price for price) or one that is a statistic itself.
+  if (r.columns && steps && !asked) {
+    const parts = (n) => String(n).toLowerCase().split(/[^\p{L}\p{N}]+|_/u).filter(Boolean), stat = STATS.map((k) => rx(`^{stat_${k}}$`, "iu"));
+    if (isSimulation()) return null;
+    if (results.some((t) => t.id !== r.source && t.columns.some((x) => x.number && (stat.some((re) => re.test(x.name)) || r.columns.some((c) => parts(c).some((y) => y.length > 2 && parts(x.name).includes(y))))))) return null;
+  }
+  if (r.columns) return { calc: { source: r.source, columns: r.columns, stats: r.stats, group: r.group ?? null } };
+  return r.ask && asked ? { ask: true, choices: r.choices } : null;
+}
+async function askCalculation(c, q) {
+  const r = calcFor(q);
+  if (!r) return false;
+  if (r.ask) { c.text = fixedAnswer("calc_which", q).replace("{columns}", r.choices.slice(0, 12).join(", ")); return true; }
+  cellStatus(c, "Calculating…");
+  let out;
+  try { out = await calculateOnce(r.calc); }
+  catch (e) { log("WARN", "assistant", `calculating once did not work (${String(e?.message ?? e).split("\n")[0]}); the question goes on as usual`); return false; }
+  Object.assign(c, calcAnswer(r.calc, out, q), { calc: r.calc });
+  log("INFO", "assistant", `calculated once: ${r.calc.stats.join(", ")} of ${r.calc.source} ${r.calc.columns.join(", ")}${r.calc.group ? ` per ${r.calc.group}` : ""}; the model did not change`);
+  return true;
 }
 // Ask with the tool loop; false when it gave no answer (the routes below then answer).
 async function askAgent(c, q) {
@@ -2430,6 +2523,8 @@ async function ask(q, obj = null) {
   const helpT = aboutSize ? topicOf("charts") : !obj && !term && !change ? helpTopicFor(q) : null; // "what are the system requirements?": answered from Help (A35)
   try {
     if (obj?.type === "other") { Object.assign(c, appAnswer(obj, q)); return; }
+    // "Calculate the standard deviation of the price": the app calculates it once (calc-once.js).
+    if (!sparked && !choices && !WHY_RE.test(q) && await askCalculation(c, q)) return;
     if (choices) {
       const facts = await choicesFacts(choices);
       if (!assistant.modelId) { Object.assign(c, facts); return; }
@@ -3355,9 +3450,38 @@ const AGENT_HANDLERS = {
     if (!out) throw new Error(`“${variable}” is not in the scenario results; compare_scenarios shows them`);
     return { text: out.text, tables: { scenarios: out.table } };
   },
+  calculate_once: async ({ columns, statistics, group_by = null, table = null } = {}) => {
+    const cols = [columns ?? []].flat().map(String), stats = [statistics ?? ["mean", "std"]].flat().map((x) => String(x).toLowerCase()).map((x) => ({ average: "mean", stdev: "std", sd: "std", "standard deviation": "std", total: "sum", minimum: "min", maximum: "max", var: "variance" })[x] ?? x);
+    const bad = stats.filter((x) => !STATS.includes(x));
+    if (!cols.length) throw new Error("name the column to calculate (columns)");
+    if (bad.length) throw new Error(`unknown statistic ${bad.join(", ")}; choose from ${STATS.join(", ")}`);
+    const all = Object.values(calcSources()).flat(), fits = all.filter((t) => (!table || t.id === table || t.title === table) && cols.every((n) => t.columns.some((x) => x.name === n)));
+    const data = fits.filter((t) => !t.id.includes("."));
+    const pick = fits.length === 1 ? fits[0] : data.length === 1 ? data[0] : null;
+    if (!pick) throw new Error(fits.length ? `these columns stand in more than one table: ${fits.map((x) => x.id).join(", ")}; name the table` : `no table has the column ${cols.join(", ")}; the tables are ${all.map((t) => `${t.id} (${t.columns.map((x) => x.name).slice(0, 12).join(", ")})`).join("; ")}`);
+    const calc = { source: pick.id, columns: cols, stats, group: group_by || null }, out = await calculateOnce(calc);
+    S.lastCalc = calc;
+    return { text: `${calcAnswer(calc, out, "the").text} add_calculation adds it to the pipeline as a step.`, tables: calcTable(calc, out.figures) };
+  },
+  add_calculation: ({ cell = null } = {}) => {
+    const at = cell === null ? null : S.cells.find((x) => x.n === Number(cell)), calc = cell === null ? S.lastCalc ?? S.cells.find((x) => x.calc)?.calc : at?.calc;
+    if (!calc) throw new Error(cell === null ? "nothing was calculated yet; ask for it, or use calculate_once" : `cell ${cell} holds no calculation`);
+    const steps = calcSteps(calc), wf = S.model.pipeline;
+    snapshot("model");
+    const add = steps.filter((x) => !wf.steps.some((y) => y.id === x.id));
+    wf.steps.push(...add);
+    S.sel.model = add.at(-1).id; S.dirty = true;
+    afterEdit("model");
+    const msg = `Step “${add.at(-1).title}” added to the pipeline.`;
+    log("INFO", "editor", msg, add.at(-1).id);
+    toast(msg, () => undo("model"));
+    return { added: add.map((x) => x.id), note: calc.stats.includes("variance") ? "the step gives the standard deviation; the variance is its square" : undefined };
+  },
   read_question_kind: ({ question } = {}) => {
+    const once = calcFor(String(question ?? ""));
+    if (once?.calc) return { kind: "calculate", why: `asks for ${once.calc.stats.join(", ")} of ${once.calc.columns.join(", ")} in ${once.calc.source}`, what_happens: "the app calculates it once and the model does not change; the button under the answer adds it as a step", to_have_one_built: "start with “Make” or “Build”" };
     const k = questionKind(String(question ?? ""), tablesOfData()), applies = !!kindOfQuestion(String(question ?? ""));
-    const does = { plain: "it is answered from the data and no pipeline is built", calculate: "it is a calculation on the data; the assistant may choose a build recipe for it; the person allows it first", build: "the assistant may choose a build recipe; the person allows it first" }[k.kind];
+    const does = { plain: "it is answered from the data and no pipeline is built", calculate: "the app calculates it once and the model does not change; when a word of the question has no place it goes to the assistant as before", build: "the assistant may choose a build recipe; the person allows it first" }[k.kind];
     return { kind: k.kind, why: k.why, what_happens: applies ? does : "this check only counts while the model has data and no pipeline; now the question goes to the assistant as it is", to_have_one_built: "start with “Make” or “Build”" };
   },
   ask_analysis: async ({ question, dataset = null } = {}) => {
@@ -3791,7 +3915,7 @@ function loopTools(size) {
   // The web tools are offered on or off (off, they say how to turn it on); web_search only with the installation's engine.
   const custom = !!customUrl(S.site.webSearch, "x");
   const dashboard = [S.model?.pipeline, ...(S.model?.analyses ?? []).map((a) => a.pipeline)].some((w) => w?.steps?.some((s) => s.module === "viz.dashboard")); // without one the dashboard tools can only fail
-  return toolList().filter((t) => loopAllows(t.name, size) && loopFits(t.name, S.model) && (dashboard || !["read_dashboard", "set_dashboard_filter", "download_dashboard"].includes(t.name)) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
+  return toolList().filter((t) => loopAllows(t.name, size) && loopFits(t.name, S.model, { calculated: !!S.lastCalc || S.cells.some((x) => x.calc) }) && (dashboard || !["read_dashboard", "set_dashboard_filter", "download_dashboard"].includes(t.name)) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
 }
 // A typed command: run it and say true, or false when the text is no command.
 function runCommand(q) {
@@ -4331,6 +4455,8 @@ function chartInPipeline(variable) {
 document.addEventListener("click", (ev) => {
   const g = ev.target.closest?.("[data-goto]");
   if (g) { ev.preventDefault(); gotoObject(S.cells.find((c) => String(c.n) === g.dataset.goto)?.object); return; }
+  const ac = ev.target.closest?.("[data-addcalc]");
+  if (ac) { ev.preventDefault(); QS_API.do("add_calculation", { cell: Number(ac.dataset.addcalc) }, { origin: "user" }).catch((e) => { log("ERROR", "editor", String(e?.message ?? e)); toast(String(e?.message ?? e)); }); return; }
   const sc = ev.target.closest?.("[data-showchart]");
   if (sc) { ev.preventDefault(); const c = S.cells.find((x) => String(x.n) === sc.dataset.showchart); if (c?.target) flashChart(null, c.target.name); return; }
   const sg = ev.target.closest?.("[data-suggest]");
