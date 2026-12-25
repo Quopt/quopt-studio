@@ -28,6 +28,7 @@ import { META, loopAllows, loopFits, looksUp, mustLookUp } from "./tool-meta.js"
 import { webQuestion } from "./web-question.js";
 import { formulaWarnings, powerWarnings, signedPowers } from "./power-sign.js";
 import { stepHints, textHints, nameHints, settingsText, unknownSettings, asksChange as changeAsked, asksChoices } from "./step-hints.js";
+import { removal, wrongDeletion } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
 import { questionKind } from "./question-kind.js";
@@ -2029,6 +2030,7 @@ async function askAgent(c, q, web = null) {
   S.agentQuestion = q; // a tool finds the row the question names when the call leaves it out
   const size = S.size, only = lookupOnly(size), prefer = web && !web.known ? web.tools : null, change = asksChange(q), before = change ? modelSnap() : ""; // S.size changes when the GPU stops
   const hasChanged = () => change && modelSnap() !== before;
+  const doomed = removal(q, S.model, S.tab); // the steps the request wants deleted
   let noBuild = false; // a plain question about the data: say how to have a pipeline made
   let a;
   try {
@@ -2040,9 +2042,10 @@ async function askAgent(c, q, web = null) {
     if (asked) log("INFO", "assistant", `kind of question: ${asked.kind} (${asked.why})`);
     const fit = plain || only || prefer ? null : await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
     if (fit?.recipe) { clearTries(); await askRecipe(c, q, fit); return true; }
-    const hints = prefer ? { tools: prefer } : only ? null : nameHints(q, S.model) ?? textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // the name of a step, a text of the model, or a step to add or change: its settings and columns
+    const hints = prefer ? { tools: prefer } : only ? null : doomed ?? nameHints(q, S.model) ?? textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // the name of a step, a text of the model, or a step to add or change: its settings and columns
     a = await assistant.agent(q, { size, tools: loopTools(size).filter((t) => !plain || !BUILDS.has(t.name)), card: prefer ? "The question is about something outside the open model." : [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, asksLookup: !!web, hasChanged, recent: recentAnswers(),
-      runTool: (id, args) => { if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c, only }); },
+      runTool: (id, args) => { const wrong = wrongDeletion(q, doomed, id, args); if (wrong) throw new Error(wrong);
+        if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c, only }); },
       onStatus: (x) => cellStatus(c, x),
       onStep: (st) => { log("INFO", "assistant", `tool ${st.tool} ${argLine(st.args)}${st.error ? `: ${st.error}` : ""}`); },
       // the loop's raw JSON is no text for a person: only that the model is at work
@@ -2076,6 +2079,13 @@ async function askAgent(c, q, web = null) {
   // It was asked to look on the internet and answers without having looked: nothing from memory.
   if (web?.sure && !looked.length && !other && !a?.asked) { c.text = fixedAnswer("web_none", q); return true; }
   if (!a?.unsure && !a?.before?.trim()) return false;
+  // Another tool changed something, but a step that had to go is still there: never "it is deleted".
+  const there = (doomed?.steps ?? []).filter((x) => wfOf(doomed.pipeline).steps.some((s) => s.id === x.id));
+  if (there.length && a.changed && !a.asked && rx("{claims_change}").test(a.before)) {
+    log("WARN", "assistant", `the language model's answer was not shown, because the step is still there: ${a.before.slice(0, 200)}`);
+    c.text = fixedAnswer("steps_still_there", q).replace("{steps}", there.map((x) => `“${x.label}”`).join(", "));
+    return true;
+  }
   if (change && !a.changed && !a.asked) {
     // The language model said "the title has been changed" while no tool changed anything (size M,
     // 2026-12-23). The app knows: such an answer is not shown, and any other one starts with the fact.
@@ -2744,6 +2754,23 @@ async function ask(q, obj = null) {
     saveNotebook(); renderNotebooks(); showCell(c.n);
     return;
   }
+  // "Delete the step sex": the app does it itself, the same with every language model and without one (owner, 2026-12-25).
+  const doomed = clicked ? null : removal(q, S.model, S.tab);
+  if (doomed?.sure) {
+    const c = newAskCell(q, null);
+    c.status = "";
+    if (S.readOnly) c.text = READ_ONLY_MSG;
+    else {
+      let r = null;
+      await withUndo("remove_step", () => { for (const s of doomed.steps) r = HANDLERS.remove_step({ step: s.id, pipeline: doomed.pipeline }); });
+      c.text = fixedAnswer("steps_deleted", q).replace("{steps}", doomed.steps.map((s) => `“${s.label}”`).join(", "));
+      c.notes = r?.problems ?? [];
+    }
+    log("INFO", "assistant", `question: ${q} (done by the app)`);
+    announce(`Answer ready: ${c.text}`);
+    saveNotebook(); renderNotebooks(); showCell(c.n);
+    return;
+  }
   S.asking = true;
   stopThinking();
   const c = newAskCell(q, obj);
@@ -3053,9 +3080,19 @@ const HANDLERS = {
   go_analysis: () => (location.hash = "#analysis"),
   go_model: () => (location.hash = "#model"),
   go_overview: () => (location.hash = "#"),
-  delete_cell: ({ n }) => { location.hash = "#output"; deleteCells([Number(n)]); },
+  // They say what is gone, also that nothing is: "the step is deleted" was said after a cell went (owner, 2026-12-25).
+  delete_cell: ({ n }) => {
+    location.hash = "#output";
+    if (deleteCells([Number(n)])) return { text: `Notebook cell [${Number(n)}] was deleted. No step of the pipeline was deleted.` };
+    announce(`There is no cell ${Number(n)} to delete.`);
+    return { changed: false, text: `Nothing was deleted: the notebook has no finished cell [${Number(n)}].` };
+  },
   restore_run_pipeline: ({ n }) => restoreRunPipeline(Number(n)),
-  delete_answers: () => { location.hash = "#output"; deleteCells(S.cells.filter((c) => c.kind === "ask").map((c) => c.n)); },
+  delete_answers: () => {
+    location.hash = "#output";
+    const k = deleteCells(S.cells.filter((c) => c.kind === "ask").map((c) => c.n));
+    return k ? { text: `${k} answer${k === 1 ? "" : "s"} deleted from the notebook. No step of the pipeline was deleted.` } : { changed: false, text: "Nothing was deleted: the notebook has no finished answers." };
+  },
   restore_cells: () => { location.hash = "#output"; restoreCells(); },
   // A6: export the result as a file, and change how the chart draws (AI-first, ADR-0027).
   export_result: ({ format } = {}) => exportResult(format === "csv" ? "csv" : "xlsx"),

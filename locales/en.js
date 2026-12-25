@@ -105,6 +105,9 @@ export default {
     data_verb: ["sort", "filter", "keep", "group"], // may also ask for an analysis
     text_verb: ["change", "set", "replace", "rename"], rename_verb: ["rename"],
     text_title: ["title", "name"], text_field: ["field", "subject"], text_description: ["description"], text_theory: ["theory"], text_references: ["references?"], text_exercises: ["exercises?"],
+    // "Delete the step sex": what is to go (step-hints.js removal). part_no_cell: parts of a model that are no cell of the notebook.
+    remove_verb: ["delete", "remove", "drop"], and_also: ["and", "and also"], any_cell: ["cells?", "answers?", "questions?", "notebook", "runs?"],
+    part_no_cell: ["steps?", "columns?", "variables?", "scenarios?", "variants?", "data(?:sets?)?", "sources?", "sliders?"],
     step_word: ["steps?"], step_name: ["name", "title", "label"], step_id: ["id", "identifier"], step_of: ["of", "for"],
     of_model: ["(?:of|for|in) (?:the|this|my) model", "(?:the|this|my) model(?:'s)?"],
     text_to: ["to", "into", "as", "with", "by"],
@@ -417,6 +420,8 @@ export default {
     web_unread: "Something was found on the internet, but the language model gave no usable answer about it. The sources are below; ask once more, or open them.",
     web_nothing: "The sources that are switched on gave no result for this question, so I cannot answer it. Try other words, or switch on more sources in Settings.",
     not_changed: "Nothing was changed: the language model did not carry out this request. Say exactly what to change and what it must become, or change it yourself on the page where it stands.",
+    steps_deleted: "Deleted from the pipeline: {steps}. Nothing else was deleted. Undo above the pipeline on the Model page puts it back.",
+    steps_still_there: "Not deleted: {steps} is still in the pipeline. Delete it on the Model page, or ask it again with only the name of the step.",
     not_allowed: "Nothing was changed, because you did not allow it. Ask it again if you do want this change.",
     assistant_failed: "The assistant could not answer this question: something went wrong while it was working on it. Ask it again, or in other words. If it keeps going wrong, choose another assistant size or reload the page.",
   },
