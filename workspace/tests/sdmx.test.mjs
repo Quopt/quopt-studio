@@ -108,7 +108,7 @@ assert.equal(structureUrl({ provider: "ESTAT", flow: "une_rt_a" }), "https://ec.
 
 // Choosing codes at Eurostat, the OECD, the ILO and the ABS (2026-12-22), shaped as their answers of that day.
 {
-  const { tableOf, codesUrl, previewUrl, seriesOf, describeSeries, keepOf } = await import("../sdmx.js");
+  const { dimTitles, tableOf, codesUrl, previewUrl, seriesOf, describeSeries, keepOf } = await import("../sdmx.js");
   const q = "?references=all&detail=referencepartial";
   assert.equal(codesUrl({ provider: "ESTAT", flow: "une_rt_m" }), "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/dataflow/ESTAT/une_rt_m/latest?references=descendants&detail=referencepartial");
   assert.equal(codesUrl({ provider: "OECD", flow: "OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0" }), `https://sdmx.oecd.org/public/rest/dataflow/OECD.SDD.TPS/DSD_LFS@DF_IALFS_UNE_M/1.0${q}`);
@@ -133,6 +133,8 @@ assert.equal(structureUrl({ provider: "ESTAT", flow: "une_rt_a" }), "https://ec.
   assert.equal(describeSeries(seriesOf(csv.split("\r\n").slice(0, 2).join("\n"), dims), t)[0].title, "Monthly · Percentage of labour force · Germany", "a single series is named in full");
   assert.throws(() => seriesOf("<fault>a,b</fault>\nx,y", dims), /no SDMX-CSV/);
   assert.deepEqual(keepOf(dims, "M..NL+DE"), ["unit"], "geo is the area, also in lower case");
+  assert.deepEqual(dimTitles(t.dims), { freq: "Time frequency", ref_area: "Geopolitical entity" }, "the area has the name io.sdmx_source gives its column");
+  assert.deepEqual(dimTitles([{ id: "REF_AREA", name: "Reference area" }, { id: "REGION", name: "Region" }, { id: "SEX", name: "Sex" }, { id: "AGE" }]), { ref_area: "Reference area", region: "Region", sex: "Sex" }, "one area only");
   assert.ok(previewUrl({ provider: "ESTAT", flow: "une_rt_m", key: "M.PC_ACT.NL" }).endsWith("une_rt_m/M.PC_ACT.NL?format=SDMX-CSV&lastNObservations=1#sdmx-csv"));
 
   // The OECD, ILO and ABS say which codes hold data; the unit can be an attribute, with a multiplier.

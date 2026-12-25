@@ -89,7 +89,7 @@ import { start, endStart, appIsLoaded } from "./start-progress.js";
 import { detectEnv, detectEnvAsync, supportReport, supportLine } from "./support.js";
 import { isWorldBank, refOf as wbRefOf, versionUrl as wbVersionUrl, versionOf as wbVersionOf, answerOf as wbAnswerOf, fetchCsv as wbFetchCsv, indicatorUrl as wbIndicatorUrl, countriesUrl as wbCountriesUrl, countriesOf as wbCountriesOf, rowsOf as wbRowsOf, searchIndicators, licenceOf as wbLicenceOf, worldBankEntry, databaseIn as wbDatabaseIn, COLUMNS as WB_COLUMNS } from "./worldbank.js";
 import { isOwid, chartOf, chartId, refOf as owidRefOf, fileUrl as owidFileUrl, metadataUrl as owidMetadataUrl, indicatorUrl as owidIndicatorUrl, searchUrl as owidSearchUrl, searchResults as owidSearchResults, metaOf as owidMetaOf, licenceOf as owidLicenceOf, tableOf as owidTableOf, fetchCsv as owidFetchCsv, owidEntry } from "./owid.js";
-import { PROFILES, sdmxEntry, catalogueUrl, structureUrl, dimensionsOf, definitionDiffs, hasCodes, codesUrl as sdmxCodesUrl, tableOf as sdmxTableOf, previewUrl as sdmxPreviewUrl, seriesOf as sdmxSeriesOf, describeSeries, keepOf, buildKey, profileOf } from "./sdmx.js";
+import { PROFILES, sdmxEntry, catalogueUrl, structureUrl, dimensionsOf, definitionDiffs, hasCodes, codesUrl as sdmxCodesUrl, tableOf as sdmxTableOf, previewUrl as sdmxPreviewUrl, seriesOf as sdmxSeriesOf, describeSeries, keepOf, dimTitles, buildKey, profileOf } from "./sdmx.js";
 import { createRecipeUI } from "./recipe-ui.js";
 import { createStoryUI } from "./story-ui.js";
 import { createRefresh } from "./refresh-ui.js";
@@ -8021,7 +8021,7 @@ async function namesFromSource(name, opt = {}) {
   const e = S.model.data?.[name], d = S.datasets.find((x) => x.name === name);
   if (!e || !d || !describesColumns(e)) return false;
   while (S.running) await new Promise((r) => setTimeout(r, 40)); // the Workers are busy with a run
-  if (e.sdmx) return noteNames(d, Object.fromEntries((await sdmxTable(e.sdmx.provider, e.sdmx.flow)).dims.filter((x) => x.name).map((x) => [x.id.toLowerCase(), x.name])), opt);
+  if (e.sdmx) return noteNames(d, dimTitles((await sdmxTable(e.sdmx.provider, e.sdmx.flow)).dims), opt);
   if (!/\.(sav|zsav|dta)$/i.test(String(e.source))) { const was = JSON.stringify(e.column_names ?? null); const got = await makeFileTitles(d); noteNames(d, got, opt); return JSON.stringify(e.column_names ?? null) !== was; }
   const wf = runnable({ schema_version: "1.0", id: "names", title: "Names of columns", steps: [{ id: "src", module: "io.stat_file_source", version: defVersion("io.stat_file_source") ?? "1.0.0", params: { data: name, read: "dictionary" } },
     { id: "labels", module: "data.sample", version: defVersion("data.sample") ?? "1.0.0", inputs: { data: "src.data" }, params: { method: "first", n: 5000 } }] }, S.model, S.baseDir); // a source as the last step is not read by itself

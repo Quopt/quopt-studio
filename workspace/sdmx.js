@@ -269,6 +269,12 @@ export function keepOf(dims, key) {
   return dims.filter((d, i) => d !== area && open(d, i));
 }
 const AREA_DIMS = ["REF_AREA", "GEO", "COUNTRY", "REGION"]; // as io_sdmx_source.py AREA_COLUMNS
+// What a source says about its dimensions, by the name the column has after io.sdmx_source: the area
+// (Eurostat's geo) is called ref_area there, every other dimension keeps its name in lower case.
+export function dimTitles(dims) {
+  const area = AREA_DIMS.find((a) => dims.some((d) => d.id.toUpperCase() === a));
+  return Object.fromEntries(dims.filter((d) => d.name).map((d) => [d.id.toUpperCase() === area ? "ref_area" : d.id.toLowerCase(), d.name]));
+}
 
 // A data entry for the model file (SPEC-004 §2e).
 export function sdmxEntry(ref, extra = {}) {
