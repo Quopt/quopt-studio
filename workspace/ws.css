@@ -1372,3 +1372,11 @@ body.hide-assistant .cmdbar{border-color:transparent;background:none;box-shadow:
 /* what changes when a stored table is refreshed (ADR-0042) */
 .refdlg .czb{max-height:calc(92vh - 130px);overflow:auto}
 .reffoot{display:flex;gap:8px;justify-content:flex-end;padding:10px 16px;border-top:1px solid var(--line)}
+
+/* Readable names of columns (A49): the name first, the column's own name small behind it */
+.cname{font-size:11px;font-weight:400;color:var(--muted);overflow-wrap:anywhere}
+.chartorig{margin-top:4px;overflow-wrap:anywhere}
+.colname{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+.colname input{min-width:14em;flex:1 1 14em;font-size:12px}
+.colprop{flex:1 0 100%}
+.namesbar{margin:12px 0 6px}

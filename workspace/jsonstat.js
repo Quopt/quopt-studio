@@ -21,6 +21,8 @@
 // per variable its code and title, then the value), kept as the local copy.
 // The address ends in #json-stat.
 
+import { dimensionTitles, withUnit } from "./column-names.js";
+
 export const JSONSTAT_HINT = "#json-stat";
 export const isJsonStat = (url) => String(url).endsWith(JSONSTAT_HINT);
 export const JSONSTAT_OFFICES = {
@@ -110,6 +112,8 @@ export function variablesOf(js) {
 }
 const csvCell = (v) => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 // One long CSV from a JSON-stat 2.0 dataset; values in row-major order (the last variable runs fastest).
+// titles: what the office calls the columns, for the readable names (column-names.js). The figures have
+// the name of what is measured when the table holds one measure.
 export function toCsv(js, { maxRows = 500000 } = {}) {
   js = datasetOf(js);
   const vars = variablesOf(js), size = vars.map((v) => v.codes.length);
@@ -127,5 +131,7 @@ export function toCsv(js, { maxRows = 500000 } = {}) {
     const st = Array.isArray(status) ? status[i] : status[i] ?? status[String(i)];
     lines.push([...vars.flatMap((x, k) => [x.codes[pos[k]].id, x.codes[pos[k]].title]), v ?? "", ...(hasStatus ? [st ?? ""] : [])].map(csvCell).join(","));
   }
-  return { csv: lines.join("\n") + "\n", rows: total, version: js.updated ? String(js.updated) : null };
+  const what = vars.filter((v) => (js.role?.metric ?? []).includes(v.id)), one = what.length === 1 && what[0].codes.length === 1 ? what[0] : null;
+  const unit = one && js.dimension[one.id]?.category?.unit?.[one.codes[0].id];
+  return { csv: lines.join("\n") + "\n", rows: total, version: js.updated ? String(js.updated) : null, titles: { ...dimensionTitles(vars), ...(one ? { value: withUnit(one.codes[0].title, unit?.base ?? unit?.label) } : {}) } };
 }

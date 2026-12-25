@@ -317,6 +317,7 @@ export default {
     move: ["move", "earlier", "later", "up", "down"],
     connect: ["connect", "wire", "rewire", "input", "link"],
     rename: ["rename", "call"],
+    column_names: ["readable name", "readable names", "column name", "column names", "name of the column", "names of the columns"],
     save: ["save", "download", "export"],
     undo: ["undo", "revert", "back"],
     compute: ["difference", "ratio", "percent", "percentage", "share", "times", "compare"],

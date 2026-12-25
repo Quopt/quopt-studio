@@ -27,6 +27,8 @@
 // makers do not all give an open licence is said to be restricted. Our World in
 // Data refuses the figures it may not pass on (HTTP 403). Tests: tests/owid.test.mjs.
 
+import { withUnit } from "./column-names.js";
+
 export const OWID_BASE = "https://ourworldindata.org/grapher";
 export const OWID_HINT = "#owid";
 export const isOwid = (url) => String(url).endsWith(OWID_HINT);
@@ -168,13 +170,14 @@ export function tableOf(text, ref = {}) {
     rows: keep.map((r) => [code >= 0 ? r[code] : "", r[e], code >= 0 ? (isCountry(r[code]) ? 0 : 1) : "", r[time], ...values.map((i) => r[i])]) };
 }
 
-// Fetch a source and return {csv, rows, version}. getText and getJSON are the app's own fetch.
+// Fetch a source and return {csv, rows, version, titles}. getText and getJSON are the app's own fetch.
 export async function fetchCsv(url, getText, getJSON, { maxRows = MAX_ROWS } = {}) {
   const ref = refOf(url);
   if (!ref) throw new Error(`${url} is no address of Our World in Data`);
-  const [text, version] = await Promise.all([getText(fileUrl(ref)), getJSON(metadataUrl(ref)).then((d) => metaOf(ref, d).version, () => null)]);
+  const [text, meta] = await Promise.all([getText(fileUrl(ref)), getJSON(metadataUrl(ref)).then((d) => metaOf(ref, d), () => null)]);
   const t = tableOf(text, ref);
   if (!t.rows.length) throw new Error(`Our World in Data has no figures of ${chartId(ref)} for this choice of countries and years`);
   if (t.rows.length > maxRows) throw new Error(`this choice has ${t.rows.length.toLocaleString("en")} rows, more than ${maxRows.toLocaleString("en")}; choose fewer countries or years`);
-  return { csv: [t.columns, ...t.rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n", rows: t.rows.length, version };
+  return { csv: [t.columns, ...t.rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n", rows: t.rows.length, version: meta?.version ?? null,
+    titles: Object.fromEntries((meta?.columns ?? []).filter((c) => t.columns.includes(c.name)).map((c) => [c.name, withUnit(c.title, c.unit)])) };
 }

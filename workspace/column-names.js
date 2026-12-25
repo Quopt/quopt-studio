@@ -18,6 +18,7 @@
 //
 // A name is kept per dataset in the model file (SPEC-004):
 //   data.<dataset>.column_names = { "<column>": { "name": "...", "from": "source" | "user" | "model" } }
+// An empty name from "user": the person removed the name of the source.
 // from "model" is a proposal of the language model that a person accepted.
 //
 // Other modules ask readableNames(ref, columns, ctx) for the names in the result of a step. A column
@@ -34,26 +35,36 @@ export function withUnit(title, unit) {
   const t = cleanName(title), u = cleanName(unit);
   return !t || !u || t.toLowerCase().includes(u.toLowerCase()) ? t : `${t} (${u})`;
 }
+// The titles of a long table that has a code column and a title column per dimension ("Sex", "Sex_title"):
+// dims: [{id, title}] as the source gives them. One that says no more than its id is left out.
+export function dimensionTitles(dims) {
+  const out = {};
+  for (const { id, title } of dims) if (cleanName(title) && bare(title) !== bare(id)) Object.assign(out, { [id]: `${cleanName(title)}, code`, [`${id}_title`]: cleanName(title) });
+  return out;
+}
 const bare = (s) => String(s ?? "").toLowerCase().replace(/[\s_.-]+/g, "");
 
 // ---- the names in a data entry of the model
 const entryNames = (entry) => (entry?.column_names && typeof entry.column_names === "object" ? entry.column_names : {});
 export const nameIn = (entry, column) => (Object.hasOwn(entryNames(entry), column) ? cleanName(entryNames(entry)[column]?.name) : "") || null;
+// An empty name removes it. For data with a source that is written down (name ""), so that reading
+// the source again does not bring its name back.
 export function setName(entry, column, name, from = "user") {
   const text = cleanName(name), all = { ...entryNames(entry) };
-  if (text) Object.defineProperty(all, column, { value: { name: text, from }, enumerable: true, configurable: true, writable: true });
+  if (text || (from === "user" && entry.source !== undefined)) Object.defineProperty(all, column, { value: { name: text, from }, enumerable: true, configurable: true, writable: true });
   else delete all[column];
   if (Object.keys(all).length) entry.column_names = all; else delete entry.column_names;
   return text || null;
 }
 // What a source says about its columns: {column: title}. Kept as names, except where the title says
-// no more than the column itself; a name that a person gave or accepted is never replaced. True when something changed.
-export function keepSourceNames(entry, titles) {
+// no more than the column itself; a name that a person gave or accepted is never replaced, one they
+// removed only when they ask for the names of the source (again). True when something changed.
+export function keepSourceNames(entry, titles, { again = false } = {}) {
   if (!entry) return false;
   const was = JSON.stringify(entry.column_names ?? null);
   for (const [column, title] of Object.entries(titles ?? {})) {
     const text = cleanName(title), old = Object.hasOwn(entryNames(entry), column) ? entryNames(entry)[column] : null;
-    if (old && old.from !== "source") continue;
+    if (old && old.from !== "source" && !(again && !old.name)) continue;
     if (text && bare(text) !== bare(column)) setName(entry, column, text, "source");
   }
   return JSON.stringify(entry.column_names ?? null) !== was;
@@ -65,7 +76,7 @@ export function checkColumnNames(data) {
     if (all === undefined) continue;
     if (!all || typeof all !== "object" || Array.isArray(all)) { errs.push(`data '${ds}': column_names must be an object of columns`); continue; }
     for (const [c, x] of Object.entries(all)) {
-      if (typeof x?.name !== "string" || !x.name.trim() || x.name.length > MAX_NAME) errs.push(`data '${ds}': column_names '${c}' needs a name of 1 to ${MAX_NAME} characters`);
+      if (typeof x?.name !== "string" || (!x.name.trim() && x.from !== "user") || x.name.length > MAX_NAME) errs.push(`data '${ds}': column_names '${c}' needs a name of 1 to ${MAX_NAME} characters`);
       if (!FROM.includes(x?.from)) errs.push(`data '${ds}': column_names '${c}': from is ${FROM.join(", ")}`);
     }
   }
@@ -166,7 +177,7 @@ export function nameOfOrigins(model, origins) {
 // Names next to each other must differ: a name that two columns share, or that is another column's
 // own name, gets the original name with it. names: {column: readable name}; gives {column: text}.
 export function tellApart(names, columns) {
-  const n = {}, out = {}, low = (x) => String(x).toLowerCase();
+  const n = Object.create(null), out = {}, low = (x) => String(x).toLowerCase();
   for (const c of columns) if (Object.hasOwn(names, c) && names[c]) n[low(names[c])] = (n[low(names[c])] ?? 0) + 1;
   const own = new Set(columns.map(low));
   for (const c of columns) if (Object.hasOwn(names, c) && names[c]) out[c] = n[low(names[c])] > 1 || (own.has(low(names[c])) && low(names[c]) !== low(c)) ? `${names[c]} (${c})` : names[c];

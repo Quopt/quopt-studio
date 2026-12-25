@@ -45,6 +45,7 @@ import { stepProblems, paramFields, readParams } from "./step-check.js";
 import { layout, GOALS, goalOf, chartSlots, chartGroups, chartStart, human, nameOf, needed, isEmpty, INPUT_NAMES } from "./step-options.js";
 import { traceHTML, traceFacts, startAt } from "./code-steps.js";
 import { formHTML, readForm, valueText, firstLine, keepUntouched } from "./step-form.js";
+import { readableNames, datasetNames, originsOf, nameOfOrigins, tellApart, nameIn, setName, keepSourceNames, columnNamed, isDifficult, proposalMessages, readProposals, PROPOSAL_SCHEMA, MAX_NAME } from "./column-names.js";
 import { rememberColumns, columnsOfRef, inputsOf, choicesFor, upstream } from "./step-columns.js";
 import { loadStepTypes, retrying, notLoadedText, ALL_TYPES } from "./step-types.js";
 import { mdToHTML, mdSections } from "./markdown.js";
@@ -1709,10 +1710,14 @@ function calcSources() {
   }
   return { data, results };
 }
+// The readable names (column-names.js) of a table to calculate with: a data name or step.output.
+const namesOfTable = (id, columns, kind = "model") => (id.includes(".") ? readableNames(id, columns, colCtx(kind)) : datasetNames(S.model.data?.[id], columns));
+const ownColumn = (t, n) => (t.columns.some((x) => x.name === n) ? n : columnNamed(n, t.columns, namesOfTable(t.id, t.columns)));
 // The same tables with what the language model needs to choose: labels, and the values that stand in them.
 function orderSources() {
   const { data, results } = calcSources(), titles = variableTitles(), seen = new Set(), MANY = 5000;
   const full = (t) => {
+    const named = namesOfTable(t.id, t.columns);
     const e = S.model.data?.[t.id]?.embedded, res = t.id.includes(".") ? S.results.model?.tables?.[t.id] : null, rows = e?.rows ?? res?.rows ?? null;
     const known = rows ? null : S.datasets.find((x) => x.name === t.id)?.columns, n = e ? e.rows.length : res?.num_rows ?? S.datasets.find((x) => x.name === t.id)?.rows ?? null;
     const names = rows ? (e ? e.columns.map((x) => (typeof x === "string" ? x : x.name)) : res.schema.map((f) => f.name)) : null;
@@ -1722,7 +1727,7 @@ function orderSources() {
       const same = rows ? `${c.name}|${rows.length}|${rows[0]?.[j]}|${rows.at(-1)?.[j]}` : null; // the same column in the data and in a result of it
       if (same && t.id.includes(".") && seen.has(same)) return [];
       if (same) seen.add(same);
-      return [{ ...c, label: titles?.[c.name] ?? k?.title ?? "", values, all: rows ? rows.length <= MANY && (n ?? rows.length) <= rows.length : !!k?.values && !/first/.test(String(S.model.data?.[t.id]?.columns_from ?? "")) }];
+      return [{ ...c, label: titles?.[c.name] ?? named[c.name] ?? k?.title ?? "", values, all: rows ? rows.length <= MANY && (n ?? rows.length) <= rows.length : !!k?.values && !/first/.test(String(S.model.data?.[t.id]?.columns_from ?? "")) }];
     }) };
   };
   return [...data, ...results].map(full).filter((t) => t.columns.length);
@@ -2254,7 +2259,7 @@ function yearNow(obj, x, xs) {
 async function seriesStory(obj, q = "") {
   const ch = chartSeries(obj), v = obj.variable ?? obj.variables?.[0] ?? ch?.cols[0];
   if (!ch || !v || obj.view || Charts.TEXT_X.has(ch.type) || ch.type === "scatter" || ch.type === "bubble") return null;
-  const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels }, ch.params?.names);
+  const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels }, ch.params?.names, chartNames(ch));
   if (!cd.names.includes(v) || !cd.xs.every((x) => typeof x === "number" && Number.isFinite(x))) return null;
   const { kind, origin } = whySources({ ...obj, variable: v }), xs = cd.xs, ys = cd.col(v);
   const dataOf = (n) => { const o = whySources({ ...obj, id: obj.id, variable: n }).origin; return o ? sourcesOfStep(o, wfOf(kind).steps) : []; };
@@ -2400,7 +2405,7 @@ function chartSeries(obj) {
     if (!hit) return null;
     const id = hit[0].split(".")[0], p = wfOf(kind)?.steps.find((x) => x.id === id)?.params ?? {}, names = hit[1].schema.map((c) => c.name);
     const cols = names.slice(1).filter((n) => (p.primary ?? []).includes(n) || n === v);
-    return { step: id, title: p.title ?? "", type: p.type ?? "line", x: names[0], cols: cols.length ? cols : names.slice(1, 2), aux: names.slice(1).filter((n) => !cols.includes(n)), params: comboParams(p),
+    return { step: id, title: p.title ?? "", type: p.type ?? "line", x: names[0], cols: cols.length ? cols : names.slice(1, 2), aux: names.slice(1).filter((n) => !cols.includes(n)), params: comboParams(p), origins: chartOrigins(kind, `${id}.series`, names),
       rows: hit[1].rows.map((r) => [0, ...cols.map((n) => names.indexOf(n)), ...names.map((_, i) => i).filter((i) => i && !cols.includes(names[i]))].map((i) => r[i])), labels: tables[`${id}.labels`]?.rows ?? [], scenarios: [] };
   };
   if (where === "run") return fromTables(R.reply?.tables) ?? fromCell() ?? fromTables(S.results.model?.tables);
@@ -2425,9 +2430,11 @@ function chartRunFacts(obj) {
   }
   const ch = chartSeries(obj);
   if (!ch) return { text: `There is no run with ${obj.label} yet. Run the model first.`, notes: [], tables: {} };
-  const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels }, ch.params?.names);
+  const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels }, ch.params?.names, chartNames(ch));
   const names = obj.variables?.length ? obj.variables.filter((n) => cd.names.includes(n)) : [obj.variable ?? ch.cols[0]];
   const about = ch.title ? [`The chart “${ch.title}” shows ${names.map((n) => cd.title(n)).join(", ")} against ${ch.x}.`] : [];
+  const orig = originalsText(cd.readable, names);
+  if (orig) about.push(orig);
   const one = names.length === 1, titleOf = (n) => (one ? obj.label || cd.title(n) : cd.title(n));
   const f = ch.type === "scatter" || ch.type === "bubble" ? names.map((n) => pointFacts({ title: titleOf(n), xName: ch.x, xs: cd.xs, ys: cd.col(n) }))
     : Charts.TEXT_X.has(ch.type) || !(cd.xs.every((x) => Number.isFinite(x)) || Charts.dateAxis(cd.xs)) ? names.map((n) => categoryFacts({ title: titleOf(n), xName: ch.x, xs: cd.xs, ys: cd.col(n), share: ["pie", "doughnut", "polar"].includes(ch.type) },
@@ -2464,8 +2471,9 @@ async function askDataset(c, q, d, obj) {
   if (!d) { Object.assign(c, datasetFacts(obj)); return; }
   const e = d.src, cols = e ? e.columns.map((x) => (typeof x === "string" ? x : x.name)) : [];
   const n = Math.min(200, Number(q.match(/\b(\d{1,3})\b/)?.[1]) || 20);
-  const statCols = ["column", "type", "missing", "min", "max", "values"];
-  const stats = (d.columns ?? []).map((x) => [x.name, x.type, x.missing ?? null, x.min ?? null, x.max ?? null, Array.isArray(x.values) ? x.values.slice(0, 8).join(", ") : ""]);
+  const named = datasetNames(S.model.data?.[d.name], d.columns ?? []), hasNames = Object.keys(named).length > 0;
+  const statCols = ["column", ...(hasNames ? ["readable name"] : []), "type", "missing", "min", "max", "values"];
+  const stats = (d.columns ?? []).map((x) => [x.name, ...(hasNames ? [named[x.name] ?? ""] : []), x.type, x.missing ?? null, x.min ?? null, x.max ?? null, Array.isArray(x.values) ? x.values.slice(0, 8).join(", ") : ""]);
   if (pattern("show_rows").test(q) && e) {
     c.text = `The first ${Math.min(n, e.rows.length)} of ${fmt.format(e.rows.length)} rows of ${d.title}.`;
     c.tables = { [d.name]: { columns: cols, rows: e.rows.slice(0, n), num_rows: e.rows.length } };
@@ -2631,14 +2639,14 @@ function desFacts(kind, s) {
 function datasetFacts(obj) {
   const d = datasetsOfModel().find((x) => x.id === obj.id);
   if (!d) return { text: `Dataset ${obj.label} is no longer in this model.` };
-  const cols = d.columns ?? [];
+  const cols = d.columns ?? [], named = datasetNames(S.model.data?.[d.name], cols), both = (c) => (named[c.name] ? `${c.name} (${named[c.name]})` : c.name);
   const where = d.embedded ? "stored in the model file" : d.url ? `read from ${hostOf(d.url)}` : `the workspace file ${d.path}`;
   const used = [["model", S.model.pipeline], ["analysis", S.model.analyses[0].pipeline]].filter(([, w]) => w.steps.some((s) => datasetFor(s)?.id === d.id)).map(([k]) => k);
   const text = `${d.title}: ${d.rows != null ? `${fmt.format(d.rows)} rows` : "rows unknown"}${cols.length ? ` × ${cols.length} columns` : ""}, ${where}${used.length ? `; used by the ${used.join(" and the ")} pipeline` : "; not used by a pipeline yet"}.`
-    + (cols.length ? ` Columns: ${cols.slice(0, 8).map((c) => c.name).join(", ")}${cols.length > 8 ? ", …" : ""}.` : "");
+    + (cols.length ? ` Columns: ${cols.slice(0, 8).map(both).join(", ")}${cols.length > 8 ? ", …" : ""}.` : "");
   const e = d.name !== undefined ? S.model.data?.[d.name] : null;
   const sx = e?.sdmx ? [`From ${PROFILES[e.sdmx.provider]?.name ?? e.sdmx.provider} (SDMX dataflow ${e.sdmx.flow}), licence ${e.licence ?? "not stated"}.`, ...(e.definition ? [`Definition: ${Object.entries(e.definition).map(([k, v]) => `${k} ${v}`).join("; ")}.`] : [])] : [];
-  const notes = [...sx, ...cols.map((c) => `${c.name} (${c.type})${c.min !== undefined ? `: ${fmtNum(c.min)} to ${fmtNum(c.max)}` : Array.isArray(c.values) ? `: ${c.values.length} value(s), e.g. ${c.values.slice(0, 4).join(", ")}` : ""}${c.missing ? `, ${c.missing} missing` : ""}`)];
+  const notes = [...sx, ...cols.map((c) => `${c.name}${named[c.name] ? ` “${named[c.name]}”` : ""} (${c.type})${c.min !== undefined ? `: ${fmtNum(c.min)} to ${fmtNum(c.max)}` : Array.isArray(c.values) ? `: ${c.values.length} value(s), e.g. ${c.values.slice(0, 4).join(", ")}` : ""}${c.missing ? `, ${c.missing} missing` : ""}`)];
   if (e) notes.unshift(`Terms for the person: ${termsText(termsOf(e))}`);
   const copy = d.url ? S.cache?.entry(d.url) : null;
   if (d.url) notes.unshift(`${copy?.stored ? `Local copy of ${copyDate(copy)}` : "No local copy yet"}${e?.fingerprint ? `, version ${e.fingerprint}` : ""}. Every run checks the source for newer figures.`);
@@ -3500,7 +3508,14 @@ function columnFigure(column, year = null) {
   const r = (year !== null ? inResults({ column, row: year }) : null) ?? inResults({ column });
   return r && year !== null && !r.text.includes(String(year)) ? { ...r, text: `No row ${year} with this column. ${r.text}` } : r;
 }
-const inResults = (ask, kind = "model", limit = 10) => lookUp(S.results[kind]?.tables, ask, { titles: variableTitles(), show: (x) => (typeof x === "number" ? String(round(x)) : String(x ?? "none")), value: round, limit, question: S.agentQuestion ?? "" });
+// The readable names of the columns in the results; a column that has another one in another result has none here.
+function resultNames(kind) {
+  const out = {}, tables = S.results[kind]?.tables ?? {};
+  if (!Object.values(S.model.data ?? {}).some((d) => d?.column_names)) return out;
+  for (const [ref, t] of Object.entries(tables)) if (t?.schema) for (const [c, n] of Object.entries(readableNames(ref, t.schema, colCtx(kind)))) out[c] = Object.hasOwn(out, c) && out[c] !== n ? "" : n;
+  return out;
+}
+const inResults = (ask, kind = "model", limit = 10) => lookUp(S.results[kind]?.tables, ask, { titles: { ...resultNames(kind), ...variableTitles() }, show: (x) => (typeof x === "number" ? String(round(x)) : String(x ?? "none")), value: round, limit, question: S.agentQuestion ?? "" });
 
 const AGENT_HANDLERS = {
   read_workspace: () => ({ text: workspaceCard() }),
@@ -3512,7 +3527,7 @@ const AGENT_HANDLERS = {
     const score = (...texts) => { const t = lc(texts.join(" ")); return q.filter((w) => t.includes(w)).length; };
     for (const v of modelVariables()) hits.push({ type: "variable", id: v.name, line: `${v.title}${v.units ? ` [${v.units}]` : ""}${v.kind ? `, ${v.kind}` : ""}`, s: score(v.name, v.title, v.doc, v.equation) });
     for (const [kind, wf] of [["model", S.model.pipeline], ["analysis", S.model.analyses?.[0]?.pipeline]]) for (const st of wf?.steps ?? []) hits.push({ type: `${kind} step`, id: st.id, line: `${stepLabel(st)} (${st.module})`, s: score(st.id, st.title, st.module, findDef(S.defs, st.module, st.version)?.title, JSON.stringify(st.params ?? {})) });
-    for (const [k, d] of Object.entries(S.model.data ?? {})) hits.push({ type: "data", id: k, line: d.title ?? k, s: score(k, d.title, d.description, (d.embedded?.columns ?? []).map((c) => (typeof c === "string" ? c : c.name)).join(" ")) });
+    for (const [k, d] of Object.entries(S.model.data ?? {})) hits.push({ type: "data", id: k, line: d.title ?? k, s: score(k, d.title, d.description, (d.embedded?.columns ?? []).map((c) => (typeof c === "string" ? c : c.name)).join(" "), Object.values(d.column_names ?? {}).map((x) => x.name).join(" ")) });
     for (const [k, v] of Object.entries(S.model.variants ?? {})) hits.push({ type: "variant", id: k, line: `${v.title ?? k} of ${v.of}, ${v.changes?.length ?? 0} change(s)`, s: score(k, v.title, v.of, JSON.stringify(v.changes ?? [])) });
     for (const [k, v] of Object.entries(S.model.scenarios ?? {})) hits.push({ type: "scenario", id: k, line: `${v.title ?? k}: ${(v.variants ?? []).join(", ")}`, s: score(k, v.title, (v.variants ?? []).join(" ")) });
     for (const t of editableTexts(S.model)) hits.push({ type: "text", id: t.path, line: String(t.value ?? "").slice(0, 80), s: score(t.path, t.value) });
@@ -3589,7 +3604,7 @@ const AGENT_HANDLERS = {
       const col = column ?? (named ? output : null), out = named ? null : output;
       const hit = inResults({ step, output: out, row, column: col }, kind, Math.min(40, limit)) ?? inResults({ row, column: col }, kind, Math.min(40, limit));
       if (hit) return hit;
-      if (row !== null || column || !step) throw new Error(`no ${[row !== null && `row “${row}”`, col && `column “${col}”`].filter(Boolean).join(" with ") || `output ${output}`} in the last ${kind} run. ${rowHint(res.tables, { step, output: out, row, column: col }, labelsOf(res.tables, variableTitles())) || resultCard(res.tables)}`);
+      if (row !== null || column || !step) throw new Error(`no ${[row !== null && `row “${row}”`, col && `column “${col}”`].filter(Boolean).join(" with ") || `output ${output}`} in the last ${kind} run. ${rowHint(res.tables, { step, output: out, row, column: col }, labelsOf(res.tables, { ...resultNames(kind), ...variableTitles() })) || resultCard(res.tables)}`);
     }
     const key = output ? `${step}.${output}` : keys[0];
     const t = res.tables?.[key];
@@ -3624,7 +3639,7 @@ const AGENT_HANDLERS = {
     const c = S.cells.find((x) => x.n === Number(n));
     if (!c) throw new Error(`no cell ${n}; list_cells lists them`);
     return { n: c.n, kind: c.kind, at: c.at, question: c.question ?? null, title: c.title ?? null, text: cellForModel(c) || null, chain: c.chain?.slice(0, 8).join("\n") ?? null,
-      ...(c.charts?.length ? { charts: c.charts.map((ch) => ({ step: ch.step, type: drawnType(c, ch), title: ch.title || null, columns: ch.cols, size: cellChartSize(c, ch.step, ch.size) ?? "auto" })) } : {}),
+      ...(c.charts?.length ? { charts: c.charts.map((ch) => ({ step: ch.step, type: drawnType(c, ch), title: ch.title || null, columns: ch.cols, ...((x) => (Object.keys(x).length ? { names: x } : {}))(chartNames(ch)), size: cellChartSize(c, ch.step, ch.size) ?? "auto" })) } : {}),
       ...(c.maps?.length ? { maps: c.maps.map(mapFacts) } : {}),
       // The language model reads text, notes and tables: the pictures stand in the notes.
       ...(c.charts?.length || c.maps?.length ? { notes: [
@@ -3730,13 +3745,15 @@ const AGENT_HANDLERS = {
     if (!alone && stats.some((x) => !STATS.includes(x))) throw new Error("count, different and value stand alone: one statistic at a time");
     if (pick && !["highest", "lowest"].includes(pick)) throw new Error("pick is highest or lowest");
     if (pick && !group_by && alone !== "value") throw new Error("pick goes with group_by (the highest group), or with the statistic value (the row that has it)");
-    const all = Object.values(calcSources()).flat(), fits = all.filter((t) => (!table || t.id === table || t.title === table) && cols.every((n) => t.columns.some((x) => x.name === n)));
+    const all = Object.values(calcSources()).flat(), fits = all.filter((t) => (!table || t.id === table || t.title === table) && cols.every((n) => ownColumn(t, n)));
     const data = fits.filter((t) => !t.id.includes("."));
     const from = fits.length === 1 ? fits[0] : data.length === 1 ? data[0] : null;
     if (!from) throw new Error(fits.length ? `these columns stand in more than one table: ${fits.map((x) => x.id).join(", ")}; name the table` : `no table has the column ${cols.join(", ")}; the tables are ${all.map((t) => `${t.id} (${t.columns.map((x) => x.name).slice(0, 12).join(", ")})`).join("; ")}`);
-    const filters = [where ?? []].flat().map((f) => ({ column: String(f.column ?? ""), is: f.is ?? "=", value: f.value }));
+    // asked by their readable names (column-names.js), calculated and added as a step by their own
+    const own = (n) => ownColumn(from, n) ?? n;
+    const filters = [where ?? []].flat().map((f) => ({ column: own(String(f.column ?? "")), is: f.is ?? "=", value: f.value }));
     if (filters.some((f) => !IS.includes(f.is))) throw new Error(`where: is must be one of ${IS.join(" ")}`);
-    const calc = { source: from.id, columns: alone === "count" ? [] : cols, stats: alone === "value" ? [] : stats, group: group_by || null, where: filters, ...(alone === "value" ? { by: pick ? "row" : "value" } : { by: stats.join(", ") }), ...(pick ? { top: { n: Math.max(1, Math.min(50, Number(n) || 1)), rank: pick } } : {}) }, out = await calculateOnce(calc);
+    const calc = { source: from.id, columns: alone === "count" ? [] : cols.map(own), stats: alone === "value" ? [] : stats, group: group_by ? own(group_by) : null, where: filters, ...(alone === "value" ? { by: pick ? "row" : "value" } : { by: stats.join(", ") }), ...(pick ? { top: { n: Math.max(1, Math.min(50, Number(n) || 1)), rank: pick } } : {}) }, out = await calculateOnce(calc);
     S.lastCalc = calc;
     return { text: `${calcAnswer(calc, out, "the").text} add_calculation adds it to the pipeline as a step.`, tables: out.figures ? calcTable(calc, out.figures) : calcAnswer(calc, out, "the").tables };
   },
@@ -4754,7 +4771,7 @@ function findEvents(cell) {
     // a turning point needs an x that runs on (time, a year): not months as text, nor parts of a whole
     const ct = ch.type ?? ch.params?.type;
     if (Charts.TEXT_X.has(ct) || ct === "scatter" || ct === "bubble" || !(ch.rows ?? []).every((r) => Number.isFinite(Number(r[0])))) continue;
-    const cd = chartData({ columns: [ch.x, ...ch.cols], rows: ch.rows }, { rows: ch.labels }, ch.params?.names);
+    const cd = chartData({ columns: [ch.x, ...ch.cols], rows: ch.rows }, { rows: ch.labels }, ch.params?.names, chartNames(ch));
     for (const v of ch.cols) {
       const pts = cd.xs.map((x, i) => [x, cd.col(v)[i]]).filter((p) => Number.isFinite(p[1]));
       if (pts.length < 5) continue;
@@ -5129,8 +5146,17 @@ const isMade = (url) => isCbs(url) || isJsonStat(url) || isPaged(url) || isWorld
 const canMake = (url) => isMade(url) || isSdmx(url);
 const makerOf = (url) => (isOpenData(url) ? OPEN_SOURCES[openRefOf(url)?.source]?.name ?? hostOf(url) : isWorldBank(url) ? "the World Bank" : isOwid(url) ? "Our World in Data" : isJsonStat(url) ? JSONSTAT_OFFICES[jsRefOf(url).office].name : isCbs(url) ? "CBS" : hostOf(url));
 const copyDate = (entry) => new Date(entry.storedAt ?? 0).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+// What a source says about its columns goes with the data entry (column-names.js). Reading data
+// is no change of the model, as with the statistics of its columns (profileSource).
+function noteNames(d, titles, opt = {}) {
+  const e = S.model.data?.[d.name];
+  if (!e || !titles || (d.url && e.source !== d.url) || !keepSourceNames(e, titles, opt)) return false;
+  log("INFO", "data", `Readable names of columns of '${d.name}' taken from the description of its source.`);
+  if (S.dirty) remember(true);
+  return true;
+}
 // The whole answer of a source as one file: {file, rows, version}.
-async function makeFile(d) {
+async function makeFile(d, onTitles = (titles) => noteNames(d, titles)) {
   const url = d.url;
   if (!isMade(url)) {
     const once = async () => { const r = await fetchSource(url); if (!r.ok) throw Object.assign(new Error(explainFetch(null, { url, status: r.status }).message), { kind: "http" }); return r.blob(); };
@@ -5139,12 +5165,14 @@ async function makeFile(d) {
   }
   if (isOpenData(url)) {
     const x = await openFetchCsv(url, openIo);
+    onTitles(x.titles);
     return { file: new File([x.csv], `${d.name}.csv`, { type: "text/csv" }), rows: x.rows, version: x.version };
   }
   const js = isJsonStat(url) ? jsRefOf(url) : null, wb = isWorldBank(url);
   const got = isPaged(url) ? await fetchPages(url, getSourceJSON, { onPage: (n, rows) => { $("run-state").textContent = `fetching ${d.name}: page ${n}, ${rows.toLocaleString("en")} records`; prepBar(`Fetching ${d.title || d.name} · page ${n}, ${rows.toLocaleString("en")} records`); } }).then((x) => ({ csv: x.json, rows: x.rows, version: null, name: `${d.name}.json`, type: "application/json" }))
     : js ? await getSourceJSON(url.split("#")[0]).then((x) => { const r = jsToCsv(x); return { ...r, version: r.version ? `jsonstat:${js.office}:${js.table}:${r.version}` : null }; })
       : wb ? await wbFetchCsv(url, getSourceJSON) : isOwid(url) ? await owidFetchCsv(url, getSourceText, getSourceJSON).then((x) => ({ ...x, name: `${owidRefOf(url).chart}.csv` })) : await cbsFetchCsv(url, getSourceJSON);
+  onTitles(got.titles);
   return { file: new File([got.csv], got.name ?? `${wb ? wbRefOf(url).indicator : (js ?? cbsRefOf(url)).table}.csv`, { type: got.type ?? "text/csv" }), rows: got.rows, version: got.version };
 }
 // How a source is asked for the version of its figures: a function that gives the
@@ -5794,14 +5822,15 @@ function addCell(kind, wf, reply, secs, into = null) {
       const cols = isCombo(type) ? Charts.columnsFor(type, names.slice(1), (st.params?.primary ?? []).filter((n) => names.includes(n))) : (st.params?.primary ?? []).filter((n) => names.includes(n));
       const aux = isCombo(type) ? Charts.auxColumns(type, st.params ?? {}, names, cols) : [];
       const idx = [0, ...cols.map((n) => names.indexOf(n)), ...aux.map((n) => names.indexOf(n))];
-      return { step: id, title: st.params?.title ?? "", type, ...(st.params?.chart_size ? { size: st.params.chart_size } : {}), x: names[0], cols, aux, params: comboParams(st.params),  sources: sourcesFor(wfOf(kind) ?? wf, S.model, id).filter((x) => x.licence || x.attribution), rows: t.rows.map((r) => idx.map((i) => r[i])), labels: (lab?.rows ?? []).filter((r) => cols.includes(r[0])) };
+      const origins = chartOrigins(kind, `${id}.series`, [names[0], ...cols, ...aux]);
+      return { step: id, title: st.params?.title ?? "", type, ...(Object.keys(origins).length ? { origins } : {}), ...(st.params?.chart_size ? { size: st.params.chart_size } : {}), x: names[0], cols, aux, params: comboParams(st.params),  sources: sourcesFor(wfOf(kind) ?? wf, S.model, id).filter((x) => x.licence || x.attribution), rows: t.rows.map((r) => idx.map((i) => r[i])), labels: (lab?.rows ?? []).filter((r) => cols.includes(r[0])) };
     }).filter(Boolean),
     // A distribution step (viz.distribution) is a chart too: its small tables go with the cell, so the
     // notebook draws it as the step panel does (release suite, 2026-12-20).
-    dists: wf.steps.filter((st) => st.module === "viz.distribution" && reply.tables?.[`${st.id}.box`]).map((st) => ({ step: st.id, params: st.params ?? {},
+    dists: wf.steps.filter((st) => st.module === "viz.distribution" && reply.tables?.[`${st.id}.box`]).map((st) => ({ step: st.id, params: st.params ?? {}, origins: drawnOrigins(kind, st, st.params?.column),
       tables: Object.fromEntries(["histogram", "box", "density", "qq"].map((o) => [o, reply.tables[`${st.id}.${o}`]]).filter(([, t]) => t).map(([o, t]) => [o, { schema: t.schema, rows: t.rows.slice(0, 2000), num_rows: t.num_rows }])) })),
     // A map step (viz.map) is a picture too (owner, 2026-12-22). after: how many of the charts above come before it in the pipeline.
-    maps: wf.steps.filter((st) => st.module === "viz.map" && reply.tables?.[`${st.id}.map`]).map((st) => ({ step: st.id, title: st.params?.title || stepLabel(st),
+    maps: wf.steps.filter((st) => st.module === "viz.map" && reply.tables?.[`${st.id}.map`]).map((st) => ({ step: st.id, title: st.params?.title || stepLabel(st), origins: drawnOrigins(kind, st, st.params?.value),
       after: wf.steps.slice(0, wf.steps.indexOf(st)).filter((x) => x.module === "viz.chart" && reply.tables?.[`${x.id}.series`]).length,
       params: Object.fromEntries(["region", "value", "level", "area", "year", "chart_size"].filter((k) => st.params?.[k] !== undefined).map((k) => [k, st.params[k]])),
       sources: sourcesFor(wfOf(kind) ?? wf, S.model, st.id).filter((x) => x.licence || x.attribution),
@@ -5826,9 +5855,11 @@ function addCell(kind, wf, reply, secs, into = null) {
   showCell(n);
   return cell;
 }
-function tableHTML(t, maxRows) {
+// A column as a person reads it: its readable name, with the name of the column itself behind it.
+const bothNames = (column, name) => (typeof name === "string" && name ? `${esc(name)}${name.includes(`(${column})`) ? "" : ` <span class="cname mono">${esc(column)}</span>`}` : esc(column));
+function tableHTML(t, maxRows, names = {}) {
   const yr = t.columns.map((c) => rx("(?:^|\\s){time_col}$").test(c));
-  return `<div class="tblwrap" tabindex="0" role="region" aria-label="Table: ${esc(t.columns.slice(0, 4).join(", "))}"><table class="prev"><tr>${t.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>${t.rows.slice(0, maxRows).map((r) => `<tr>${r.map((v, k) => `<td>${yr[k] && v !== null ? esc(v) : fmtNum(v)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  return `<div class="tblwrap" tabindex="0" role="region" aria-label="Table: ${esc(t.columns.slice(0, 4).join(", "))}"><table class="prev"><tr>${t.columns.map((c) => `<th>${bothNames(c, names[c])}</th>`).join("")}</tr>${t.rows.slice(0, maxRows).map((r) => `<tr>${r.map((v, k) => `<td>${yr[k] && v !== null ? esc(v) : fmtNum(v)}</td>`).join("")}</tr>`).join("")}</table></div>`;
 }
 // A cell made from a question keeps the question and the explanation in words.
 // The link from an answer to the pipeline that computed it (owner, 2026-12-20: no separate
@@ -5891,13 +5922,14 @@ function kpiTiles(c) {
   const xf = (v) => (typeof v === "number" ? String(Math.round(v * 10) / 10) : String(v));
   const ch = c.charts?.[0];
   if (!ch?.rows?.length) return "";
+  const own = Object.fromEntries((cellLook(c, ch).names ?? []).map((n) => [n?.column, n?.name])), readable = chartNames(ch), label = (col) => ch.labels?.find((r) => r[0] === col && r[1] !== col)?.[1];
   const tiles = ch.cols.slice(0, 4).map((col, i) => {
     const pts = ch.rows.filter((r) => r[i + 1] !== null && r[i + 1] !== undefined && r[i + 1] !== "").map((r) => [r[0], Number(r[i + 1])]).filter(([, y]) => Number.isFinite(y)); // a missing value is no 0: the tile shows the last year that has one
     if (!pts.length) return "";
     const tiny = 1e-12 * pts.reduce((a, [, y]) => Math.max(a, Math.abs(y)), 0); // a debt paid off ends at 1e-8, not at 0: a rounding error of the computer
     for (const x of pts) if (Math.abs(x[1]) < tiny) x[1] = 0;
     const [lx, last] = pts.at(-1), peak = pts.reduce((a, b) => (b[1] > a[1] ? b : a));
-    const title = `${col === mainVariable()?.name ? "★ " : ""}${ch.labels?.find((r) => r[0] === col)?.[1] ?? col}`;
+    const title = `${col === mainVariable()?.name ? "★ " : ""}${label(col) ?? (readable[col] && own[col] ? own[col] : readable[col]) ?? col}`;
     const also = aliasesOf(col).length ? `<div class="kn">${ed(`aliases_of.${col}`, aliasesOf(col).join(", "), { label: `the other names of ${col}`, display: `Also called: ${esc(aliasesOf(col).join(", "))}` })}</div>` : "";
     if (ch.type === "scatter" || Charts.TEXT_X.has(ch.type)) { // no time order: the highest and the lowest row
       const low = pts.reduce((a, b) => (b[1] < a[1] ? b : a));
@@ -6362,11 +6394,20 @@ function walkTo(kind, s, to) {
 // The controls are in step-form.js, the names and the order in step-options.js. A click is saved
 // at once and the form is drawn again, so what depends on it (the columns, the chart) follows;
 // S.formOpen keeps which parts are open.
+// The columns a step can choose from, with label: their readable name, where they have one.
+function namedColumns(kind, s, columns) {
+  const ctx = colCtx(kind), names = {}, by = {};
+  if (!Object.keys(s.inputs ?? {}).length) Object.assign(names, datasetNames(S.model.data?.[s.params?.data], columns));
+  for (const c of columns) if (c.from) (by[c.from] ??= []).push(c.name);
+  for (const [input, list] of Object.entries(by)) Object.assign(names, readableNames(String(s.inputs?.[input] ?? ""), list, ctx));
+  const label = bare(tellApart(names, columns.map((c) => c.name)));
+  return columns.map((c) => (label[c.name] ? { ...c, label: label[c.name] } : c));
+}
 const formKey = (kind, s) => `${kind}:${s.id}:`;
 const formOpen = (kind, s, key) => (S.formOpen ??= new Set()).has(formKey(kind, s) + key);
 function formCtx(kind, s, pre) {
   const c = choicesFor(s, colCtx(kind));
-  return { pre, columns: c.columns, known: c.known, how: c.how, canPeek: Object.keys(s.inputs ?? {}).length > 0, isOpen: (key) => formOpen(kind, s, key) };
+  return { pre, columns: namedColumns(kind, s, c.columns), known: c.known, how: c.how, canPeek: Object.keys(s.inputs ?? {}).length > 0, isOpen: (key) => formOpen(kind, s, key) };
 }
 const TYPE_ICON = { line: "M3 22 L16 10 L28 17 L40 6 L53 12", lines: "M3 22 L16 12 L28 18 L40 8 L53 13 M3 10 L16 17 L28 7 L40 16 L53 22", area: "M3 25 V18 L16 8 L30 15 L53 5 V25 Z", band: "M3 12 L20 4 L36 9 L53 3 V17 L36 22 L20 18 L3 25 Z", step: "M3 22 H16 V10 H30 V16 H42 V6 H53", stacked_area: "M3 25 V18 L28 12 L53 16 V25 Z M3 18 V10 L28 3 L53 8 V16",
   column: "M8 25 V14 M22 25 V5 M36 25 V10 M50 25 V18", bar: "M4 4 H40 M4 11 H52 M4 18 H28 M4 25 H16", combo: "M8 25 V17 M22 25 V12 M36 25 V15 M50 25 V19 M4 10 L22 4 L36 7 L53 3", stacked_bar: "M7 25 V4 H17 V25 Z M7 15 H17 M33 25 V9 H43 V25 Z M33 18 H43", floating_bar: "M8 20 V10 M22 16 V4 M36 22 V9 M50 25 V15", waterfall: "M7 25 V18 M20 18 V11 M33 11 V4 M49 25 V4", pictogram: "M10 5 h.1 M10 11 V24 M22 5 h.1 M22 11 V24 M34 5 h.1 M34 11 V24 M46 5 h.1 M46 11 V24", pyramid: "M25 5 H14 M25 14 H4 M25 23 H10 M31 5 H40 M31 14 H52 M31 23 H46",
@@ -6386,7 +6427,7 @@ function shownItems(kind, s, type) {
 }
 function chartFormHTML(kind, s, def, fields, ctx) {
   const type = s.params?.type ?? "line", per = s.params?.per ?? "", byKey = new Map(fields.map((f) => [f.key, f])), used = new Set(["type"]);
-  const xcol = ctx.columns.find((c) => c.name === (s.params?.x ?? "time")), titles = Object.fromEntries((s.params?.names ?? []).map((n) => [n.column, n.name]));
+  const xcol = ctx.columns.find((c) => c.name === (s.params?.x ?? "time")), titles = { ...Object.fromEntries(ctx.columns.filter((c) => c.label).map((c) => [c.name, c.label])), ...Object.fromEntries((s.params?.names ?? []).map((n) => [n.column, n.name])) };
   const known = (n) => !ctx.columns.length || ctx.columns.some((c) => c.name === n);
   const place = (key, own = {}) => {
     const f = byKey.get(key);
@@ -6395,7 +6436,7 @@ function chartFormHTML(kind, s, def, fields, ctx) {
     const x = { ...f, name: nameOf(def, key), holds: ["x", "low", "high", "size"].includes(key) ? "column" : ["primary", "y2", "bars"].includes(key) ? "columns" : "", ...own };
     if (key === "x") { x.must = true; if (!known(f.value || "time")) x.default = undefined; if (!f.value && !xcol) x.value = ""; }
     if (key === "primary") x.must = true;
-    if (key === "per") { const date = xcol?.type === "date" || (xcol?.type === "number" && /^\d{8}$/.test(String(xcol.ex))); x.none = "Every row"; x.optNames = { value: `Each ${(xcol?.name ?? "value").replace(/_/g, " ")}` }; if (xcol?.type && !date) x.options = x.options.filter((o) => ["", "value", per].includes(o)); }
+    if (key === "per") { const date = xcol?.type === "date" || (xcol?.type === "number" && /^\d{8}$/.test(String(xcol.ex))); x.none = "Every row"; x.optNames = { value: `Each ${xcol?.label ?? (xcol?.name ?? "value").replace(/_/g, " ")}` }; if (xcol?.type && !date) x.options = x.options.filter((o) => ["", "value", per].includes(o)); }
     if (key === "calc") { x.options = x.options.filter((o) => o !== ""); x.value = f.value || "mean"; x.optNames = { mean: "Average", sum: "Total", min: "Lowest", max: "Highest", median: "Middle value", count: "How many" }; }
     if ((key === "low" || key === "high") && per) x.none = key === "low" ? "Lowest value" : "Highest value";
     if ((key === "low" || key === "high") && !per && type === "floating_bar") x.must = true;
@@ -6403,7 +6444,7 @@ function chartFormHTML(kind, s, def, fields, ctx) {
     if (key === "legend") x.none = "Automatic";
     if (key === "chart_size") x.optNames = { full: "Full width" };
     if (key === "y2" || key === "bars") { x.only = s.params?.primary ?? []; x.none = key === "bars" ? "The first one" : "None"; }
-    if (key === "names") Object.assign(x, { kind: "looks", looks: "name", items: [...new Set([...(s.params?.primary ?? []), ...(s.params?.y2 ?? [])])] });
+    if (key === "names") Object.assign(x, { kind: "looks", looks: "name", items: [...new Set([...(s.params?.primary ?? []), ...(s.params?.y2 ?? [])])], titles: Object.fromEntries(ctx.columns.filter((c) => c.label).map((c) => [c.name, c.label])) });
     if (key === "colours") Object.assign(x, { kind: "looks", looks: "colour", items: shownItems(kind, s, type), titles });
     if (key === "max_points") x.name = "Draw at most this many points";
     return x;
@@ -6569,8 +6610,8 @@ function inputTables(kind, s) {
   const ins = inputsOf(s, colCtx(kind));
   if (!ins.length) return "";
   return `<details class="fgroup io" data-open="#in"${formOpen(kind, s, "#in") ? " open" : ""}><summary><b>What goes in</b><span class="small muted">${esc(ins.map((i) => { const from = wfOf(kind).steps.find((x) => x.id === i.ref.split(".")[0]); return `${from ? stepLabel(from) : i.ref}${i.num_rows !== null ? `, ${fmt.format(i.num_rows)} rows` : ""}`; }).join(" · "))}</span></summary><div class="fgbody">${ins.map((i) => {
-    const from = wfOf(kind).steps.find((x) => x.id === i.ref.split(".")[0]);
-    return `<div><div class="small"><b>${esc(human(i.input))}</b> from ${esc(from ? stepLabel(from) : i.ref)}${i.how === "earlier" ? ` <span class="muted">(as it was before your last change)</span>` : ""}</div>${i.rows && i.columns ? tableHTML({ columns: i.columns.map((c) => c.name), rows: i.rows.map((r) => r.slice(0, i.columns.length)) }, 5) : i.columns ? `<div class="chips">${i.columns.map((c) => `<span class="chip">${esc(c.name)}</span>`).join("")}</div>` : `<div class="small muted">Not known yet. <button type="button" data-getcols>Show me the columns</button></div>`}</div>`;
+    const from = wfOf(kind).steps.find((x) => x.id === i.ref.split(".")[0]), named = i.columns ? readableNames(i.ref, i.columns, colCtx(kind)) : {};
+    return `<div><div class="small"><b>${esc(human(i.input))}</b> from ${esc(from ? stepLabel(from) : i.ref)}${i.how === "earlier" ? ` <span class="muted">(as it was before your last change)</span>` : ""}</div>${i.rows && i.columns ? tableHTML({ columns: i.columns.map((c) => c.name), rows: i.rows.map((r) => r.slice(0, i.columns.length)) }, 5, named) : i.columns ? `<div class="chips">${i.columns.map((c) => `<span class="chip">${bothNames(c.name, named[c.name])}</span>`).join("")}</div>` : `<div class="small muted">Not known yet. <button type="button" data-getcols>Show me the columns</button></div>`}</div>`;
   }).join("")}</div></details>`;
 }
 // One step in the catalogue: its name and what it does, an ✦ to ask the assistant, an ⓘ for the theory.
@@ -6668,7 +6709,7 @@ function drawInspector(kind) {
   const missing = probs.filter((m) => /^Parameter “.*” (is required|needs at least one entry)\.$/.test(m)), wrong = probs.filter((m) => !missing.includes(m));
   const todo = missing.map((m) => nameOf(def, m.match(/“(.*?)”/)[1]));
   const fields = def ? paramFields(def, s.params ?? {}, { datasets: Object.keys(S.model?.data ?? {}), columns: columnsFor(kind, s), usesData: "data" in (s.params ?? {}) }) : [];
-  const panel = `${s.module === "viz.chart" ? `<h3>Charts</h3>${chartPanel(kind, s, res)}` : s.module === "viz.distribution" ? `<h3>Chart</h3>${res?.tables?.[`${s.id}.box`] ? distPanel(s, res.tables) : noChartYet(kind, s)}` : s.module === "viz.map" ? `<h3>Map</h3>${res?.tables?.[`${s.id}.map`] ? mapPanel(s, res.tables) : noChartYet(kind, s)}` : s.module === "out.report" ? `<h3>Report</h3>${reportPanel(kind, s, res)}` : s.module === "out.publish" ? `<h3>Page to publish</h3>${reportPanel(kind, s, res)}<p class="small"><button id="${pre}btn-publish">⇩ Download the page (HTML)</button> <span class="muted">Put the file on a website, or send it round.</span></p>` : s.module === "viz.dashboard" ? `<h3>Dashboard</h3><div class="dash" id="${pre}dash" aria-live="polite">${res?.tables ? "Building the dashboard…" : `<div class="msg-empty">Run the pipeline to build the dashboard.</div>`}</div>` : FILE_STEPS.has(s.module) ? `<h3>File</h3>${exportPanel(kind, s, res)}` : `<h3>Output · statistics + sample</h3>${outPick}${sm && sm.rows.length ? tableHTML(sm, 5) : `<div class="msg-empty">Run the pipeline to see a sample.</div>`}`}`;
+  const panel = `${s.module === "viz.chart" ? `<h3>Charts</h3>${chartPanel(kind, s, res)}` : s.module === "viz.distribution" ? `<h3>Chart</h3>${res?.tables?.[`${s.id}.box`] ? distPanelOf(s, res.tables, true, drawnOrigins(kind, s, s.params?.column)) : noChartYet(kind, s)}` : s.module === "viz.map" ? `<h3>Map</h3>${res?.tables?.[`${s.id}.map`] ? mapPanel(namedMap(s, drawnOrigins(kind, s, s.params?.value)), res.tables) : noChartYet(kind, s)}` : s.module === "out.report" ? `<h3>Report</h3>${reportPanel(kind, s, res)}` : s.module === "out.publish" ? `<h3>Page to publish</h3>${reportPanel(kind, s, res)}<p class="small"><button id="${pre}btn-publish">⇩ Download the page (HTML)</button> <span class="muted">Put the file on a website, or send it round.</span></p>` : s.module === "viz.dashboard" ? `<h3>Dashboard</h3><div class="dash" id="${pre}dash" aria-live="polite">${res?.tables ? "Building the dashboard…" : `<div class="msg-empty">Run the pipeline to build the dashboard.</div>`}</div>` : FILE_STEPS.has(s.module) ? `<h3>File</h3>${exportPanel(kind, s, res)}` : `<h3>Output · statistics + sample</h3>${outPick}${sm && sm.rows.length ? tableHTML(sm, 5) : `<div class="msg-empty">Run the pipeline to see a sample.</div>`}`}`;
   box.innerHTML = `<div class="tabs"><a class="on">Step</a></div><div class="pad">
     <h4>${wrong.length ? `<span class="errsign">!</span>` : ""}${esc(stepLabel(s))}</h4><div class="small">${esc(def?.title || (S.defs.failed?.some((f) => f.id === s.module) ? `${s.module}: not loaded` : "Unknown module"))}${S.pageFile?.[s.module] ? ` <button class="infobtn" data-explain="${esc(s.module)}" title="What this step does and the theory behind it" aria-label="Explanation of ${esc(def?.title || s.module)}">ⓘ</button>` : ""}</div>
     ${todo.length ? `<div class="todobox small" role="status"><b>Still to choose:</b> ${esc(todo.join(", "))}</div>` : ""}
@@ -6883,6 +6924,7 @@ function renderData() {
   v.querySelectorAll(".tree a[data-ds]").forEach((a) => (a.onclick = () => { S.dataView = viewOf(a.dataset.ds); renderData(); }));
   $("btn-def")?.addEventListener("click", () => { S.dataView.def = !S.dataView.def; renderData(); });
   if (cur && !S.dataView.def && !S.dataView.add) wireRows(cur);
+  if (cur && S.dataView.def && !S.dataView.add && S.model.data?.[cur.name]) wireNames(cur);
   $("btn-adddata").onclick = () => { S.dataView.add = !S.dataView.add; renderData(); if (S.dataView.add) $("wiz-h")?.focus(); };
   if (S.dataView.add || !cur) wireAddWizard();
   v.querySelectorAll("[data-take]").forEach((a) => (a.onclick = () => {
@@ -7773,11 +7815,140 @@ async function addData(name, src, entry = null, { lenient = false } = {}) {
   if (entry.licence) log("INFO", "data", `'${name}', terms for you: ${termsOfData(name)}`);
   checkSources();
   renderData(); renderDataBlock();
+  if (/\.(sav|zsav|dta)$/i.test(String(entry.source ?? "")) || (entry.sdmx && S.sdmxTables?.[`${entry.sdmx.provider}:${entry.sdmx.flow}`])) namesFromSource(name).catch((e) => log("INFO", "data", `The names of the columns of '${name}' could not be read from its source: ${e.message}`));
+}
+// ---- readable names of columns (A49, column-names.js): on the Data page and for the assistant
+const PROPOSED = new WeakMap(); // model -> {data: {column: name}}: proposals of the language model, never in the model file
+const proposedNames = (name) => { if (!PROPOSED.has(S.model)) PROPOSED.set(S.model, {}); return (PROPOSED.get(S.model)[name] ??= Object.create(null)); };
+const columnsOfData = (name) => { const e = S.model.data?.[name]; return e?.embedded ? embCols(e.embedded) : (S.datasets.find((x) => x.name === name)?.columns ?? e?.columns ?? []).map((c) => c.name); };
+// Can the source of this data tell what its columns mean?
+const describesColumns = (e) => { const s = String(e?.source ?? ""); return !!e?.sdmx || (isMade(s) && !isPaged(s)) || /\.(sav|zsav|dta)$/i.test(s); };
+async function namesFromSource(name, opt = {}) {
+  const e = S.model.data?.[name], d = S.datasets.find((x) => x.name === name);
+  if (!e || !d || !describesColumns(e)) return false;
+  while (S.running) await new Promise((r) => setTimeout(r, 40)); // the Workers are busy with a run
+  if (e.sdmx) return noteNames(d, Object.fromEntries((await sdmxTable(e.sdmx.provider, e.sdmx.flow)).dims.filter((x) => x.name).map((x) => [x.id.toLowerCase(), x.name])), opt);
+  if (!/\.(sav|zsav|dta)$/i.test(String(e.source))) { const was = JSON.stringify(e.column_names ?? null); const got = await makeFileTitles(d); noteNames(d, got, opt); return JSON.stringify(e.column_names ?? null) !== was; }
+  const wf = runnable({ schema_version: "1.0", id: "names", title: "Names of columns", steps: [{ id: "src", module: "io.stat_file_source", version: defVersion("io.stat_file_source") ?? "1.0.0", params: { data: name, read: "dictionary" } },
+    { id: "labels", module: "data.sample", version: defVersion("data.sample") ?? "1.0.0", inputs: { data: "src.data" }, params: { method: "first", n: 5000 } }] }, S.model, S.baseDir); // a source as the last step is not read by itself
+  wf.table_rows = 5000;
+  const prep = await prepareRun(wf, { quiet: true }), r = await (await ensurePool()).runWorkflow(JSON.stringify(wf), { label: "names", files: prep.files });
+  if (r.errors) throw new Error(r.errors.join("; "));
+  const t = Object.entries(r.tables ?? {}).find(([k]) => k.startsWith("labels."))?.[1], at = (n) => t.schema.findIndex((f) => f.name === n);
+  return noteNames(d, Object.fromEntries((t?.rows ?? []).map((x) => [x[at("variable")], x[at("label")] ?? ""])), opt);
+}
+// The names a person asks for again: the source is asked for its answer, whose figures are not used.
+async function makeFileTitles(d) { let titles = null; await makeFile(d, (t) => { titles = t; }); return titles; }
+function dataForNames(data) {
+  if (!S.model.data?.[data]) throw new Error(`no data named '${data}'; the model has ${Object.keys(S.model.data ?? {}).join(", ") || "none"}`);
+  return S.model.data[data];
+}
+// The column of a dataset, by its own name or its readable name.
+function columnForNames(data, column) {
+  const e = dataForNames(data), cols = columnsOfData(data), hit = columnNamed(column, cols, datasetNames(e, cols)) ?? (Object.hasOwn(e.column_names ?? {}, column) ? column : null);
+  if (!hit) throw new Error(`'${data}' has no column “${column}”; it has ${cols.join(", ") || "no known columns yet"}`);
+  return hit;
+}
+// Names changed: what shows them is drawn again; results stay as they are.
+function namesChanged(text) {
+  S.dirty = true; remember();
+  log("INFO", "data", text);
+  renderNotebooks(); renderMode(current());
+}
+const nameTools = {
+  read_column_names: ({ data = null } = {}) => {
+    if (data) dataForNames(data);
+    const rows = [], from = { source: "the source", user: "the person", model: "a proposal the person accepted" };
+    for (const name of data ? [data] : Object.keys(S.model.data ?? {})) {
+      const e = S.model.data[name], cols = columnsOfData(name), prop = proposedNames(name);
+      for (const c of new Set([...cols, ...Object.keys(e.column_names ?? {})])) {
+        const has = nameIn(e, c), gone = cols.length && !cols.includes(c);
+        if (has || prop[c] || data) rows.push([name, c, has ?? "", has ? `${from[e.column_names[c].from]}${gone ? "; this column is no longer in the data" : ""}` : prop[c] ? `proposed, not accepted yet: ${prop[c]}` : ""]);
+      }
+    }
+    const n = rows.filter((r) => r[2]).length, p = rows.filter((r) => /^proposed/.test(r[3])).length;
+    return { text: rows.length ? `${n} readable name${n === 1 ? "" : "s"}${p ? `, ${p} proposed` : ""}. Steps and formulas use the column's own name.` : "No column has a readable name yet.",
+      ...(rows.length ? { tables: { names: { columns: ["data", "column", "readable name", "from"], rows: rows.slice(0, 200), num_rows: rows.length } } } : {}) };
+  },
+  set_column_name: ({ data, column, name } = {}) => {
+    const e = dataForNames(data), c = columnForNames(data, column), prop = proposedNames(data), text = String(name ?? prop[c] ?? "").replace(/\s+/g, " ").trim();
+    if (!text) throw new Error(`give the readable name for “${c}”; remove_column_name takes a name away`);
+    if (text.length > MAX_NAME) throw new Error(`a readable name has at most ${MAX_NAME} characters`);
+    const kept = setName(e, c, text, prop[c] === text ? "model" : "user");
+    if (!kept) throw new Error("this name has no readable text");
+    delete prop[c];
+    namesChanged(`'${data}': ${c} shows as “${kept}”`);
+    return { data, column: c, name: kept, text: `${c} shows as “${kept}” now. Steps and formulas keep using ${c}.` };
+  },
+  remove_column_name: ({ data, column } = {}) => {
+    const e = dataForNames(data), c = columnForNames(data, column), prop = proposedNames(data), had = nameIn(e, c);
+    if (!had && !prop[c]) return { data, column: c, text: `${c} has no readable name.` };
+    if (!had) { delete prop[c]; renderMode(current()); return { data, column: c, text: `The proposal for ${c} is gone.` }; }
+    setName(e, c, "");
+    if (columnsOfData(data).length && !columnsOfData(data).includes(c)) { const { [c]: _gone, ...rest } = e.column_names ?? {}; if (Object.keys(rest).length) e.column_names = rest; else delete e.column_names; }
+    namesChanged(`'${data}': ${c} shows with its own name again`);
+    return { data, column: c, text: `${c} shows with its own name again.` };
+  },
+  refresh_column_names: async ({ data } = {}) => {
+    const e = dataForNames(data);
+    if (!describesColumns(e)) return { data, text: `The source of '${data}' gives no description of its columns to this app. Type a name, or ask for a proposal.` };
+    const changed = await namesFromSource(data, { again: true }), n = Object.values(e.column_names ?? {}).filter((x) => x.from === "source").length;
+    if (changed) namesChanged(`'${data}': names of columns read from the source`);
+    return { data, text: n ? `${n} column${n === 1 ? " has" : "s have"} a name from the source's own description${changed ? "" : "; nothing changed"}.` : `The source of '${data}' says nothing about its columns that their names do not say already.` };
+  },
+  // names: proposals the language model gives itself in the tool call; without them it is asked here.
+  propose_column_names: async ({ data, columns = null, names = null } = {}) => {
+    const e = dataForNames(data), prop = proposedNames(data);
+    let cols = columnsOfData(data);
+    if (!cols.length) { const d = S.datasets.find((x) => x.name === data); if (d) await profileSource(d); cols = columnsOfData(data); }
+    const asked = columns?.length ? columns.map((c) => columnForNames(data, c)) : cols.filter((c) => isDifficult(c) && !Object.hasOwn(e.column_names ?? {}, c));
+    let got = {};
+    if (names && typeof names === "object") got = readProposals({ names: Object.entries(names).map(([column, name]) => ({ column: columnForNames(data, column), name })) }, cols);
+    else {
+      if (!asked.length) return { data, text: `The columns of '${data}' have a readable name or speak for themselves. Name a column to get a proposal for it anyway.` };
+      if (!modelHere()) throw new Error("a proposal needs a language model, and there is none in this browser; type a name instead");
+      const known = S.datasets.find((x) => x.name === data)?.columns ?? e.columns ?? [], rows = e.embedded?.rows ?? [], all = columnsOfData(data);
+      const facts = asked.slice(0, 24).map((c) => { const k = known.find((x) => x.name === c), i = all.indexOf(c); return { name: c, type: k?.type, examples: rows.length ? [...new Set(rows.slice(0, 50).map((r) => r[i]))].filter((v) => v !== null && v !== "").slice(0, 3) : Array.isArray(k?.values) ? k.values.slice(0, 3) : typeof k?.min === "number" ? [k.min, k.max] : [] }; });
+      for (let i = 0; i < facts.length; i += 8) Object.assign(got, readProposals(await assistant.json(proposalMessages({ title: e.title ?? data, about: e.description }, facts.slice(i, i + 8)), PROPOSAL_SCHEMA, { size: S.size }), facts.slice(i, i + 8)));
+    }
+    if (S.model.data?.[data] !== e) return { data, text: "Another model was opened meanwhile." };
+    for (const [c, n] of Object.entries(got)) if (nameIn(e, c) !== n) prop[c] = n;
+    renderMode(current());
+    const list = Object.entries(got).map(([c, n]) => `${c}: ${n}`);
+    return { data, proposals: got, text: list.length ? `Proposed, not in use yet: ${list.join("; ")}. The person accepts or refuses them on the Data page under Definition; set_column_name does it too.` : `No proposal for ${asked.slice(0, 8).join(", ")}: their meaning does not show from the data.` };
+  },
+};
+Object.assign(HANDLERS, nameTools);
+// The cell of a column in the definition of a dataset: its readable name, to change or remove.
+function nameCell(d, c, i) {
+  const e = S.model.data[d.name], x = nameIn(e, c) ? e.column_names[c] : null, p = proposedNames(d.name)[c], a = `data-col="${esc(c)}"`;
+  const by = { source: "from the source", user: "yours", model: "proposed, accepted by you" }[x?.from];
+  return `<div class="colname"><input ${a} data-colname maxlength="${MAX_NAME}" id="cn-${i}" value="${esc(x?.name ?? "")}" placeholder="${esc(c)}" aria-label="Readable name of ${esc(c)}">${x ? `<button ${a} data-colunname title="Show ${esc(c)} again" aria-label="Remove the readable name of ${esc(c)}">✕</button><span class="small muted">${by}</span>` : ""}
+    ${p ? `<div class="small colprop"><span class="ctag">Proposal</span> ${esc(p)} <button ${a} data-colyes>Use this name</button> <button ${a} data-colno>Refuse</button></div>` : ""}</div>`;
+}
+function namesBar(d) {
+  const e = S.model.data?.[d.name], gone = d.columns?.length ? Object.keys(e?.column_names ?? {}).filter((c) => nameIn(e, c) && !d.columns.some((x) => x.name === c)) : [];
+  return `<div class="toolbar namesbar">${describesColumns(e) ? `<button id="cn-source" title="Ask the source again what its columns mean; your own names stay">Names from the source</button>` : ""}<button id="cn-propose"${modelHere() ? "" : " disabled"} title="The language model proposes names for difficult columns; you accept or refuse each one">✦ Propose names</button><span class="small muted" id="cn-msg" role="status">${modelHere() ? "A proposal is only used after you accept it." : "Proposals need a language model; you can always type a name."}</span></div>
+    ${gone.length ? `<p class="small">Names of columns that are no longer in the data: ${gone.map((c) => `${bothNames(c, nameIn(e, c))} <button data-col="${esc(c)}" data-colunname aria-label="Remove the readable name of ${esc(c)}">✕</button>`).join(", ")}</p>` : ""}`;
+}
+function wireNames(d) {
+  const box = $("data-main"), msg = (t, bad = false) => { const m = $("cn-msg"); if (m) { m.textContent = t; m.className = `small ${bad ? "status-bad" : "muted"}`; } };
+  // The page is drawn again after a change: the message goes to the new page.
+  const act = (id, p, wait = "") => { if (wait) msg(wait); return QS_API.do(id, { data: d.name, ...p }, { origin: "user" }).then((r) => msg(r.text), (err) => msg(err.message, true)); };
+  box.querySelectorAll("[data-colname]").forEach((i) => (i.onchange = () => {
+    const c = i.dataset.col, v = i.value.trim(), to = document.activeElement?.id;
+    act(v ? "set_column_name" : "remove_column_name", { column: c, ...(v ? { name: v } : {}) }).then(() => { if (to && document.activeElement === document.body) $(to)?.focus(); });
+  }));
+  box.querySelectorAll("[data-colunname]").forEach((b) => (b.onclick = () => act("remove_column_name", { column: b.dataset.col })));
+  box.querySelectorAll("[data-colyes]").forEach((b) => (b.onclick = () => act("set_column_name", { column: b.dataset.col, name: proposedNames(d.name)[b.dataset.col] })));
+  box.querySelectorAll("[data-colno]").forEach((b) => (b.onclick = () => { delete proposedNames(d.name)[b.dataset.col]; renderData(); }));
+  $("cn-source")?.addEventListener("click", () => act("refresh_column_names", {}, "Asking the source…"));
+  $("cn-propose")?.addEventListener("click", () => act("propose_column_names", {}, "The language model is reading the columns…"));
 }
 function colsTable(d) {
-  const cols = d.columns ?? [];
+  const cols = d.columns ?? [], own = d.name !== undefined && !!S.model.data?.[d.name];
   if (!cols.length) return `<p class="small muted">No statistics recorded for this set yet. Show the first rows to look at it.</p>`;
-  return `<table class="grid"><tr><th>Column</th><th>Type</th><th>Missing</th><th>Min</th><th>Max</th><th>Values</th></tr>${cols.map((c) => `<tr><td class="mono">${esc(c.name)}</td><td>${esc(c.type)}</td><td class="n">${fmtNum(c.missing ?? null)}</td><td class="n">${fmtNum(c.min ?? null)}</td><td class="n">${fmtNum(c.max ?? null)}</td><td class="small muted">${Array.isArray(c.values) ? esc(c.values.slice(0, 8).join(", ")) + (c.values.length > 8 ? ` … (${c.values.length})` : "") : ""}</td></tr>`).join("")}</table><p class="small muted">${d.embedded ? "Statistics of the table stored in the model file." : cols.length ? "Statistics at rest, recorded in the model file (ADR-0010). Rows are read only when you ask for them." : "No statistics recorded for this set yet. Show the first rows to look at it."}</p>`;
+  return `${own ? namesBar(d) : ""}<table class="grid"><tr><th>Column</th>${own ? "<th>Readable name</th>" : ""}<th>Type</th><th>Missing</th><th>Min</th><th>Max</th><th>Values</th></tr>${cols.map((c, i) => `<tr><td class="mono">${esc(c.name)}</td>${own ? `<td>${nameCell(d, c.name, i)}</td>` : ""}<td>${esc(c.type)}</td><td class="n">${fmtNum(c.missing ?? null)}</td><td class="n">${fmtNum(c.min ?? null)}</td><td class="n">${fmtNum(c.max ?? null)}</td><td class="small muted">${Array.isArray(c.values) ? esc(c.values.slice(0, 8).join(", ")) + (c.values.length > 8 ? ` … (${c.values.length})` : "") : ""}</td></tr>`).join("")}</table><p class="small muted">${d.embedded ? "Statistics of the table stored in the model file." : cols.length ? "Statistics at rest, recorded in the model file (ADR-0010). Rows are read only when you ask for them." : "No statistics recorded for this set yet. Show the first rows to look at it."}</p>`;
 }
 // The first n rows of a data source, read in a compute Worker.
 async function readHead(d, n, step = null) {
@@ -7871,9 +8042,9 @@ let grid = null; // the grid on the Data page (rows.js)
 function rowsView() {
   return `<div class="pager small"><span id="rows-at" role="status">Reading the rows…</span><span id="rows-note" class="muted"></span></div><div class="tblwrap vgrid" id="rows-grid" tabindex="0" role="region" aria-label="Rows of the dataset"></div>`;
 }
-function headCells(schema) {
-  const so = S.dataView.sort;
-  return schema.map(({ name: c }) => { const on = so?.col === c; return `<th aria-sort="${on ? (so.dir === "desc" ? "descending" : "ascending") : "none"}"><button class="sortbtn" data-sort="${esc(c)}" title="Sort by ${esc(c)}">${esc(c)}${on ? (so.dir === "desc" ? " ▼" : " ▲") : ""}</button></th>`; }).join("");
+function headCells(schema, d) {
+  const so = S.dataView.sort, names = datasetNames(S.model.data?.[d?.name], schema);
+  return schema.map(({ name: c }) => { const on = so?.col === c; return `<th aria-sort="${on ? (so.dir === "desc" ? "descending" : "ascending") : "none"}"><button class="sortbtn" data-sort="${esc(c)}" title="Sort by ${esc(c)}">${bothNames(c, names[c])}${on ? (so.dir === "desc" ? " ▼" : " ▲") : ""}</button></th>`; }).join("");
 }
 function mountGrid(d) {
   const vn = d.embedded ? S.dataView.variant : null, v = () => vn && S.model.variants?.[vn], base = d.embedded ? S.model.data[d.name].embedded : null;
@@ -7882,7 +8053,7 @@ function mountGrid(d) {
   const view = S.dataView;
   grid = rowGrid($("rows-grid"), {
     read: rowsReader(d, vn), view,
-    head: (schema) => { cols = schema.map((c) => c.name); yr = cols.map((c) => rx("^{time_col}$").test(c)); marks(); return headCells(schema); },
+    head: (schema) => { cols = schema.map((c) => c.name); yr = cols.map((c) => rx("^{time_col}$").test(c)); marks(); return headCells(schema, d); },
     cells: (r, i, isHit) => r.map((x, k) => {
       const chg = changed.has(`${i}:${k}`), cls = `${chg ? "chg" : ""}${isHit(x) ? " found" : ""}`;
       if (v()) return `<td class="${cls}"><input class="cellin" data-r="${i}" data-c="${k}" value="${esc(x ?? "")}" aria-label="${esc(cols[k])}, row ${i + 1}${chg ? `, changed from ${esc(base.rows[i]?.[k] ?? "")}` : ""}"></td>`;
@@ -8135,7 +8306,7 @@ function scenarioCharts(c, compactView) {
   const scs = (c.scenarios ?? []).filter((s) => s.charts.length).slice(0, SC_MAX);
   const legend = `<div class="sclegend small" data-ask="scenarios" data-cell="${c.n}"><b>${c.live ? "Next to your choices" : "Scenarios compared"}</b>${[{ title: "Base" }, ...scs].map((s, k) => `<span class="sckey"><svg width="26" height="8" aria-hidden="true"><line class="sc${k}" x1="1" x2="25" y1="4" y2="4" ${SC_DASH[k] ? `stroke-dasharray="${SC_DASH[k]}"` : ""}/></svg>${esc(s.title)}</span>`).join("")}${(c.scenarios ?? []).length > SC_MAX ? `<span class="muted">${c.scenarios.length - SC_MAX} more in the table</span>` : ""}${(c.scenarios ?? []).filter((s) => s.errors).map((s) => `<span class="status-bad">⚠ ${esc(s.title)} failed: ${esc(s.errors[0])}</span>`).join("")}</div>`;
   if (!scs.length) return legend;
-  return legend + (c.charts ?? []).map((ch) => (scenarioView(c, ch) === "own" ? layCharts([chartItem(c, ch, compactView), ...mineItem(c, ch, compactView)]) : `<div class="${chartsClass(cellChartSize(c, ch.step, ch.size))}">${scenarioCards(c, ch, compactView).join("")}</div>`)).join("") + `${!compactView && !c.live ? tableHTML(scenarioTable(c), 200) : ""}`;
+  return legend + (c.charts ?? []).map((ch) => (scenarioView(c, ch) === "own" ? layCharts([chartItem(c, ch, compactView), ...mineItem(c, ch, compactView)]) : `<div class="${chartsClass(cellChartSize(c, ch.step, ch.size))}">${scenarioCards(c, ch, compactView).join("")}</div>${originalsLine(chartNames(ch), usedColumns({ ...ch, cols: ch.cols.filter((n) => !(cellLook(c, ch).names ?? []).some((x) => x?.column === n && x.name) && !(ch.labels ?? []).some((r) => r[0] === n && r[1] !== n)) }))}`)).join("") + `${!compactView && !c.live ? tableHTML(scenarioTable(c), 200) : ""}`;
 }
 // A chart that has no place for a second line, such as little figures: that of the choices below that of the run.
 const mineItem = (c, ch, compactView) => { const mine = c.live && c.scenarios[0].charts.find((x) => x.step === ch.step); return mine && JSON.stringify(mine.rows) !== JSON.stringify(ch.rows) ? [chartItem(c, { ...ch, rows: mine.rows, title: `${ch.title || Charts.TYPE_NAMES[ch.type]}, with your choices` }, compactView)] : []; };
@@ -8147,7 +8318,7 @@ const drawnType = (c, ch) => ({ lines: "line", columns: "column" })[scenarioView
 // One card per charted column of a chart step: the base run and the scenarios together.
 function scenarioCards(c, ch, compactView) {
   const scs = shownScenarios(c), columns = scenarioView(c, ch) === "columns";
-  const cd = chartData({ columns: [ch.x, ...ch.cols], rows: ch.rows }, { rows: ch.labels }, cellLook(c, ch).names);
+  const cd = chartData({ columns: [ch.x, ...ch.cols], rows: ch.rows }, { rows: ch.labels }, cellLook(c, ch).names, chartNames(ch));
   const size = cellChartSize(c, ch.step, ch.size);
   return (compactView ? ch.cols.slice(0, 6) : ch.cols).map((n, j) => {
       const series = [{ name: "Base", ys: cd.col(n) }, ...scs.map((s) => { const sc = s.charts.find((x) => x.step === ch.step); return { name: s.title, ys: cd.xs.map((xv) => { const r = sc?.rows.find((q) => q[0] === xv); return r ? r[j + 1] : null; }) }; })];
@@ -8888,11 +9059,11 @@ function runResultHTML(st, s, reply) {
   if (reply.errors) return `<div class="errs">${reply.errors.map(esc).join("<br>")}</div>`;
   const outs = outputsOf(s);
   if (s.module === "viz.chart" && reply.tables?.[`${s.id}.series`]) {
-    const t = reply.tables[`${s.id}.series`], cd = chartData({ columns: t.schema.map((f) => f.name), rows: t.rows }, reply.tables[`${s.id}.labels`], s.params?.names);
-    return `${relationNote(s)}<div class="${chartsClass(s.params?.chart_size)}">${isCombo(s.params?.type) ? comboChart(`run:${s.id}:${s.params.type}`, s.params?.title || Charts.autoTitle(s.params, cd), cd, s.params?.primary ?? [], s.params.type, comboParams(s.params)) : (s.params?.primary ?? []).filter((n) => cd.names.includes(n)).map((n) => lineChart(`run:${s.id}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: s.params?.type, look: s.params, size: narrower(s.params?.chart_size, true) })).join("")}</div><div class="small muted">Open the Charts step in the pipeline to show any of the ${cd.names.length} variables.</div>`;
+    const t = reply.tables[`${s.id}.series`], names = t.schema.map((f) => f.name), cd = chartData({ columns: names, rows: t.rows }, reply.tables[`${s.id}.labels`], s.params?.names, seriesNames("model", s.id, names));
+    return `${relationNote(s)}<div class="${chartsClass(s.params?.chart_size)}">${isCombo(s.params?.type) ? comboChart(`run:${s.id}:${s.params.type}`, s.params?.title || Charts.autoTitle(s.params, cd), cd, s.params?.primary ?? [], s.params.type, comboParams(s.params)) : (s.params?.primary ?? []).filter((n) => cd.names.includes(n)).map((n) => lineChart(`run:${s.id}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: s.params?.type, look: s.params, size: narrower(s.params?.chart_size, true) })).join("")}</div>${originalsLine(cd.readable, usedColumns({ x: cd.x, cols: s.params?.primary ?? [], params: s.params }))}<div class="small muted">Open the Charts step in the pipeline to show any of the ${cd.names.length} variables.</div>`;
   }
-  if (s.module === "viz.distribution" && reply.tables?.[`${s.id}.box`]) return distPanel(s, reply.tables);
-  if (s.module === "viz.map" && reply.tables?.[`${s.id}.map`]) return mapPanel(s, reply.tables);
+  if (s.module === "viz.distribution" && reply.tables?.[`${s.id}.box`]) return distPanelOf(s, reply.tables, true, drawnOrigins("model", s, s.params?.column));
+  if (s.module === "viz.map" && reply.tables?.[`${s.id}.map`]) return mapPanel(namedMap(s, drawnOrigins("model", s, s.params?.value)), reply.tables);
   if (s.module === "out.report" && reply.tables?.[`${s.id}.outline`]) return reportPanel(s.pipeline ?? "model", s, reply);
   if (FILE_STEPS.has(s.module)) return exportPanel("run", s, reply);
   if (sectorsOf(s)) {
@@ -8967,17 +9138,19 @@ async function reportParts(kind, s, res) {
     const svgOf = (html) => [...html.matchAll(/<svg[\s\S]*?<\/svg>/g)].map((m) => m[0]).join("") + (/<div class="maplegend[\s\S]*?<\/div>/.exec(html)?.[0] ?? "") + (/Boundaries: CBS[^<]*/.exec(html) ? `<p class="m">${/Boundaries: CBS[^<]*/.exec(html)[0]}</p>` : "");
     const legendOf = (html) => { const l = /<div class="chlegend[\s\S]*?<\/div>/.exec(html)?.[0] ?? ""; return l.split('class="lg"').length > 2 ? l : ""; }; // one series needs no legend
     if (!it.output && ["viz.distribution", "viz.map", "viz.chart"].includes(st.module)) {
-      let html = "";
-      if (st.module === "viz.distribution") html = distPanel(st, tables);
+      let html = "", own = "";
+      const drawn = st.params?.[st.module === "viz.map" ? "value" : "column"], drawnAs = st.module === "viz.chart" ? {} : originNames(drawnOrigins(kind, st, drawn), [drawn]);
+      if (st.module !== "viz.chart") own = originalsText(drawnAs, [drawn]);
+      if (st.module === "viz.distribution") html = distPanel(st, tables, true, drawnAs[drawn]);
       else if (st.module === "viz.map") {
         const t = tables[`${st.id}.map`];
-        if (t) { const geo = await loadGeo(...geoOf(st)); html = mapSvg(st, geo, t.rows.map((r) => ({ region: r[0], value: r[1], cls: r[2], label: r[3] })), (tables[`${st.id}.classes`]?.rows ?? []).map((r) => ({ cls: r[0], lower: r[1], upper: r[2], n: r[3] }))); }
+        if (t) { const geo = await loadGeo(...geoOf(st)); html = mapSvg({ ...st, valueName: drawnAs[drawn] }, geo, t.rows.map((r) => ({ region: r[0], value: r[1], cls: r[2], label: r[3] })), (tables[`${st.id}.classes`]?.rows ?? []).map((r) => ({ cls: r[0], lower: r[1], upper: r[2], n: r[3] }))); }
       } else {
         const ser = tables[`${st.id}.series`];
-        if (ser) { const cd = chartData({ columns: ser.schema.map((f) => f.name), rows: ser.rows }, tables[`${st.id}.labels`], st.params?.names); html = isCombo(st.params?.type) ? comboChart(`report:${st.id}:${st.params.type}`, st.params?.title || Charts.autoTitle(st.params, cd), cd, st.params?.primary ?? [], st.params.type, comboParams(st.params)) : (st.params?.primary ?? cd.names.slice(0, 1)).filter((n) => cd.names.includes(n)).map((n) => lineChart(`report:${st.id}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: st.params?.type, look: st.params })).join(""); }
+        if (ser) { const names = ser.schema.map((f) => f.name), cd = chartData({ columns: names, rows: ser.rows }, tables[`${st.id}.labels`], st.params?.names, seriesNames(kind, st.id, names)); own = originalsText(cd.readable, usedColumns({ x: cd.x, cols: st.params?.primary ?? cd.names.slice(0, 1), params: st.params })); html = isCombo(st.params?.type) ? comboChart(`report:${st.id}:${st.params.type}`, st.params?.title || Charts.autoTitle(st.params, cd), cd, st.params?.primary ?? [], st.params.type, comboParams(st.params)) : (st.params?.primary ?? cd.names.slice(0, 1)).filter((n) => cd.names.includes(n)).map((n) => lineChart(`report:${st.id}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: st.params?.type, look: st.params })).join(""); }
       }
       if (!html || /msg-empty/.test(html)) parts.push({ caption, error: "Run the pipeline first: this step has no result yet." });
-      else parts.push({ caption, svg: svgOf(html), legend: legendOf(html), text: textOf(html) });
+      else parts.push({ caption, svg: svgOf(html), legend: legendOf(html), text: [textOf(html), own].filter(Boolean).join(" ") });
       continue;
     }
     const out = it.output || outputsOf(st)[0];
@@ -9067,7 +9240,11 @@ document.addEventListener("click", async (e) => {
 // ------------------------------------------------------------ distribution step (viz.distribution, A17)
 // One small chart per group, drawn from the step's tables: histogram, box
 // plot, density curve or normal Q-Q plot. Each has a text line for screen readers.
-function distPanel(s, tables, narrow = true) {
+function distPanelOf(s, tables, narrow, origins) {
+  const col = s.params?.column, names = col ? originNames(origins, [col]) : {};
+  return distPanel(s, tables, narrow, names[col]) + originalsLine(names, [col]);
+}
+function distPanel(s, tables, narrow = true, title = "") {
   const T = (o) => tables?.[`${s.id}.${o}`];
   const box = T("box");
   if (!box) return `<div class="msg-empty">Run the pipeline to see the distribution.</div>`;
@@ -9080,7 +9257,7 @@ function distPanel(s, tables, narrow = true) {
   const axis = (x0, x1, x) => `<line class="base" x1="${P.l}" x2="${W - P.r}" y1="${H - P.b}" y2="${H - P.b}"/><text class="ax" x="${P.l}" y="${H - 3}">${esc(fmtX(x0))}</text><text class="ax" x="${W - P.r}" y="${H - 3}" text-anchor="end">${esc(fmtX(x1))}</text>${x ? "" : ""}`;
   const one = (b) => {
     const g = b.group, name = g ? `${col} · ${g}` : col, mine = (t) => rowsOf(T(t)).filter((r) => (r.group ?? "") === (g ?? ""));
-    const self = `data-ckey="${esc(`distribution:${s.id}:${name}`)}" data-group="${esc(g ?? "")}"`;
+    const self = `data-ckey="${esc(`distribution:${s.id}:${name}`)}" data-group="${esc(g ?? "")}"`, label = title ? (g ? `${title} · ${g}` : title) : name;
     let marks = "", lead = "";
     if (type === "box") {
       const x0 = lo, x1 = hi === lo ? lo + 1 : hi, x = (u) => P.l + ((u - x0) / (x1 - x0)) * (W - P.l - P.r), y = H === 104 ? 46 : H / 2 - 4;
@@ -9091,7 +9268,7 @@ function distPanel(s, tables, narrow = true) {
       lead = "Box plot";
     } else if (type === "qq") {
       const pts = mine("qq");
-      if (!pts.length) return `<div class="secchart" ${self}><div class="mt">${esc(name)}</div><div class="small muted">too few values for a Q-Q plot</div></div>`;
+      if (!pts.length) return `<div class="secchart" ${self}><div class="mt">${esc(label)}</div><div class="small muted">too few values for a Q-Q plot</div></div>`;
       const all = pts.flatMap((p) => [p.expected, p.observed]), lo = Math.min(...all), hi0 = Math.max(...all), hi = hi0 === lo ? lo + 1 : hi0;
       const x = (u) => P.l + ((u - lo) / (hi - lo)) * (W - P.l - P.r), y = (u) => H - P.b - ((u - lo) / (hi - lo)) * (H - P.t - P.b);
       marks = `<line class="ref" x1="${x(lo)}" y1="${y(lo)}" x2="${x(hi)}" y2="${y(hi)}"/>${pts.map((p) => `<circle class="dotm" cx="${x(p.expected).toFixed(1)}" cy="${y(p.observed).toFixed(1)}" r="2"/>`).join("")}` + axis(lo, hi);
@@ -9109,9 +9286,9 @@ function distPanel(s, tables, narrow = true) {
       if (type === "histogram" && hist.length) { const m = hist.reduce((a, h) => (h.count > a.count ? h : a)); lead = `Histogram; the tallest bar is ${fmtX(m.lower)} to ${fmtX(m.upper)} with ${m.count} values`; }
       else lead = "Density curve";
     }
-    const text = `${name}. ${lead}. ${describe(b)}`;
+    const text = `${label}. ${lead}. ${describe(b)}`;
     const zk = `dist:${type}:${name}`;
-    return `<div class="secchart" ${self}><div class="mt"><span>${esc(name)}</span>${ZOOM(zk, name)}</div><div class="chtxt"><p>${esc(text)}</p></div>
+    return `<div class="secchart" ${self}><div class="mt"><span>${esc(label)}</span>${ZOOM(zk, label)}</div><div class="chtxt"><p>${esc(text)}</p></div>
       <svg viewBox="0 0 ${W} ${H}" class="minisvg distsvg" data-zoomsrc="${esc(zk)}" role="img" aria-label="${esc(text)}">${marks}</svg>
       <div class="small muted">n ${b.n} · median ${esc(v(b.median))} · mean ${esc(v(b.mean))} · sd ${esc(v(b.sd))}</div></div>`;
   };
@@ -9139,6 +9316,7 @@ function mapFacts(m) {
 }
 const mapRows = (rows) => rows.map((r) => ({ region: r[0], value: r[1], cls: Number(r[2]), label: r[3] }));
 const mapClasses = (rows) => (rows ?? []).map((r) => ({ cls: Number(r[0]), lower: r[1], upper: r[2], n: Number(r[3]) }));
+const namedMap = (s, origins) => { const v = s.params?.value, name = v ? originNames(origins, [v])[v] : null; return name ? { ...s, valueName: name } : s; };
 function mapPanel(s, tables, zoomKey = "") {
   const t = tables?.[`${s.id}.map`], c = tables?.[`${s.id}.classes`];
   if (!t) return `<div class="msg-empty">Run the pipeline to see the map.</div>`;
@@ -9162,7 +9340,7 @@ function mapSvg(s, geo, rows, classes) {
   const paths = geo.regions.map((g) => { const r = val.get(g.code);
     return `<path d="${g.d}" class="reg ${r ? mapColour(r.cls - 1, n) : "none"}"><title>${esc(`${g.name}: ${r ? compactVal(r.value) : "no value"}`)}</title></path>`; }).join("");
   const matched = [...val.values()].sort((a, b) => b.value - a.value), nameOf = (r) => (byCode.get(r.region) ?? byCode.get(String(r.region).toUpperCase()) ?? byName.get(String(r.region).toLowerCase())).name;
-  const what = s.params?.value ?? "value", lvl = { municipality: "municipality", province: "province", corop: "COROP area", country: "country" }[geo.level] ?? geo.level;
+  const what = s.valueName ?? s.params?.value ?? "value", lvl = { municipality: "municipality", province: "province", corop: "COROP area", country: "country" }[geo.level] ?? geo.level;
   const missing = geo.regions.length - val.size;
   const text = `Map of ${what} by ${lvl}, ${geo.level === "country" ? `${geo.area === "world" ? "the world" : "Europe"} (Natural Earth)` : `boundaries of ${geo.year}`}: ${n} classes, ${classes.map((k) => `${compactVal(k.lower)} to ${compactVal(k.upper)} (${k.n})`).join(", ")}. `
     + (matched.length ? `Highest: ${matched.slice(0, 3).map((r) => `${nameOf(r)} ${compactVal(r.value)}`).join(", ")}. Lowest: ${matched.slice(-3).reverse().map((r) => `${nameOf(r)} ${compactVal(r.value)}`).join(", ")}. ` : "")
@@ -9172,7 +9350,7 @@ function mapSvg(s, geo, rows, classes) {
     <svg viewBox="0 0 ${geo.width} ${geo.height}" class="mapsvg" role="img" aria-label="${esc(text)}">${paths}</svg>
     <div class="maplegend small">${legend}<span class="lg"><i class="none"></i>no value</span></div>
     ${unknown.length ? `<div class="small warn">Not on the ${esc(geo.level === "country" ? (geo.area === "world" ? "world" : "Europe") : String(geo.year))} map: ${esc(unknown.slice(0, 8).join(", "))}${unknown.length > 8 ? "…" : ""}. ${geo.level === "country" ? "Use ISO codes (NL, NLD) or English names; EU, EA and other aggregates are not countries." : "Check the year of the boundaries."}</div>` : ""}
-    <div class="small muted">${esc(geo.attribution)}</div>`;
+    ${s.valueName ? originalsLine({ [s.params.value]: s.valueName }, [s.params.value]) : ""}<div class="small muted">${esc(geo.attribution)}</div>`;
 }
 // ------------------------------------------------------------ chart step (viz.chart)
 // Small multiples: one line per chart, so no legend; the title names it and the
@@ -9228,7 +9406,7 @@ function timeLine(x, x0, x1, P, H, date) {
 function comboChart(key, title, cd, names, type, params = {}, { tools = "" } = {}) {
   const shown = Charts.columnsFor(type, cd.names, names.filter((n) => cd.names.includes(n)));
   const series = shown.map((n) => ({ name: n, title: cd.title(n), ys: cd.col(n) }));
-  const r = Charts.render(type, { xs: cd.xs, series, params, col: (n) => cd.col(n), has: (n) => cd.names.includes(n), at: params.moment ? storyUI.chosen(params.moment) : null, mark: MARK });
+  const r = Charts.render(type, { xs: cd.xs, series, params, readable: cd.readable, col: (n) => cd.col(n), has: (n) => cd.names.includes(n), at: params.moment ? storyUI.chosen(params.moment) : null, mark: MARK });
   if (r.moment) title = `${title}, ${r.moment}`;
   const head = `<div class="mt"><span>${esc(title)}</span>${tools}${r.svg ? ZOOM(key, title) : ""}</div>`;
   if (!r.svg) return `<div class="secchart wide" data-ckey="${esc(key)}">${head}<div class="small muted">${esc(r.text)}</div></div>`;
@@ -9298,7 +9476,9 @@ function openChartZoom(key, from = null) {
   const big = c?.pts?.length ? bigChartSVG(key, c) : (() => { const k = src?.cloneNode(true); if (!k) return ""; k.classList.add("bigclone"); k.removeAttribute("data-chart"); k.classList.remove("chartsvg"); return k.outerHTML; })();
   const text = box?.querySelector(".chtxt")?.outerHTML ?? "";
   const source = (box?.closest(".chcell") ?? box?.parentElement?.parentElement)?.querySelector(".chartsrc")?.outerHTML ?? "";
-  d.querySelector(".czb").innerHTML = `${legend}${big}${text}${source}`;
+  let orig = box?.closest(".chcell")?.querySelector(".chartorig") ?? null; // of the charts this one stands with
+  for (let e = box?.parentElement?.nextElementSibling; e && !orig && !e.matches(".charts"); e = e.nextElementSibling) if (e.matches(".chartorig")) orig = e;
+  d.querySelector(".czb").innerHTML = `${legend}${big}${text}${orig?.outerHTML ?? ""}${source}`;
   zoomFrom = from ?? document.activeElement;
   if (!d.open) d.showModal();
   d.querySelector(".czx").focus();
@@ -9356,15 +9536,36 @@ function barChart(key, title, xs, ys, { tools = "", size = "", kc = "" } = {}) {
 }
 // Columns of a chart step's result: {x, xs, col(name) -> values, title(name), group(name), names}.
 // names: own names of columns, [{column, name}] (the parameter names of the chart step).
-function chartData(series, labels, names = []) {
+// readable: readable names of columns (column-names.js), which count after the labels of the step
+// and the own names; x too, so an axis can say it.
+function chartData(series, labels, names = [], readable = {}) {
   const cols = series.columns ?? series.schema.map((f) => f.name);
   const x = cols[0], xs = series.rows.map((r) => r[0]);
   const lt = {}, lg = {};
-  for (const r of labels?.rows ?? []) { lt[r[0]] = r[1]; lg[r[0]] = r[2]; }
+  for (const r of labels?.rows ?? []) { if (r[1] !== r[0]) lt[r[0]] = r[1]; lg[r[0]] = r[2]; }
   for (const n of names ?? []) if (n?.column && n.name) lt[n.column] = n.name;
   return { x, xs, names: cols.slice(1), col: (n) => { const i = cols.indexOf(n); return series.rows.map((r) => r[i]); },
-    title: (n) => lt[n] || n, group: (n) => lg[n] || "" };
+    title: (n) => lt[n] || readable[n] || n, group: (n) => lg[n] || "", readable: bare(Object.fromEntries(Object.entries(readable).filter(([n]) => !Object.hasOwn(lt, n)))) };
 }
+// ---- readable names of columns (A49, column-names.js)
+// Where the columns of a result come from, {column: origins}; kept with a chart in the notebook, so
+// that it follows the names of the model also after its pipeline has changed.
+function chartOrigins(kind, ref, columns) {
+  const ctx = colCtx(kind), memo = { at: new Map(), cols: new Map() }, out = {};
+  if (ctx.wf) for (const c of columns) { const o = originsOf(ref, c, ctx, memo); if (o) out[c] = o; }
+  return out;
+}
+// No prototype, so that a column named "constructor" has no name by accident.
+const bare = (o) => Object.assign(Object.create(null), o);
+const originNames = (origins, columns) => bare(tellApart(Object.fromEntries(columns.map((c) => [c, nameOfOrigins(S.model, origins && Object.hasOwn(origins, c) ? origins[c] : null)]).filter(([, n]) => n)), columns));
+const seriesNames = (kind, id, columns) => originNames(chartOrigins(kind, `${id}.series`, columns), columns);
+const chartNames = (ch) => originNames(ch.origins, [ch.x, ...ch.cols, ...(ch.aux ?? [])]);
+// The one column that a distribution or a map draws, with its readable name; null without one.
+const drawnOrigins = (kind, s, column) => (column ? chartOrigins(kind, s.inputs?.data, [column]) : {});
+// Under a chart: the names of the columns themselves, for those that show with a readable name.
+const originalsText = (readable, columns) => { const l = [...new Set(columns)].filter((c) => readable?.[c] && !readable[c].includes(`(${c})`)); return l.length ? `Original names: ${l.map((c) => `${readable[c]} is ${c}`).join("; ")}.` : ""; };
+const originalsLine = (readable, columns) => { const t = originalsText(readable, columns); return t ? `<div class="small muted chartorig">${esc(t)}</div>` : ""; };
+const usedColumns = (ch) => [ch.x, ...ch.cols, ...["low", "high", "size"].map((k) => ch.params?.[k]).filter(Boolean)];
 // The charts of a chart step in the step pane: primary first, then those you
 // asked for (on demand). ★ makes a chart primary (saved in the step), ✕ hides it.
 // Data entries a step depends on (walking its inputs back to the source steps).
@@ -9395,12 +9596,12 @@ function noChartYet(kind, s) {
 function chartPanel(kind, s, res) {
   const series = res?.tables?.[`${s.id}.series`], labels = res?.tables?.[`${s.id}.labels`];
   if (!series) return noChartYet(kind, s);
-  const cd = chartData({ columns: series.schema.map((f) => f.name), rows: series.rows }, labels, s.params?.names);
+  const names = series.schema.map((f) => f.name), cd = chartData({ columns: names, rows: series.rows }, labels, s.params?.names, seriesNames(kind, s.id, names));
   const primary = (s.params?.primary ?? []).filter((n) => cd.names.includes(n));
   S.chartExtra ??= {};
   const extra = [...(S.chartExtra[s.id] ?? [])].filter((n) => cd.names.includes(n) && !primary.includes(n));
   const chart = (n, isPrimary) => lineChart(`${kind}:${s.id}:${n}`, cd.title(n), cd.xs, cd.col(n),
-    { type: s.params?.type, look: s.params, size: narrower(s.params?.chart_size, true), tools: isPrimary ? `<button class="mk" data-unstar="${esc(n)}" title="Remove from the charts shown right away">★</button>`
+    { type: s.params?.type, look: s.params, xName: cd.readable[cd.x] ?? "", size: narrower(s.params?.chart_size, true), tools: isPrimary ? `<button class="mk" data-unstar="${esc(n)}" title="Remove from the charts shown right away">★</button>`
       : `<button class="mk" data-star="${esc(n)}" title="Show right away (saved in the step)">☆</button><button class="mk" data-hide="${esc(n)}" title="Hide">✕</button>` });
   const q = (S.chartQuery ?? "").toLowerCase();
   const rest = cd.names.filter((n) => !primary.includes(n) && (!q || n.includes(q) || cd.title(n).toLowerCase().includes(q)));
@@ -9408,7 +9609,7 @@ function chartPanel(kind, s, res) {
   const opts = rest.map((n) => { const g = cd.group(n); const h = g && g !== grp ? `<div class="grp">${esc(cap(g))}</div>` : ""; grp = g; return `${h}<label><input type="checkbox" data-pick="${esc(n)}"${extra.includes(n) ? " checked" : ""}> <span class="mono">${esc(n)}</span> ${esc(cd.title(n) === n ? "" : cd.title(n))}</label>`; }).join("");
   const one = isCombo(s.params?.type) ? comboChart(`${kind}:${s.id}:${s.params.type}`, s.params?.title || Charts.autoTitle(s.params, cd), cd, [...primary, ...extra], s.params.type, comboParams(s.params)) : null;
   return `${s.params?.title && !one ? `<div class="small"><b>${esc(s.params.title)}</b></div>` : ""}${kind === "model" ? relationNote(s) : ""}
-    <div class="${chartsClass(s.params?.chart_size)}">${one ?? `${primary.map((n) => chart(n, true)).join("")}${extra.map((n) => chart(n, false)).join("")}`}</div>${one && primary.length ? `<div class="small muted">Shown: ${primary.map((n) => `<span class="mono">${esc(n)}</span> <button class="mk" data-unstar="${esc(n)}" title="Leave out of the chart (saved in the step)">✕</button>`).join(" ")}</div>` : ""}${sourceLine(sourcesFor(wfOf(kind), S.model, s.id))}
+    <div class="${chartsClass(s.params?.chart_size)}">${one ?? `${primary.map((n) => chart(n, true)).join("")}${extra.map((n) => chart(n, false)).join("")}`}</div>${one && primary.length ? `<div class="small muted">Shown: ${primary.map((n) => `<span class="mono">${esc(n)}</span> <button class="mk" data-unstar="${esc(n)}" title="Leave out of the chart (saved in the step)">✕</button>`).join(" ")}</div>` : ""}${originalsLine(cd.readable, usedColumns({ x: cd.x, cols: [...primary, ...extra], params: s.params }))}${sourceLine(sourcesFor(wfOf(kind), S.model, s.id))}
     <div class="small muted">${isCombo(s.params?.type) ? `One chart: ${esc(Charts.TYPE_NAMES[s.params.type])}. ` : ""}${primary.length} shown right away, ${extra.length} on demand, ${cd.names.length} available · ${fmt.format(series.num_rows)} points per line.</div>
     <details class="chartpick" data-open="#vars"${S.formOpen?.has(`${kind}:${s.id}:#vars`) ? " open" : ""}><summary class="small lk">Look at another column</summary><input id="chart-q" placeholder="search ${cd.names.length} variables" value="${esc(S.chartQuery ?? "")}"><div class="opts">${opts || `<span class="small muted">nothing found</span>`}</div></details>`;
 }
@@ -9442,16 +9643,16 @@ function chartItems(c, compactView) {
   return [...(c.charts ?? []).flatMap((ch, i) => [...at(i), chartItem(c, ch, compactView)]), ...maps.filter((m) => !(m.after < (c.charts?.length ?? 0))).map((m) => mapItem(c, m))];
 }
 function chartItem(c, ch, compactView) {
-  const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels }, cellLook(c, ch).names);
+  const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels }, cellLook(c, ch).names, chartNames(ch));
   const list = compactView ? ch.cols.slice(0, 6) : ch.cols;
-  const size = cellChartSize(c, ch.step, ch.size), foot = sourceLine(ch.sources);
+  const size = cellChartSize(c, ch.step, ch.size), foot = originalsLine(cd.readable, usedColumns({ ...ch, cols: isCombo(ch.type) ? ch.cols : list })) + sourceLine(ch.sources);
   if (isCombo(ch.type)) return { step: ch.step, title: ch.title || Charts.autoTitle({ ...ch.params, type: ch.type, x: ch.x, primary: ch.cols }, cd), size, own: true, foot, cards: [comboChart(`cell${c.n}:${ch.step}:${ch.type}`, ch.title || Charts.autoTitle({ ...ch.params, type: ch.type, x: ch.x, primary: ch.cols }, cd), cd, ch.cols, ch.type, cellLook(c, ch))] };
-  return { step: ch.step, title: ch.title, size, cards: list.map((n) => lineChart(`cell${c.n}:${ch.step}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: ch.type, look: cellLook(c, ch), xName: ch.x, size: narrower(size, compactView) })),
+  return { step: ch.step, title: ch.title, size, cards: list.map((n) => lineChart(`cell${c.n}:${ch.step}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: ch.type, look: cellLook(c, ch), xName: cd.readable[ch.x] ?? ch.x, size: narrower(size, compactView) })),
     foot: `${foot}${compactView && ch.cols.length > 6 ? `<div class="repline">${ch.cols.length - 6} more charts in the notebook</div>` : ""}` };
 }
 // inner: the drawn map, for the export; without it the map draws itself when its boundaries are there.
 function mapItem(c, m, inner = null) {
-  const key = `cell${c.n}:${m.step}:map`, s = { id: m.step, params: { ...m.params, title: "" } };
+  const key = `cell${c.n}:${m.step}:map`, s = namedMap({ id: m.step, params: { ...m.params, title: "" } }, m.origins);
   return { step: m.step, title: m.title, size: cellChartSize(c, m.step, m.params?.chart_size), own: true, foot: sourceLine(m.sources),
     cards: [`<div class="secchart wide mapcard" data-ckey="${esc(key)}"><div class="mt"><span>${esc(m.title)}</span>${ZOOM(key, m.title)}</div>${inner ?? mapPanel(s, { [`${m.step}.map`]: { rows: m.map }, [`${m.step}.classes`]: { rows: m.classes } }, key)}</div>`] };
 }
@@ -9472,7 +9673,7 @@ async function notebookPictures(cells) {
     if (c.errors) continue;
     const maps = {};
     for (const m of c.maps ?? []) {
-      const s = { id: m.step, params: { ...m.params, title: "" } };
+      const s = namedMap({ id: m.step, params: { ...m.params, title: "" } }, m.origins);
       maps[m.step] = await loadGeo(...geoOf(s)).then((geo) => mapSvg(s, geo, mapRows(m.map), mapClasses(m.classes)), (e) => `<div class="small muted">The map could not be drawn: ${esc(e.message)}</div>`);
     }
     const sc = !!c.scenarios?.some((s) => s.charts?.length);
@@ -9505,7 +9706,7 @@ async function notebookPictures(cells) {
 }
 
 // The distribution steps of a run cell, drawn as in the step panel.
-const cellDists = (c, compactView = true) => (c.dists ?? []).map((d) => distPanel({ id: d.step, params: { ...d.params, chart_size: cellChartSize(c, d.step, d.params?.chart_size) } }, Object.fromEntries(Object.entries(d.tables).map(([o, t]) => [`${d.step}.${o}`, t])), compactView)).join("");
+const cellDists = (c, compactView = true) => (c.dists ?? []).map((d) => distPanelOf({ id: d.step, params: { ...d.params, chart_size: cellChartSize(c, d.step, d.params?.chart_size) } }, Object.fromEntries(Object.entries(d.tables).map(([o, t]) => [`${d.step}.${o}`, t])), compactView, d.origins)).join("");
 
 // One small chart per sector: one series each, so no legend; the name is the title
 // and the last value is written at the end of the line (dataviz: one hue, thin line).

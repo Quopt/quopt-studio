@@ -19,6 +19,8 @@
 // unit and the value), keeps it as the local copy and the run reads that.
 // Licence: CC BY 4.0, "Source: CBS" (licenses/third_party.json).
 
+import { dimensionTitles, withUnit } from "./column-names.js";
+
 export const CBS_BASE = "https://datasets.cbs.nl/odata/v1/CBS";
 export const CBS_HINT = "#cbs-odata";
 export const isCbs = (url) => String(url).endsWith(CBS_HINT);
@@ -89,17 +91,20 @@ export async function fetchCsv(url, getJSON, { maxRows = MAX_ROWS } = {}) {
     while (next) { const r = await getJSON(next); for (const c of r.value ?? []) titles[d][c.Identifier] = { title: c.Title, unit: c.Unit }; next = r["@odata.nextLink"]; }
   }
   const head = [...names.flatMap((d) => [d, `${d}_title`]), "Measure", "Measure_title", "Unit", "Value"];
-  const lines = [head.join(",")];
+  const lines = [head.join(",")], measures = new Set();
   let next = url.split("#")[0];
   while (next) {
     const r = await getJSON(next);
     for (const o of r.value ?? []) {
       const m = titles.Measure[o.Measure] ?? {};
+      measures.add(o.Measure);
       lines.push([...names.flatMap((d) => [o[d], titles[d][o[d]]?.title]), o.Measure, m.title, m.unit, o.Value ?? o.StringValue].map(csvCell).join(","));
     }
     if (lines.length - 1 > maxRows) throw new Error(`this CBS selection has more than ${maxRows.toLocaleString("en")} figures; choose fewer codes`);
     next = r["@odata.nextLink"];
   }
   const v = (await getJSON(versionUrl(table)).catch(() => ({}))).value?.[0]?.Version;
-  return { csv: lines.join("\n") + "\n", rows: lines.length - 1, version: v ? `cbs:${table}:${v}` : null };
+  return { csv: lines.join("\n") + "\n", rows: lines.length - 1, version: v ? `cbs:${table}:${v}` : null,
+    // What CBS calls the columns; the figures have the name of what is measured when that is one thing.
+    titles: { ...dimensionTitles(dims.filter((d) => names.includes(d.Identifier)).map((d) => ({ id: d.Identifier, title: d.Title }))), ...(measures.size === 1 ? { Value: withUnit(titles.Measure[[...measures][0]]?.title, titles.Measure[[...measures][0]]?.unit) } : {}) } };
 }

@@ -330,6 +330,7 @@ export default {
     move: ["verplaats", "eerder", "later", "omhoog", "omlaag"],
     connect: ["koppel", "verbind", "invoer", "aansluiten"],
     rename: ["hernoem", "noem"],
+    column_names: ["leesbare naam", "leesbare namen", "kolomnaam", "kolomnamen", "naam van de kolom", "namen van de kolommen"],
     save: ["opslaan", "bewaar", "download", "exporteer"],
     undo: ["ongedaan", "terug", "herstel"],
     compute: ["verschil", "verhouding", "procent", "percentage", "aandeel", "keer", "vergelijk"],

@@ -71,7 +71,11 @@ const e = { source: "https://x", column_names: { A1: { name: "Mine", from: "user
 assert.equal(N.keepSourceNames(e, { A1: "Theirs", B1: " Now  <b>new</b> ", home_country: "Home country", C1: "" }), true);
 assert.deepEqual(e.column_names, { A1: { name: "Mine", from: "user" }, B1: { name: "Now new", from: "source" } });
 assert.equal(N.keepSourceNames(e, { B1: "Now new" }), false);
-N.setName(e, "A1", ""); N.setName(e, "B1", ""); assert.equal("column_names" in e, false);
+// a removed name of the source does not come back by itself, only when a person asks for the source's names
+N.setName(e, "B1", ""); assert.equal(N.nameIn(e, "B1"), null); assert.equal(N.keepSourceNames(e, { B1: "Now new" }), false);
+assert.equal(N.keepSourceNames(e, { A1: "Theirs", B1: "Now new" }, { again: true }), true); assert.equal(N.nameIn(e, "B1"), "Now new"); assert.equal(N.nameIn(e, "A1"), "Mine");
+const own = { embedded: {} }; N.setName(own, "A1", "Mine"); N.setName(own, "A1", ""); assert.equal("column_names" in own, false);
+assert.deepEqual(N.dimensionTitles([{ id: "Sex", title: "Sex" }, { id: "BoL", title: "Type of  house" }]), { BoL: "Type of house, code", BoL_title: "Type of house" });
 assert.equal(N.withUnit("Life expectancy", "years"), "Life expectancy (years)");
 assert.equal(N.withUnit("Life expectancy (years)", "years"), "Life expectancy (years)");
 const odd = {}; N.setName(odd, "__proto__", "Odd"); assert.equal(N.nameIn(odd, "__proto__"), "Odd"); assert.equal(N.nameIn(odd, "toString"), null);
@@ -79,7 +83,7 @@ const odd = {}; N.setName(odd, "__proto__", "Odd"); assert.equal(N.nameIn(odd, "
 // the model file: kept when saved, checked, and nothing changes for a file without names
 assert.deepEqual(checkModel(model()), []);
 assert.deepEqual(parseModel(serializeModel(model())).model.data.sun.column_names, model().data.sun.column_names);
-const bad = model(); bad.data.sun.column_names = { a: { name: "", from: "user" }, b: { name: "x", from: "guess" } };
+const bad = model(); bad.data.sun.column_names = { a: { name: "", from: "source" }, b: { name: "x", from: "guess" } };
 assert.equal(checkModel(bad).filter((x) => /column_names/.test(x)).length, 2);
 const old = model(); delete old.data.sun.column_names; delete old.data.other.column_names;
 assert.deepEqual(checkModel(old), []); assert.ok(!serializeModel(old).includes("column_names")); assert.deepEqual(names(src, [COL], old), {});
