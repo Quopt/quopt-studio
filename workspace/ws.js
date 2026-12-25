@@ -1904,6 +1904,11 @@ async function askOrder(c, q) {
     c.calcAsk = { calc, choices: names, filters: [...rows, null], words, q };
     return true;
   };
+  const whichFigure = () => { // the person says it
+    const names = [...new Set(list.tables.flatMap((t) => t.cols.filter((x) => x.number).map((x) => x.name)))];
+    if (list.tables.flatMap((t) => t.cols.filter((x) => x.number)).length > 1) c.text = fixedAnswer("calc_vague", q).replace("{columns}", names.slice(0, 12).join(", "));
+    return !!c.text;
+  };
   let lost = null; // an order with a condition the table does not hold, without that condition
   const limited = new Set(); // words that an order of the model called a limit, also when a later order left them out
   for (let go = 0, heard = null, one = false; go < 3; go++) {
@@ -1931,10 +1936,7 @@ async function askOrder(c, q) {
     if (r.calc && one && !["value", "row", "count", "different"].includes(r.calc.by) && !namesStatistic(q)) { log("INFO", "assistant", "the question asks for one figure, not for a statistic; it goes on as usual"); return false; }
     if (r.calc?.by === "value") one = true;
     let fault = r.fault;
-    if (r.calc && vague(q, list) && (r.calc.by !== "count" || list.tables.length > 1) && list.tables.flatMap((t) => t.cols.filter((x) => x.number)).length > 1) { // which figure? the person says it
-      c.text = fixedAnswer("calc_vague", q).replace("{columns}", [...new Set(list.tables.flatMap((t) => t.cols.filter((x) => x.number).map((x) => x.name)))].slice(0, 12).join(", "));
-      return true;
-    }
+    if (r.calc && vague(q, list) && (r.calc.by !== "count" || list.tables.length > 1) && whichFigure()) return true;
     if (r.calc) {
       const choices = doubles(list, r.calc, r.or, q);
       if (choices.length) {
@@ -1944,6 +1946,9 @@ async function askOrder(c, q) {
       }
       const rest = await unplaced(list, r.calc, r.loose ?? [], q, size);
       rest.unknown.push(...(rest.rows ?? []).filter((w) => limited.has(w))); // a limit in one order is not "all rows" in the next
+      // A limit of an order that no table holds, in a question of which no word is in the data: refused.
+      const none = [...rest.unknown, ...(rest.every ?? [])].some((w) => limited.has(w)) && !rowChoices(list, r.calc).length ? notInData(list, q) : [];
+      if (none.length) { c.text = notFound(q, none); return true; }
       const gone = isSimulation() && r.calc.by === "count" && !r.calc.where.length && rest.figure?.length ? notInData(list, q) : [];
       if (gone.length) { c.text = notFound(q, gone); return true; } // the equations of a simulation are not the cats of the question
       // A word that is nowhere in the data, in a table with nothing to choose from, limits nothing: it is named under
@@ -1968,7 +1973,7 @@ async function askOrder(c, q) {
       if (cols.length) {
         const says = await assistant.json(amountMessages(list, r.calc, cols, q), amountSchema(cols), { size }).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; return null; }), col = amountOf(cols, says);
         log("INFO", "assistant", `calculation order: count the rows, or add up a column (${cols.map((x) => x.name).join(", ")}): ${says?.count ?? "no answer"}`);
-        const gone = says?.count === OTHER ? notInData(list, q) : [];
+        const all = says?.count === OTHER ? notInData(list, q) : [], gone = says?.count === OTHER && !all.length ? notInData(list, q, rest.figure ?? []) : all;
         if (gone.length) { c.text = notFound(q, gone); return true; }
         if (col) {
           const choices = [fixedAnswer("calc_total_of", q).replace("{column}", col.name), fixedAnswer("calc_count_rows", q)];
@@ -1979,6 +1984,10 @@ async function askOrder(c, q) {
       }
       const did = await runOrder(c, r.calc, q).catch((e) => ({ fault: String(e?.message ?? e).split("\n")[0] }));
       if (did.ok) {
+        if (r.also) { // the second moment of the question
+          const first = { text: c.text, calc: c.calc }, more = await runOrder(c, r.also, q).catch(() => ({ fault: "" }));
+          c.text = more.ok ? `${first.text}\n\n${c.text}` : first.text; c.calc = first.calc; S.lastCalc = first.calc;
+        }
         if (rest.unclear.length) c.notes = [...(c.notes ?? []), fixedAnswer("calc_unused", q).replace("{words}", rest.unclear.map((x) => `“${x}”`).join(", "))];
         return true;
       }
@@ -1988,6 +1997,7 @@ async function askOrder(c, q) {
     msgs.push({ role: "assistant", content: JSON.stringify(out) }, { role: "user", content: `That order cannot be calculated: ${fault}. Write the corrected order, or do “none” when no column here answers the question.` });
   }
   if (lost) return askRows(lost.calc, lost.words);
+  if (vague(q, list) && whichFigure()) return true; // "how much is it?" without an order that fits
   log("INFO", "assistant", "the calculation order did not fit; the question goes on as usual");
   return false;
 }

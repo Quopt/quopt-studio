@@ -183,3 +183,26 @@ test("words that need no question back, and those that do (2026-12-25)", () => {
   assert.deepEqual(doubles(ql, { source: "q", columns: ["max_queue"], by: "row", top: { rank: "highest" }, where: [] }, null, "What was the longest queue at b?"), []);
   assert.deepEqual(doubles(ql, { source: "q", columns: ["mean_queue"], by: "value", where: [] }, null, "What was the queue at b?"), ["mean_queue", "max_queue"]);
 });
+test("how many at a moment, a row by its name, a column by its label, two moments (2026-12-25)", () => {
+  const lab = (c, label) => ({ ...c, label });
+  const series = { id: "series", title: "Year by year", rows: 4, columns: [col("period", [0, 1, 2, 3]), col("year_1", [1000, 0, 5, 6]), col("graduated", [0, 10, 40, 78])] }, matrix = { id: "matrix", title: "Year by year", rows: 2, columns: [col("from", ["year_1", "graduated"]), col("year_1", [0.1, 0]), col("graduated", [0, 1])] }, s = [series, matrix];
+  const count = (q, o = {}) => read({ do: "count", column: "graduated", table: 2, ...o }, q, s).calc;
+  assert.deepEqual([count("How many are graduated at the end?").source, count("How many are graduated at the end?").by, count("How many are graduated at the end?").where], ["series", "value", [{ column: "period", is: "=", value: 3 }]]);
+  assert.deepEqual(count("How many are year 1 at the start?").where, [{ column: "period", is: "=", value: 0 }]);
+  assert.deepEqual(count("how many are gradduated after 2 period").where, [{ column: "period", is: "=", value: 2 }]);
+  assert.equal(count("How many rows are there?").by, "count", "a plain count stays one");
+  const rows = [["new", 1, 5], ["new", 2, 6], ["new", 3, 7], ["loyal", 1, 1], ["loyal", 2, 2], ["loyal", 3, 4]], kinds = { id: "k", title: "Month by month", rows: 6, columns: [col("state", ["new", "loyal"]), col("period", [1, 2, 3]), col("value", [5, 6, 7, 1, 2, 4])], records: { names: ["state", "period", "value"], rows } };
+  const sum = (q) => read({ do: "sum", column: "value", where: [{ column: "state", is: "=", value: "loyal" }] }, q, [kinds]).calc;
+  assert.equal(sum("How many are loyal at the end?").by, "value"); assert.equal(sum("What is the total of loyal at the end?").by, "sum");
+  const k = { id: "k", title: "Constants", rows: 3, columns: [col("name", ["mean_strength", "sensitivity", "z"]), col("value", [150, 0.95, 3]), col("doc", ["Mean strength (kN)", "Chance a sick person tests positive", "Other"])] };
+  assert.deepEqual(read({ do: "value", column: "mean_strength" }, "How big is the mean strength?", [k]).calc, { source: "k", columns: ["value"], stats: [], group: null, where: [{ column: "name", is: "=", value: "mean_strength" }], by: "value" });
+  assert.deepEqual(read({ do: "value", column: "value", where: [{ column: "name", is: "=", value: "sensitivity" }, { column: "value", is: "=", value: "0.95" }] }, "what is the chaance a sick person tests positive", [k]).calc.where, [{ column: "name", is: "=", value: "sensitivity" }]);
+  const sim = { id: "sim", title: "sim", rows: 4, columns: [col("time", [0, 10, 30, 40]), lab(col("balance_high", [0, 5, 9, 20]), "Balance at the high rate [€]"), lab(col("deposited", [0, 1, 3, 4]), "Money deposited [€]")] };
+  assert.deepEqual(read({ do: "value", column: "balance_high" }, "What is the money deposited at the end of the run?", [sim]).calc.columns, ["deposited"]);
+  assert.deepEqual(read({ do: "value", column: "deposited", where: [{ column: "name", is: "=", value: "deposited" }] }, "What is the money deposited at the end of the run?", [sim]).calc.where, [{ column: "time", is: "=", value: 40 }], "a condition that only names the column");
+  const two = (q) => read({ do: "value", column: "deposited", where: [{ column: "time", is: "=", value: "30" }] }, q, [sim]);
+  assert.deepEqual(two("How much is deposited at year 30, and how much at the end?").also.where, [{ column: "time", is: "=", value: 40 }]);
+  assert.equal(two("How much is deposited at year 30?").also, undefined);
+  const list = orderList("q", [sim]);
+  assert.ok(!vague("What is the [time] at the start?", list)); assert.deepEqual(notInData(list, "How many goals were deposited?", ["goals"]), ["goals"]);
+});
