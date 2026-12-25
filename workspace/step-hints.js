@@ -130,6 +130,55 @@ export function nameHints(q, model) {
 }
 
 
+// For a request to delete steps ("Delete the step sex", "Remove the steps flip and sex"): which steps, and
+// what the tool loop is told; else null. sure: the whole text says only that, so the app deletes them itself,
+// without a language model. Size S deleted cell 6 of the notebook for "Delete the step sex" and said that the
+// step was gone (owner, 2026-12-25). at: the pipeline on screen, where a name is looked up first.
+export function removal(q, model, at = "model") {
+  const text = String(q ?? "").trim().replace(/[\s.!?]+$/, "");
+  const lead = rx("^(?:{change_lead}\\s+)*{remove_verb}\\s+(?:{article}\\s+)?").exec(text);
+  if (!lead || !rx("\\b{step_word}\\b").test(text)) return null;
+  const rest = text.slice(lead[0].length), flows = [["model", model.pipeline], ["analysis", model.analyses?.[0]?.pipeline]].sort((a) => (a[0] === at ? -1 : 1));
+  const word = rx("^{step_word}\\s+").exec(rest), quote = "[\"“”‘’']?";
+  let found = null;
+  for (const [pipeline, wf] of flows) {
+    const names = (wf?.steps ?? []).flatMap((s) => [...new Set([s.title, stepLabel(s), s.id].filter(Boolean))].map((n) => ({ s, n }))).sort((a, b) => b.n.length - a.n.length);
+    // The names one after another, from the start of what is to go: "sex", "flip and sex", "sex step".
+    const ids = new Set();
+    let left = word ? rest.slice(word[0].length) : rest, clear = true, ended = false;
+    for (;;) {
+      const hits = names.filter(({ n }) => new RegExp(`^${quote}${plainText(n)}(?![\\p{L}\\d_-])`, "iu").test(left)), longest = hits.filter((h) => h.n.length === hits[0].n.length);
+      if (!hits.length) break;
+      if (new Set(longest.map((h) => h.s)).size > 1) { clear = false; break; } // two steps with this name
+      left = left.slice(new RegExp(`^${quote}${plainText(longest[0].n)}${quote}`, "iu").exec(left)[0].length);
+      const after = rx("^\\s+{step_word}\\b").exec(left);
+      if (!word && !ids.size && !after) break; // "delete the sex column of the step flip" is about no step
+      if (after) left = left.slice(after[0].length);
+      ids.add(longest[0].s);
+      if (!left.trim()) { ended = true; break; }
+      const next = rx("^\\s*(?:,\\s*(?:{and_also}\\s+)?|\\s{and_also}\\s+)(?:{article}\\s+)?(?:{step_word}\\s+)?").exec(left);
+      if (!next) break;
+      left = left.slice(next[0].length);
+    }
+    if (ids.size || !clear) { found = { pipeline, steps: [...ids], sure: clear && ended }; break; }
+  }
+  if (!found?.sure && (rx("\\b{any_cell}\\b").test(rest) || (!found && !word))) return null; // "the results of the step sex in the notebook"
+  const { pipeline = at, steps = [], sure = false } = found ?? {}, all = flows.find(([k]) => k === pipeline)?.[1]?.steps ?? [];
+  return {
+    pipeline, sure, steps: steps.map((s) => ({ id: s.id, label: stepLabel(s) })), tools: ["remove_step"],
+    text: `This asks to delete a step of the pipeline, not a cell of the notebook: call remove_step${pipeline === "analysis" ? ` with pipeline "analysis"` : ""}${steps.length ? ` for ${steps.map((s) => `step ${JSON.stringify(s.id)}`).join(" and for ")}` : ""}. The steps, as id (name): ${all.slice(0, 40).map((s) => `${s.id} (${stepLabel(s)})`).join(", ")}.`,
+  };
+}
+// Why a tool may not delete this: it is something else than the request names. Null: it may.
+export function wrongDeletion(q, asked, tool, args = {}) {
+  if (!/^(?:delete|remove)_/.test(tool)) return null;
+  const names = (asked?.steps ?? []).map((s) => s.id);
+  if (asked && tool !== "remove_step") return `nothing was deleted: the request is to delete ${names.length ? `the step ${names.join(" and ")}` : "a step of the pipeline"}; use remove_step`;
+  if (asked?.sure && !names.includes(args.step)) return `nothing was deleted: the request is to delete the step ${names.join(" and ")}, not ${args.step}`;
+  if (/^delete_(?:cell|answers)$/.test(tool) && rx("^(?:{change_lead}\\s+)*{remove_verb}\\b").test(q) && rx("\\b{part_no_cell}\\b").test(q) && !rx("\\b{any_cell}\\b").test(q)) return "nothing was deleted: the request is not about a cell of the notebook";
+  return null;
+}
+
 // For a request to change a text of the model itself ("Change the title of the model to …",
 // "Set the field to Physics"): the tool, the path and what it says now; else null. Only the part
 // before the new text counts, so that words in the new text mean nothing.

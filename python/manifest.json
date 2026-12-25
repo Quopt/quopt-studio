@@ -875,6 +875,10 @@
       "src": "python/modules/json_common.py"
     },
     {
+      "dest": "modules/power_sign.py",
+      "src": "python/modules/power_sign.py"
+    },
+    {
       "dest": "modules/data_fuzzy_join.json",
       "src": "python/modules/data_fuzzy_join.json"
     },

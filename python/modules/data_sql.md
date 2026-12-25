@@ -36,6 +36,7 @@ One table with the columns of the query; numbers stay numbers, everything else i
 ## Pitfalls
 
 - A JOIN on a key that is not unique multiplies rows.
+- DuckDB takes a minus directly before a value before the power: `-x ^ 2` and `-x ** 2` are (−x)². Write `(-x) ^ 2` or `-(x ^ 2)`; the step's panel warns about it.
 - Column names with spaces need double quotes: "mean income".
 
 ## References

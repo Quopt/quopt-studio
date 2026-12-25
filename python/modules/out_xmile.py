@@ -31,6 +31,8 @@ Translation:
   - built-ins: SMOOTH becomes SMTH1, SMOOTH3 and DLINF3 (both third-order
     information delays) SMTH3; DELAY1, DELAY3, LOOKUP, IF THEN ELSE, MIN,
     MAX, ABS, EXP, LN, SQRT, TIME and DT are written as they are;
+  - a minus before a power gets brackets: the step reads -z ^ 2 as (-z) ^ 2 and
+    XMILE as -(z ^ 2), so it is written (-z) ^ 2 and listed in the report;
   - the integration method is Euler, as the step runs it;
   - not in the file, and listed in the report: groups, checkpoints and
     variants (write a variant by exporting its constants), and the diagram
@@ -44,6 +46,7 @@ from xml.sax.saxutils import escape, quoteattr
 
 import numpy as np
 
+from power_sign import with_brackets
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
 from stats_common import result
 
@@ -122,10 +125,11 @@ def convert(eq_rows, const_rows, table_rows, start, stop, dt, title="", time_uni
             notes.append((name, "not exported", f"the group {_s(r.get('group'))}: XMILE has no groups"))
         if kind == "constant" or name.lower() in consts:
             c = consts.get(name.lower())
-            value = _num(c[1]) if c else equation(r.get("equation"))
+            value = _num(c[1]) if c else with_brackets(equation(r.get("equation")), power_first=False)[0]
             out.append(_el("aux", name, [f"<eqn>{escape(value)}</eqn>"] + tail))
             continue
-        eqn = equation(r.get("equation"))
+        eqn, bracketed = with_brackets(equation(r.get("equation")), power_first=False)
+        notes += [(name, "brackets added", f"{a} is written {b}, as the System dynamics step reads it: XMILE takes the power first") for a, b in bracketed]
         if kind == "stock":
             body = [f"<eqn>{escape(eqn or '0')}</eqn>"]
             body += [f"<inflow>{escape(x.strip())}</inflow>" for x in _s(r.get("inflows")).split(",") if x.strip()]

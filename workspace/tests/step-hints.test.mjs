@@ -15,7 +15,7 @@
 // or change a step (owner, 2026-12-22), and the settings a module does not have.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { stepHints, textHints, nameHints, settingsText, unknownSettings, columnsOut, asksChange, asksChoices } from "../step-hints.js";
+import { stepHints, textHints, nameHints, settingsText, unknownSettings, columnsOut, asksChange, asksChoices, removal, wrongDeletion } from "../step-hints.js";
 import { addStep } from "../../editor/model.js";
 import { TokenCounter } from "../../llm/context-budget.js";
 
@@ -102,4 +102,26 @@ assert.doesNotMatch(stepHints("Change the chart to a line of the average", { wf:
 for (const [q, id] of [["Which settings does the chart step have, and which columns can I choose for the x axis?", "chart"], ["What are the options of the step Totals per region?", "totals"], ["Which columns can I choose in the chart?", "chart"],
   ["Welke instellingen heeft de grafiek?", "chart"], ["Welke kolommen kan ik voor de x-as van de grafiek kiezen?", "chart"], ["What are the settings of Totals per region?", "totals"]]) assert.equal(asksChoices(q, chartWf)?.id, id, q);
 for (const q of ["How many steps are there?", "Which step is the slowest?", "What are the options for the government?", "What does the chart show?", "Why does the chart have these settings?", "Change the settings of the chart to a pie", "Which columns does amounts have?"]) assert.equal(asksChoices(q, chartWf), null, q);
+// "Delete the step sex" is about a step and nothing else: size S deleted cell 6 of the notebook (owner, 2026-12-25).
+const flows = { pipeline: { steps: [{ id: "src" }, { id: "sex", title: "Body mass by sex" }, { id: "flip" }, { id: "dup", title: "Remove duplicates" }, { id: "a", title: "Same" }, { id: "b", title: "Same" }] }, analyses: [{ pipeline: { steps: [{ id: "top", title: "Top ten" }] } }] };
+for (const [q, ids, pipeline = "model"] of [["Delete the step sex", ["sex"]], ["delete the step “Body mass by sex”.", ["sex"]], ["Please remove the sex step", ["sex"]], ["Remove the steps flip, sex and dup", ["flip", "sex", "dup"]], ["Verwijder de stap sex", ["sex"]],
+  ["verwijder stap flip en stap sex", ["flip", "sex"]], ["Remove the remove duplicates step", ["dup"]], ["Delete the step top ten", ["top"], "analysis"]]) {
+  const r = removal(q, flows);
+  assert.deepEqual([r?.sure, r?.pipeline, r?.steps.map((s) => s.id)], [true, pipeline, ids], q);
+}
+for (const [q, ids] of [["Delete the step Same", []], ["Delete the step foo", []], ["delete the step after sex", []], ["Delete the step sex and add a chart", ["sex"]]]) {
+  const r = removal(q, flows);
+  assert.deepEqual([r?.sure, r?.steps.map((s) => s.id)], [false, ids], `${q}: the app does not delete by itself`);
+  assert.match(r.text, /call remove_step.*sex \(Body mass by sex\)/, q);
+}
+for (const q of ["Delete the sex column of the step flip", "Delete the column sex from the step flip", "Remove duplicates", "Delete cell 3", "Delete the answer about the step sex", "Delete the step sex results from the notebook", "Which step is slowest?", "Drop the rows without a sex"]) assert.equal(removal(q, flows), null, q);
+{
+  const q = "Delete the step sex", r = removal(q, flows);
+  assert.match(wrongDeletion(q, r, "delete_cell", { n: 6 }), /nothing was deleted.*step sex.*remove_step/);
+  assert.match(wrongDeletion(q, r, "remove_step", { step: "flip" }), /not flip/);
+  assert.equal(wrongDeletion(q, r, "remove_step", { step: "sex" }), null);
+  assert.equal(wrongDeletion(q, r, "read_step", { step: "flip" }), null);
+  assert.match(wrongDeletion("Verwijder de kolom sex", null, "delete_cell", { n: 6 }), /not about a cell/);
+  for (const ok of ["Delete the last answer", "Delete the chart", "Delete the cell with the column sex"]) assert.equal(wrongDeletion(ok, null, "delete_cell", { n: 6 }), null, ok);
+}
 console.log("step hints: fitting steps with their settings and columns; settings that do not exist are named");
