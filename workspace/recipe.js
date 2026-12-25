@@ -793,6 +793,11 @@ export function answer(r, run, value, { profile = null } = {}) {
           if (empty && !c.optional) throw new Error(`choose a column for ${(c.title ?? c.role).toLowerCase()}`);
           if (empty) delete a.roles[key]; else a.roles[key] = c.many ? [].concat(v).map(String) : String(v);
         }
+        // One column in two parts (a pivot table of regions by region): said here, before a run fails on it.
+        for (const c of (t.columns ?? []).filter((x) => x.many && !x.shared)) for (const o of (t.columns ?? []).filter((x) => !x.many && !x.shared)) {
+          const many = a.roles[`${t.role}.${c.role}`], v = a.roles[`${t.role}.${o.role}`];
+          if (v !== undefined && many?.length === 1 && many[0] === v) throw new Error(`${o.title ?? o.role}: choose another column; ${v} is already used for “${c.title ?? c.role}”`);
+        }
       }
     } else if (s.ask === "options") {
       for (const id of s.options ?? []) {
@@ -928,6 +933,13 @@ export function applyMapping(r, run, profile, out) {
       if (!c.many || c.shared || !changed.length || !Array.isArray(roles[key])) continue;
       const left = roles[key].filter((x) => !one.includes(x));
       if (left.length && left.length < roles[key].length) { roles[key] = left; if (!changed.includes(key)) changed.push(key); }
+      // Nothing left: the role for several keeps it, and the other goes back to its proposal or is open.
+      if (left.length || !roles[key].length) continue;
+      for (const o of (t.columns ?? []).filter((x) => !x.many && !x.shared)) {
+        const k = `${t.role}.${o.role}`, was = run.answers.roles?.[k];
+        if (!roles[key].includes(roles[k])) continue;
+        if (was && !roles[key].includes(was)) roles[k] = was; else delete roles[k];
+      }
     }
   }
   return { roles, changed };

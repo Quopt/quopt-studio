@@ -367,6 +367,16 @@ if (py.status !== 0) {
   assert.equal(R.lastComplete(days("2022-01-01", 1200), "year"), "2024-12-31", "April is no whole year");
   assert.equal(R.lastComplete(days("2025-01-06", 38), "week"), "2025-02-09");
 }
+// One column down the side and across the top: the pivot table of 2026-12-25 whose run failed.
+{
+  const p = R.profileData({ sales: { columns: ["region", "year", "revenue"], rows: [["N", 2024, 1], ["S", 2024, 2], ["N", 2025, 3], ["S", 2025, 4]] } });
+  const run = (roles) => ({ answers: { tables: { data: "sales" }, roles } }), out = { roles: { "data.rows": ["region"], "data.key": "region", "data.values": ["revenue"] } };
+  assert.deepEqual(R.applyMapping(byId("pivot"), run({}), p, out).roles, { "data.rows": ["region"], "data.values": ["revenue"] }, "the person chooses the other");
+  assert.equal(R.applyMapping(byId("pivot"), run({ "data.key": "year" }), p, out).roles["data.key"], "year");
+  const at = R.answer(byId("pivot"), R.startRun(byId("pivot"), {}), { data: "sales" });
+  assert.throws(() => R.answer(byId("pivot"), at, out.roles), /A column for each value of: choose another column; region is already used for “Rows”/);
+  assert.ok(R.answer(byId("pivot"), at, { ...out.roles, "data.key": "year" }));
+}
 // A month's name without a year is no date: the recipe is not proposed for it (regression night, 2026-12-25).
 {
   const table = (values) => R.profileData({ weather: { columns: ["month", "station", "rain"], rows: values.map((v, i) => [v, i % 2 ? "A" : "B", i * 1.5]) } });
