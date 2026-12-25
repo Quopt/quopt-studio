@@ -1823,7 +1823,7 @@ function calcFor(q) {
     if (results.some((t) => t.id !== r.source && t.columns.some((x) => x.number && (stat.some((re) => re.test(x.name)) || r.columns.some((c) => parts(c).some((y) => y.length > 2 && parts(x.name).includes(y))))))) return null;
   }
   if (r.columns) return { calc: { source: r.source, columns: r.columns, stats: r.stats, group: r.group ?? null } };
-  return r.ask && asked ? { ask: true, choices: r.choices } : null;
+  return r.ask && asked ? { ...r, ask: true } : null; // with the table and the statistic: the reply needs them (askWhich)
 }
 async function askCalculation(c, q) {
   const r = calcFor(q);
