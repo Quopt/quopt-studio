@@ -1158,8 +1158,9 @@ function gpuFailed(size, crashed, detail) {
   if (chosen) {
     const n = crashed ? TRIES : countTry(size);
     if (n < TRIES) { log("WARN", "assistant", `size ${size} ${what} (${detail}); attempt ${n} of ${TRIES}, trying again`); return size; }
-    clearTries(); S.sizeChosen = false;
-    try { localStorage.removeItem("qs.size"); } catch { /* private mode */ }
+    clearTries();
+    // XS stays chosen: without the choice the app would go on with a larger size (2026-12-25).
+    if (i > 0) { S.sizeChosen = false; try { localStorage.removeItem("qs.size"); } catch { /* private mode */ } }
   }
   if (i === 0) { S.noAutoLoad = true; log("WARN", "assistant", `XS, the smallest size, ${what} (${detail})`); return null; }
   rememberGpuFail(size, crashed); applyGate();
