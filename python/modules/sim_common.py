@@ -136,7 +136,7 @@ def keys_and_values(T, outputs):
 def stack(tables, keys, nums):
     """runs x rows x variables, after checking every run has the same rows."""
     first = tables[0]
-    kv = [tuple(first[k].tolist()[i] for k in keys) for i in range(first.num_rows)]
+    kv = list(zip(*[first[k].tolist() for k in keys])) if keys else [()] * first.num_rows
     arr = np.full((len(tables), first.num_rows, len(nums)), np.nan)
     for r, T in enumerate(tables):
         n = min(T.num_rows, first.num_rows)  # a run that stopped early leaves NaN
