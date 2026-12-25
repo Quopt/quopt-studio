@@ -18,7 +18,7 @@ statsmodels is imported by the steps, inside their combine.
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, design, is_missing, label, numbers, result, weights
+from stats_common import categories, column, design, numbers, result, weights
 
 ERRORS = ("ordinary", "HC0", "HC1", "HC2", "HC3", "clustered", "HAC")
 COEF_COLS = [("term", STRING), ("coefficient", NUMBER), ("se", NUMBER), ("statistic", NUMBER), ("p", NUMBER), ("ci_low", NUMBER), ("ci_high", NUMBER)]
@@ -48,10 +48,9 @@ def prepare(T, params, step, y=None, extra=()):
         codes = []
         for c in cl:
             column(T, c, "cluster")
-            vals = [None if is_missing(v) else label(v) for v in T[c].tolist()]
-            keep &= np.array([v is not None for v in vals])
-            lv = {v: i for i, v in enumerate(sorted({v for v in vals if v is not None}))}
-            codes.append(np.array([lv.get(v, -1) for v in vals]))
+            _, code = categories(T, c)
+            keep &= code >= 0
+            codes.append(code)
         groups = np.column_stack(codes) if len(codes) == 2 else codes[0]
     if keep.sum() <= X.shape[1]:
         raise ValueError(f"{step}: {int(keep.sum())} rows with every value, too few for {X.shape[1]} terms")

@@ -23,7 +23,7 @@ E2) uses the normal curve; then read the marginal effects.
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, is_missing, label, result, stat_table, table
+from stats_common import column, is_missing, label, labels, result, stat_table, table
 from stats_models import coef_rows, prepare
 
 
@@ -37,7 +37,7 @@ def outcome01(T, name, event):
             raise ValueError(f"event: '{name}' is not 0/1; name the value that counts as the event")
         return y
     ev = label(event)
-    labs = [None if is_missing(v) else label(v) for v in vals]
+    labs = labels(T, name)
     if ev not in set(labs):
         raise ValueError(f"event: '{ev}' is not a value of '{name}'. Values: {', '.join(sorted({l for l in labs if l})[:12])}")
     return np.array([np.nan if l is None else float(l == ev) for l in labs])

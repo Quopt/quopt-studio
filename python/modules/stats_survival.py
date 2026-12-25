@@ -30,7 +30,7 @@ import math
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, design, is_missing, label, numbers, result, table
+from stats_common import column, design, is_missing, label, labels, numbers, per_value, result, table
 
 
 def km(t, e, conf=0.95):
@@ -39,13 +39,10 @@ def km(t, e, conf=0.95):
     z = stats.norm.ppf(0.5 + conf / 2)
     order = np.argsort(t, kind="stable")
     t, e = t[order], e[order]
-    times = np.unique(t)
-    n = len(t)
+    times, start, count = np.unique(t, return_index=True, return_counts=True)
+    at_risk, events = len(t) - start, np.add.reduceat(e == 1, start, dtype=int)
     S, var_sum, out = 1.0, 0.0, []
-    for tj in times:
-        at = int(np.sum(t >= tj))
-        d = int(np.sum((t == tj) & (e == 1)))
-        c = int(np.sum((t == tj) & (e == 0)))
+    for tj, at, d, c in zip(times, at_risk.tolist(), events.tolist(), (count - events).tolist()):
         if d:
             S *= 1 - d / at
             if at > d:
@@ -75,12 +72,13 @@ def logrank(t, e, g):
     O = np.zeros(k)
     E = np.zeros(k)
     V = np.zeros((k, k))
-    for tj in times:
-        at = t >= tj
-        n = at.sum()
-        d = np.sum((t == tj) & (e == 1))
-        nk = np.array([np.sum(at & (g == lv)) for lv in levels])
-        dk = np.array([np.sum((t == tj) & (e == 1) & (g == lv)) for lv in levels])
+    at_risk, events = [], []  # per time a row, per group a column
+    for lv in levels:
+        tg, te = np.sort(t[g == lv]), np.sort(t[(g == lv) & (e == 1)])
+        at_risk.append(len(tg) - np.searchsorted(tg, times, side="left"))
+        events.append(np.searchsorted(te, times, side="right") - np.searchsorted(te, times, side="left"))
+    for nk, dk in zip(np.column_stack(at_risk), np.column_stack(events)):
+        n, d = nk.sum(), dk.sum()
         O += dk
         E += d * nk / n
         if n > 1:
@@ -101,17 +99,17 @@ def combine(params, ctx, inputs=None):
     conf = float(params.get("confidence", 0.95))
     t = numbers(T, tc)
     ev = T[ec].tolist()
-    e = np.array([np.nan if is_missing(v) else (1.0 if label(v).lower() in ("1", "1.0", "true", "yes", "event", "dead", "died") else 0.0 if label(v).lower() in ("0", "0.0", "false", "no", "censored", "alive") else np.nan) for v in ev])
+    e = np.array(per_value(lambda v: np.nan if is_missing(v) else (1.0 if label(v).lower() in ("1", "1.0", "true", "yes", "event", "dead", "died") else 0.0 if label(v).lower() in ("0", "0.0", "false", "no", "censored", "alive") else np.nan), T[ec]))
     bad = [label(v) for v, x in zip(ev, e) if not is_missing(v) and np.isnan(x)]
     if bad:
         raise ValueError(f"event: use 1 for an event and 0 for censored (found '{bad[0]}')")
     keep = ~np.isnan(t) & ~np.isnan(e)
     if np.any(t[keep] < 0):
         raise ValueError("time: survival times cannot be negative")
-    g = np.array([None if (not gc or is_missing(v)) else label(v) for v in (T[gc].tolist() if gc else [None] * T.num_rows)], dtype=object)
+    g = np.array(labels(T, gc) if gc else [None] * T.num_rows, dtype=object)
     if gc:
         column(T, gc, "group")
-        keep &= np.array([x is not None for x in g])
+        keep &= np.not_equal(g, None)
     t, e, g = t[keep], e[keep].astype(int), g[keep]
     if len(t) < 2 or e.sum() == 0:
         raise ValueError("at least two rows and one event are needed")

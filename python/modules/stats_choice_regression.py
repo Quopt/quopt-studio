@@ -23,7 +23,7 @@ likelihood-ratio test compares with the model without predictors.
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, design, is_missing, label, result, stat_table, table, weights
+from stats_common import column, design, label, labels, result, stat_table, table, weights
 
 
 def combine(params, ctx, inputs=None):
@@ -36,7 +36,7 @@ def combine(params, ctx, inputs=None):
     kind = params.get("type", "ordinal")
     if kind not in ("ordinal", "multinomial"):
         raise ValueError("type must be ordinal or multinomial")
-    labs = [None if is_missing(v) else label(v) for v in T[out].tolist()]
+    labs = labels(T, out)
     seen = sorted({l for l in labs if l is not None}, key=lambda s: (0, float(s)) if s.replace(".", "", 1).lstrip("-").isdigit() else (1, s))
     order = [label(o) for o in params.get("order") or []] or seen
     if kind == "multinomial":

@@ -26,7 +26,7 @@ import itertools
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, columns, is_missing, label, numbers, result, table
+from stats_common import column, columns, labels, numbers, result, table
 
 
 def combine(params, ctx, inputs=None):
@@ -43,9 +43,9 @@ def combine(params, ctx, inputs=None):
     if v in fac:
         raise ValueError("value cannot also be a factor")
     y = numbers(T, v)
-    labs = {f: [None if is_missing(x) else label(x) for x in T[f].tolist()] for f in fac}
-    ok = ~np.isnan(y) & np.all([[l is not None for l in labs[f]] for f in fac], axis=0)
-    df = pd.DataFrame({"y": y[ok], **{f"f{i}": np.array(labs[f], dtype=object)[ok] for i, f in enumerate(fac)}})
+    labs = {f: np.array(labels(T, f), dtype=object) for f in fac}
+    ok = ~np.isnan(y) & np.all([np.not_equal(labs[f], None) for f in fac], axis=0)
+    df = pd.DataFrame({"y": y[ok], **{f"f{i}": labs[f][ok] for i, f in enumerate(fac)}})
     for i, f in enumerate(fac):
         if df[f"f{i}"].nunique() < 2:
             raise ValueError(f"factors: '{f}' has fewer than two groups with a value")

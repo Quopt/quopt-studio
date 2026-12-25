@@ -26,6 +26,7 @@ Output `table`, one row per (group,) column:
 import numpy as np
 
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from stats_common import coded
 
 _MISSING_KEY = "\x00missing"
 
@@ -87,7 +88,13 @@ def update(state, batch):
         groups[None] = _combine(groups.get(None) or _empty(k), _block_stats(X))
         return state
     keys = _keys(batch[state["group_by"]], state["group_type"])
-    uniq, inv = np.unique(keys, return_inverse=True)
+    if state["group_type"] == STRING:  # sorting only the different texts
+        different, code = coded(keys)
+        uniq = np.array(sorted(different), dtype=object)
+        place = {v: i for i, v in enumerate(uniq)}
+        inv = np.array([place[v] for v in different], dtype=np.intp)[code]
+    else:
+        uniq, inv = np.unique(keys, return_inverse=True)
     order = np.argsort(inv, kind="stable")
     bounds = np.cumsum(np.bincount(inv, minlength=len(uniq)))[:-1]
     for key, rows in zip(uniq.tolist(), np.split(order, bounds)):
