@@ -206,3 +206,19 @@ test("how many at a moment, a row by its name, a column by its label, two moment
   const list = orderList("q", [sim]);
   assert.ok(!vague("What is the [time] at the start?", list)); assert.deepEqual(notInData(list, "How many goals were deposited?", ["goals"]), ["goals"]);
 });
+test("a table by its name, a constant by its description, which of all kinds (2026-12-25)", () => {
+  const res = { id: "resources", title: "Resources", rows: 3, columns: [col("name", ["till", "belt", "door"]), col("capacity", [1, 2, 3])] }, proc = { id: "processes", title: "Processes", rows: 11, columns: [col("step", ["a", "b"]), ...Array.from({ length: 45 }, (_, i) => col(`rows_${i}`, [1, 2]))] };
+  const count = (q, table = 1) => { const list = orderList(q, [proc, res]); return readOrder(list, { do: "count", table, column: "", per: "", limits: [], where: [], pick: "all", n: 1, or: "" }, q); };
+  for (const q of ["How many rows does the table “resources” have?", "How many rows does “Resources” have?", "how many rows does the resources table have", "Hoeveel rijen heeft de tabel “resources”?", "How many rows does the table “resorces” have?"]) assert.equal(count(q).calc?.source, "resources", q);
+  assert.match(count("How many rows does the table “clients” have?").fault, /no table “clients”/);
+  assert.equal(count("How many rows are there?").calc.source, "processes");
+  const k = { id: "k", title: "Constants", rows: 3, columns: [col("name", ["ultimate", "v", "tau"]), col("value", [200, 0.9, 20]), col("doc", ["Ultimately recoverable oil (Gbarrel)", "Accelerator: investment per euro", "Time constant of an open cup"])], records: { names: ["name", "value", "doc"], rows: [["ultimate", 200, "Ultimately recoverable oil (Gbarrel)"], ["v", 0.9, "Accelerator: investment per euro"], ["tau", 20, "Time constant of an open cup"]] } };
+  const where = (q, w = [], o = {}) => read({ do: "value", column: "value", where: w, ...o }, q, [k]).calc?.where;
+  assert.deepEqual(where("What is the ultimately recoverable oil in this model?"), [{ column: "name", is: "=", value: "ultimate" }]);
+  assert.deepEqual(where("what is the acccelerator in this model", [{ column: "name", is: "=", value: "tau" }], { per: "name" }), [{ column: "name", is: "=", value: "v" }]);
+  assert.deepEqual(where("What is the time constant of an open cup?", [{ column: "name", is: "=", value: "tau" }, { column: "value", is: "=", value: "20" }, { column: "doc", is: "=", value: "Time constant of an open cup" }]).filter((f) => f.column === "value"), [], "the figure itself is no condition");
+  assert.deepEqual(where("What is the shoe size?"), [], "a row that does not say it is not chosen");
+  const r = { id: "r", title: "Income", rows: 4, columns: [col("level", ["country", "town"]), col("income", [1, 2, 3, 4])] };
+  const which = (q) => read({ do: "mean", column: "income", per: "level", pick: "highest", where: [{ column: "level", is: "=", value: "country" }] }, q, [r]).calc;
+  assert.deepEqual([which("Which level has the highest average income?").group, which("Which level has the highest average income?").where], ["level", []]);
+});

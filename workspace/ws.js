@@ -1969,7 +1969,7 @@ async function askOrder(c, q) {
       if (maybe.length) return askRows({ ...r.calc, where: [...r.calc.where, ...rest.add].filter((f) => !maybe.includes(f)) }, doubt, maybe);
       r.calc.where.push(...rest.add);
       // Rows, or what a column adds up to? A second look; when the two differ the person says it.
-      const cols = amounts(list, r.calc);
+      const cols = amounts(list, r.calc, q);
       if (cols.length) {
         const says = await assistant.json(amountMessages(list, r.calc, cols, q), amountSchema(cols), { size }).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; return null; }), col = amountOf(cols, says);
         log("INFO", "assistant", `calculation order: count the rows, or add up a column (${cols.map((x) => x.name).join(", ")}): ${says?.count ?? "no answer"}`);
