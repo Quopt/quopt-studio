@@ -475,6 +475,31 @@ export const sameMessages = (word, value) => [
   { role: "system", content: "You compare the meaning of two words. They may be in two languages. Write JSON only." },
   { role: "user", content: `Can a person who says “${word}” mean “${cut(value)}”, as a synonym, a translation, or the people or things of it?\nWrite {"same": "yes"} or {"same": "no"}.` },
 ];
+// What the figure of an order is about: the column, or the row of a table with a name, a value and a text per row.
+const whatOf = (list, calc) => {
+  const t = list.tables.find((x) => x.id === calc.source), c = t.source.columns.find((x) => x.name === calc.columns[0]), named = c ? describes(t, calc.where) : []; // a count of rows has no row that describes it
+  return { t, c, named, text: c && !(plainName(c.name) && named.length) ? `${c.name}${c.label && c.label !== c.name ? ` (${cut(c.label, 80)})` : ""}` : named.length ? named.map((x) => cut(x, 80)).join(": ") : null };
+};
+// Does the question name the column, or the row, that the order chose?
+export function namesFigure(list, calc, question) {
+  const { text: what } = whatOf(list, calc), q = parts(question).filter((x) => !plainWord(x) && !STATS.some((k) => rx(`^{stat_${k}}$`, "iu").test(x)));
+  return !!what && parts(what.replace(/\(.*$/, "")).some((x) => x.length > 2 && q.some((y) => near(x, y) || slip(x, y)));
+}
+// Measured 2026-12-25 on 70 pairs, 35 of them absent: XS 59 right, S 67. Asking for a translation first made XS say no to nearly all.
+// A word that occurs nowhere in the model, next to a figure: can the figure be about it? Asked for the word and
+// what the app is about to answer with, in the words of the table.
+export const aboutMessages = (list, calc, word, question) => {
+  const { t, named, text: fig } = whatOf(list, calc), of = (n) => t.source.columns.find((x) => x.name === n) ?? { name: n }, show = (x) => `${x.name} ${cut(String(x.values?.[0] ?? ""), 40)}`.trim();
+  // which rows it is about, but not the moment of a run: without it the model said no to "how many people live in Leeds"
+  const only = (named.length ? [] : calc.where).filter((f) => !isWhen(of(f.column))).map((f) => `${f.column} ${f.is} ${cut(String(f.value), 40)}`).join(" and "), title = cut(t.title, 70);
+  const what = fig ? (only ? `${fig} in the table “${title}”, only where ${only}` : fig) : `how many rows the table “${title}” has${only ? ` where ${only}` : ""}. A row is, for example: ${t.source.columns.slice(0, 5).map(show).join(", ")}`;
+  return [
+    { role: "system", content: "You check whether a figure of an app is about what a person asks for. The words may be synonyms, everyday words, or in two languages. Write JSON only." },
+    { role: "user", content: `The person asks: ${String(question).trim()}\nThe app has a figure of: ${what}${calc.group ? `, per ${calc.group}` : ""}.\nThe word “${word}” stands nowhere in the data. Can “${word}” be another word for what this figure is about, or for a part of how the question is asked? Or does the person ask for another thing, which the app does not have?\nWrite {"same": "yes"} when the figure is about what is asked, or {"same": "no"} when it is about another thing.` },
+  ];
+};
+// The figure in short, for the choice that the person gets.
+export const figureName = (list, calc) => whatOf(list, calc).text ?? "";
 // Text values of the order that do not stand in the question, with the words of the question they may come from.
 export function guessed(list, calc, out, question) {
   const near = bent(question), q = parts(question), t = list.tables.find((x) => x.id === calc.source), limits = (Array.isArray(out?.limits) ? out.limits : []).map(String).filter((x) => parts(x).length && inside(q, parts(x)));

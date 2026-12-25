@@ -414,6 +414,7 @@ export default {
     calc_which: "Van welke kolom? Deze bevatten getallen: {columns}.",
     to_build: "Voor deze vraag is geen pijplijn gemaakt. Wil je er wel een? Begin met “Maak” of “Bouw”, bijvoorbeeld: “Maak een rapport van de omzet per maand”.",
     nothing_changed: "Er is niets gewijzigd.",
+    calc_nearest: "Het dichtste dat dit model heeft, is dit. Bedoel je dat, antwoord dan “1”:",
     not_in_data: "Ik kan {words} niet vinden in dit model, de gegevens of de resultaten, dus ik geef geen getal. Vraag het met een naam uit het model, of vraag wat er in dit model zit.",
     not_sure: "Ik weet het niet zeker. Het getal dat het taalmodel gaf staat niet in de gegevens of in een resultaat, dus het wordt niet getoond. Vraag om een berekening met de naam van de kolom, bijvoorbeeld: “de gemiddelde prijs per regio”.",
     web_none: "Er is voor deze vraag niets op internet opgezocht, dus ik geef geen antwoord uit het geheugen. Vraag het nog eens en zeg wat ik moet opzoeken, bijvoorbeeld: “zoek op internet naar de waterkringloop”.",

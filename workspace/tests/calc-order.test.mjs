@@ -4,7 +4,7 @@
 // Which statistic of which column a question asks for (calc-once.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asksFigure, orderList, orderMessages, readOrder, doubles, chosen, findValue, filterWhere, filterText, leftOver, wordChoices, readWords, rowChoices, guessed, baseless, notInData, totalRow, vague, amounts, amountMessages, amountOf, ORDER_SCHEMA } from "../calc-order.js";
+import { asksFigure, orderList, orderMessages, readOrder, doubles, chosen, findValue, filterWhere, filterText, leftOver, wordChoices, readWords, rowChoices, guessed, baseless, notInData, namesFigure, figureName, aboutMessages, totalRow, vague, amounts, amountMessages, amountOf, ORDER_SCHEMA } from "../calc-order.js";
 import { aggregateParams, figuresOf } from "../calc-once.js";
 
 const col = (name, values, extra = {}) => ({ name, label: "", number: values.every((v) => typeof v === "number"), values: [...new Set(values)], all: true, ...extra });
@@ -153,7 +153,7 @@ test("a total row, words the model does not have (2026-12-24)", () => {
   assert.equal(totalRow({ source: { records: { names: ["a", "b"], rows: [["x", 6], ["y", 1], ["z", 2], ["w", 3]] } } }, "b"), null, "a figure that happens to be the sum of the others");
   const list = orderList("q", [t]);
   assert.deepEqual(notInData(list, "What was the score of the final?"), ["score", "final"]);
-  assert.deepEqual(notInData(list, "How many penguins are there?"), []); assert.deepEqual(notInData(list, "how much is it"), []);
+  assert.deepEqual(notInData(list, "How many penguins are there?"), []); assert.deepEqual(notInData(list, "how much is it"), []); assert.deepEqual(notInData(list, "How much did they do?", ["did"]), []);
 });
 test("the end of a run, a kind that is named, columns of another table (2026-12-25)", () => {
   const sim = { id: "sim", title: "Run", rows: 4, columns: [col("time", [0, 1, 2, 3]), col("water", [10, 40, 30, 20]), col("total_caught", [0, 5, 9, 12])] }, at = (q, o = {}) => read({ do: "max", column: "water", pick: "highest", ...o }, q, [sim]).calc;
@@ -221,4 +221,25 @@ test("a table by its name, a constant by its description, which of all kinds (20
   const r = { id: "r", title: "Income", rows: 4, columns: [col("level", ["country", "town"]), col("income", [1, 2, 3, 4])] };
   const which = (q) => read({ do: "mean", column: "income", per: "level", pick: "highest", where: [{ column: "level", is: "=", value: "country" }] }, q, [r]).calc;
   assert.deepEqual([which("Which level has the highest average income?").group, which("Which level has the highest average income?").where], ["level", []]);
+});
+test("a figure for a word that stands nowhere: does the question name it, and what is asked about it (owner, 2026-12-25)", () => {
+  const sim = { id: "sim", title: "sim", rows: 3, columns: [col("time", [0, 1, 2]), col("rabbits", [3, 4, 5], { label: "Rabbits in the field" }), col("foxes", [1, 2, 3], { label: "Foxes around the field" })] };
+  const go = (q) => { const list = orderList(q, [sim]); return [list, readOrder(list, order({ do: "value", column: "foxes", where: [{ column: "time", is: "=", value: "2" }], limits: ["end"] }), q).calc]; };
+  const [list, calc] = go("How many owls are there at the end?");
+  assert.ok(calc && !namesFigure(list, calc, "How many owls are there at the end?"));
+  assert.ok(namesFigure(list, calc, "How many foxes roam around at the end?"), "named: nothing to ask");
+  assert.deepEqual(notInData(list, "How many owls are there at the end?", leftOver(list, calc, "How many owls are there at the end?")), ["owls"]);
+  assert.equal(figureName(list, calc), "foxes (Foxes around the field)");
+  assert.match(aboutMessages(list, calc, "owls", "How many owls are there at the end?")[1].content, /figure of: foxes \(Foxes around the field\)\.\nThe word “owls”/);
+  // the rows it counts are named, or a town that is there would make "live" another thing; the moment of a run is not
+  assert.ok(!/only where/.test(aboutMessages(list, calc, "owls", "How many owls are there at the end?")[1].content));
+  const count = { source: "cars", columns: [], stats: ["count"], where: [{ column: "brand", is: "=", value: "Fiat" }] }, lc = orderList("q", [cars]);
+  assert.match(aboutMessages(lc, count, "vehicles", "How many vehicles are Fiats?")[1].content, /figure of: how many rows the table “Cars” has where brand = Fiat\. A row is, for example: brand Fiat, fuel petrol,/);
+  assert.match(aboutMessages(lc, { ...count, columns: ["price"], stats: ["mean"] }, "wage", "q")[1].content, /figure of: price in the table “Cars”, only where brand = Fiat\./);
+  assert.ok(figureName(lc, count) === "" && !namesFigure(lc, count, "How many wheels has a Fiat?"), "a condition is not what is counted");
+  // a row with its name and a text says what the figure is
+  const k = { id: "k", title: "Constants", rows: 2, columns: [col("name", ["start_fuel", "g"]), col("value", [9000, 9.81]), col("doc", ["Fuel at launch (kg)", "Gravity"])], records: { names: ["name", "value", "doc"], rows: [["start_fuel", 9000, "Fuel at launch (kg)"], ["g", 9.81, "Gravity"]] } };
+  const q = "How much propellant is there?", l = orderList(q, [k]), c = { source: "k", by: "value", columns: ["value"], stats: [], where: [{ column: "name", is: "=", value: "start_fuel" }] };
+  assert.equal(figureName(l, c), "start_fuel: Fuel at launch (kg)");
+  assert.ok(!namesFigure(l, c, q) && namesFigure(l, c, "How much fuel is there?"));
 });

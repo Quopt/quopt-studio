@@ -34,7 +34,7 @@ import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
 import { questionKind } from "./question-kind.js";
 import { STATS, calculation, asksStatistic, asksToCalculate, aggregateParams, figuresOf, figureColumn } from "./calc-once.js";
 import { LEFT_OUT, saysLeftOut, cellToKeep, logWithoutRefused, knownFacts, traceNumbers } from "./number-check.js";
-import { OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
+import { aboutMessages, namesFigure, figureName, OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
 import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
@@ -1894,6 +1894,11 @@ async function meansSame(word, value, size) {
   log("INFO", "assistant", `calculation words: “${word}” can mean “${value}”: ${says?.same ?? "no answer"}`);
   return says?.same === "yes";
 }
+async function isAbout(list, calc, word, q, size) {
+  const says = await assistant.json(aboutMessages(list, calc, word, q), SAME_SCHEMA, { size }).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; return null; });
+  log("INFO", "assistant", `calculation words: “${word}” can be about “${figureName(list, calc) || "the rows"}”: ${says?.same ?? "no answer"}`);
+  return says?.same !== "no"; // without an answer it goes as before
+}
 // The words of the question that the order leaves out: which of them say what rows count.
 async function unplaced(list, calc, loose, q, size) {
   const free = leftOver(list, calc, q), words = [...new Set([...loose.map((x) => x.toLowerCase()).filter((x) => leftOver(list, calc, x).length && !free.includes(x)), ...free])].filter((x, _, all) => !all.some((y) => y !== x && y.split(" ").includes(x)));
@@ -2003,6 +2008,14 @@ async function askOrder(c, q) {
           c.calcAsk = { calc: r.calc, calcs: [{ ...r.calc, columns: [col.name], stats: ["sum"], by: "sum" }, r.calc], choices, q };
           return true;
         }
+      }
+      // Words that stand nowhere in the model, and a figure the question does not name: "how many owls" gave the
+      // number of foxes. The model says whether it can be about that; if not, the person does (owner, 2026-12-25).
+      if (!namesFigure(list, r.calc, q)) for (const w of notInData(list, q, leftOver(list, r.calc, q)).slice(0, 3)) if (!await isAbout(list, r.calc, w, q, size)) {
+        const name = figureName(list, r.calc) || fixedAnswer("calc_count_rows", q);
+        c.text = `${notFound(q, [w])}\n\n${fixedAnswer("calc_nearest", q)}\n\n1. ${name}`;
+        c.calcAsk = { calc: r.calc, calcs: [r.calc], choices: [name], q };
+        return true;
       }
       const did = await runOrder(c, r.calc, q).catch((e) => ({ fault: String(e?.message ?? e).split("\n")[0] }));
       if (did.ok) {
