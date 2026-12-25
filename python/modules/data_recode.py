@@ -30,6 +30,7 @@ import math
 import numpy as np
 
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from stats_common import per_value
 
 
 def _num(v):
@@ -108,6 +109,17 @@ def output_schema(state):
     return state["schema"]
 
 
+def _numbers(state, a):
+    """Numbers to numbers: a mask per rule, the rule that goes first written last."""
+    out = a.astype(float) if state["else"] == "keep" else np.full(len(a), state["else_value"] if state["else"] == "value" else np.nan, dtype=float)
+    for lo, hi, to in reversed(state["rules"]):
+        out[(a >= lo) & (a < hi)] = to
+    for key, to in state["exact"].items():
+        out[a == key] = to
+    out[np.isnan(a)] = state["missing_to"][1] if state["missing_to"][0] == "to" else np.nan
+    return out
+
+
 def _one(state, v):
     present = not (v is None or (isinstance(v, float) and math.isnan(v)))
     if not present:
@@ -127,8 +139,11 @@ def _one(state, v):
 
 
 def apply(state, batch):
-    vals = [_one(state, v) for v in batch[state["col"]].tolist()]
-    arr = np.array([np.nan if v is None else v for v in vals], dtype=float) if state["numeric"] else np.array(vals, dtype=object)
+    a = batch[state["col"]]
+    if state["numeric"] and state["src"] == NUMBER:
+        arr = _numbers(state, a)
+    else:
+        arr = np.array(per_value(lambda v: _one(state, v), a), dtype=float if state["numeric"] else object)
     cols = {n: batch[n] for n in batch.schema.names}
     cols[state["into"]] = arr
     return Batch(state["schema"], cols)

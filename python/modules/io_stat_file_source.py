@@ -417,7 +417,7 @@ def scan(params, ctx):
             continue
         if is_num:
             fields.append(Field(name, NUMBER))
-            arrays[name] = np.array([np.nan if v is None else v for v in vals], dtype=float)
+            arrays[name] = np.array(vals, dtype=float)
         else:
             fields.append(Field(name, STRING))
             arrays[name] = np.array(vals, dtype=object)

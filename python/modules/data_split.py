@@ -23,7 +23,7 @@ or test) or `fold`.
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, is_missing, label, table, with_columns
+from stats_common import column, labels, row_groups, table, with_columns
 
 METHODS = ("random", "stratified", "time", "group", "kfold")
 
@@ -42,18 +42,15 @@ def combine(params, ctx, inputs=None):
 
     def keys(name, what):
         column(T, name, what)
-        return [None if is_missing(v) else label(v) for v in T[name].tolist()]
+        return labels(T, name)
 
     if m == "kfold":
         k = int(params.get("folds", 5))
         if not 2 <= k <= min(n, 100):
             raise ValueError(f"folds: between 2 and {min(n, 100)}")
         fold = np.zeros(n)
-        groups = {}
-        for i, v in enumerate(keys(by, "by") if by else [None] * n):
-            groups.setdefault(v, []).append(i)
         start = 0
-        for g in groups.values():  # deal each stratum's shuffled rows round the folds
+        for g in [g for _, g in row_groups([keys(by, "by")])] if by else [np.arange(n)]:  # deal each stratum's shuffled rows round the folds
             g = rng.permutation(g)
             fold[g] = (np.arange(len(g)) + start) % k + 1
             start += len(g)
@@ -64,10 +61,7 @@ def combine(params, ctx, inputs=None):
     elif m == "stratified":
         if not by:
             raise ValueError("by: choose the column whose shares both sets keep (for example the target)")
-        groups = {}
-        for i, v in enumerate(keys(by, "by")):
-            groups.setdefault(v, []).append(i)
-        for g in groups.values():
+        for _, g in row_groups([keys(by, "by")]):
             g = rng.permutation(g)
             test[g[:int(round(share * len(g)))]] = True
     elif m == "group":
@@ -86,6 +80,6 @@ def combine(params, ctx, inputs=None):
         periods = np.unique(o)
         cut = periods[max(0, len(periods) - max(1, int(round(share * len(periods)))))]
         test = o >= cut
-    lab = np.array(["test" if t else "train" for t in test], dtype=object)
+    lab = np.where(test, "test", "train").astype(object)
     ctx.note(train=int((~test).sum()), test=int(test.sum()))
     return {"data": with_columns(T, [(params.get("into") or "split", STRING, lab)])}

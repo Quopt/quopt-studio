@@ -64,7 +64,7 @@ def combine(params, ctx, inputs=None):
         scores = obs
         if params.get("fill_scores", True) and np.all(obs == np.round(obs)):
             scores = np.arange(obs.min(), obs.max() + 1)
-        table_ = {}
+        made = []  # per score its percentile and norm scores
         for s in scores:
             below = float(ww[v < s].sum())
             eq = float(ww[v == s].sum())
@@ -74,13 +74,11 @@ def combine(params, ctx, inputs=None):
             else:
                 z = (s - mean) / sd if sd > 0 else 0.0
             ns = norm_scores(z)
-            table_[float(s)] = (pr, ns)
+            made.append([pr, *[ns[k] for k in ("z", "T", "stanine", "sten", "IQ")]])
             norms.append([*g, float(s), float(int((v == s).sum())), 100 * (below + eq) / W, pr, ns["z"], ns["T"], float(ns["stanine"]), float(ns["sten"]), ns["IQ"]])
-        for i in ok:
-            pr, ns = table_[float(x[i])]
-            person["percentile"][i] = pr
-            for k in ("z", "T", "stanine", "sten", "IQ"):
-                person[k][i] = ns[k]
+        mine = np.array(made, dtype=float)[np.searchsorted(scores, v)]
+        for j, k in enumerate(person):
+            person[k][ok] = mine[:, j]
     G = [(c, STRING) for c in gb]
     data = with_columns(T, [(f"{sc}_{k}", NUMBER, v) for k, v in person.items()])
     return {"norms": result(G + [("raw_score", NUMBER), ("n", NUMBER), ("cumulative_pct", NUMBER), ("percentile", NUMBER), ("z", NUMBER), ("T", NUMBER),

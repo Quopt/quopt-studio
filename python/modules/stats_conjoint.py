@@ -30,7 +30,7 @@ import numpy as np
 
 from econ_common import ols
 from qstudio.table import NUMBER, STRING
-from stats_common import column, columns, is_missing, label, numbers, result, table, weights
+from stats_common import column, columns, label, labels, numbers, per_value, result, table, weights
 
 
 def cluster_cov(Xw, e, inv, g):
@@ -53,20 +53,20 @@ def combine(params, ctx, inputs=None):
     wc = params.get("weight")
     w = weights(T, wc) if wc else np.ones(T.num_rows)
     refs = params.get("reference") or {}
-    resp = [label(v) for v in T[rc].tolist()]
-    keep = ~np.isnan(y) & np.array([not is_missing(v) for v in T[rc].tolist()])
+    resp = np.array(labels(T, rc), dtype=object)
+    keep = ~np.isnan(y) & np.not_equal(resp, None)
     vals = {}
     for a in atts:
-        v = [None if is_missing(x) else label(x) for x in T[a].tolist()]
-        keep &= np.array([x is not None for x in v])
-        vals[a] = v
+        vals[a] = np.array(labels(T, a), dtype=object)
+        keep &= np.not_equal(vals[a], None)
     idx = np.where(keep)[0]
     yk, wk = y[idx], w[idx]
-    _, g = np.unique([resp[i] for i in idx], return_inverse=True)
+    _, g = np.unique(resp[idx].tolist(), return_inverse=True)
     q = stats.norm.ppf(0.975)
     cols_, names, levels = [np.ones(len(idx))], ["(constant)"], {}
     for a in atts:
-        lv = sorted({vals[a][i] for i in idx})
+        vals[a] = vals[a][idx]  # from here only the rows used
+        lv = sorted(set(vals[a].tolist()))
         if len(lv) < 2:
             raise ValueError(f"attributes: '{a}' has only one level")
         ref = label(refs[a]) if a in refs else lv[0]
@@ -75,7 +75,7 @@ def combine(params, ctx, inputs=None):
         levels[a] = (ref, lv)
         for l in lv:
             if l != ref:
-                cols_.append(np.array([1.0 if vals[a][i] == l else 0.0 for i in idx]))
+                cols_.append((vals[a] == l).astype(float))
                 names.append((a, l))
     X = np.column_stack(cols_)
     b, e, inv, Xw = ols(X, yk, wk)
@@ -98,7 +98,7 @@ def combine(params, ctx, inputs=None):
         gg = g[sel_idx]
         for a in atts:
             for l in levels[a][1]:
-                m = np.array([vals[a][idx[k]] == l for k in sel_idx])
+                m = vals[a][sel_idx] == l
                 if not m.any():
                     continue
                 yy, ww, gm = yk[sel_idx][m], wk[sel_idx][m], gg[m]
@@ -119,12 +119,12 @@ def combine(params, ctx, inputs=None):
     grp = params.get("subgroup")
     if grp:
         column(T, grp, "subgroup")
-        gv = [label(T[grp][i]) for i in idx]
+        gv = np.array(per_value(label, T[grp][idx]), dtype=object)
         levels_g = sorted(set(gv))
         if len(levels_g) != 2:
             raise ValueError(f"subgroup: '{grp}' must have exactly two values to compare; it has {len(levels_g)}")
-        A = mm(np.array([k for k in allk if gv[k] == levels_g[0]]))
-        Bm = mm(np.array([k for k in allk if gv[k] == levels_g[1]]))
+        A = mm(np.flatnonzero(gv == levels_g[0]))
+        Bm = mm(np.flatnonzero(gv == levels_g[1]))
         bkey = {(r[0], r[1]): r for r in Bm}
         for r in A:
             o = bkey.get((r[0], r[1]))
@@ -138,7 +138,7 @@ def combine(params, ctx, inputs=None):
     tcol = params.get("task")
     if tcol:
         column(T, tcol, "task")
-        tasks = len({(resp[i], label(T[tcol][i])) for i in idx})
+        tasks = len(set(zip(resp[idx].tolist(), per_value(label, T[tcol][idx]))))
     if hasattr(ctx, "note"):
         ctx.note(respondents=G, profiles=len(idx))
     out = {

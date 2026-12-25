@@ -81,19 +81,21 @@ def combine(params, ctx, inputs=None):
     if n * m > 20_000_000:
         raise ValueError(f"{n:,} × {m:,} distances is too many; filter the points or the facilities first")
     near_d = np.full(n, np.nan)
-    near_l = [None] * n
+    near_l = np.full(n, None, dtype=object)
     cnt = np.zeros(n)
     radius = float(params.get("radius", 1.0))
-    for i in range(n):
-        if np.isnan(A[0][i]) or np.isnan(A[1][i]):
+    known = np.flatnonzero(~(np.isnan(A[0]) | np.isnan(A[1])))
+    block = max(1, 1_000_000 // max(m, 1))  # points x facilities per block
+    for b in range(0, len(known), block):
+        i = known[b:b + block]
+        d = dist(method, tuple(None if v is None else v[i, None] for v in A), Bc)
+        some = ~np.isnan(d).all(axis=1)
+        i, d = i[some], d[some]
+        if not len(i):
             continue
-        a = (A[0][i], A[1][i], None if A[2] is None else A[2][i], None if A[3] is None else A[3][i])
-        d = dist(method, a, Bc)
-        if np.all(np.isnan(d)):
-            continue
-        j = int(np.nanargmin(d))
-        near_d[i], near_l[i] = float(d[j]), labels[j]
-        cnt[i] = float(np.sum(d <= radius))
+        j = np.where(np.isnan(d), np.inf, d).argmin(axis=1)
+        near_d[i], near_l[i] = d[np.arange(len(i)), j], np.array(labels, dtype=object)[j]
+        cnt[i] = np.sum(d <= radius, axis=1)
     new = [("nearest", STRING, near_l), ("nearest_km", NUMBER, near_d)] if mode == "nearest" else [(f"within_{radius:g}_km", NUMBER, cnt)]
     if mode not in ("nearest", "within"):
         raise ValueError("mode must be pairs, nearest or within")

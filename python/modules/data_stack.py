@@ -28,20 +28,17 @@ import math
 import numpy as np
 
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from stats_common import per_value
 
 INPUTS = ("data", "data2", "data3", "data4", "data5")
 
 
-def _as_text(a):
-    out = []
-    for v in a.tolist():
-        if v is None or (isinstance(v, float) and math.isnan(v)):
-            out.append(None)
-        elif isinstance(v, float):
-            out.append(str(int(v)) if v.is_integer() and abs(v) < 2**53 else repr(v))
-        else:
-            out.append(str(v))
-    return np.array(out, dtype=object)
+def _text(v):
+    if v is None or (isinstance(v, float) and math.isnan(v)):
+        return None
+    if isinstance(v, float):
+        return str(int(v)) if v.is_integer() and abs(v) < 2**53 else repr(v)
+    return str(v)
 
 
 def combine(params, ctx, inputs=None):
@@ -76,7 +73,7 @@ def combine(params, ctx, inputs=None):
             if c not in a:
                 parts.append(np.full(t.num_rows, np.nan) if typ == NUMBER else np.array([None] * t.num_rows, dtype=object))
             else:
-                parts.append(a[c][1] if a[c][0] == typ else _as_text(a[c][1]))
+                parts.append(a[c][1] if a[c][0] == typ else np.array(per_value(_text, a[c][1]), dtype=object))
         fields.append(Field(c, typ))
         data[c] = np.concatenate(parts) if parts else np.array([])
     src = (params.get("source_column") or "").strip()
@@ -84,5 +81,5 @@ def combine(params, ctx, inputs=None):
         if src in cols:
             raise ValueError(f"source_column '{src}' is a column already; choose another name")
         fields.append(Field(src, STRING))
-        data[src] = np.array([str(labels[i]) for i, t in enumerate(tables) for _ in range(t.num_rows)], dtype=object)
+        data[src] = np.repeat(np.array([str(l) for l in labels[:len(tables)]], dtype=object), [t.num_rows for t in tables])
     return {"data": Batch(Schema(fields), data)}

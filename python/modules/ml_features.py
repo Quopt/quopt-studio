@@ -24,7 +24,7 @@ import itertools
 import numpy as np
 
 from qstudio.table import NUMBER
-from stats_common import column, columns, is_missing, label, numbers, table, with_columns
+from stats_common import column, columns, labels, numbers, per_value, table, with_columns
 
 TRANSFORMS = ("one_hot", "standardise", "min_max", "log", "log1p", "square_root", "rank")
 
@@ -41,16 +41,16 @@ def combine(params, ctx, inputs=None):
     fit = np.ones(T.num_rows, dtype=bool)
     if sc:
         column(T, sc, "split column")
-        fit = np.array([str(v).strip().lower() != "test" for v in T[sc].tolist()])
+        fit = np.array(per_value(lambda v: str(v).strip().lower() != "test", T[sc]))
     new, drop = [], []
     for c in cols:
         if tr == "one_hot":
-            vals = [None if is_missing(v) else label(v) for v in T[c].tolist()]
-            levels = sorted({v for v, f in zip(vals, fit) if v is not None and f})
+            vals = np.array(labels(T, c), dtype=object)
+            levels = sorted(set(vals[fit].tolist()) - {None})
             if len(levels) > 100:
                 raise ValueError(f"columns: '{c}' has {len(levels)} values; one-hot would add too many columns")
             for lv in levels[1:] if params.get("drop_first") else levels:
-                new.append((f"{c}={lv}", NUMBER, np.array([np.nan if v is None else float(v == lv) for v in vals])))
+                new.append((f"{c}={lv}", NUMBER, np.where(np.equal(vals, None), np.nan, vals == lv)))
             drop.append(c)
             continue
         column(T, c, "columns", numeric=True)

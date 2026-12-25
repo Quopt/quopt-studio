@@ -35,6 +35,7 @@ their matches in right order, then (right, full) the unmatched right rows.
 import numpy as np
 
 from qstudio.table import NUMBER, Batch, Field, Schema
+from stats_common import coded
 
 HOWS = ("inner", "left", "right", "full", "semi", "anti", "cross")
 MAX_CROSS_ROWS = 5_000_000
@@ -52,19 +53,29 @@ def _keys(params):
     return lo, ro
 
 
-def _key_tuples(batch, cols):
-    arrays = [batch[c] for c in cols]
-    out = []
-    for i in range(batch.num_rows):
-        k = []
-        for a in arrays:
-            v = a[i]
-            if v is None or (isinstance(v, float) and np.isnan(v)):
-                k = None
-                break
-            k.append(float(v) if isinstance(v, (float, int, np.floating, np.integer)) else v)
-        out.append(None if k is None else tuple(k))
-    return out
+def _comparable(v):
+    if v is None or (isinstance(v, float) and np.isnan(v)):
+        return None
+    return float(v) if isinstance(v, (float, int, np.floating, np.integer)) else v
+
+
+def _key_codes(L, R, lk, rk):
+    """A whole number per row of L and of R: equal keys get equal numbers, -1 when a key value is missing."""
+    n = L.num_rows
+    code, missing = np.zeros(n + R.num_rows, dtype=np.int64), np.zeros(n + R.num_rows, dtype=bool)
+    for a, b in zip(lk, rk):
+        if L[a].dtype == object or R[b].dtype == object:
+            vals = L[a].tolist() + R[b].tolist()
+            if not set(map(type, vals)) <= {str, type(None)}:
+                vals = [_comparable(v) for v in vals]
+        else:
+            vals = np.concatenate([L[a], R[b]]).astype(float)
+        different, k = coded(vals)
+        if None in different:
+            missing |= k == different.index(None)
+        code = coded(code * len(different) + k)[1].astype(np.int64)
+    code[missing] = -1
+    return code[:n], code[n:]
 
 
 def _take(a, idx, typ):
@@ -110,35 +121,25 @@ def combine(params, ctx, inputs=None):
         if L.schema[a].type != R.schema[b].type:
             raise ValueError(f"key '{a}' is a {L.schema[a].type} on the left and '{b}' a {R.schema[b].type} on the right")
 
-    index = {}
-    for j, k in enumerate(_key_tuples(R, rk)):
-        if k is not None:
-            index.setdefault(k, []).append(j)
-    li, ri = [], []
-    matched_right = np.zeros(R.num_rows, dtype=bool)
-    for i, k in enumerate(_key_tuples(L, lk)):
-        hits = index.get(k) if k is not None else None
-        if how == "semi":
-            if hits:
-                li.append(i)
-            continue
-        if how == "anti":
-            if not hits:
-                li.append(i)
-            continue
-        if hits:
-            li.extend([i] * len(hits))
-            ri.extend(hits)
-            matched_right[hits] = True
-        elif how in ("left", "full"):
-            li.append(i)
-            ri.append(-1)
+    lc, rc = _key_codes(L, R, lk, rk)
+    by_key = np.argsort(rc, kind="stable")  # the right rows, equal keys together and in their order
+    first = np.searchsorted(rc[by_key], lc, side="left")
+    hits = np.where(lc < 0, 0, np.searchsorted(rc[by_key], lc, side="right") - first)  # matches per left row
     if how in ("semi", "anti"):
-        return {"data": Batch(L.schema, {n: L[n][np.asarray(li, dtype=np.int64)] for n in L.schema.names})}
+        li = np.flatnonzero(hits > 0 if how == "semi" else hits == 0)
+        return {"data": Batch(L.schema, {n: L[n][li] for n in L.schema.names})}
+    rows = np.maximum(hits, 1) if how in ("left", "full") else hits  # rows each left row gives
+    li = np.repeat(np.arange(L.num_rows), rows)
+    nth = np.arange(len(li)) - np.repeat(np.cumsum(rows) - rows, rows)
+    ri = np.full(len(li), -1, dtype=np.int64)
+    found = hits[li] > 0
+    ri[found] = by_key[(first[li] + nth)[found]]
     if how in ("right", "full"):
-        rest = np.nonzero(~matched_right)[0]
-        li.extend([-1] * len(rest))
-        ri.extend(rest.tolist())
+        matched = np.zeros(R.num_rows, dtype=bool)
+        matched[ri[found]] = True
+        rest = np.flatnonzero(~matched)
+        li = np.concatenate([li, np.full(len(rest), -1)])
+        ri = np.concatenate([ri, rest])
     return {"data": _assemble(L, R, li, ri, lk, rk, suffix)}
 
 

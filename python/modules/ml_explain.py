@@ -23,7 +23,7 @@ the class of interest).
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import is_missing, label, numbers, result, table
+from stats_common import label, labels, numbers, result, table
 from ml_common import encode, load, predict, score
 
 
@@ -48,8 +48,7 @@ def combine(params, ctx, inputs=None):
     if tg in T.schema:
         if cls:
             idx = {c: i for i, c in enumerate(meta["classes"])}
-            yv = [None if is_missing(v) else label(v) for v in T[tg].tolist()]
-            y = np.array([np.nan if v is None or v not in idx else idx[v] for v in yv])[rows]
+            y = np.array([np.nan if v is None or v not in idx else idx[v] for v in labels(T, tg)])[rows]
         else:
             y = numbers(T, tg)[rows]
     else:

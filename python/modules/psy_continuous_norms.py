@@ -157,8 +157,8 @@ def combine(params, ctx, inputs=None):
             Lv, mono, note = invert(rv, Av)
             norm_rows.append([float(ag), float(rv), float(mean0 + sd0 * Lv), float(norm.cdf(Lv) * 100), note])
     person = np.full(T.num_rows, np.nan)
-    for i_, rv, Av in zip(idx, r, A):
-        person[i_] = mean0 + sd0 * invert(rv, Av)[0]
+    pairs, which = np.unique(np.column_stack([A, r]), axis=0, return_inverse=True)  # persons of one age and score get one norm
+    person[idx] = np.array([mean0 + sd0 * invert(rv, Av)[0] for Av, rv in pairs])[which.reshape(-1)]
     curves = []
     for ag in ages:
         Av = (float(ag) - a0) / (a1 - a0) * 2 - 1 if a1 > a0 else 0.0

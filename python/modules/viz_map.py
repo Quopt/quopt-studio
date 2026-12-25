@@ -57,12 +57,9 @@ def jenks(v, k):
     cost[0, 0] = 0
     for m in range(1, k + 1):
         for j in range(m, n + 1):
-            best, arg = np.inf, m - 1
-            for i in range(m - 1, j):
-                c = cost[m - 1, i] + ssd(i, j)
-                if c < best:
-                    best, arg = c, i
-            cost[m, j], back[m, j] = best, arg
+            c = cost[m - 1, m - 1:j] + ssd(np.arange(m - 1, j), j)
+            i = int(c.argmin())  # the first of the lowest
+            cost[m, j], back[m, j] = c[i], m - 1 + i
     cuts, j = [], n
     for m in range(k, 0, -1):
         cuts.append(v[j - 1])
