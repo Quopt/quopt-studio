@@ -78,6 +78,9 @@ export const AGENT_INTENTS = [
   { id: "connect_step", changes: true, kind: "tool", description: "Connect an input of a step to an output of another step (rewire); output is step.output, such as source.data", params: { step: S, input: S, output: S, pipeline: PIPE }, required: ["step", "input", "output"] },
   { id: "rename_step", changes: true, kind: "tool", description: "Change the name of a step, as the pipeline shows it (title), or its technical id (id: only when asked for; everything that uses the step follows); not the title inside a chart, that is set_params", params: { step: S, id: S, title: S, pipeline: PIPE }, required: ["step"] },
   { id: "build_pipeline", changes: true, kind: "tool", description: "Several step changes at once, all or nothing, undone as one: a list of {op: add|remove|move|connect|rename|set_params, ...the op's parameters}", params: { ops: { type: "array", items: O }, pipeline: PIPE }, required: ["ops"] },
+  { id: "propose_step_settings", kind: "tool", description: "Help choose the settings of a step: from the person's words, or your own params, show a proposal on the step's page; nothing changes yet", params: { step: S, words: S, params: O, pipeline: PIPE }, required: ["step"] },
+  { id: "read_step_proposal", kind: "tool", description: "The proposed settings of a step: what each is now and becomes, and what was not understood", params: { step: S, pipeline: PIPE }, required: [] },
+  { id: "apply_step_proposal", changes: true, kind: "tool", description: "Fill the proposed settings in the step", params: { step: S, pipeline: PIPE }, required: [] },
   { id: "create_variant", changes: true, kind: "tool", description: "Make a variant of a table stored in the model (the base stays as it is); then set_variant_value changes its cells", params: { name: S, of: S, title: S }, required: ["name", "of"] },
   { id: "set_variant_value", changes: true, kind: "tool", description: "Set one value in a variant: the row by its key (such as {name: \"tap_flow\"}) or number, the column and the new value", params: { variant: S, row: { type: ["object", "integer"] }, column: S, value: { type: ["number", "string", "null"] } }, required: ["variant", "row", "column", "value"] },
   { id: "delete_variant", changes: true, kind: "tool", description: "Delete a variant; scenarios that use it no longer do", params: { name: S }, required: ["name"] },
@@ -173,6 +176,7 @@ export const META = {
   list_modules: tool("Pipeline and steps", "L"), explain_step_result: tool("Pipeline and steps", "L"), read_step: tool("Pipeline and steps", "L"),
   debug_code: tool("Pipeline and steps", "R"),
   set_params: tool("Pipeline and steps", "W"),
+  propose_step_settings: tool("Pipeline and steps", "U"), read_step_proposal: tool("Pipeline and steps", "L"), apply_step_proposal: tool("Pipeline and steps", "W"),
   // The tool loop's own tools.
   read_workspace: tool("Model", "L", { sizes: ["XS", "S", "M", "L"] }), search_model: tool("Model", "L"), read_model: tool("Model", "L"),
   list_variables: tool("Model", "L"), read_variable: tool("Model", "L"), read_loops: tool("Model", "L"), read_series: tool("Runs and results", "L"), explain_series: tool("Runs and results", "L"),
@@ -211,7 +215,8 @@ const PART = { story: ["read_story", "edit_story_block", "delete_story_block", "
 const STORED = ["read_stored_data", "check_new_data"]; // only where a table is stored with its source
 // Tools that can only fail otherwise: made for data without a pipeline, for a model with something to calculate, after a calculation.
 const hasData = (m) => Object.keys(m?.data ?? {}).length > 0, hasSteps = (m) => !!m?.pipeline?.steps?.length;
-const NEEDS = { read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), check_numbers: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated, read_calculated: (m, now) => !!now?.calculated };
+const NEEDS = { read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), check_numbers: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated, read_calculated: (m, now) => !!now?.calculated,
+  propose_step_settings: hasSteps, read_step_proposal: (m, now) => !!now?.proposal, apply_step_proposal: (m, now) => !!now?.proposal };
 export const loopFits = (id, model, now = {}) => (!NEEDS[id] || NEEDS[id](model, now)) && (!STORED.includes(id) || Object.values(model?.data ?? {}).some((d) => d?.refresh)) && Object.entries(PART).every(([k, ids]) => !ids.includes(id) || (k === "time" ? !!model?.notebook?.time : Array.isArray(model?.notebook?.[k]) && model.notebook[k].length > 0));
 
 // Whether a size may use an intent in the tool loop.

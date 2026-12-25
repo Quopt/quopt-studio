@@ -34,7 +34,7 @@ for (const it of INTENTS) {
   assert.ok(row.description && row.sizes, `${it.id}: catalogue row`);
 }
 for (const id of Object.keys(META)) assert.ok(INTENTS.some((x) => x.id === id), `META ${id}: no such intent`);
-assert.equal(AGENT_INTENTS.length, 72); // check_numbers + read_calculated + read_question_kind + calculate_once + add_calculation + explain_series + 43 + the eight web search tools + the two switches of data sources + read_data_terms + explain_contribution, explain_prediction, explain_spread + nine build recipe tools (SPEC-006)
+assert.equal(AGENT_INTENTS.length, 75); // the three of Help me choose + check_numbers + read_calculated + read_question_kind + calculate_once + add_calculation + explain_series + 43 + the eight web search tools + the two switches of data sources + read_data_terms + explain_contribution, explain_prediction, explain_spread + nine build recipe tools (SPEC-006)
 assert.ok(loopAllows("read_variable", "M") && loopAllows("read_variable", "S") && !loopAllows("read_variable", "XS") && !loopAllows("go_log", "L") && !loopAllows("confirm_relation", "L"));
 assert.deepEqual(LOOP_CONTROLS.map((x) => x.id), ["answer", "ask_user"]);
 

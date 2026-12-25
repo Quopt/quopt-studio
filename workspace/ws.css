@@ -1372,3 +1372,11 @@ body.hide-assistant .cmdbar{border-color:transparent;background:none;box-shadow:
 /* what changes when a stored table is refreshed (ADR-0042) */
 .refdlg .czb{max-height:calc(92vh - 130px);overflow:auto}
 .reffoot{display:flex;gap:8px;justify-content:flex-end;padding:10px 16px;border-top:1px solid var(--line)}
+/* Help me choose, in every step (A46) */
+.helpme{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0}
+.hmrow{display:flex;gap:6px;margin-top:4px}
+.hmrow input{flex:1;min-width:0}
+.helpme p{margin:6px 0}
+.prchanges{width:100%;font-size:12px}
+.prchanges th[scope=row]{text-align:left;font-weight:500}
+.prchanges td{overflow-wrap:anywhere;white-space:normal}

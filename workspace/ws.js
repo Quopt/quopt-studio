@@ -89,6 +89,8 @@ import { PROFILES, sdmxEntry, catalogueUrl, structureUrl, dimensionsOf, definiti
 import { createRecipeUI } from "./recipe-ui.js";
 import { createStoryUI } from "./story-ui.js";
 import { createRefresh } from "./refresh-ui.js";
+import { createProposeUI } from "./propose-ui.js";
+import { readableNames, datasetNames } from "./column-names.js";
 import { refreshFrom } from "./refresh.js";
 
 const WORKSPACE = new URL("../../", import.meta.url);
@@ -4047,6 +4049,36 @@ const recipes = createRecipeUI({
   openAddData: () => HANDLERS.open_add_data({}),
 });
 Object.assign(HANDLERS, recipes.handlers);
+// "Help me choose" in every step (owner, 2026-12-23; ROADMAP A46; propose-ui.js).
+const proposeUI = createProposeUI({
+  S, esc, $, log, toast, undo, previewSoon,
+  wfOf: (kind) => wfOf(kind),
+  defOf: (s) => findDef(S.defs, s.module, s.version),
+  label: (s) => stepLabel(s),
+  isCode: (id) => CODE_MODULES.has(id),
+  choices: (kind, s) => choicesFor(s, colCtx(kind)),
+  peek: (kind, s) => peekColumns(kind, s),
+  names: (kind, s) => {
+    const refs = Object.values(s.inputs ?? {});
+    if (!refs.length) { const d = S.model?.data?.[s.params?.data]; return d ? datasetNames(d, choicesFor(s, colCtx(kind)).columns.map((c) => c.name)) : {}; }
+    return Object.assign({}, ...refs.map((ref) => readableNames(ref, (columnsOfRef(ref, colCtx(kind))?.columns ?? []).map((c) => c.name), colCtx(kind)) ?? {}));
+  },
+  // The texts in a column, for "only North": from the table in the model file, or the first rows of the last run.
+  values: (kind, s) => {
+    const out = {};
+    for (const i of inputsOf(s, colCtx(kind))) {
+      const e = S.model?.data?.[wfOf(kind).steps.find((x) => x.id === i.ref.split(".")[0])?.params?.data]?.embedded, names = e ? e.columns.map((c) => c?.name ?? c) : (i.columns ?? []).map((c) => c.name), rows = (e?.rows ?? i.rows ?? []).slice(0, 5000);
+      names.forEach((n, j) => { if (out[n]) return; const set = new Set(); for (const r of rows) { const v = r[j]; if (typeof v === "string" && v.length < 80) set.add(v); if (set.size > 200) break; } if (set.size && set.size <= 200) out[n] = [...set]; });
+    }
+    return out;
+  },
+  canAsk: () => !!assistant.modelId && usesTools(S.size) && !S.asking, // never loads a language model for this
+  aiJson: (msgs, schema) => assistant.json(msgs, schema, { size: S.size }),
+  setParams: (p) => HANDLERS.set_params(p),
+  draw: (kind) => { drawGraph(kind); drawInspector(kind); },
+  refuse: () => refuseEdit(),
+});
+Object.assign(HANDLERS, proposeUI.handlers);
 // Web search (owner, 2026-12-20; web-search.js): off until the person turns it on in
 // Settings. Turning it on adds the services' hosts to the data hosts, so the
 // Content-Security-Policy lets the browser reach them after a reload; off removes them.
@@ -4192,7 +4224,7 @@ function loopTools(size) {
   // The web tools are offered on or off (off, they say how to turn it on); web_search only with the installation's engine.
   const custom = !!customUrl(S.site.webSearch, "x");
   const dashboard = [S.model?.pipeline, ...(S.model?.analyses ?? []).map((a) => a.pipeline)].some((w) => w?.steps?.some((s) => s.module === "viz.dashboard")); // without one the dashboard tools can only fail
-  return toolList().filter((t) => loopAllows(t.name, size) && loopFits(t.name, S.model, { calculated: !!S.lastCalc || S.cells.some((x) => x.calc) }) && (dashboard || !["read_dashboard", "set_dashboard_filter", "download_dashboard"].includes(t.name)) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
+  return toolList().filter((t) => loopAllows(t.name, size) && loopFits(t.name, S.model, { calculated: !!S.lastCalc || S.cells.some((x) => x.calc), proposal: proposeUI.open() }) && (dashboard || !["read_dashboard", "set_dashboard_filter", "download_dashboard"].includes(t.name)) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
 }
 // A typed command: run it and say true, or false when the text is no command.
 function runCommand(q) {
@@ -6673,6 +6705,7 @@ function drawInspector(kind) {
     <h4>${wrong.length ? `<span class="errsign">!</span>` : ""}${esc(stepLabel(s))}</h4><div class="small">${esc(def?.title || (S.defs.failed?.some((f) => f.id === s.module) ? `${s.module}: not loaded` : "Unknown module"))}${S.pageFile?.[s.module] ? ` <button class="infobtn" data-explain="${esc(s.module)}" title="What this step does and the theory behind it" aria-label="Explanation of ${esc(def?.title || s.module)}">ⓘ</button>` : ""}</div>
     ${todo.length ? `<div class="todobox small" role="status"><b>Still to choose:</b> ${esc(todo.join(", "))}</div>` : ""}
     ${wrong.length ? `<div class="probbox" role="alert"><b>What is wrong</b><ul>${wrong.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></div>` : ""}
+    ${proposeUI.html(kind, s, def, pre)}
     ${inputPickHTML(kind, wf, s, def)}
     ${SIZED.includes(s.module) ? panel : ""}
     ${fields.length ? `<div class="pform" id="${pre}pform">${stepFormHTML(kind, s, def, fields, pre)}</div>` : `<p class="small muted">${def ? "This step needs no settings." : `${S.defs.failed?.some((f) => f.id === s.module) ? "This step type is not loaded" : "Unknown module"}: edit the parameters as JSON.`}</p>`}
@@ -6701,6 +6734,7 @@ function drawInspector(kind) {
       <span>Sample</span><select id="${pre}show-sample" aria-label="Which rows to show in the runbook"><option value="first">first rows</option><option value="random"${typeof show.sample === "object" ? " selected" : ""}>random, seed ${typeof show.sample === "object" ? show.sample.random : 42}</option></select>
     </div>
     <div class="small muted">Statistics are always shown. This setting changes what is shown, not what is computed.</div></div>`;
+  proposeUI.wire(kind, s, box);
   if (s.module === "viz.chart") wireChartPanel(kind, s, box);
   if (s.module === "out.publish") $b("btn-publish")?.addEventListener("click", () => HANDLERS.download_publication({ step: s.id, pipeline: kind }).catch((e) => log("ERROR", "publish", e.message)));
   if (s.module === "viz.dashboard" && res?.tables) fillDashboard(kind, s, $b("dash")).catch((e) => { const el = $b("dash"); if (el) el.textContent = `The dashboard could not be built: ${e.message}`; });
