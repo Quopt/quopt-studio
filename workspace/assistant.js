@@ -826,7 +826,9 @@ export class Assistant {
     });
     const known = await this.#known([r.text], facts(r.seen), null, urlsIn([...r.seen, question])), text = known.parts[0], hasNumbers = /\d/.test(text);
     const asked = r.asked ? { ...r.asked, question: text, options: r.asked.options.filter((x) => !onlyKnown(x, facts(r.seen)).bad.length) } : null;
-    const unsure = !hasWords(text) || (known.left.length > 0 && !hasNumbers && !r.asked && asksFigure(question));
+    // A sentence with an unknown number was left out: it may have held the answer, and what stays then is another figure
+    // ("How many people come from Leeds?": 9, all rows, while the sentence with 4 was left out; owner, 2026-12-25).
+    const unsure = !hasWords(text) || (known.left.length > 0 && !r.asked && asksFigure(question));
     this.log(known.first.length ? "WARN" : "INFO", `tool loop: ${r.steps.length} tool call(s) (${r.steps.map((x) => x.tool).join(", ") || "none"})${r.warned?.length ? `; told that these numbers are not in the results: ${r.warned.join(", ")}` : ""}${known.said}`);
     return { kind: "agent", before: unsure ? "" : text, after: "", bad: [], hasNumbers, ...(known.left.length ? { left_out: known.left } : {}), ...(unsure ? { unsure } : {}), steps: r.steps, asked, chosen: r.chosen, grammar: r.grammar, changed: !!r.changed, refused: !!r.refused };
   }
