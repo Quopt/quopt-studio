@@ -31,7 +31,7 @@ import math
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, columns, group_index, is_missing, label, numbers, result, stat_table, table, weights
+from stats_common import categories, column, columns, group_index, label, labels, numbers, result, stat_table, table, weights
 
 
 def design_variance(u, strata, clusters):
@@ -53,9 +53,7 @@ def _codes(T, name, n):
     if not name:
         return np.zeros(n, dtype=int)
     column(T, name, name)
-    vals = [label(v) if not is_missing(v) else "" for v in T[name].tolist()]
-    _, inv = np.unique(np.array(vals, dtype=object).astype(str), return_inverse=True)
-    return inv
+    return categories(T, name)[1] + 1  # a missing value is a stratum or cluster of its own
 
 
 def combine(params, ctx, inputs=None):
@@ -84,10 +82,10 @@ def combine(params, ctx, inputs=None):
         raise ValueError("confidence must be between 0.5 and 1, like 0.95")
     tq = float(tdist.ppf(0.5 + conf / 2, df))
     if stat == "share":
-        raw = [None if is_missing(v) else label(v) for v in T[vc].tolist()]
-        ok = np.array([r is not None for r in raw])
-        cats = sorted({r for r in raw if r is not None}, key=lambda s: (len(s), s) if s.lstrip("-").isdigit() else (1e9, s))
-        targets = [(c, np.array([1.0 if r == c else 0.0 for r in raw])) for c in cats]
+        raw = np.array(labels(T, vc), dtype=object)
+        ok = np.not_equal(raw, None)
+        cats = sorted(set(raw[ok].tolist()), key=lambda s: (len(s), s) if s.lstrip("-").isdigit() else (1e9, s))
+        targets = [(c, (raw == c).astype(float)) for c in cats]
     else:
         y = numbers(T, vc)
         ok = np.isfinite(y)

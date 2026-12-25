@@ -1288,6 +1288,8 @@ button.chip{cursor:pointer}button.chip:hover{border-color:var(--accent)}
 .codelines{max-height:260px;overflow:auto;margin:8px 0;padding:6px 0;border:1px solid var(--line);border-radius:6px;list-style:none;counter-reset:cl;position:relative}
 .codelines li{counter-increment:cl;padding:1px 8px 1px 0;white-space:pre;width:max-content;min-width:100%;border-left:3px solid transparent}.codelines li:before{content:counter(cl);display:inline-block;width:32px;margin-right:10px;text-align:right;color:var(--muted)}
 .codelines li.off{opacity:.55}.codelines li.here{background:var(--accent-soft);border-left-color:var(--accent);opacity:1}.codelines li.bad{border-left-color:#c23b3b;background:rgba(194,59,59,.14)}
+.codediff li:before{content:"";display:none}.codediff li{padding-left:8px}.codediff li.added{background:rgba(46,157,91,.18);border-left-color:#2e9d5b}.codediff li.gone{background:rgba(194,59,59,.14);border-left-color:#c23b3b}
+.repairs li{margin:3px 0;overflow-wrap:anywhere}.cell ul.repairs{margin:6px 0 0;padding-left:16px;font-size:12px}
 .walkvars td:last-child{white-space:normal;overflow-wrap:anywhere}.walkvars tr.now td{font-weight:600;background:var(--accent-soft)}
 /* The round and square boxes of a list of columns keep their own size; a long name wraps beside them, a row never shrinks */
 .pfield input[type=radio],.rowcard .rc input[type=radio],.rowcard .rc input[type=checkbox]{width:auto;flex:none}

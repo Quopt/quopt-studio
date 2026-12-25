@@ -24,6 +24,7 @@ assert.equal(w.searchParams.get("origin"), "*");
 const wr = wikiResults({ query: { pages: { 2: { index: 2, title: "B", extract: "Second." }, 1: { index: 1, title: "Standard deviation", extract: "A measure of spread. ".repeat(40), fullurl: "https://en.wikipedia.org/wiki/Standard_deviation" } } } }, "sd");
 assert.equal(wr.results[0].title, "Standard deviation");
 assert.ok(wr.results[0].excerpt.length <= 360, "excerpts stay short");
+assert.ok(wr.results.every((r) => wr.text.includes(r.excerpt)), "the language model reads the text only, so the excerpts stand in it (2026-12-25)");
 assert.match(wr.text, /CC BY-SA 4\.0/);
 assert.equal(customUrl("https://search.example.org/search?format=json&q={q}", "a b"), "https://search.example.org/search?format=json&q=a%20b");
 assert.equal(customUrl("http://insecure.example/{q}", "x"), null, "only https");

@@ -177,11 +177,12 @@ export const META = {
   read_support: tool("App and help", "L"), storage_status: tool("App and help", "L"), find_steps: tool("Pipeline and steps", "L"),
   list_modules: tool("Pipeline and steps", "L"), explain_step_result: tool("Pipeline and steps", "L"), read_step: tool("Pipeline and steps", "L"),
   debug_code: tool("Pipeline and steps", "R"),
+  find_repairs: tool("Pipeline and steps", "L"), apply_repair: tool("Pipeline and steps", "W"), propose_code_repair: tool("Pipeline and steps", "U", { note: "changes nothing: the person uses the proposal in the step pane and then approves the code" }),
   set_params: tool("Pipeline and steps", "W"),
   suggest_next_steps: tool("Pipeline and steps", "L"), add_next_step: tool("Pipeline and steps", "W"),
   propose_step_settings: tool("Pipeline and steps", "U"), read_step_proposal: tool("Pipeline and steps", "L"), apply_step_proposal: tool("Pipeline and steps", "W"),
   // The tool loop's own tools.
-  read_workspace: tool("Model", "L", { sizes: ["XS", "S", "M", "L"] }), search_model: tool("Model", "L"), read_model: tool("Model", "L"),
+  read_workspace: tool("Model", "L"), search_model: tool("Model", "L"), read_model: tool("Model", "L"),
   list_variables: tool("Model", "L"), read_variable: tool("Model", "L"), read_loops: tool("Model", "L"), read_series: tool("Runs and results", "L"), explain_series: tool("Runs and results", "L"),
   read_pipeline: tool("Pipeline and steps", "L"), read_module: tool("Pipeline and steps", "L"), read_result: tool("Runs and results", "L"),
   read_dataset: tool("Data and sources", "L"), read_run: tool("Runs and results", "L"), list_runs: tool("Runs and results", "L"),
@@ -199,7 +200,7 @@ export const META = {
   save_model: tool("Model", "W"), export_notebook: tool("Notebook", "W"), undo: tool("App and help", "W"), redo: tool("App and help", "W"),
   find_recipes: tool("Pipeline and steps", "L"), open_recipe_catalogue: tool("Pipeline and steps", "U"), read_recipe: tool("Pipeline and steps", "L"), read_recipe_state: tool("Pipeline and steps", "L"),
   start_recipe: tool("Pipeline and steps", "U"), use_recipe: tool("Pipeline and steps", "W"), answer_recipe_question: tool("Pipeline and steps", "R"), build_recipe: tool("Pipeline and steps", "W"), rerun_recipe: tool("Pipeline and steps", "U"),
-  search_reference: tool("Web search", "L"), look_up_term: tool("Web search", "L"), check_fact: tool("Web search", "L"), check_paper: tool("Web search", "L"), web_search: tool("Web search", "L"), set_web_search: m("Web search", "U"), set_web_source: m("Web search", "U"), list_web_sources: tool("Web search", "L"),
+  ...Object.fromEntries(["search_reference", "look_up_term", "check_fact", "check_paper", "web_search"].map((id) => [id, tool("Web search", "L", { sizes: ["XS", "S", "M", "L"] })])), set_web_search: m("Web search", "U"), set_web_source: m("Web search", "U"), list_web_sources: tool("Web search", "L"),
 };
 
 // The loop's control steps: not intents (they have no handler), but part of the catalogue.
@@ -219,8 +220,17 @@ const STORED = ["read_stored_data", "check_new_data"]; // only where a table is 
 // Tools that can only fail otherwise: made for data without a pipeline, for a model with something to calculate, after a calculation.
 const hasData = (m) => Object.keys(m?.data ?? {}).length > 0, hasSteps = (m) => !!m?.pipeline?.steps?.length;
 const NEEDS = { read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), check_numbers: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated, read_calculated: (m, now) => !!now?.calculated,
-  suggest_next_steps: hasData, add_next_step: hasData, propose_step_settings: hasSteps, read_step_proposal: (m, now) => !!now?.proposal, apply_step_proposal: (m, now) => !!now?.proposal };
+  suggest_next_steps: hasData, add_next_step: hasData, propose_step_settings: hasSteps, read_step_proposal: (m, now) => !!now?.proposal, apply_step_proposal: (m, now) => !!now?.proposal,
+  find_repairs: (m, now) => !!now?.mistakes, apply_repair: (m, now) => !!now?.mistakes, propose_code_repair: (m, now) => !!now?.codeStopped };
 export const loopFits = (id, model, now = {}) => (!NEEDS[id] || NEEDS[id](model, now)) && (!STORED.includes(id) || Object.values(model?.data ?? {}).some((d) => d?.refresh)) && Object.entries(PART).every(([k, ids]) => !ids.includes(id) || (k === "time" ? !!model?.notebook?.time : Array.isArray(model?.notebook?.[k]) && model.notebook[k].length > 0));
+
+// The tools that look something up on the internet: all that a language model with tools: "internet"
+// in config.js may use (owner, 2026-12-25). mustLookUp stands where a tool runs, whatever the list offered.
+export const LOOKUPS = ["search_reference", "look_up_term", "check_fact", "check_paper", "web_search"];
+export const looksUp = (id) => LOOKUPS.includes(id);
+export function mustLookUp(id) {
+  if (!looksUp(id)) throw new Error(`${id} was not run: this language model may only look things up on the internet`);
+}
 
 // Whether a size may use an intent in the tool loop.
 export function loopAllows(id, size) {

@@ -26,6 +26,7 @@ import math
 import numpy as np
 
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from stats_common import per_value
 
 
 def init(params, schema):
@@ -74,9 +75,11 @@ def apply(state, batch):
         vals = np.column_stack([batch[c] for c in state["cols"]]).reshape(-1) if n else np.array([], dtype=float)
         miss = np.isnan(vals)
     else:
-        per = [[_text(v, state["in"][c].type) for v in batch[c].tolist()] for c in state["cols"]]
-        vals = np.array([per[j][i] for i in range(n) for j in range(k)], dtype=object)
-        miss = np.array([v is None for v in vals], dtype=bool)
+        vals = np.empty((n, k), dtype=object)
+        for j, c in enumerate(state["cols"]):
+            vals[:, j] = batch[c] if state["in"][c].type == STRING else per_value(lambda v: _text(v, NUMBER), batch[c])
+        vals = vals.reshape(-1)
+        miss = np.equal(vals, None)
     cols = {c: batch[c][idx] for c in state["keep"]}
     cols[state["kn"]] = keys
     cols[state["vn"]] = vals

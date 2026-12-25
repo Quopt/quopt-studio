@@ -37,7 +37,7 @@ itself in blocks of baskets, so memory stays small.
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, is_missing, label, result, table
+from stats_common import coded, column, labels, result, table
 
 BLOCK = 20_000  # baskets per matrix block
 
@@ -57,15 +57,13 @@ def combine(params, ctx, inputs=None):
         raise ValueError("min_confidence: between 0 and 1")
     if not 2 <= top <= 2000:
         raise ValueError("max_items: between 2 and 2000")
-    baskets, items, pairs = {}, {}, set()
-    for b, i in zip(T[bc].tolist(), T[ic].tolist()):
-        if is_missing(b) or is_missing(i):
-            continue
-        pairs.add((baskets.setdefault(label(b), len(baskets)), items.setdefault(label(i), len(items))))
-    n = len(baskets)
-    if not pairs:
+    bl, il = np.array(labels(T, bc), dtype=object), np.array(labels(T, ic), dtype=object)
+    filled = np.not_equal(bl, None) & np.not_equal(il, None)
+    if not filled.any():
         raise ValueError("no rows with both a basket and an item")
-    P = np.array(sorted(pairs), dtype=np.int64)
+    (baskets, b), (items, i) = coded(bl[filled]), coded(il[filled])
+    n, items = len(baskets), {v: k for k, v in enumerate(items)}
+    P = np.column_stack(np.divmod(np.unique(b.astype(np.int64) * len(items) + i), len(items)))  # every pair once
     count = np.bincount(P[:, 1], minlength=len(items))
     names = np.array(list(items), dtype=object)
     order = np.array(sorted(range(len(items)), key=lambda k: (-count[k], names[k])))

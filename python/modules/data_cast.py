@@ -32,6 +32,7 @@ from datetime import datetime
 import numpy as np
 
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from stats_common import per_value
 
 TO = ("number", "text", "date")
 
@@ -93,25 +94,35 @@ def _to_date(v, fmt):
             continue
     raise ValueError(f"does not match {fmt or 'ISO 8601 (2024-01-31) or yyyymmdd'}")
 
+def _convert(state, v):
+    if v is None or (isinstance(v, float) and math.isnan(v)):
+        return None
+    try:
+        if state["to"] == "number":
+            return _to_number(v, state["dec"])
+        return _to_text(v) if state["to"] == "text" else _to_date(v, state["fmt"])
+    except (ValueError, OverflowError) as e:
+        if state["fail"] == "error":
+            raise _Failed(v, e) from None
+        return None
+
+
+class _Failed(Exception):
+    """The first value that cannot be converted, and why."""
+
+
 def apply(state, batch):
     cols = {n: batch[n] for n in batch.schema.names}
     for c in state["cols"]:
-        out = []
-        for i, v in enumerate(batch[c].tolist()):
-            if v is None or (isinstance(v, float) and math.isnan(v)):
-                out.append(None)
-                continue
-            try:
-                if state["to"] == "number":
-                    out.append(_to_number(v, state["dec"]))
-                elif state["to"] == "text":
-                    out.append(_to_text(v))
-                else:
-                    out.append(_to_date(v, state["fmt"]))
-            except (ValueError, OverflowError) as e:
-                if state["fail"] == "error":
-                    raise ValueError(f"'{c}', row {state['seen'] + i + 1}: '{v}' cannot become a {state['to']} ({e}). Set on_failure to missing to make such values missing") from None
-                out.append(None)
-        cols[c] = np.array([math.nan if x is None else x for x in out], dtype=float) if state["to"] == "number" else np.array(out, dtype=object)
+        if state["to"] == "number" and batch[c].dtype == float:
+            cols[c] = batch[c].copy()
+            continue
+        try:
+            out = per_value(lambda v: _convert(state, v), batch[c])
+        except _Failed as f:
+            v, e = f.args
+            i = batch[c].tolist().index(v)
+            raise ValueError(f"'{c}', row {state['seen'] + i + 1}: '{v}' cannot become a {state['to']} ({e}). Set on_failure to missing to make such values missing") from None
+        cols[c] = np.array(out, dtype=float if state["to"] == "number" else object)
     state["seen"] += batch.num_rows
     return Batch(state["schema"], cols)

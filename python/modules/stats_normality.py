@@ -22,7 +22,7 @@ positions, (i - 3/8) / (n + 1/4).
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, columns, is_missing, label, numbers, result, table
+from stats_common import categories, column, columns, numbers, result, table
 
 
 def _moments(x):
@@ -47,8 +47,8 @@ def combine(params, ctx, inputs=None):
     g = params.get("group") or ""
     if g:
         column(T, g, "group")
-        gl = [None if is_missing(a) else label(a) for a in T[g].tolist()]
-        groups = [(lv, np.array([a == lv for a in gl])) for lv in sorted({a for a in gl if a is not None})]
+        levels, codes = categories(T, g)
+        groups = [(lv, codes == i) for i, lv in enumerate(levels)]
     else:
         groups = [("", np.ones(T.num_rows, dtype=bool))]
     rows, qq = [], []

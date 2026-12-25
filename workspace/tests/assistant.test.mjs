@@ -22,7 +22,7 @@ const store = {};
 globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
 globalThis.addEventListener = () => {};
 
-const { modelForSize, usesTools, promptDatasets, toModelPipeline, route, answerFormat, explainTables, Assistant, whyTarget, whyYear, whyPipeline, whyMessages, WHY_RE, resolveVariable, toolSchema, toolMessages, glossary, sentenceCount } = await import("../assistant.js");
+const { modelForSize, usesTools, onlyLooksUp, promptDatasets, toModelPipeline, route, answerFormat, explainTables, Assistant, whyTarget, whyYear, whyPipeline, whyMessages, WHY_RE, resolveVariable, toolSchema, toolMessages, glossary, sentenceCount } = await import("../assistant.js");
 const { canonicalLoop } = await import("../loops.js");
 const { modelDatasets } = await import("../model-file.js");
 
@@ -38,6 +38,7 @@ assert.equal(modelForSize("S").model.id, "gemma-4-E4B-it-litert-lm");
 assert.equal(modelForSize("M").model.id, "Qwen3-8B-q4f16_1-MLC");
 // Looking things up and choosing recipes goes with the model.
 assert.deepEqual(["XS", "S", "M", "L"].map((z) => usesTools(z)), [false, true, true, true]);
+assert.deepEqual(["XS", "S", "M", "L"].map((z) => onlyLooksUp(z)), [true, false, false, false]);
 // Only M needs a GPU with 16-bit floats.
 assert.deepEqual(["XS", "S", "M", "L"].map((z) => !!modelForSize(z).model.needsF16), [false, false, true, false]);
 assert.equal(modelForSize("L").model.id, "gemma-4-12B-it-litert-lm");

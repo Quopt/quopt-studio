@@ -122,6 +122,7 @@ def one_run(states, counts, rules, params, rng):
         if empty is not None:
             raise ValueError("the state 'empty' is for grids only")
         nbr = ring_network(n, int(params.get("neighbours", 4)), float(params.get("rewire", 0.1)), rng)
+        ends, owner = np.concatenate(nbr), np.repeat(np.arange(n), [len(nb) for nb in nbr])  # every tie: the neighbour and whose it is
     elif space == "well_mixed":
         if empty is not None:
             raise ValueError("the state 'empty' is for grids only")
@@ -145,7 +146,7 @@ def one_run(states, counts, rules, params, rng):
         if space == "grid":
             return (state[nbr] == target).sum(axis=1)
         if space == "network":
-            return np.array([(state[nb] == target).sum() for nb in nbr])
+            return np.bincount(owner[state[ends] == target], minlength=n)
         share = np.mean(state == target)
         return rng.binomial(contacts, share, size=n)
 

@@ -131,15 +131,13 @@ def combine(params, ctx, inputs=None):
     z = (-gam[None, :] + lam[la][None, :] * eta[:, ta] - lam[lb][None, :] * eta[:, tb]) / SQ2
     p_ = np.clip(ndtr(z), 1e-12, 1 - 1e-12)
     wgt = (np.exp(-z ** 2) / (2 * math.pi)) / (p_ * (1 - p_)) / 2 * obs
-    se = np.zeros((N, D))
-    for n_ in range(N):
-        H = Pinv.copy()
-        for l in range(P):
-            gvec = np.zeros(D)
-            gvec[ta[l]] += lam[la[l]]
-            gvec[tb[l]] -= lam[lb[l]]
-            H += wgt[n_, l] * np.outer(gvec, gvec)
-        se[n_] = np.sqrt(np.diag(np.linalg.inv(H)))
+    H = np.tile(Pinv, (N, 1, 1))
+    for l in range(P):
+        gvec = np.zeros(D)
+        gvec[ta[l]] += lam[la[l]]
+        gvec[tb[l]] -= lam[lb[l]]
+        H += wgt[:, l, None, None] * np.outer(gvec, gvec)
+    se = np.sqrt(np.diagonal(np.linalg.inv(H), axis1=1, axis2=2))
     pid = params.get("id")
     ids = [label(x) for x in A[pid].tolist()] if pid else [str(i + 1) for i in range(N)]
     score_rows = [[ids[n_], traits[d], float(eta[n_, d]), float(se[n_, d]), float(ips[n_, d])] for n_ in range(N) for d in range(D)]

@@ -24,7 +24,9 @@ import { TOPICS, topicOf, helpTopicFor, helpText, helpPlain, licenceName } from 
 import { NOTICES } from "./notices.js";
 import { INTENTS, byId, pattern, matchCommand, recognise, SLASH_INTENTS, toolList, LANGUAGES, findModule, needsConfirmation } from "./intents.js";
 import { rx, PACKS, words, language, fixedAnswer } from "../locales/index.js";
-import { META, loopAllows, loopFits } from "./tool-meta.js";
+import { META, loopAllows, loopFits, looksUp, mustLookUp } from "./tool-meta.js";
+import { webQuestion } from "./web-question.js";
+import { formulaWarnings, powerWarnings, signedPowers } from "./power-sign.js";
 import { stepHints, textHints, nameHints, settingsText, unknownSettings, asksChange as changeAsked, asksChoices } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
@@ -73,7 +75,7 @@ import { DATA_SOURCES, dataSource, findDataSource, sourceOfUrl, offText } from "
 import { versionRequest, isOld, within, CHECK_MS, REFRESH_MS, SEEN_MS } from "./source-version.js";
 import { httpDatasetResolver, sha256Hex } from "../compute/fingerprint.js";
 import { planCopy, copyBranch, countryOf } from "./branch.js";
-import { Assistant, promptDatasets, route as routeQuestion, TIER, modelForSize, usesTools, WHY_RE, whyTarget, whyYear, whyPipeline, whySolver } from "./assistant.js";
+import { Assistant, promptDatasets, route as routeQuestion, TIER, modelForSize, usesTools, onlyLooksUp, WHY_RE, whyTarget, whyYear, whyPipeline, whySolver } from "./assistant.js";
 import { canonicalLoop } from "./loops.js";
 import { describeModel } from "./sd.js";
 import { rowGrid, localReader } from "./rows.js";
@@ -93,6 +95,7 @@ import { createProposeUI } from "./propose-ui.js";
 import { createNextUI } from "./next-ui.js";
 import { readableNames, datasetNames } from "./column-names.js";
 import { refreshFrom } from "./refresh.js";
+import { createRepairs } from "./repair-ui.js";
 
 const WORKSPACE = new URL("../../", import.meta.url);
 const $ = (id) => document.getElementById(id);
@@ -432,7 +435,7 @@ function openModelText(text, source, baseDir = "", quiet = false, edited = false
   if (S.keepClaim) S.keepClaim = false;
   else { S.readOnly = false; S.claimReady = tabClaim.claim(source).then((r) => setReadOnly(!r.mine, "open")); }
   S.results = { model: null, analysis: null }; S.stepState = { model: {}, analysis: {} };
-  S.colMem = {}; S.preview = null; S.previewError = null;
+  S.colMem = {}; S.preview = null; S.previewError = null; repairs.reset();
   S.sel = { model: model.pipeline.steps.at(-1)?.id ?? null, analysis: model.analyses[0].pipeline.steps.at(-1)?.id ?? null };
   if (!S.booting) { // reset moment: the notebook starts again from the model's base notebook (owner, 2026-12-17)
     try { localStorage.removeItem(nbKey()); } catch { /* */ }
@@ -1655,6 +1658,20 @@ function agentOn() {
   if (AGENT_PARAM === "0" || !modelHere()) return false;
   return AGENT_PARAM === "1" || usesTools(S.size);
 }
+// The language model may look things up on the internet and nothing else (config.js tools: "internet").
+const lookupOnly = (size) => AGENT_PARAM !== "1" && onlyLooksUp(size);
+const canLookUp = () => agentOn() || (AGENT_PARAM !== "0" && modelHere() && lookupOnly(S.size));
+// A question that asks for the internet (web-question.js). With web search off the app says so at once;
+// when the language model gives nothing, the app does not go on to answer it from the model's tables.
+async function askWeb(c, q, web) {
+  if (!canLookUp()) return false;
+  if (!webOn()) { c.text = fixedAnswer("web_off", q); return true; }
+  if (await askAgent(c, q, web)) return true;
+  // Something was found, but the language model made no answer of it: its sources stand under the text.
+  if (web.sure && S.webSources.length) Object.assign(c, { text: fixedAnswer("web_unread", q), sources: webFound() });
+  else if (web.sure) c.text = fixedAnswer("web_none", q);
+  return web.sure;
+}
 // A question that a build recipe answers: the language model chose it, the app fills it
 // in and runs it (after the person allows it) and answers with its own text and tables.
 // The language model words the result only at a size whose explanations are right for at
@@ -2006,11 +2023,11 @@ async function askOrder(c, q) {
   return false;
 }
 // Ask with the tool loop; false when it gave no answer (the routes below then answer).
-async function askAgent(c, q) {
+async function askAgent(c, q, web = null) {
   cellStatus(c, "The language model is choosing tools…");
   S.webUsed = false; S.webSources = [];
   S.agentQuestion = q; // a tool finds the row the question names when the call leaves it out
-  const size = S.size, change = asksChange(q), before = change ? modelSnap() : ""; // S.size changes when the GPU stops
+  const size = S.size, only = lookupOnly(size), prefer = web && !web.known ? web.tools : null, change = asksChange(q), before = change ? modelSnap() : ""; // S.size changes when the GPU stops
   const hasChanged = () => change && modelSnap() !== before;
   let noBuild = false; // a plain question about the data: say how to have a pipeline made
   let a;
@@ -2021,11 +2038,11 @@ async function askAgent(c, q) {
     const asked = kindOfQuestion(q), plain = asked?.kind === "plain";
     noBuild = plain;
     if (asked) log("INFO", "assistant", `kind of question: ${asked.kind} (${asked.why})`);
-    const fit = plain ? null : await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
+    const fit = plain || only || prefer ? null : await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
     if (fit?.recipe) { clearTries(); await askRecipe(c, q, fit); return true; }
-    const hints = nameHints(q, S.model) ?? textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // the name of a step, a text of the model, or a step to add or change: its settings and columns
-    a = await assistant.agent(q, { size, tools: loopTools(size).filter((t) => !plain || !BUILDS.has(t.name)), card: [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, hasChanged, recent: recentAnswers(),
-      runTool: (id, args) => { if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c }); },
+    const hints = prefer ? { tools: prefer } : only ? null : nameHints(q, S.model) ?? textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // the name of a step, a text of the model, or a step to add or change: its settings and columns
+    a = await assistant.agent(q, { size, tools: loopTools(size).filter((t) => !plain || !BUILDS.has(t.name)), card: prefer ? "The question is about something outside the open model." : [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, asksLookup: !!web, hasChanged, recent: recentAnswers(),
+      runTool: (id, args) => { if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c, only }); },
       onStatus: (x) => cellStatus(c, x),
       onStep: (st) => { log("INFO", "assistant", `tool ${st.tool} ${argLine(st.args)}${st.error ? `: ${st.error}` : ""}`); },
       // the loop's raw JSON is no text for a person: only that the model is at work
@@ -2038,7 +2055,7 @@ async function askAgent(c, q) {
     if (e?.cause === "other_tab") { S.aiElsewhere = true; S.failedAsk = { q, obj: null, cell: c }; renderTabNote(); }
     if (assistant.llm.broken) await assistant.unload().catch(() => {});
     // The GPU failed: once more with the size to use now, when that size uses tools too.
-    if (e?.cause === "gpu_memory" && nextAfter(size, e) && agentOn()) return askAgent(c, q);
+    if (e?.cause === "gpu_memory" && nextAfter(size, e) && (web ? canLookUp() : agentOn())) return askAgent(c, q, web);
     // A request for a change that got nowhere: the routes for questions cannot change it either.
     if (e?.cause !== "other_tab" && change && !hasChanged() && !rx("^(?:{change_lead}\\s+)*{data_verb}\\b").test(q)) { c.text = fixedAnswer("not_changed", q); return true; }
     return false;
@@ -2047,12 +2064,17 @@ async function askAgent(c, q) {
   clearTries();
   // Asked on the internet and nothing came back: the app says so, and the language model does not
   // answer from memory. Results of other tools do count.
-  const web = (a?.steps ?? []).filter((x) => META[x.tool]?.category === "Web search" && META[x.tool].kind === "L" && x.tool !== "list_web_sources");
-  if (web.length && !S.webSources.length && !a.asked && !a.changed && !a.steps.some((x) => !x.error && !web.includes(x))) {
-    const failed = web.findLast((x) => x.error);
+  const looked = (a?.steps ?? []).filter((x) => META[x.tool]?.category === "Web search" && META[x.tool].kind === "L" && x.tool !== "list_web_sources");
+  const failed = looked.findLast((x) => x.error), other = (a?.steps ?? []).some((x) => !x.error && !looked.includes(x));
+  if (looked.length && !S.webSources.length && !a.changed && !other) {
+    if (a.asked && !failed && webOn()) c.lead = fixedAnswer("web_nothing", q); // its question back stands under it
+    else {
     Object.assign(c, { answer: { ...a, before: "", after: "" }, text: fixedAnswer(!webOn() ? "web_off" : failed ? "web_failed" : "web_nothing", q), notes: failed ? [failed.error] : [] });
-    return true;
+      return true;
+    }
   }
+  // It was asked to look on the internet and answers without having looked: nothing from memory.
+  if (web?.sure && !looked.length && !other && !a?.asked) { c.text = fixedAnswer("web_none", q); return true; }
   if (!a?.unsure && !a?.before?.trim()) return false;
   if (change && !a.changed && !a.asked) {
     // The language model said "the title has been changed" while no tool changed anything (size M,
@@ -2734,6 +2756,7 @@ async function ask(q, obj = null) {
   if (obj?.type === "chart" && obj.variable && !WHY_RE.test(q)) noteUse(obj.variable, obj.label);
   // A question about the pipeline or the run without an object is about the pipeline on screen.
   // "Add a step that sorts the regions": a change for the tool loop, although it names a step, rows or columns.
+  const web = obj || changeAsked(q, S.model.pipeline) ? null : webQuestion(q, S.model); // asks for the internet
   const change = !obj && asksChange(q), choices = !obj || ["step", "pipeline"].includes(obj.type) ? choicesAsked(q) : null;
   // Typed as a person would click ✦: "what does this model do?" is about the model;
   // rows, columns or a summary of data the question names are about that dataset.
@@ -2766,6 +2789,7 @@ async function ask(q, obj = null) {
   const helpT = aboutSize ? topicOf("charts") : !obj && !term && !change ? helpTopicFor(q) : null; // "what are the system requirements?": answered from Help (A35)
   try {
     if (obj?.type === "other") { Object.assign(c, appAnswer(obj, q)); return; }
+    if (web?.sure && !web.known && await askWeb(c, q, web)) { c.object = null; return; }
     // "Calculate the standard deviation of the price": the app calculates it once (calc-once.js).
     if (!sparked && !choices && await askWhich(c, q)) return;
     if (!sparked && !choices && !WHY_RE.test(q) && await askCalculation(c, q)) return;
@@ -2892,7 +2916,9 @@ async function ask(q, obj = null) {
     }
     // S, M and L: a free question goes to the tool loop over the whole registry (ADR-0035
     // layer 3); the routes below stay for XS, and when the loop gives nothing.
-    if (!obj && agentOn() && await askAgent(c, q)) return;
+    // XS only looks things up on the internet, when the question asks for it.
+    if (!obj && web && lookupOnly(S.size)) { if (await askWeb(c, q, web)) return; }
+    else if (!obj && agentOn() && await askAgent(c, q, webOn() ? web : null)) return;
     // A chart of a model without a why-analysis (a discrete event model, say):
     // answer from the run, the scenarios and the step results, not from a data source.
     if (obj?.type === "chart") {
@@ -2933,7 +2959,7 @@ async function ask(q, obj = null) {
       return;
     }
     // Tables in the model itself, which this route does not read: say so, not that there are no data.
-    if (!obj && !datasets.length && Object.keys(S.model.data ?? {}).length) { c.text = modelOff() || "The language model gave no usable answer to this question." + (agentOn() ? "" : ` Size ${S.size} cannot search the internet or use other tools; a larger size can.`) + " The model has data but no results yet: ask for an analysis, or choose one with Start your own pipeline on the Model page."; return; }
+    if (!obj && !datasets.length && Object.keys(S.model.data ?? {}).length) { c.text = modelOff() || "The language model gave no usable answer to this question." + (agentOn() ? "" : canLookUp() ? " To look something up on the internet, say so: “search the internet for …”." : ` Size ${S.size} cannot search the internet or use other tools; a larger size can.`) + " The model has data but no results yet: ask for an analysis, or choose one with Start your own pipeline on the Model page."; return; }
     const validate = async (wf) => (await ensurePool()).validate(wf);
     const out = await assistant.ask(about, { size: S.size, datasets, modules: S.defs, validate,
       onStatus: (x) => cellStatus(c, x), onText: (x) => cellStatus(c, `The language model is writing… ${x.length} characters`) });
@@ -3076,7 +3102,8 @@ const HANDLERS = {
     const s = wfOf(pipeline).steps.find((y) => y.id === sd.step);
     s.inputs = { equations: `${x.step}.equations`, constants: `${x.step}.constants`, tables: `${x.step}.tables` };
     afterEdit(pipeline);
-    return { import_step: x.step, model_step: sd.step, settings, next: "Run the pipeline; read_step on the import step shows its report: what was renamed, approximated or not translated." };
+    const signs = [...doc.getElementsByTagNameNS("*", "eqn")].flatMap((e) => signedPowers(e.textContent.replace(/\*\*/g, "^"), "sd"));
+    return { import_step: x.step, model_step: sd.step, settings, ...(signs.length ? { brackets_added: `${signs.length} time(s), so that the meaning stays: XMILE takes a power before the minus, this step the minus first. ${signs.slice(0, 4).map((p) => `${p.text} becomes ${p.after}`).join("; ")}` } : {}), next: "Run the pipeline; read_step on the import step shows its report: what was renamed, approximated, given brackets or not translated." };
   },
   // XMILE export (item 38): an Export SD model step next to a System dynamics step, with its inputs and settings.
   export_xmile_model: ({ step, pipeline = "model", title, filename, time_units } = {}) => {
@@ -3116,7 +3143,7 @@ const HANDLERS = {
     const problems = stepProblems(wfOf(kind), S.defs, S.model)[step.id] ?? [];
     log("INFO", "editor", `Step “${step.id}” (${def.title}) added at the end of the ${kind} pipeline.${problems.length ? " To fix: " + problems.join(" ") : ""}`, step.id);
     announce(`Step ${def.title} added${problems.length ? `; to fix: ${problems.join(" ")}` : ""}.`);
-    return { step: step.id, module: def.id, problems };
+    return { step: step.id, module: def.id, problems, ...withWarnings(kind, step) };
   },
   find_sources_for_question: (p) => findSourcesForQuestion(p),
   find_public_sources: (f = {}) => findSources(f).slice(0, 25).map(({ id, name, maintainer, provider_type, themes, protocol, licence, licence_class, access, coverage, frequency, adapter, flag, used, off }) => ({ id, name, maintainer, provider_type, themes, protocol, licence, licence_class, access, coverage, frequency, guided: !!adapter, ...(flag ? { flag } : {}), ...(used ? { used_in_this_model: true } : {}), ...(off ? { switched_off: true } : {}) })),
@@ -3326,7 +3353,7 @@ const HANDLERS = {
       .map(([k, v]) => ({ name: k, columns: (v.schema ?? []).map((f) => f.name), rows: (v.rows ?? []).slice(0, 20), num_rows: v.num_rows }));
     const sm = S.results[pipeline]?.samples?.[s.id];
     return { id: s.id, module: s.module, version: s.version, title: findDef(S.defs, s.module, s.version)?.title ?? s.module, inputs: s.inputs ?? {}, params: s.params ?? {},
-      problems: stepProblems(wf, S.defs, S.model)[s.id] ?? [], results: tables, ran: !!S.results[pipeline],
+      problems: stepProblems(wf, S.defs, S.model)[s.id] ?? [], ...withWarnings(pipeline, s), results: tables, ran: !!S.results[pipeline],
       // A source or transform that streams keeps no whole table: give the rows the run sampled (first rows, row count).
       ...(sm && !tables.length ? { sample: { columns: sm.columns, rows: (sm.rows ?? []).slice(0, 20), num_rows: sm.num_rows } } : {}) };
   },
@@ -3348,7 +3375,7 @@ const HANDLERS = {
     afterEdit(pipeline);
     const problems = stepProblems(wfOf(pipeline), S.defs, S.model)[s.id] ?? [];
     log("INFO", "editor", `Parameters of “${s.id}” set: ${JSON.stringify(params)}.${problems.length ? " To fix: " + problems.join(" ") : ""}`, s.id);
-    return { step: s.id, params: s.params, problems, ...(params.title != null && s.module.startsWith("viz.") ? { changed: `the title shown in the chart of step ${s.id}, not the name of the step (still “${stepLabel(s)}”)` } : {}) };
+    return { step: s.id, params: s.params, problems, ...withWarnings(pipeline, s), ...(params.title != null && s.module.startsWith("viz.") ? { changed: `the title shown in the chart of step ${s.id}, not the name of the step (still “${stepLabel(s)}”)` } : {}) };
   },
 };
 // ------------------------------------------------------------ the tool loop's tools (owner, 2026-12-20)
@@ -3383,6 +3410,7 @@ async function withUndo(id, fn) {
 const toolKind = (k) => (k === "analysis" ? "analysis" : "model");
 const lc = (s) => String(s ?? "").trim().toLowerCase();
 
+const withWarnings = (kind, s) => { const warnings = warningsOf(kind === "analysis" ? "analysis" : "model", s); return warnings.length ? { warnings } : {}; };
 // The variables of the open model: a System dynamics step's structure (after a
 // run) or its equations and constants (before), else the labels of a model with
 // a why-analysis (World3). [{name, title, kind, units, equation, reads, doc}]
@@ -3540,7 +3568,7 @@ const AGENT_HANDLERS = {
     const sr = seriesOf(v.name);
     const vals = sr ? { start: { [sr.x]: sr.xs[0], value: round(sr.ys[0]) }, end: { [sr.x]: sr.xs.at(-1), value: round(sr.ys.at(-1)) },
       min: round(Math.min(...sr.ys.filter(Number.isFinite))), max: round(Math.max(...sr.ys.filter(Number.isFinite))), ...(year !== null ? { at: valueAt(sr, Number(year)) } : {}) } : null;
-    return { variable: v.name, title: v.title, kind: v.kind || null, units: v.units || null, equation: v.equation || null, reads: v.reads.join(", ") || null, read_by: readers.join(", ") || null, doc: v.doc || null,
+    return { variable: v.name, title: v.title, kind: v.kind || null, units: v.units || null, equation: v.equation || null, ...(powerWarnings(v.equation, "sd").length ? { warning: powerWarnings(v.equation, "sd").join(" ") } : {}), reads: v.reads.join(", ") || null, read_by: readers.join(", ") || null, doc: v.doc || null,
       values: vals ?? (S.results.model ? "not in the run output" : "the model has not run yet: run_model first") };
   },
   read_loops: ({ variable = "", limit = 8 } = {}) => {
@@ -3917,10 +3945,13 @@ const AGENT_HANDLERS = {
     S.dirty = true; remember(); log("INFO", "model", `scenario '${name}' removed`); renderMode(current());
     return { removed: name };
   },
-  search_reference: async ({ query, lang = "en", max = 3 } = {}) => {
+  // Without a language, or with one that gives nothing: the language of the question ("waterkringloop" is on no English page).
+  search_reference: async ({ query, lang, max = 3 } = {}) => {
     if (!webCheck(query)) return WEB_OFF;
     if (!sourceOn("wikipedia")) return sourceOff("wikipedia");
-    const r = wikiResults(await webFetch(wikiUrl({ query, lang, max }), "Wikipedia"), query, lang);
+    const own = S.agentQuestion ? language(S.agentQuestion).id : "en", find = async (l) => wikiResults(await webFetch(wikiUrl({ query, lang: l, max }), "Wikipedia"), query, l);
+    let r = await find(lang || own);
+    if (!r.results.length && lang && lang !== own) r = await find(own);
     return webNote(r, "Wikipedia");
   },
   look_up_term: async ({ term } = {}) => {
@@ -4016,6 +4047,18 @@ const AGENT_HANDLERS = {
 };
 Object.assign(HANDLERS, AGENT_HANDLERS);
 queueMicrotask(() => Object.assign(HANDLERS, storyUI.handlers)); // storyUI is made further down
+// Repair a mistake (A48): the buttons under an error, code proposals and their tools (repair-ui.js).
+const repairs = createRepairs({
+  S, esc, log, toast: (msg, onUndo) => toast(msg, onUndo), announce: (text) => announce(text), refuse: () => refuseEdit(), undo: (kind) => { undo(kind); renderNotebooks(); },
+  wf: (kind) => wfOf(kind), ctx: (kind) => colCtx(kind), isCode: (s) => CODE_MODULES.has(s.module), problems: (kind, id) => problemsOf(kind)[id] ?? [],
+  snapshot: (kind) => snapshot(kind),
+  edited: (kind, id) => { if (kind === "model") S.dirty = true; S.sel[kind] = id; afterEdit(kind); renderNotebooks(); previewSoon(kind, id); },
+  // The step in its pane, where the difference and the approval are.
+  show: (kind, id) => { S.sel[kind] = id; S.tab = kind; const page = kind === "analysis" ? "analysis" : "pipeline"; if (current() !== page) location.hash = `#${page}`; drawGraph(kind); drawInspector(kind); renderNotebooks(); },
+  noModel: () => (S.asking ? "The assistant is busy with a question. Try again when it is done." : modelOff()),
+  aiJson: (msgs, schema) => assistant.json(msgs, schema, { size: S.size }),
+});
+Object.assign(HANDLERS, repairs.handlers);
 // Build recipes, "Start your own pipeline" (owner, 2026-12-21; SPEC-006): the
 // window and the assistant's recipe tools share one session (recipe-ui.js).
 const recipes = createRecipeUI({
@@ -4243,7 +4286,8 @@ function webNote(r, name) {
 }
 // Run a tool of the registry as the language model would: changes keep the
 // tool undo; origin "assistant" asks the person first (ADR-0038 T4).
-async function runIntent(id, params = {}, { origin = "user", cell = null } = {}) {
+async function runIntent(id, params = {}, { origin = "user", cell = null, only = false } = {}) {
+  if (only) mustLookUp(id); // before anything else: whatever the list offered
   if (!HANDLERS[id]) throw new Error(`no tool "${id}"; QuoptStudio.intents() lists them`);
   if (S.readOnly && META[id]?.kind === "W" && !READ_ONLY_OK.has(id)) throw new Error(READ_ONLY_MSG);
   if (needsConfirmation(id, origin) && !(await askPermission(id, params, cell))) throw Object.assign(new Error(`the person did not allow ${id}`), { cause: "refused" });
@@ -4273,7 +4317,7 @@ function loopTools(size) {
   // The web tools are offered on or off (off, they say how to turn it on); web_search only with the installation's engine.
   const custom = !!customUrl(S.site.webSearch, "x");
   const dashboard = [S.model?.pipeline, ...(S.model?.analyses ?? []).map((a) => a.pipeline)].some((w) => w?.steps?.some((s) => s.module === "viz.dashboard")); // without one the dashboard tools can only fail
-  return toolList().filter((t) => loopAllows(t.name, size) && loopFits(t.name, S.model, { calculated: !!S.lastCalc || S.cells.some((x) => x.calc), proposal: proposeUI.open() }) && (dashboard || !["read_dashboard", "set_dashboard_filter", "download_dashboard"].includes(t.name)) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
+  return toolList().filter((t) => (lookupOnly(size) ? looksUp(t.name) : loopAllows(t.name, size)) && loopFits(t.name, S.model, { calculated: !!S.lastCalc || S.cells.some((x) => x.calc), ...repairs.now(), proposal: proposeUI.open() }) && (dashboard || !["read_dashboard", "set_dashboard_filter", "download_dashboard"].includes(t.name)) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
 }
 // A typed command: run it and say true, or false when the text is no command.
 function runCommand(q) {
@@ -5144,6 +5188,13 @@ function dsStatus(d) {
 }
 // Problems per step (broken dataset or input, missing parameter): a red ! with
 // the explanation; a pipeline with problems does not run.
+// A minus before a power without brackets, per formula of a step (power-sign.js): said, never blocking (owner, 2026-12-25).
+function warningsOf(kind, s) {
+  const wf = wfOf(kind), src = s?.module === "sim.system_dynamics" && wf?.steps.find((x) => x.id === String(s.inputs?.equations ?? "").split(".")[0]);
+  const e = src && S.model?.data?.[src.params?.data]?.embedded, at = (n) => e?.columns.findIndex((c) => (typeof c === "string" ? c : c.name) === n);
+  return formulaWarnings(s, findDef(S.defs, s?.module, s?.version), e ? e.rows.map((r) => ({ name: r[at("name")], equation: r[at("equation")] })) : []);
+}
+const formulaBox = (list) => (list.length ? `<div class="warnbox small"><b>⚠ A minus before a power</b><ul>${list.slice(0, 8).map((m) => `<li>${esc(m)}</li>`).join("")}</ul>${list.length > 8 ? `<p>And ${list.length - 8} more.</p>` : ""}<p>The step runs as it is; brackets show what you mean.</p></div>` : "");
 const problemsOf = (kind) => { const wf = wfOf(kind); return wf ? stepProblems(wf, S.defs, S.model) : {}; };
 const errSign = (kind, id, probs = problemsOf(kind)) => (probs[id]?.length ? `<span class="errsign" role="img" aria-label="Problem" title="${esc(probs[id].join("\n"))}">!</span>` : "");
 const modTitle = (s) => findDef(S.defs, s.module, s.version)?.title || s.module;
@@ -5733,6 +5784,7 @@ async function runPipeline(kind, { into = null, auto = false } = {}) {
   if (prep?.later?.length && !reply.errors) cacheLater(prep.later, prep.keep);
   setActive([]);
   const stopped = !!S.runStop?.signal.aborted;
+  if (!stopped) repairs.note(kind, JSON.parse(srcWf), reply);
   S.running = null; S.runStop = null; S.runCompute = false;
   runBusy(false);
   runBar(reply.errors && !stopped ? { text: `Run failed · ${reply.errors[0]}`, pct: 100, error: true } : null);
@@ -6035,7 +6087,7 @@ function renderCells(root, compactView) {
   root.innerHTML = trash + S.cells.slice(0, compactView ? 12 : 40).map((c) => {
     if (c.kind === "ask") return `<div class="cell ask ${compactView ? "compact" : "cellfull"}${c.status ? " pending" : ""}" data-n="${c.n}"><div class="ch"><span class="no">[${c.n}]</span><b>✦ Question</b><span>· ${esc(c.at)}${!compactView && Number.isFinite(c.seconds) ? ` · ${c.seconds.toFixed(1)} s` : ""}</span>${c.status ? "" : `<button class="celldel" data-delcell="${c.n}" title="Delete this cell from the notebook" aria-label="Delete cell ${c.n}">🗑</button>`}</div><div class="cb">${askCellHTML(c, compactView)}${answerLink(c)}</div></div>`;
     const head = `<div class="ch"><span class="no">[${c.n}]</span><b>${c.pipeline === "analysis" ? (c.question ? "Answer" : "Try-out") : "Model"}</b><span>· ${esc(c.at)}${compactView || !Number.isFinite(c.seconds) ? "" : ` · ${c.seconds.toFixed(1)} s${c.from_cache ? " · from cache" : ""}`}</span>${restoreBtn(c)}<button class="celldel" data-delcell="${c.n}" title="Delete this cell from the notebook" aria-label="Delete cell ${c.n}">🗑</button></div>`;
-    if (c.errors) return `<div class="cell compact" data-n="${c.n}">${head}<div class="cb"><ul class="errs">${c.errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div></div>`;
+    if (c.errors) return `<div class="cell compact" data-n="${c.n}">${head}<div class="cb"><ul class="errs">${c.errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>${repairs.cellHTML(c)}</div></div>`;
     // A text cell (a note in a notebook file) and a cell of an unknown shape show what they hold; they never stop the notebook.
     if (c.kind === "text" || !c.tables) return `<div class="cell compact" data-n="${c.n}"><div class="ch"><span class="no">[${c.n}]</span><b>Note</b>${c.at ? `<span>· ${esc(c.at)}</span>` : ""}</div><div class="cb"><p>${esc(storyUI.fill(String(c.text ?? c.title ?? "")))}</p></div></div>`;
     const tables = Object.entries(c.tables);
@@ -6638,6 +6690,7 @@ async function previewStep(kind, id) {
   const reply = await runPart(kind, steps, `preview of ${id}`).catch((e) => ({ errors: [e.message] }));
   S.previewing = null;
   if (text() !== was || S.results[kind]) { paintPreview(kind); return { ok: false, error: "the step changed meanwhile" }; }
+  if (text() === was) repairs.note(kind, wfOf(kind), reply, steps.map((x) => x.id));
   if (reply.errors) S.previewError = { key: `${kind}:${id}`, text: reply.errors[0] };
   else { S.previewError = null; (S.preview ??= {})[kind] = { id, was, reply, text }; }
   if (wfOf(kind)?.steps.some((x) => x.id === id) && S.sel[kind] === id && !$(`i-${kind}`)?.contains(document.activeElement?.closest?.("input:not([type=radio]):not([type=checkbox]),textarea"))) drawInspector(kind);
@@ -6754,6 +6807,8 @@ function drawInspector(kind) {
     <h4>${wrong.length ? `<span class="errsign">!</span>` : ""}${esc(stepLabel(s))}</h4><div class="small">${esc(def?.title || (S.defs.failed?.some((f) => f.id === s.module) ? `${s.module}: not loaded` : "Unknown module"))}${S.pageFile?.[s.module] ? ` <button class="infobtn" data-explain="${esc(s.module)}" title="What this step does and the theory behind it" aria-label="Explanation of ${esc(def?.title || s.module)}">ⓘ</button>` : ""}</div>
     ${todo.length ? `<div class="todobox small" role="status"><b>Still to choose:</b> ${esc(todo.join(", "))}</div>` : ""}
     ${wrong.length ? `<div class="probbox" role="alert"><b>What is wrong</b><ul>${wrong.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></div>` : ""}
+    ${repairs.paneHTML(kind, s)}
+    <div data-formulas role="status">${formulaBox(warningsOf(kind, s))}</div>
     ${proposeUI.html(kind, s, def, pre)}
     ${readsData(s) ? nextUI.html({ kind, step: s.id }, !wf.steps.some((x) => Object.values(x.inputs ?? {}).some((ref) => String(ref).split(".")[0] === s.id))) : ""}
     ${inputPickHTML(kind, wf, s, def)}
@@ -6892,6 +6947,8 @@ function drawInspector(kind) {
     keepResults();
     remember();
     $b("in-params").value = JSON.stringify(s.params ?? {}, null, 2);
+    const signs = box.querySelector("[data-formulas]"), said = formulaBox(warningsOf(kind, s));
+    if (signs && signs.innerHTML !== said) signs.innerHTML = said;
     msg.textContent = "Saved in the model."; msg.className = "small status-good";
     drawGraph(kind);
     renderOverviewFlow(); renderDataBlock();
@@ -8007,7 +8064,8 @@ function editCell(d, r, k, inp) {
   S.model.variants[vn] = setCell(v, d.src, r, cols[k], value);
   S.dirty = true; remember();
   const n = S.model.variants[vn].changes.length;
-  $("var-msg").textContent = `Saved in variant '${vn}' · ${n} change(s).`; $("var-msg").className = "small";
+  const signs = cols[k] === "equation" ? powerWarnings(value, "sd") : [];
+  $("var-msg").textContent = `Saved in variant '${vn}' · ${n} change(s).${signs.length ? ` ⚠ ${signs.join(" ")}` : ""}`; $("var-msg").className = "small";
   const opt = $("var-sel")?.querySelector(`option[value="${CSS.escape(vn)}"]`);
   if (opt) opt.textContent = `${v.title || vn} · ${n} change(s)`;
   inp.parentElement.classList.toggle("chg", value !== was);
@@ -9734,7 +9792,8 @@ const QS_API = window.QuoptStudio = {
   // origin "user" (default: a person's own command or click) runs at once; any
   // other origin (a language model, a file) gets back what would change and
   // runs only with confirmed: true, after the person said yes (ADR-0038).
-  do: async (id, params = {}, { origin = "user", confirmed = false } = {}) => {
+  do: async (id, params = {}, { origin = "user", confirmed = false, size = null } = {}) => {
+    if (size && lookupOnly(size)) mustLookUp(id); // size: as the language model of that size would call it
     if (!HANDLERS[id]) throw new Error(`no intent "${id}" with an action; QuoptStudio.intents() lists them`);
     if (S.pagesBusy) await pagesHere();
     if (needsConfirmation(id, origin) && !confirmed) {

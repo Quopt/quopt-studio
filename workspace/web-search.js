@@ -63,10 +63,12 @@ export function wikiUrl({ query, lang = "en", max = 3 }) {
     prop: "extracts|info", exintro: "1", explaintext: "1", exsentences: "3", exlimit: "max", inprop: "url" }).toString();
   return u.href;
 }
+// What the pages say, in the text: the language model reads only the text of a result, not the list next to it.
+const pagesText = (results) => results.map((r) => `\n- ${r.title}: ${r.excerpt}`).join("");
 export function wikiResults(json, query, lang = "en") {
   const pages = Object.values(json?.query?.pages ?? {}).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
   const results = pages.map((p) => ({ title: p.title, excerpt: clip(p.extract, 360), url: p.fullurl ?? `https://${wikiHost(lang)}/wiki/${encodeURIComponent(String(p.title).replace(/ /g, "_"))}` }));
-  return { text: results.length ? `${results.length} Wikipedia page(s) for “${query}” (text: Wikipedia, CC BY-SA 4.0; name Wikipedia and the page when you use it):` : `No Wikipedia page found for “${query}”.`, results };
+  return { text: results.length ? `${results.length} Wikipedia page(s) for “${query}” (text: Wikipedia, CC BY-SA 4.0; name Wikipedia and the page when you use it):${pagesText(results)}` : `No Wikipedia page found for “${query}”.`, results };
 }
 
 // ---- Eurostat Statistics Explained: definitions
@@ -188,6 +190,6 @@ export function customUrl(template, query) {
 export function customResults(json, query) {
   const list = Array.isArray(json?.results) ? json.results : Array.isArray(json) ? json : [];
   const results = list.slice(0, 6).map((r) => ({ title: clip(r.title, 140), excerpt: clip(r.content ?? r.snippet ?? r.description, 240), date: r.publishedDate ?? r.date ?? "", url: r.url ?? r.link }));
-  return { text: results.length ? `${results.length} web result(s) for “${query}” (cite the source):` : `No web results for “${query}”.`, results };
+  return { text: results.length ? `${results.length} web result(s) for “${query}” (cite the source):${pagesText(results)}` : `No web results for “${query}”.`, results };
 }
 export function hostOf(url) { try { return new URL(url).hostname; } catch { return ""; } }

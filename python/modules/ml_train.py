@@ -91,7 +91,7 @@ def combine(params, ctx, inputs=None):
         imp[n.split("=")[0] if n not in feats else n] = imp.get(n.split("=")[0] if n not in feats else n, 0.0) + float(v)
     tot = sum(imp.values()) or 1.0
     importance = sorted(([f, imp.get(f, 0.0) / tot] for f in feats), key=lambda r: -r[1])
-    split = np.array(["test" if t else "train" for t in test], dtype=object)
+    split = np.where(test, "test", "train").astype(object)
     out = with_columns(T, [("split", STRING, split), *pred_columns(meta, pred, P)])
     ctx.note(task=task, algorithm=alg, train_rows=int(train.sum()), test_rows=int((test & ~np.isnan(y)).sum()))
     return {"model": M, "predictions": out,

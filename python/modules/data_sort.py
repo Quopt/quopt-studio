@@ -26,19 +26,22 @@ whatever the direction.
 import numpy as np
 
 from qstudio.table import NUMBER, Batch
+from stats_common import per_value
 
 
 def _rank(a, typ, descending, ignore_case, missing):
     """Integer sort key per row: equal values get equal keys."""
     if typ == NUMBER:
         present = ~np.isnan(a)
-        vals = a[present]
+        uniq, inv = np.unique(a[present], return_inverse=True)
     else:
-        present = np.array([v is not None for v in a], dtype=bool)
-        vals = np.array([str(v).casefold() if ignore_case else str(v) for v in a[present]], dtype=object)
+        present = np.not_equal(a, None)
+        vals = per_value(lambda v: str(v).casefold() if ignore_case else str(v), a[present])
+        uniq = sorted(set(vals))
+        place = {v: i for i, v in enumerate(uniq)}
+        inv = np.fromiter(map(place.__getitem__, vals), dtype=np.int64, count=len(vals))
     key = np.zeros(len(a), dtype=np.int64)
-    if vals.size:
-        uniq, inv = np.unique(vals, return_inverse=True)
+    if len(uniq):
         r = inv.astype(np.int64) + 1
         key[present] = (len(uniq) + 1 - r) if descending else r
     big = len(a) + 2

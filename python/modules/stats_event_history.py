@@ -31,7 +31,7 @@ import numpy as np
 
 from econ_common import COEF_COLS, coef_rows
 from qstudio.table import NUMBER, STRING
-from stats_common import column, columns, design, is_missing, label, numbers, result, table
+from stats_common import column, design, is_missing, label, numbers, per_value, result, table
 
 BASE = ("dummies", "linear", "quadratic")
 
@@ -47,28 +47,24 @@ def combine(params, ctx, inputs=None):
     if base not in BASE:
         raise ValueError(f"baseline must be one of {', '.join(BASE)}")
     t = numbers(T, tc)
-    ev = T[ec].tolist()
     X0, names, keep = design(T, preds, categorical=params.get("categorical") or [], constant=False) if preds else (np.empty((T.num_rows, 0)), [], np.ones(T.num_rows, dtype=bool))
-    keep &= ~np.isnan(t) & np.array([not is_missing(v) for v in ev])
+    keep &= ~np.isnan(t) & np.array(per_value(lambda v: not is_missing(v), T[ec]))
     if (t[keep] < 1).any() or not np.allclose(t[keep], np.round(t[keep])):
         raise ValueError("time must be whole periods from 1 (the period of the event or the last period seen)")
     none_vals = {"0", "0.0", "no", "none", "censored", "false", ""}
-    kinds = [None if label(v).strip().lower() in none_vals else label(v) for v in ev]
+    kinds = per_value(lambda v: None if label(v).strip().lower() in none_vals else label(v), T[ec])
     types = sorted({k for k, kp in zip(kinds, keep) if kp and k is not None})
     if not types:
         raise ValueError("event: no events (all rows are censored)")
     competing = len(types) > 1
     idx = np.where(keep)[0]
     P = int(t[keep].max())
-    rows_t, rows_y, rows_x = [], [], []
-    for i in idx:
-        ti = int(t[i])
-        for p in range(1, ti + 1):
-            rows_t.append(p)
-            rows_y.append(types.index(kinds[i]) + 1 if (p == ti and kinds[i] is not None) else 0)
-            rows_x.append(X0[i])
-    pt, py = np.array(rows_t), np.array(rows_y)
-    PX = np.array(rows_x).reshape(len(rows_t), -1)
+    last = t[idx].astype(int)  # one row per unit and period, from 1 to its last period
+    end = np.cumsum(last)
+    pt = np.arange(1, end[-1] + 1) - np.repeat(end - last, last)
+    py = np.zeros(len(pt), dtype=int)
+    py[end - 1] = [0 if kinds[i] is None else types.index(kinds[i]) + 1 for i in idx]
+    PX = np.repeat(X0[idx], last, axis=0)
     if base == "dummies":
         periods = sorted(set(pt.tolist()))
         B = np.column_stack([(pt == p).astype(float) for p in periods])

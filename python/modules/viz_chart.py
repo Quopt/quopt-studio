@@ -43,6 +43,7 @@ import numpy as np
 
 from data_dates import parse
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from stats_common import per_value, row_groups
 
 
 def thin(n, max_points):
@@ -78,7 +79,7 @@ def as_date(v):
 
 def dates_of(values):
     """Every value as a period, None for an empty one; None when a value is no date."""
-    out = [None if v is None or v == "" or v != v else as_date(v) for v in values]
+    out = per_value(lambda v: None if v is None or v == "" or v != v else as_date(v), values)
     filled = [v for v in values if not (v is None or v == "" or v != v)]
     return out if filled and sum(p is not None for p in out) == len(filled) else None
 
@@ -100,10 +101,7 @@ def period_text(p, per=None):
 
 def one_per(keys, cols, calc, spread):
     """One row per key, in the order of first appearance; empty values do not count."""
-    groups = {}
-    for i, k in enumerate(keys):
-        if k is not None:
-            groups.setdefault(k, []).append(i)
+    groups = {k: rows for (k,), rows in row_groups([keys]) if k is not None}
     out = {n: [] for n in cols}
     for n in spread:
         out[f"{n}_min"], out[f"{n}_max"] = [], []

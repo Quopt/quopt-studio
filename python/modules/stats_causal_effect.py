@@ -34,20 +34,21 @@ import math
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, columns, design, is_missing, label, numbers, result, table
+from stats_common import column, design, is_missing, label, numbers, per_value, result, table
 
 TRUE = {"1", "1.0", "true", "yes", "treated", "y"}
 FALSE = {"0", "0.0", "false", "no", "control", "untreated", "n"}
 
 
 def flag(T, name, what):
-    out = []
-    for v in T[name].tolist():
-        s = None if is_missing(v) else label(v).strip().lower()
-        out.append(np.nan if s is None else 1.0 if s in TRUE else 0.0 if s in FALSE else np.nan)
-        if s is not None and s not in TRUE | FALSE:
+    def read(v):
+        if is_missing(v):
+            return np.nan
+        s = label(v).strip().lower()
+        if s not in TRUE | FALSE:
             raise ValueError(f"{what}: use 1 (or yes) and 0 (or no); found '{label(v)}'")
-    return np.array(out)
+        return 1.0 if s in TRUE else 0.0
+    return np.array(per_value(read, T[name]))
 
 
 def logit_fit(X, d, iters=50):
@@ -149,17 +150,14 @@ def combine(params, ctx, inputs=None):
     ps = 1 / (1 + np.exp(-lp))
     cal = float(params.get("caliper", 0.2)) * float(lp.std(ddof=1))
     ti, ci = np.flatnonzero(dd == 1), np.flatnonzero(dd == 0)
-    pairs, dropped = [], 0
     order_c = ci[np.argsort(lp[ci])]
     sc = lp[order_c]
-    for i in ti:
-        j = int(np.searchsorted(sc, lp[i]))
-        cand = [x for x in (j - 1, j) if 0 <= x < len(sc)]
-        best = min(cand, key=lambda x: abs(sc[x] - lp[i]))
-        if cal > 0 and abs(sc[best] - lp[i]) > cal:
-            dropped += 1
-            continue
-        pairs.append((i, order_c[best]))
+    j = np.searchsorted(sc, lp[ti])
+    below, above = np.maximum(j - 1, 0), np.minimum(j, len(sc) - 1)  # the nearest controls on both sides; with a tie the one below
+    best = np.where(np.abs(sc[below] - lp[ti]) <= np.abs(sc[above] - lp[ti]), below, above)
+    near = ~((cal > 0) & (np.abs(sc[best] - lp[ti]) > cal))
+    dropped = int((~near).sum())
+    pairs = list(zip(ti[near], order_c[best[near]]))
     if len(pairs) < 2:
         raise ValueError("too few treated rows found a match within the caliper; widen it or check the overlap of the groups")
     diff = np.array([yy[i] - yy[j] for i, j in pairs])

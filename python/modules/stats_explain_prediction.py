@@ -32,7 +32,7 @@ number is computed from the step's own coefficients or series:
 import math
 
 import numpy as np
-from stats_common import column, is_missing, label, numbers, result
+from stats_common import column, is_missing, label, numbers, per_value, result
 
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
 
@@ -58,7 +58,7 @@ def where_rows(T, where):
     keep = np.ones(T.num_rows, dtype=bool)
     for c, v in (where or {}).items():
         column(T, c, "where")
-        keep &= np.array([not is_missing(x) and label(x) == label(v) for x in T[c].tolist()])
+        keep &= np.array(per_value(lambda x: not is_missing(x) and label(x) == label(v), T[c]))
     return np.nonzero(keep)[0]
 
 

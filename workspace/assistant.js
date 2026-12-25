@@ -35,6 +35,7 @@ import { fixedAnswer } from "../locales/index.js";
 import { asksFigure } from "./calc-order.js";
 import { digitsIn, TokenCounter, fitMessages, promptLimit, historyLimit, ANSWER_RESERVE, digest } from "../llm/context-budget.js";
 import { runAgent } from "./agent.js";
+import { LOOKUPS } from "./tool-meta.js";
 import { knownFacts, onlyKnown, onlyLinks, urlsIn, madeUp } from "./number-check.js";
 
 export const TIER = { XS: 1, S: 2, M: 3, L: 4 };
@@ -47,7 +48,9 @@ export function modelForSize(size) {
   return { model: llmConfig.models.find((m) => m.tier === (TIER[size] ?? 1)), size };
 }
 // May the language model of this size look things up and choose build recipes (config.js tools)?
-export const usesTools = (size) => !!modelForSize(size).model?.tools;
+export const usesTools = (size) => modelForSize(size).model?.tools === true;
+// It may only look things up on the internet (config.js tools: "internet").
+export const onlyLooksUp = (size) => modelForSize(size).model?.tools === "internet";
 
 // The model's data sources as the prompt code wants them: the dataset record
 // (modelDatasets) plus the assistant hints a model file may carry per source
@@ -812,11 +815,11 @@ export class Assistant {
   // tools: the registry entries the loop may offer ({name, description, parameters, changes}).
   // A number in the answer that no tool result, no fact on screen and not the question holds is
   // not shown; the model hears of it once and may look it up. urls: the pages the web tools gave.
-  async agent(question, { size, tools, card = "", recent = "", prefer = [], asksChange = false, hasChanged, runTool, onStatus = () => {}, onStep = () => {}, onText = () => {} } = {}) {
+  async agent(question, { size, tools, card = "", recent = "", prefer = [], asksChange = false, asksLookup = false, hasChanged, runTool, onStatus = () => {}, onStep = () => {}, onText = () => {} } = {}) {
     await this.ensure(size);
     const lang = P.answerLanguage(question), facts = (seen) => knownFacts({ texts: [...seen, card, recent], question });
     const r = await runAgent({
-      question, lang, card, recent, prefer, asksChange, hasChanged, tools, runTool, onStatus, onStep,
+      question, lang, card, recent, prefer, asksChange, asksLookup, lookups: LOOKUPS, hasChanged, tools, runTool, onStatus, onStep,
       unknown: (text, seen) => onlyKnown(text, facts(seen)).bad, madeUp: (name, args, changes, seen) => madeUp(name, args, { changes, facts: facts(seen) }),
       counter: this.counter(), context: this.contextTokens,
       complete: (msgs, schema, opts) => this.#complete(msgs, schema, { ...opts, onText }),

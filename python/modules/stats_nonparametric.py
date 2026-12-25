@@ -23,7 +23,7 @@ Effect size r = |Z| / sqrt(n).
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, is_missing, label, numbers, result, table
+from stats_common import column, labels, numbers, result, table
 
 TYPES = ("mann_whitney", "wilcoxon", "kruskal_wallis", "sign")
 R_COLS = [("test", STRING), ("statistic_name", STRING), ("statistic", NUMBER), ("z", NUMBER), ("df", NUMBER), ("p", NUMBER), ("n", NUMBER), ("effect_r", NUMBER)]
@@ -78,9 +78,9 @@ def combine(params, ctx, inputs=None):
             ranks = [["negative differences", neg, None, None, None], ["positive differences", pos, None, None, None], ["ties", int((d == 0).sum()), None, None, None]]
         return {"result": result(R_COLS, rows), "ranks": result(K_COLS, ranks)}
     g = column(T, params.get("group"), "group")
-    gl = [None if is_missing(a) else label(a) for a in T[g].tolist()]
-    ok = ~np.isnan(x) & np.array([a is not None for a in gl])
-    xs, gs = x[ok], np.array(gl, dtype=object)[ok]
+    gl = np.array(labels(T, g), dtype=object)
+    ok = ~np.isnan(x) & np.not_equal(gl, None)
+    xs, gs = x[ok], gl[ok]
     levels = sorted(set(gs))
     if kind == "mann_whitney" and len(levels) != 2:
         raise ValueError(f"group: Mann-Whitney compares two groups; '{g}' has {len(levels)}. Use kruskal_wallis, or filter the rows first")

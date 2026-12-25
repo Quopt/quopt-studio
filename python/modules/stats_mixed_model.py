@@ -27,7 +27,7 @@ import math
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, design, is_missing, label, numbers, result, table
+from stats_common import column, design, labels, numbers, result, table
 
 
 def combine(params, ctx, inputs=None):
@@ -45,10 +45,10 @@ def combine(params, ctx, inputs=None):
     reml = bool(params.get("reml", True))
     X, names, keep = design(T, fixed, constant=True)
     y = numbers(T, dep)
-    gv = [None if is_missing(v) else label(v) for v in T[gc].tolist()]
-    keep &= ~np.isnan(y) & np.array([v is not None for v in gv])
+    gv = labels(T, gc)
+    keep &= ~np.isnan(y) & np.not_equal(np.array(gv, dtype=object), None)
     X, y = X[keep], y[keep]
-    g = np.array([v for v, k in zip(gv, keep) if k], dtype=object)
+    g = np.array(gv, dtype=object)[keep]
     levels = sorted(set(g))
     if len(levels) < 3:
         raise ValueError("group: at least three groups are needed for a random effect")

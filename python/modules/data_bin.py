@@ -77,7 +77,9 @@ def combine(params, ctx, inputs=None):
         labels = given
     which = np.searchsorted(edges, x, side="right") - 1
     which = np.where(x == edges[-1], n - 1, which)
-    cls = [labels[int(w)] if ok_ and 0 <= w < n else None for w, ok_ in zip(which, ok)]
+    inside = ok & (which >= 0) & (which < n)
+    cls = np.full(len(x), None, dtype=object)
+    cls[inside] = np.array(labels, dtype=object)[which[inside]]
     into = params.get("into") or f"{c}_class"
-    counts = [[labels[i], float(edges[i]) if np.isfinite(edges[i]) else None, float(edges[i + 1]) if np.isfinite(edges[i + 1]) else None, int(sum(1 for z in cls if z == labels[i]))] for i in range(n)]
+    counts = [[labels[i], float(edges[i]) if np.isfinite(edges[i]) else None, float(edges[i + 1]) if np.isfinite(edges[i + 1]) else None, int((cls == labels[i]).sum())] for i in range(n)]
     return {"data": with_columns(T, [(into, STRING, cls)]), "bins": result([("class", STRING), ("lower", NUMBER), ("upper", NUMBER), ("rows", NUMBER)], counts)}

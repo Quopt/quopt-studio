@@ -29,11 +29,11 @@ shows it (Pearson, likelihood ratio, Yates and Fisher's exact test for a 2x2
 table), Cramer's V and the expected-count check; `expected` gives the
 expected counts. SciPy is imported only then.
 """
-import math
 
 import numpy as np
 
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from stats_common import coded
 from stats_frequencies import _label, weights
 
 SHOW = ("counts", "row_percent", "column_percent", "total_percent")
@@ -54,15 +54,14 @@ def combine(params, ctx, inputs=None):
     if show not in SHOW:
         raise ValueError(f"show must be one of {', '.join(SHOW)}")
     w = weights(T, params.get("weight"))
-    isna = lambda v: v is None or (isinstance(v, float) and math.isnan(v))
-    cells, rv, cv, dropped = {}, set(), set(), 0.0
-    for a, b, wi in zip(T[r].tolist(), T[c].tolist(), w):
-        if isna(a) or isna(b):
-            dropped += wi
-            continue
-        rv.add(a); cv.add(b)
-        cells[(a, b)] = cells.get((a, b), 0.0) + wi
-    rv, cv = sorted(rv), sorted(cv)
+    (rv, rk), (cv, ck) = coded(T[r]), coded(T[c])
+    n = len(cv)
+    total = np.bincount(rk.astype(np.int64) * n + ck, weights=w, minlength=len(rv) * n) if n else []
+    seen = np.unique(rk.astype(np.int64) * n + ck).tolist()
+    cells = {(rv[k // n], cv[k % n]): total[k] for k in seen if rv[k // n] is not None and cv[k % n] is not None}
+    gone = np.array([v is None for v in rv], dtype=bool)[rk] | np.array([v is None for v in cv], dtype=bool)[ck]
+    dropped = np.cumsum(w[gone])[-1] if gone.any() else 0.0  # added up row by row
+    rv, cv = sorted({a for a, _ in cells}), sorted({b for _, b in cells})
     rt = {a: sum(cells.get((a, b), 0.0) for b in cv) for a in rv}
     ct = {b: sum(cells.get((a, b), 0.0) for a in rv) for b in cv}
     N = sum(rt.values())

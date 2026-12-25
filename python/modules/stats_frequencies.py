@@ -24,11 +24,11 @@ order). Missing values form the last row, "(missing)", when
 negative weight are left out). `sort`: by value (default), or by count,
 largest first.
 """
-import math
 
 import numpy as np
 
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from stats_common import coded
 
 MISSING = "(missing)"
 
@@ -65,12 +65,9 @@ def combine(params, ctx, inputs=None):
         raise ValueError("sort must be 'value' or 'count'")
     w = weights(T, params.get("weight"))
     num = T.schema[col].type == NUMBER
-    counts, miss = {}, 0.0
-    for v, wi in zip(T[col].tolist(), w):
-        if v is None or (isinstance(v, float) and math.isnan(v)):
-            miss += wi
-        else:
-            counts[v] = counts.get(v, 0.0) + wi
+    different, code = coded(T[col])
+    counts = dict(zip(different, np.bincount(code, weights=w, minlength=len(different))))
+    miss = counts.pop(None, 0.0)
     total = sum(counts.values()) + miss
     valid = sum(counts.values())
     items = sorted(counts.items(), key=(lambda kv: (-kv[1], str(kv[0]))) if sort == "count" else (lambda kv: kv[0]))

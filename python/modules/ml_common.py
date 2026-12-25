@@ -27,7 +27,7 @@ import math
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, is_missing, label, numbers, result
+from stats_common import categories, column, is_missing, label, numbers, result
 
 MODEL_COLS = [("part", STRING), ("name", STRING), ("value", STRING), ("tree", NUMBER), ("node", NUMBER), ("left", NUMBER),
               ("right", NUMBER), ("feature", NUMBER), ("threshold", NUMBER), ("values", STRING)]
@@ -74,11 +74,11 @@ def encode(T, spec):
             x = numbers(T, s["name"])
             parts.append(np.where(np.isnan(x), s["fill"], x))
         else:
-            vals = [None if is_missing(v) else label(v) for v in T[s["name"]].tolist()]
+            levels, codes = categories(T, s["name"])
             known = set(s["levels"]) | {s.get("first")}
-            unknown += sum(1 for v in vals if v is not None and v not in known)
+            unknown += sum(int((codes == i).sum()) for i, lv in enumerate(levels) if lv not in known)
             for lv in s["levels"]:
-                parts.append(np.array([1.0 if v == lv else 0.0 for v in vals]))
+                parts.append((codes == levels.index(lv)).astype(float) if lv in levels else np.zeros(T.num_rows))
     X = np.column_stack(parts) if parts else np.empty((T.num_rows, 0))
     return X, unknown
 
@@ -93,14 +93,12 @@ def target_of(T, target, task):
         if T.schema[target].type != NUMBER:
             raise ValueError(f"target: regression needs a number column; '{target}' is text (choose classification)")
         return task, numbers(T, target), None
-    labs = [None if is_missing(v) else label(v) for v in T[target].tolist()]
-    classes = sorted({v for v in labs if v is not None})
+    classes, codes = categories(T, target)
     if len(classes) < 2:
         raise ValueError(f"target: '{target}' has fewer than two classes")
     if len(classes) > 50:
         raise ValueError(f"target: '{target}' has {len(classes)} classes; is it really a category?")
-    idx = {c: i for i, c in enumerate(classes)}
-    return task, np.array([np.nan if v is None else idx[v] for v in labs]), classes
+    return task, np.where(codes < 0, np.nan, codes), classes
 
 
 # ------------------------------------------------------------------ training

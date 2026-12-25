@@ -77,7 +77,7 @@ def scan(params, ctx):
         present = [v for v in vals if v is not None]
         if present and all(isinstance(v, float) for v in present):
             fields.append(Field(n, NUMBER))
-            cols[n] = np.array([np.nan if v is None else v for v in vals], dtype=float)
+            cols[n] = np.array(vals, dtype=float)
         else:
             fields.append(Field(n, STRING))
             cols[n] = np.array([_as_text(v) for v in vals], dtype=object)

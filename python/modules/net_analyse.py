@@ -94,11 +94,10 @@ def pagerank(n, edges, directed, alpha=0.85, tol=1e-12):
             M[(a, b)] += w
             out_w[b] += w
     rows_, cols_, vals = zip(*[(i, j, v) for (i, j), v in M.items()]) if M else ((), (), ())
+    rows_, cols_, vals = np.array(rows_, dtype=np.intp), np.array(cols_, dtype=np.intp), np.array(vals, dtype=float)
     pr = np.full(n, 1 / n)
     for _ in range(1000):
-        new = np.zeros(n)
-        for i, j, v in zip(rows_, cols_, vals):
-            new[i] += alpha * pr[j] * v / out_w[j]
+        new = np.bincount(rows_, weights=alpha * pr[cols_] * vals / out_w[cols_], minlength=n)
         dangling = pr[out_w == 0].sum()
         new += (alpha * dangling + 1 - alpha) / n
         if np.abs(new - pr).sum() < n * tol:

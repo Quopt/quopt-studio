@@ -24,6 +24,7 @@ Missing values count as equal to each other, as in SQL DISTINCT.
 import numpy as np
 
 from qstudio.table import Batch
+from stats_common import row_codes
 
 
 def combine(params, ctx, inputs=None):
@@ -38,11 +39,9 @@ def combine(params, ctx, inputs=None):
     keep = params.get("keep", "first")
     if keep not in ("first", "last"):
         raise ValueError("keep must be 'first' or 'last'")
-    cols = [T[c].tolist() for c in keys]
-    rows = [tuple(None if (isinstance(v, float) and v != v) else v for v in r) for r in zip(*cols)]
-    seen = {}
-    order = range(T.num_rows) if keep == "first" else range(T.num_rows - 1, -1, -1)
-    for i in order:
-        seen.setdefault(rows[i], i)
-    idx = np.array(sorted(seen.values()), dtype=np.int64)
+    code = row_codes([T[c] for c in keys])
+    if keep == "first":
+        idx = np.sort(np.unique(code, return_index=True)[1])
+    else:
+        idx = np.sort(len(code) - 1 - np.unique(code[::-1], return_index=True)[1])
     return {"data": Batch(T.schema, {n: T[n][idx] for n in T.schema.names})}
