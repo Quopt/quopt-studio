@@ -28,6 +28,7 @@
 // Tests: tests/open-data.test.mjs; live: test/sources/offices.mjs.
 
 import { datasetOf, variablesOf } from "./jsonstat.js";
+import { dimensionTitles, withUnit } from "./column-names.js";
 
 const HINT = "#opendata=";
 export const isOpenData = (url) => String(url).includes(HINT);
@@ -255,7 +256,7 @@ const KINDS = {
         columns ??= got.columns;
         for (const r of got.rows) out.push(r);
       }
-      return { columns, rows: out, version: await this.version(o, ref, io).catch(() => null) };
+      return { columns, rows: out, version: await this.version(o, ref, io).catch(() => null), titles: dimensionTitles(t.vars) };
     },
     async version(o, ref, io) {
       const at = ref.table.split("/"), file = at.pop();
@@ -372,7 +373,8 @@ const KINDS = {
       // By month, NASA adds the year as month 13.
       const keys = Object.keys(p[names[0]]).filter((k) => daily || (k.slice(4) === "13") === (ref.table === "yearly"));
       const when = (k) => (daily ? `${k.slice(0, 4)}-${k.slice(4, 6)}-${k.slice(6)}` : ref.table === "yearly" ? k.slice(0, 4) : `${k.slice(0, 4)}-${k.slice(4)}`);
-      return { columns: ["latitude", "longitude", daily ? "date" : ref.table === "yearly" ? "year" : "month", ...names], rows: keys.map((k) => [lat, lon, when(k), ...names.map((n) => (p[n][k] === fill ? "" : p[n][k]))]), version: null };
+      return { columns: ["latitude", "longitude", daily ? "date" : ref.table === "yearly" ? "year" : "month", ...names], rows: keys.map((k) => [lat, lon, when(k), ...names.map((n) => (p[n][k] === fill ? "" : p[n][k]))]), version: null,
+        titles: Object.fromEntries(names.map((n) => [n, withUnit(r.parameters?.[n]?.longname, r.parameters?.[n]?.units)])) };
     },
   },
   noaa: {
@@ -413,9 +415,10 @@ const KINDS = {
     },
     async rows(o, ref, io) {
       const f = [["gte", fullDay(date(ref, "start"))], ["lte", fullDay(date(ref, "end"), true)]].filter(([, v]) => v).map(([k, v]) => `record_date:${k}:${v}`).join(",");
-      const got = await pages(10000, async (at) => { const r = await io.json(`${o.base}/api/fiscal_service/${treasuryId(ref.table)}?sort=record_date&page[size]=10000&page[number]=${at / 10000 + 1}${f ? `&filter=${f}` : ""}`); return { items: r.data ?? [], total: r.meta?.["total-count"] }; });
+      let titles;
+      const got = await pages(10000, async (at) => { const r = await io.json(`${o.base}/api/fiscal_service/${treasuryId(ref.table)}?sort=record_date&page[size]=10000&page[number]=${at / 10000 + 1}${f ? `&filter=${f}` : ""}`); titles ??= r.meta?.labels; return { items: r.data ?? [], total: r.meta?.["total-count"] }; });
       const t = fromRecords(got);
-      return { columns: t.columns, rows: t.rows.map((r) => r.map((v) => (v === "null" ? "" : v))), version: await this.version(o, ref, io).catch(() => null) };
+      return { columns: t.columns, rows: t.rows.map((r) => r.map((v) => (v === "null" ? "" : v))), version: await this.version(o, ref, io).catch(() => null), titles };
     },
     version: async (o, ref, io) => (await io.json(`${o.base}/api/fiscal_service/${treasuryId(ref.table)}?sort=-record_date&page[size]=1`)).data?.[0]?.record_date ?? null,
   },
@@ -464,7 +467,7 @@ const KINDS = {
       for (const k of Object.keys(ref.filter ?? {})) need(cols.includes(k), `this dataset has no column '${k}'; it has ${cols.join(", ")}`);
       const where = Object.entries(ref.filter ?? {}).map(([k, x]) => `\`${k}\` in(${x.map(q$).join(",")})`).join(" AND "); // quoted: a column may be named group
       const got = await pages(50000, async (at) => ({ items: await io.json(`${o.base}/resource/${ref.table}.json?$limit=50000&$offset=${at}&$order=:id${where ? `&$where=${enc(where)}` : ""}`) }));
-      return { ...fromRecords(got, cols), version: v.rowsUpdatedAt ? String(v.rowsUpdatedAt) : null };
+      return { ...fromRecords(got, cols), version: v.rowsUpdatedAt ? String(v.rowsUpdatedAt) : null, titles: Object.fromEntries(this.columns(v).map((c) => [c.fieldName, c.name])) };
     },
     async version(o, ref, io) { const v = await this.view(o, ref.table, io); return v.rowsUpdatedAt ? String(v.rowsUpdatedAt) : null; },
   },
@@ -482,7 +485,7 @@ const KINDS = {
       const where = Object.entries(ref.filter ?? {}).map(([k, v]) => `\`${k}\` in (${v.map((x) => JSON.stringify(x)).join(",")})`).join(" and ");
       const t = records(await io.text(`${o.base}/${ref.table}/exports/csv?delimiter=%2C&use_labels=false${where ? `&where=${enc(where)}` : ""}`));
       tooMany(t.rows.length);
-      return { ...t, version: m.data_processed ?? m.modified ?? null };
+      return { ...t, version: m.data_processed ?? m.modified ?? null, titles: Object.fromEntries(m.fields.map((f) => [f.name, f.label])) };
     },
     async version(o, ref, io) { const m = await this.meta(o, ref.table, io); return m.data_processed ?? m.modified ?? null; },
   },
@@ -546,7 +549,7 @@ export async function fetchCsv(url, io) {
   // A status column without any status is left out.
   const last = t.columns.length - 1, drop = t.columns[last] === "status" && t.rows.every((r) => r[last] === "");
   const line = (r) => (drop ? r.slice(0, last) : r).map(csvCell).join(",");
-  return { csv: [t.columns, ...t.rows].map(line).join("\n") + "\n", rows: t.rows.length, version: stamp(ref, t.version) };
+  return { csv: [t.columns, ...t.rows].map(line).join("\n") + "\n", rows: t.rows.length, version: stamp(ref, t.version), titles: t.titles ?? {} };
 }
 // Does the source say when its figures changed? Without it, the app compares the figures themselves.
 export const statesVersion = (url) => { const ref = refOf(url); return !!ref && !!kindOf(sourceOf(ref.source)).version; };

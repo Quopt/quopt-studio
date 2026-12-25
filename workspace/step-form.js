@@ -55,6 +55,10 @@ export function valueText(f, v = f.value) {
 }
 
 const choice = (type, name, value, on, text, extra = "") => `<label class="opt${on ? " on" : ""}"><input type="${type}" name="${esc(name)}" value="${esc(value)}"${on ? " checked" : ""}> <span class="ol">${esc(text)}</span>${extra}</label>`;
+// A column with a readable name (column-names.js) shows that name, with its own name behind it.
+const shownAs = (c) => c?.label ?? c?.name;
+const ownName = (c) => (c?.label && !c.label.includes(`(${c.name})`) ? `<span class="cname mono">${esc(c.name)}</span>` : "");
+const inList = (c, x) => (ownName(c) ? `${c.label} (${x})` : shownAs(c) ?? x);
 const colInfo = (c) => `${c?.type ? `<span class="ctag t-${c.type}">${TAG[c.type]}</span>` : ""}${c && example(c) ? `<span class="cex">${esc(example(c))}</span>` : ""}`;
 
 // Pick one column or several by clicking. f.want puts the fitting columns first.
@@ -64,12 +68,12 @@ function pickHTML(f, id, columns, many, open) {
   const known = new Map(columns.map((c) => [c.name, c])), fits = (c) => !f.want || c.type === f.want || (f.want === "text" && c.type === "date") || (f.want === "date" && c.type === "number" && rx("{time_col}").test(c.name));
   const list = [...columns.filter(fits), ...columns.filter((c) => !fits(c))], lost = vals.filter((v) => !known.has(v));
   const missing = shown.filter((v) => !known.has(v)), todo = needed(f) || (f.must && !shown.length) || missing.length;
-  const head = shown.length ? shown.slice(0, one ? 1 : undefined).map((v) => `<b>${esc(v)}</b>${known.has(v) ? (shown.length === 1 || one ? colInfo(known.get(v)) : "") : ` <span class="perr small">not in the table</span>`}`).join(`<span class="muted">, </span>`)
+  const head = shown.length ? shown.slice(0, one ? 1 : undefined).map((v) => `<b>${esc(shownAs(known.get(v)) ?? v)}</b>${known.has(v) ? (shown.length === 1 || one ? ownName(known.get(v)) + colInfo(known.get(v)) : "") : ` <span class="perr small">not in the table</span>`}`).join(`<span class="muted">, </span>`)
     : `<b>${todo ? (many && !one ? "Pick columns" : "Pick a column") : esc(f.none ?? "None")}</b>`;
   const type = many && !one ? "checkbox" : "radio", on = (n) => (one ? vals[0] === n : shown.includes(n));
-  const opts = [...(!many && !f.required && !f.must ? [choice(type, id, "", !shown.length, f.none ?? "None")] : []), ...list.map((c) => choice(type, id, c.name, on(c.name), c.name, colInfo(c))), ...lost.map((v) => choice(type, id, v, on(v), v, `<span class="cex">not in the table</span>`))].join("");
+  const opts = [...(!many && !f.required && !f.must ? [choice(type, id, "", !shown.length, f.none ?? "None")] : []), ...list.map((c) => choice(type, id, c.name, on(c.name), shownAs(c), ownName(c) + colInfo(c))), ...lost.map((v) => choice(type, id, v, on(v), v, `<span class="cex">not in the table</span>`))].join("");
   return `<details class="slot${todo ? " todo" : ""}" id="${id}" data-pf="${esc(f.key)}" data-kind="${many ? "cols" : "col"}"${one ? ` data-one="1"` : ""} data-was="${esc(JSON.stringify(vals))}" data-open="${esc(f.key)}"${open ? " open" : ""}>
-    <summary aria-label="${esc(f.name)}: ${esc(shown.join(", ") || "nothing chosen")}"><span class="sv">${head}</span><span class="lk">${shown.length ? "Change" : "Choose"}</span></summary>
+    <summary aria-label="${esc(f.name)}: ${esc(shown.map((v) => (known.has(v) ? inList(known.get(v), v) : v)).join(", ") || "nothing chosen")}"><span class="sv">${head}</span><span class="lk">${shown.length ? "Change" : "Choose"}</span></summary>
     <div class="opts" role="${type === "radio" ? "radiogroup" : "group"}" aria-label="${esc(f.name)}">${opts}</div>
     <div class="slotfoot"><label class="small muted">Another name <input data-other></label>${many && !one ? `<button type="button" data-slotdone>Done</button>` : ""}</div></details>`;
 }
@@ -83,7 +87,7 @@ function rowHTML(def, f, o, columns, n) {
     if (sf.kind === "bool") return `<input type="checkbox" ${a}${(v ?? sf.default ?? false) ? " checked" : ""}>`;
     if (sf.kind === "enum") return `<select ${a}>${sf.required || sf.default === undefined ? `<option value=""${v === undefined ? " selected" : ""}>${sf.required ? "Choose" : "Automatic"}</option>` : ""}${sf.options.map((x) => `<option value="${esc(x)}"${String(x) === String(v ?? sf.default ?? "") ? " selected" : ""}>${esc(human(x))}</option>`).join("")}</select>`;
     const val = v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
-    if (sf.kind === "text" && names.length) return `<select ${a} data-colsel><option value=""${val ? "" : " selected"}>${sf.required ? "Choose a column" : "None"}</option>${[...names, ...(val && !names.includes(val) ? [val] : [])].map((x) => `<option value="${esc(x)}"${x === val ? " selected" : ""}>${esc(x)}</option>`).join("")}<option value="\u0000">Another name…</option></select>`;
+    if (sf.kind === "text" && names.length) return `<select ${a} data-colsel><option value=""${val ? "" : " selected"}>${sf.required ? "Choose a column" : "None"}</option>${[...names, ...(val && !names.includes(val) ? [val] : [])].map((x) => `<option value="${esc(x)}"${x === val ? " selected" : ""}>${esc(inList(columns.find((c) => c.name === x), x))}</option>`).join("")}<option value="\u0000">Another name…</option></select>`;
     return `<input ${a} value="${esc(val)}"${sf.kind === "number" ? ` inputmode="decimal"` : ""}${sf.default !== undefined && sf.default !== null && sf.default !== "" ? ` placeholder="${esc(String(sf.default))}"` : ""}>`;
   };
   return `<div class="rowcard" data-row>${f.subs.map((sf) => `<label class="rc${sf.kind === "bool" ? " rb" : ""}"${sf.help ? ` title="${esc(sf.help)}"` : ""}><span>${esc(nameOf(def, sf.key, true))}${sf.required ? ` <span class="req">*</span>` : ""}</span>${cell(sf, o[sf.key])}</label>`).join("")}<button type="button" class="rowdel" data-rowdel title="Remove this row" aria-label="Remove row ${n}">×</button></div>`;
@@ -119,7 +123,7 @@ export function fieldHTML(def, f, i, ctx = {}) {
     ctl = `<div class="prows" id="${id}" data-pf="${key}" data-kind="rows" role="group" aria-label="${esc(name)}"><div class="rlist">${(f.value.length ? f.value : [{}]).map((o, n) => row(o, n + 1)).join("")}</div><template>${row({}, "")}</template><button type="button" class="small" data-rowadd>+ Add a row</button>${f.subs.some((sf) => holds(def, sf.key, def?.params?.properties?.[f.key]?.items?.properties?.[sf.key], true) === "column") && !columns.length ? unknownHTML(ctx) : ""}</div>`;
   } else if (f.kind === "text" && what === "column" && columns.length) ctl = pickHTML(f, id, columns, false, ctx.isOpen?.(f.key));
   else if (f.kind === "text" && f.expr) {
-    ctl = `<textarea class="mono expr" id="${id}" data-pf="${key}" spellcheck="false" rows="${f.code ? 14 : 2}">${esc(f.value)}</textarea>${!f.code && columns.length ? `<div class="chips" role="group" aria-label="Put a column in the formula">${columns.map((c) => `<button type="button" class="chip" data-into="${id}" data-ins="${esc(/^[A-Za-z_][A-Za-z0-9_]*$/.test(c.name) ? c.name : `\`${c.name}\``)}" title="Put this column in the formula">${esc(c.name)}</button>`).join("")}</div>` : ""}`;
+    ctl = `<textarea class="mono expr" id="${id}" data-pf="${key}" spellcheck="false" rows="${f.code ? 14 : 2}">${esc(f.value)}</textarea>${!f.code && columns.length ? `<div class="chips" role="group" aria-label="Put a column in the formula">${columns.map((c) => `<button type="button" class="chip" data-into="${id}" data-ins="${esc(/^[A-Za-z_][A-Za-z0-9_]*$/.test(c.name) ? c.name : `\`${c.name}\``)}" title="Put this column in the formula">${esc(shownAs(c))}${ownName(c)}</button>`).join("")}</div>` : ""}`;
   } else if (f.kind === "text") {
     ctl = `<input id="${id}" data-pf="${key}" value="${esc(f.value)}" placeholder="${isEmpty(f.default) ? (f.required ? "Type here" : f.none ?? "") : esc(String(f.default))}">${what === "column" ? unknownHTML(ctx) : ""}`;
   } else {

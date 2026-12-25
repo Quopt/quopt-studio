@@ -168,6 +168,7 @@ export const META = {
   owid_search: tool("Data and sources", "L"), owid_table: tool("Data and sources", "L"), add_owid_data: tool("Data and sources", "W"),
   wb_search: tool("Data and sources", "L"), wb_table: tool("Data and sources", "L"), add_wb_data: tool("Data and sources", "W"),
   add_cbs_data: tool("Data and sources", "W"), add_sdmx_data: tool("Data and sources", "W"), add_data: tool("Data and sources", "W"), add_table_data: tool("Data and sources", "W"), embed_data: tool("Data and sources", "W"),
+  read_column_names: tool("Data and sources", "L"), set_column_name: tool("Data and sources", "W"), remove_column_name: tool("Data and sources", "W"), propose_column_names: tool("Data and sources", "R"), refresh_column_names: tool("Data and sources", "W"),
   read_stored_data: tool("Data and sources", "L"), check_new_data: tool("Data and sources", "L"), replace_data: m("Data and sources", "W", { note: "a person confirms after seeing what changes; never offered to the language model" }),
   list_model_file_data: tool("Data and sources", "L"), copy_model_file_data: tool("Data and sources", "W"),
   find_sources_for_question: tool("Data and sources", "L"), read_data_rows: tool("Data and sources", "L"), find_data_rows: tool("Data and sources", "L"), open_data_rows: tool("Navigation", "U"),
@@ -219,7 +220,9 @@ const PART = { story: ["read_story", "edit_story_block", "delete_story_block", "
 const STORED = ["read_stored_data", "check_new_data"]; // only where a table is stored with its source
 // Tools that can only fail otherwise: made for data without a pipeline, for a model with something to calculate, after a calculation.
 const hasData = (m) => Object.keys(m?.data ?? {}).length > 0, hasSteps = (m) => !!m?.pipeline?.steps?.length;
-const NEEDS = { read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), check_numbers: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated, read_calculated: (m, now) => !!now?.calculated,
+const hasNames = (m) => Object.values(m?.data ?? {}).some((d) => d?.column_names);
+const NEEDS = { read_column_names: hasData, set_column_name: hasData, propose_column_names: hasData, remove_column_name: hasNames, refresh_column_names: (m) => Object.values(m?.data ?? {}).some((d) => /^https:|\.(sav|zsav|dta)$/i.test(d?.source ?? "")),
+  read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), check_numbers: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated, read_calculated: (m, now) => !!now?.calculated,
   suggest_next_steps: hasData, add_next_step: hasData, propose_step_settings: hasSteps, read_step_proposal: (m, now) => !!now?.proposal, apply_step_proposal: (m, now) => !!now?.proposal,
   find_repairs: (m, now) => !!now?.mistakes, apply_repair: (m, now) => !!now?.mistakes, propose_code_repair: (m, now) => !!now?.codeStopped };
 export const loopFits = (id, model, now = {}) => (!NEEDS[id] || NEEDS[id](model, now)) && (!STORED.includes(id) || Object.values(model?.data ?? {}).some((d) => d?.refresh)) && Object.entries(PART).every(([k, ids]) => !ids.includes(id) || (k === "time" ? !!model?.notebook?.time : Array.isArray(model?.notebook?.[k]) && model.notebook[k].length > 0));

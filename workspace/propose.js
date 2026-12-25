@@ -582,6 +582,8 @@ export function clean(def, patch, { columns = [], params: now = {}, datasets = [
       if (!v.length && [].concat(raw).length) continue;
     }
     if (p.format === "expression" && columns.length) { const bad = unknownNames(v, columns.map((c) => c.name)); if (bad.length) { no(k, `there is no column ${bad.join(", ")}`); continue; } }
+    // A row that is there already keeps what the proposal says nothing about, such as its own name.
+    if (Array.isArray(v) && Array.isArray(now[k]) && p.items?.properties) v = v.map((x) => now[k].find((y) => y && Object.entries(x).every(([a, b]) => JSON.stringify(y[a]) === JSON.stringify(b))) ?? x);
     out[k] = v;
   }
   return { params: out, dropped };
@@ -625,6 +627,8 @@ export function proposeSchema(def, ctx) {
 export function readProposal(def, ctx, out, rules = null) {
   const own = Object.fromEntries(Object.entries(out?.settings ?? {}).filter(([k, v]) => v !== null && !(v === "" || (Array.isArray(v) && !v.length)) && JSON.stringify(v) !== JSON.stringify(def.params?.properties?.[k]?.default ?? null))), { params, dropped } = clean(def, own, ctx);
   const w = new Wish(def, [], { ...ctx, words: "" });
+  // "Keep every column" where empty means that already.
+  for (const [k, v] of Object.entries(params)) if (holds(def, k) === "columns" && isEmpty(w.now[k]) && !(def.params.required ?? []).includes(k) && v.length > 1 && (ctx.columns ?? []).every((c) => v.includes(c.name)) && /\bempty\b[^.]*\ball\b/i.test(def.params.properties[k].description ?? "")) delete params[k];
   w.patch = { ...params };
   if (Object.keys(params).length) { for (const k of def.params?.required ?? []) if (isEmpty(w.patch[k]) && isEmpty(w.now[k]) && !isEmpty(rules?.params?.[k])) w.patch[k] = rules.params[k]; complete(w); }
   return { params: clean(def, w.patch, ctx).params, guessed: [...w.guessed], left: [], dropped, note: "" };
@@ -640,7 +644,7 @@ export function settingText(def, key, v, names = null) {
     if (!r || typeof r !== "object") return String(r);
     const c = r.column ? shownName(r.column, names) : "";
     if (r.op) return `${c} ${SAY[r.op] ?? r.op}${r.value === undefined ? "" : ` ${[].concat(r.value).join(", ")}`}`;
-    if (r.fn) return r.column ? `${FIG[r.fn] ?? r.fn} ${c}` : r.fn === "count" ? "number of rows" : human(r.fn);
+    if (r.fn) return `${r.column ? `${FIG[r.fn] ?? r.fn} ${c}` : r.fn === "count" ? "number of rows" : human(r.fn)}${r.name ? `, called ${r.name}` : ""}`;
     if ("descending" in r) return `${c}, ${r.descending ? "highest first" : "lowest first"}`;
     if (r.rule) return `${c}: ${human(r.rule).toLowerCase()}${isEmpty(r.value) ? "" : ` ${r.value}`}`;
     if (r.rename) return `${c} becomes ${r.rename}`;

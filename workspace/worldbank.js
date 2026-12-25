@@ -119,7 +119,7 @@ export function rowsOf(records, countries = []) {
   });
 }
 
-// Fetch a source and return {csv, rows, version}. getJSON(url) -> parsed JSON
+// Fetch a source and return {csv, rows, version, titles}. getJSON(url) -> parsed JSON
 // (the app passes its own fetch, so the same rules and messages hold).
 export async function fetchCsv(url, getJSON, { maxRows = MAX_ROWS } = {}) {
   const id = refOf(url)?.indicator;
@@ -135,7 +135,7 @@ export async function fetchCsv(url, getJSON, { maxRows = MAX_ROWS } = {}) {
   }
   if (!lines.length) throw new Error(`the World Bank has no figures of ${id} for this choice of countries and years`);
   lines.sort((a, b) => String(a[0]).localeCompare(String(b[0])) || String(a[4]).localeCompare(String(b[4])));
-  return { csv: [COLUMNS, ...lines].map((r) => r.map(csvCell).join(",")).join("\n") + "\n", rows: lines.length, version: versionOf(id, header) };
+  return { csv: [COLUMNS, ...lines].map((r) => r.map(csvCell).join(",")).join("\n") + "\n", rows: lines.length, version: versionOf(id, header), titles: { value: lines[0][7] ?? "" } };
 }
 
 // Search the indicators of the local index (rows of provider WB): every word

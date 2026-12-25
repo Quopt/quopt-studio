@@ -50,7 +50,7 @@ const CALC_NAMES = { mean: "average", sum: "total", min: "lowest", max: "highest
 export function autoTitle(p = {}, cd = null) {
   if (!p.per || !p.primary?.length) return TYPE_NAMES[p.type] ?? TYPE_NAMES.line;
   const what = p.primary.map((n) => cd?.title?.(n) ?? n).join(" and ");
-  return `${what}, ${["band", "floating_bar"].includes(p.type) && !p.low ? "lowest to highest" : CALC_NAMES[p.calc ?? "mean"]} per ${p.per === "value" ? String(p.x ?? "value").replace(/_/g, " ") : p.per}`;
+  return `${what}, ${["band", "floating_bar"].includes(p.type) && !p.low ? "lowest to highest" : CALC_NAMES[p.calc ?? "mean"]} per ${p.per === "value" ? cd?.readable?.[p.x] ?? String(p.x ?? "value").replace(/_/g, " ") : p.per}`;
 }
 const K = 8; // categorical colours
 
@@ -235,7 +235,7 @@ export function bandsOf(name, { has, params = {} }, firstLine = true) {
   return [["p5", "p95"], ["p10", "p90"], ["p25", "p75"]].map(([a, b]) => [`${base}_${a}`, `${base}_${b}`]).filter(([a, b]) => has(a) && has(b));
 }
 function band(o) {
-  const { xs, series, col } = o, f = frame(), X = xLinear(f, xs);
+  const { xs, series, col, nm } = o, f = frame(), X = xLinear(f, xs);
   const bands = series.map((s, k) => bandsOf(s.name, o, k === 0));
   const A = yAxis(f, range([...series.flatMap((s) => s.ys), ...bands.flat(2).flatMap((n) => col(n))], START === "zero"));
   const idx = xs.map((_, i) => i).filter((i) => ok(xs[i]));
@@ -244,18 +244,18 @@ function band(o) {
   const text = series.map((s, k) => {
     const i = lastIdx(s), b = bands[k][0];
     if (i < 0) return `${s.title}: no values`;
-    return `${s.title} ends at ${num(s.ys[i])} ${when(xs[i])}${b ? `, with a band from ${num(col(b[0])[i])} to ${num(col(b[1])[i])} (${b[0]} to ${b[1]})${bands[k].length > 1 ? ` and ${bands[k].length - 1} narrower band${bands[k].length > 2 ? "s" : ""}` : ""}` : ", without a band (give low and high, or columns ending in _p5 and _p95)"}`;
+    return `${s.title} ends at ${num(s.ys[i])} ${when(xs[i])}${b ? `, with a band from ${num(col(b[0])[i])} to ${num(col(b[1])[i])} (${nm(b[0])} to ${nm(b[1])})${bands[k].length > 1 ? ` and ${bands[k].length - 1} narrower band${bands[k].length > 2 ? "s" : ""}` : ""}` : ", without a band (give low and high, or columns ending in _p5 and _p95)"}`;
   }).join("; ") + ".";
-  return { svg: svgOf(f, `${A.svg}${X.svg}${body}`), text, legend: legendOf(series.flatMap((s, k) => [[`ks${kc(s.name, k)}`, s.title, "line"], ...bands[k].map(([a, b], j) => [`kf${kc(s.name, k)} b${j}`, `${a} – ${b}`])])) };
+  return { svg: svgOf(f, `${A.svg}${X.svg}${body}`), text, legend: legendOf(series.flatMap((s, k) => [[`ks${kc(s.name, k)}`, s.title, "line"], ...bands[k].map(([a, b], j) => [`kf${kc(s.name, k)} b${j}`, `${nm(a)} – ${nm(b)}`])])) };
 }
-function bubble({ xs, series, col, params }) {
+function bubble({ xs, series, col, params, nm }) {
   const s = series[0], sz = col(params.size), f = frame(), X = xLinear(f, xs), A = yAxis(f, range(s.ys, START === "zero"));
   const max = Math.max(1e-12, ...sz.filter(ok).map(Math.abs));
   const pts = xs.map((xv, i) => [xv, s.ys[i], sz[i]]).filter((p) => ok(p[0]) && ok(p[1]) && ok(p[2])).sort((a, b) => Math.abs(b[2]) - Math.abs(a[2]));
-  const body = pts.map(([xv, yv, z]) => `<circle class="bub kf${kc(s.name, 0)}" cx="${f1(X.x(xv))}" cy="${f1(A.y(yv))}" r="${f1(Math.max(2, 16 * Math.sqrt(Math.abs(z) / max)))}"><title>${esc(`x ${lab(xv)}, ${s.title} ${num(yv)}, ${params.size} ${num(z)}`)}</title></circle>`).join("");
+  const body = pts.map(([xv, yv, z]) => `<circle class="bub kf${kc(s.name, 0)}" cx="${f1(X.x(xv))}" cy="${f1(A.y(yv))}" r="${f1(Math.max(2, 16 * Math.sqrt(Math.abs(z) / max)))}"><title>${esc(`x ${lab(xv)}, ${s.title} ${num(yv)}, ${nm(params.size)} ${num(z)}`)}</title></circle>`).join("");
   const big = pts[0];
-  const text = `${pts.length} bubbles of ${s.title} against x, sized by ${params.size}${big ? `; the largest, ${num(big[2])}, at x ${lab(big[0])} (${s.title} ${num(big[1])})` : ""}.`;
-  return { svg: svgOf(f, `${A.svg}${X.svg}${body}`), text, legend: legendOf([[`kf${kc(s.name, 0)}`, `${s.title}, size: ${params.size}`, "dot"]]) };
+  const text = `${pts.length} bubbles of ${s.title} against x, sized by ${nm(params.size)}${big ? `; the largest, ${num(big[2])}, at x ${lab(big[0])} (${s.title} ${num(big[1])})` : ""}.`;
+  return { svg: svgOf(f, `${A.svg}${X.svg}${body}`), text, legend: legendOf([[`kf${kc(s.name, 0)}`, `${s.title}, size: ${nm(params.size)}`, "dot"]]) };
 }
 // ------------------------------------------------------------ bars
 function bars({ xs, series, params, all }, mode) {
@@ -290,14 +290,14 @@ function bars({ xs, series, params, all }, mode) {
   return { svg: svgOf(f, `${A.svg}${B?.svg ?? ""}${X.svg}${rects}${ls}`), text,
     legend: legendOf([...barCols.map((s, k) => [`kf${kc(s.name, k)}`, s.title]), ...lineCols.map((s, j) => [`ks${kc(s.name, barCols.length + j)}`, `${s.title}${y2s.has(s.name) ? " (right axis)" : ""}`, y2s.has(s.name) ? "line dash" : "line"])]) };
 }
-function floating({ xs, series, col, params }) {
+function floating({ xs, series, col, params, nm }) {
   const own = kc(series[0]?.name ?? params.low, 0);
   const lo = col(params.low), hi = col(params.high), f = frame({ cats: true }), X = xBand(f, xs), A = yAxis(f, range([...lo, ...hi], false));
   const both = (i) => ok(lo[i]) && ok(hi[i]);
   const body = xs.map((xv, i) => (both(i) ? `<rect class="bm kf${own}" x="${f1(X.x(i) + X.bw * 0.15)}" y="${f1(A.y(Math.max(lo[i], hi[i])))}" width="${f1(X.bw * 0.7)}" height="${f1(Math.max(0.5, Math.abs(A.y(lo[i]) - A.y(hi[i]))))}" rx="2"><title>${esc(`${lab(xv)}: ${num(lo[i])} to ${num(hi[i])}`)}</title></rect>` : "")).join("");
   const width = xs.map((_, i) => (both(i) ? hi[i] - lo[i] : null)), wi = best(xs, width, (a, b) => a > b), ni = best(xs, width, (a, b) => a < b);
-  const text = wi < 0 ? "Floating bars: no values." : `Floating bars from ${params.low} to ${params.high} for ${xs.length} values of x; widest ${when(xs[wi])} (${num(lo[wi])} to ${num(hi[wi])}), narrowest ${when(xs[ni])} (${num(lo[ni])} to ${num(hi[ni])}).`;
-  return { svg: svgOf(f, `${A.svg}${X.svg}${body}`), text, legend: legendOf([[`kf${own}`, `${params.low} to ${params.high}`]]) };
+  const text = wi < 0 ? "Floating bars: no values." : `Floating bars from ${nm(params.low)} to ${nm(params.high)} for ${xs.length} values of x; widest ${when(xs[wi])} (${num(lo[wi])} to ${num(hi[wi])}), narrowest ${when(xs[ni])} (${num(lo[ni])} to ${num(hi[ni])}).`;
+  return { svg: svgOf(f, `${A.svg}${X.svg}${body}`), text, legend: legendOf([[`kf${own}`, `${nm(params.low)} to ${nm(params.high)}`]]) };
 }
 function pyramid({ xs, series, all, outline }) {
   const [L, R] = series, f = { W, H, P: { l: 14, r: 14, t: 12, b: 26 } }, n = Math.max(1, xs.length), rowH = (H - f.P.t - f.P.b) / n, mid = W / 2, gap = 30, half = mid - gap - f.P.l;
@@ -461,7 +461,7 @@ export function render(type, o) {
   } finally { AT = null; AXIS = null; OWN = new Map(); START = ""; }
 }
 function draw(type, o) {
-  const p = { ...o, params: o.params ?? {}, has: o.has ?? (() => false), col: o.col ?? (() => []) };
+  const p = { ...o, params: o.params ?? {}, has: o.has ?? (() => false), col: o.col ?? (() => []), nm: (n) => o.readable?.[n] ?? n };
   const none = (text) => ({ svg: "", text, legend: "" });
   if (!p.series.length && type !== "floating_bar") return none("No columns to show.");
   switch (type) {
