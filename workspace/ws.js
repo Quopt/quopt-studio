@@ -24,7 +24,8 @@ import { TOPICS, topicOf, helpTopicFor, helpText, helpPlain, licenceName } from 
 import { NOTICES } from "./notices.js";
 import { INTENTS, byId, pattern, matchCommand, recognise, SLASH_INTENTS, toolList, LANGUAGES, findModule, needsConfirmation } from "./intents.js";
 import { rx, PACKS, words, language, fixedAnswer } from "../locales/index.js";
-import { META, loopAllows, loopFits } from "./tool-meta.js";
+import { META, loopAllows, loopFits, looksUp, mustLookUp } from "./tool-meta.js";
+import { webQuestion } from "./web-question.js";
 import { stepHints, textHints, nameHints, settingsText, unknownSettings, asksChange as changeAsked, asksChoices } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
@@ -73,7 +74,7 @@ import { DATA_SOURCES, dataSource, findDataSource, sourceOfUrl, offText } from "
 import { versionRequest, isOld, within, CHECK_MS, REFRESH_MS, SEEN_MS } from "./source-version.js";
 import { httpDatasetResolver, sha256Hex } from "../compute/fingerprint.js";
 import { planCopy, copyBranch, countryOf } from "./branch.js";
-import { Assistant, promptDatasets, route as routeQuestion, TIER, modelForSize, usesTools, WHY_RE, whyTarget, whyYear, whyPipeline, whySolver } from "./assistant.js";
+import { Assistant, promptDatasets, route as routeQuestion, TIER, modelForSize, usesTools, onlyLooksUp, WHY_RE, whyTarget, whyYear, whyPipeline, whySolver } from "./assistant.js";
 import { canonicalLoop } from "./loops.js";
 import { describeModel } from "./sd.js";
 import { rowGrid, localReader } from "./rows.js";
@@ -1652,6 +1653,18 @@ function agentOn() {
   if (AGENT_PARAM === "0" || !modelHere()) return false;
   return AGENT_PARAM === "1" || usesTools(S.size);
 }
+// The language model may look things up on the internet and nothing else (config.js tools: "internet").
+const lookupOnly = (size) => AGENT_PARAM !== "1" && onlyLooksUp(size);
+const canLookUp = () => agentOn() || (AGENT_PARAM !== "0" && modelHere() && lookupOnly(S.size));
+// A question that asks for the internet (web-question.js). With web search off the app says so at once;
+// when the language model gives nothing, the app does not go on to answer it from the model's tables.
+async function askWeb(c, q, web) {
+  if (!canLookUp()) return false;
+  if (!webOn()) { c.text = fixedAnswer("web_off", q); return true; }
+  if (await askAgent(c, q, web)) return true;
+  if (web.sure) c.text = fixedAnswer("web_none", q);
+  return web.sure;
+}
 // A question that a build recipe answers: the language model chose it, the app fills it
 // in and runs it (after the person allows it) and answers with its own text and tables.
 // The language model words the result only at a size whose explanations are right for at
@@ -2003,11 +2016,11 @@ async function askOrder(c, q) {
   return false;
 }
 // Ask with the tool loop; false when it gave no answer (the routes below then answer).
-async function askAgent(c, q) {
+async function askAgent(c, q, web = null) {
   cellStatus(c, "The language model is choosing tools…");
   S.webUsed = false; S.webSources = [];
   S.agentQuestion = q; // a tool finds the row the question names when the call leaves it out
-  const size = S.size, change = asksChange(q), before = change ? modelSnap() : ""; // S.size changes when the GPU stops
+  const size = S.size, only = lookupOnly(size), prefer = web && !web.known ? web.tools : null, change = asksChange(q), before = change ? modelSnap() : ""; // S.size changes when the GPU stops
   const hasChanged = () => change && modelSnap() !== before;
   let noBuild = false; // a plain question about the data: say how to have a pipeline made
   let a;
@@ -2018,11 +2031,11 @@ async function askAgent(c, q) {
     const asked = kindOfQuestion(q), plain = asked?.kind === "plain";
     noBuild = plain;
     if (asked) log("INFO", "assistant", `kind of question: ${asked.kind} (${asked.why})`);
-    const fit = plain ? null : await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
+    const fit = plain || only || prefer ? null : await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
     if (fit?.recipe) { clearTries(); await askRecipe(c, q, fit); return true; }
-    const hints = nameHints(q, S.model) ?? textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // the name of a step, a text of the model, or a step to add or change: its settings and columns
-    a = await assistant.agent(q, { size, tools: loopTools(size).filter((t) => !plain || !BUILDS.has(t.name)), card: [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, hasChanged, recent: recentAnswers(),
-      runTool: (id, args) => { if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c }); },
+    const hints = prefer ? { tools: prefer } : only ? null : nameHints(q, S.model) ?? textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // the name of a step, a text of the model, or a step to add or change: its settings and columns
+    a = await assistant.agent(q, { size, tools: loopTools(size).filter((t) => !plain || !BUILDS.has(t.name)), card: [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, asksLookup: !!web, hasChanged, recent: recentAnswers(),
+      runTool: (id, args) => { if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c, only }); },
       onStatus: (x) => cellStatus(c, x),
       onStep: (st) => { log("INFO", "assistant", `tool ${st.tool} ${argLine(st.args)}${st.error ? `: ${st.error}` : ""}`); },
       // the loop's raw JSON is no text for a person: only that the model is at work
@@ -2035,7 +2048,7 @@ async function askAgent(c, q) {
     if (e?.cause === "other_tab") { S.aiElsewhere = true; S.failedAsk = { q, obj: null, cell: c }; renderTabNote(); }
     if (assistant.llm.broken) await assistant.unload().catch(() => {});
     // The GPU failed: once more with the size to use now, when that size uses tools too.
-    if (e?.cause === "gpu_memory" && nextAfter(size, e) && agentOn()) return askAgent(c, q);
+    if (e?.cause === "gpu_memory" && nextAfter(size, e) && (web ? canLookUp() : agentOn())) return askAgent(c, q, web);
     // A request for a change that got nowhere: the routes for questions cannot change it either.
     if (e?.cause !== "other_tab" && change && !hasChanged() && !rx("^(?:{change_lead}\\s+)*{data_verb}\\b").test(q)) { c.text = fixedAnswer("not_changed", q); return true; }
     return false;
@@ -2044,12 +2057,17 @@ async function askAgent(c, q) {
   clearTries();
   // Asked on the internet and nothing came back: the app says so, and the language model does not
   // answer from memory. Results of other tools do count.
-  const web = (a?.steps ?? []).filter((x) => META[x.tool]?.category === "Web search" && META[x.tool].kind === "L" && x.tool !== "list_web_sources");
-  if (web.length && !S.webSources.length && !a.asked && !a.changed && !a.steps.some((x) => !x.error && !web.includes(x))) {
-    const failed = web.findLast((x) => x.error);
+  const looked = (a?.steps ?? []).filter((x) => META[x.tool]?.category === "Web search" && META[x.tool].kind === "L" && x.tool !== "list_web_sources");
+  const failed = looked.findLast((x) => x.error), other = (a?.steps ?? []).some((x) => !x.error && !looked.includes(x));
+  if (looked.length && !S.webSources.length && !a.changed && !other) {
+    if (a.asked && !failed && webOn()) c.lead = fixedAnswer("web_nothing", q); // its question back stands under it
+    else {
     Object.assign(c, { answer: { ...a, before: "", after: "" }, text: fixedAnswer(!webOn() ? "web_off" : failed ? "web_failed" : "web_nothing", q), notes: failed ? [failed.error] : [] });
-    return true;
+      return true;
+    }
   }
+  // It was asked to look on the internet and answers without having looked: nothing from memory.
+  if (web?.sure && !looked.length && !other && !a?.asked) { c.text = fixedAnswer("web_none", q); return true; }
   if (!a?.unsure && !a?.before?.trim()) return false;
   if (change && !a.changed && !a.asked) {
     // The language model said "the title has been changed" while no tool changed anything (size M,
@@ -2731,6 +2749,7 @@ async function ask(q, obj = null) {
   if (obj?.type === "chart" && obj.variable && !WHY_RE.test(q)) noteUse(obj.variable, obj.label);
   // A question about the pipeline or the run without an object is about the pipeline on screen.
   // "Add a step that sorts the regions": a change for the tool loop, although it names a step, rows or columns.
+  const web = obj || changeAsked(q, S.model.pipeline) ? null : webQuestion(q, S.model); // asks for the internet
   const change = !obj && asksChange(q), choices = !obj || ["step", "pipeline"].includes(obj.type) ? choicesAsked(q) : null;
   // Typed as a person would click ✦: "what does this model do?" is about the model;
   // rows, columns or a summary of data the question names are about that dataset.
@@ -2763,6 +2782,7 @@ async function ask(q, obj = null) {
   const helpT = aboutSize ? topicOf("charts") : !obj && !term && !change ? helpTopicFor(q) : null; // "what are the system requirements?": answered from Help (A35)
   try {
     if (obj?.type === "other") { Object.assign(c, appAnswer(obj, q)); return; }
+    if (web?.sure && !web.known && await askWeb(c, q, web)) { c.object = null; return; }
     // "Calculate the standard deviation of the price": the app calculates it once (calc-once.js).
     if (!sparked && !choices && await askWhich(c, q)) return;
     if (!sparked && !choices && !WHY_RE.test(q) && await askCalculation(c, q)) return;
@@ -2889,7 +2909,9 @@ async function ask(q, obj = null) {
     }
     // S, M and L: a free question goes to the tool loop over the whole registry (ADR-0035
     // layer 3); the routes below stay for XS, and when the loop gives nothing.
-    if (!obj && agentOn() && await askAgent(c, q)) return;
+    // XS only looks things up on the internet, when the question asks for it.
+    if (!obj && web && lookupOnly(S.size)) { if (await askWeb(c, q, web)) return; }
+    else if (!obj && agentOn() && await askAgent(c, q, webOn() ? web : null)) return;
     // A chart of a model without a why-analysis (a discrete event model, say):
     // answer from the run, the scenarios and the step results, not from a data source.
     if (obj?.type === "chart") {
@@ -2930,7 +2952,7 @@ async function ask(q, obj = null) {
       return;
     }
     // Tables in the model itself, which this route does not read: say so, not that there are no data.
-    if (!obj && !datasets.length && Object.keys(S.model.data ?? {}).length) { c.text = modelOff() || "The language model gave no usable answer to this question." + (agentOn() ? "" : ` Size ${S.size} cannot search the internet or use other tools; a larger size can.`) + " The model has data but no results yet: ask for an analysis, or choose one with Start your own pipeline on the Model page."; return; }
+    if (!obj && !datasets.length && Object.keys(S.model.data ?? {}).length) { c.text = modelOff() || "The language model gave no usable answer to this question." + (agentOn() ? "" : canLookUp() ? " To look something up on the internet, say so: “search the internet for …”." : ` Size ${S.size} cannot search the internet or use other tools; a larger size can.`) + " The model has data but no results yet: ask for an analysis, or choose one with Start your own pipeline on the Model page."; return; }
     const validate = async (wf) => (await ensurePool()).validate(wf);
     const out = await assistant.ask(about, { size: S.size, datasets, modules: S.defs, validate,
       onStatus: (x) => cellStatus(c, x), onText: (x) => cellStatus(c, `The language model is writing… ${x.length} characters`) });
@@ -3914,10 +3936,13 @@ const AGENT_HANDLERS = {
     S.dirty = true; remember(); log("INFO", "model", `scenario '${name}' removed`); renderMode(current());
     return { removed: name };
   },
-  search_reference: async ({ query, lang = "en", max = 3 } = {}) => {
+  // Without a language, or with one that gives nothing: the language of the question ("waterkringloop" is on no English page).
+  search_reference: async ({ query, lang, max = 3 } = {}) => {
     if (!webCheck(query)) return WEB_OFF;
     if (!sourceOn("wikipedia")) return sourceOff("wikipedia");
-    const r = wikiResults(await webFetch(wikiUrl({ query, lang, max }), "Wikipedia"), query, lang);
+    const own = S.agentQuestion ? language(S.agentQuestion).id : "en", find = async (l) => wikiResults(await webFetch(wikiUrl({ query, lang: l, max }), "Wikipedia"), query, l);
+    let r = await find(lang || own);
+    if (!r.results.length && lang && lang !== own) r = await find(own);
     return webNote(r, "Wikipedia");
   },
   look_up_term: async ({ term } = {}) => {
@@ -4162,7 +4187,8 @@ function webNote(r, name) {
 }
 // Run a tool of the registry as the language model would: changes keep the
 // tool undo; origin "assistant" asks the person first (ADR-0038 T4).
-async function runIntent(id, params = {}, { origin = "user", cell = null } = {}) {
+async function runIntent(id, params = {}, { origin = "user", cell = null, only = false } = {}) {
+  if (only) mustLookUp(id); // before anything else: whatever the list offered
   if (!HANDLERS[id]) throw new Error(`no tool "${id}"; QuoptStudio.intents() lists them`);
   if (S.readOnly && META[id]?.kind === "W" && !READ_ONLY_OK.has(id)) throw new Error(READ_ONLY_MSG);
   if (needsConfirmation(id, origin) && !(await askPermission(id, params, cell))) throw Object.assign(new Error(`the person did not allow ${id}`), { cause: "refused" });
@@ -4192,7 +4218,7 @@ function loopTools(size) {
   // The web tools are offered on or off (off, they say how to turn it on); web_search only with the installation's engine.
   const custom = !!customUrl(S.site.webSearch, "x");
   const dashboard = [S.model?.pipeline, ...(S.model?.analyses ?? []).map((a) => a.pipeline)].some((w) => w?.steps?.some((s) => s.module === "viz.dashboard")); // without one the dashboard tools can only fail
-  return toolList().filter((t) => loopAllows(t.name, size) && loopFits(t.name, S.model, { calculated: !!S.lastCalc || S.cells.some((x) => x.calc) }) && (dashboard || !["read_dashboard", "set_dashboard_filter", "download_dashboard"].includes(t.name)) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
+  return toolList().filter((t) => (lookupOnly(size) ? looksUp(t.name) : loopAllows(t.name, size)) && loopFits(t.name, S.model, { calculated: !!S.lastCalc || S.cells.some((x) => x.calc) }) && (dashboard || !["read_dashboard", "set_dashboard_filter", "download_dashboard"].includes(t.name)) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
 }
 // A typed command: run it and say true, or false when the text is no command.
 function runCommand(q) {
@@ -9646,7 +9672,8 @@ const QS_API = window.QuoptStudio = {
   // origin "user" (default: a person's own command or click) runs at once; any
   // other origin (a language model, a file) gets back what would change and
   // runs only with confirmed: true, after the person said yes (ADR-0038).
-  do: async (id, params = {}, { origin = "user", confirmed = false } = {}) => {
+  do: async (id, params = {}, { origin = "user", confirmed = false, size = null } = {}) => {
+    if (size && lookupOnly(size)) mustLookUp(id); // size: as the language model of that size would call it
     if (!HANDLERS[id]) throw new Error(`no intent "${id}" with an action; QuoptStudio.intents() lists them`);
     if (S.pagesBusy) await pagesHere();
     if (needsConfirmation(id, origin) && !confirmed) {

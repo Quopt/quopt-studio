@@ -53,13 +53,14 @@ export const llmConfig = {
   // needsF16: only runs on a GPU with 16-bit floats (shader-f16). The Gemma models run without, as
   // fast and in the same memory (measured 2026-12-24).
   // tools: this model may look things up and choose build recipes (the tool loop). E4B answers
-  // better with it, E2B does not (measured 2026-12-24). Qwen3 normally
+  // better with it, E2B does not (measured 2026-12-24): "internet" gives it only the tools that look
+  // something up on the internet (owner, 2026-12-25; tool-meta.js looksUp). Qwen3 normally
   // writes a "thinking" block first; noThinking switches that off (WebLLM
   // enable_thinking: false). The download size of 8B is approximate.
   models: [
     // gpuGB of the Gemma models measured on an RTX 4060 (2026-12-24): E2B and E4B with 4096 tokens, 12B with 3072.
     // ramGB: the free memory of the computer it took while loading and answering.
-    { id: "gemma-4-E2B-it-litert-lm", tier: 1, format: "simple", label: "XS · Gemma 4 E2B: choose a dataset, short question (default)", downloadGB: 2.4, gpuGB: 1.3, ramGB: 3, noThinking: true, litert: { file: "gemma-4-E2B-it-gpu.litertlm" } },
+    { id: "gemma-4-E2B-it-litert-lm", tier: 1, format: "simple", label: "XS · Gemma 4 E2B: choose a dataset, short question (default)", downloadGB: 2.4, gpuGB: 1.3, ramGB: 3, noThinking: true, tools: "internet", litert: { file: "gemma-4-E2B-it-gpu.litertlm" } },
     { id: "gemma-4-E4B-it-litert-lm", tier: 2, format: "form", label: "S · Gemma 4 E4B: free question", downloadGB: 3.4, gpuGB: 2.9, ramGB: 5, noThinking: true, tools: true, litert: { file: "gemma-4-E4B-it-gpu.litertlm" } },
     { id: "Qwen3-8B-q4f16_1-MLC", tier: 3, format: "form", label: "M · Qwen3 8B: free question (dedicated GPU)", downloadGB: 4.6, gpuGB: 5.7, needsF16: true, noThinking: true, tools: true },
     { id: "gemma-4-12B-it-litert-lm", tier: 4, format: "form", label: "L · Gemma 4 12B: free question (dedicated GPU, more than 8 GB)", downloadGB: 6.4, gpuGB: 7.4, noThinking: true, tools: true, litert: { file: "gemma-4-12B-it-gpu.litertlm" } },
