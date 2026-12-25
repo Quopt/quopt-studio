@@ -2919,7 +2919,7 @@ async function ask(q, obj = null) {
       return;
     }
     // Tables in the model itself, which this route does not read: say so, not that there are no data.
-    if (!obj && !datasets.length && Object.keys(S.model.data ?? {}).length) { c.text = modelOff() || (agentOn() ? "The language model gave no usable answer to this question." : `This question has no answer here: the language model of size ${S.size} answers from the data and the results of this model. It cannot search the internet or use other tools; a larger size can.`) + " The model has data but no results yet: ask for an analysis, or choose one with Start your own pipeline on the Model page."; return; }
+    if (!obj && !datasets.length && Object.keys(S.model.data ?? {}).length) { c.text = modelOff() || "The language model gave no usable answer to this question." + (agentOn() ? "" : ` Size ${S.size} cannot search the internet or use other tools; a larger size can.`) + " The model has data but no results yet: ask for an analysis, or choose one with Start your own pipeline on the Model page."; return; }
     const validate = async (wf) => (await ensurePool()).validate(wf);
     const out = await assistant.ask(about, { size: S.size, datasets, modules: S.defs, validate,
       onStatus: (x) => cellStatus(c, x), onText: (x) => cellStatus(c, `The language model is writing… ${x.length} characters`) });
