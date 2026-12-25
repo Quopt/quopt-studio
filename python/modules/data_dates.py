@@ -27,7 +27,7 @@ import re
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, is_missing, table, with_columns
+from stats_common import coded, column, is_missing, table, with_columns
 
 PARTS = ("year", "quarter", "month", "week", "iso_year", "day", "weekday", "date", "period_type")
 FORMATS = ("auto", "iso", "dmy", "mdy", "excel", "cbs", "sdmx")
@@ -134,7 +134,8 @@ def combine(params, ctx, inputs=None):
     for p in parts:
         if p not in PARTS:
             raise ValueError(f"parts: '{p}' is not one of {', '.join(PARTS)}")
-    vals = [parse(v, fmt) for v in T[c].tolist()]
+    different, code = coded(T[c])  # every different value is read once
+    vals = [parse(v, fmt) for v in different]
     if T.num_rows and not any(vals):
         raise ValueError(f"column: no value of '{c}' reads as a date or period (first: {T[c][0]!r}); choose the format")
     pre = params.get("prefix") or f"{c}_"
@@ -142,12 +143,13 @@ def combine(params, ctx, inputs=None):
     for p in parts:
         xs = [part(v, p) for v in vals]
         if p in ("date", "period_type"):
-            new.append((pre + p, STRING, [x if x is not None else None for x in xs]))
+            new.append((pre + p, STRING, np.array(xs, dtype=object)[code]))
         else:
-            new.append((pre + p, NUMBER, [np.nan if x is None else float(x) for x in xs]))
+            new.append((pre + p, NUMBER, np.array(xs, dtype=float)[code]))
     other = params.get("difference_to") or ""
     if other:
         column(T, other, "difference to")
-        ov = [parse(v, fmt) for v in T[other].tolist()]
-        new.append((f"days_{c}_to_{other}", NUMBER, [np.nan if a is None or b is None else float((b[1] - a[1]).days) for a, b in zip(vals, ov)]))
+        different, ocode = coded(T[other])
+        a, b = (np.array([None if v is None else v[1].toordinal() for v in vs], dtype=float) for vs in (vals, [parse(v, fmt) for v in different]))
+        new.append((f"days_{c}_to_{other}", NUMBER, b[ocode] - a[code]))
     return {"data": with_columns(T, new)}

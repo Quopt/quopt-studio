@@ -26,6 +26,7 @@ their original order.
 import numpy as np
 
 from qstudio.table import Batch
+from stats_common import row_groups
 
 METHODS = ("first", "random", "share")
 
@@ -51,11 +52,7 @@ def combine(params, ctx, inputs=None):
             raise ValueError(f"by: column '{c}' does not exist. Columns: {T.schema.names}")
     rng = np.random.default_rng(int(params.get("seed", 1)))
     if by:
-        keys = list(zip(*[T[c].tolist() for c in by]))
-        groups = {}
-        for i, k in enumerate(keys):
-            groups.setdefault(tuple(None if (isinstance(v, float) and v != v) else v for v in k), []).append(i)
-        parts = [np.array(ix, dtype=np.int64) for ix in groups.values()]
+        parts = [rows.astype(np.int64) for _, rows in row_groups([T[c] for c in by])]
     else:
         parts = [np.arange(T.num_rows, dtype=np.int64)]
     chosen = []

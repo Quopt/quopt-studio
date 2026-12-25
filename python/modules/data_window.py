@@ -55,11 +55,13 @@ def combine(params, ctx, inputs=None):
         elif fn == "row_number":
             r = np.arange(1, len(o) + 1, dtype=float)
         elif fn == "moving_average":
-            for i in range(len(o)):
-                lo = i - size // 2 if params.get("centered") else i - size + 1
-                hi = lo + size
-                if lo >= 0 and hi <= len(o):
-                    r[i] = np.mean(v[lo:hi])
+            if 0 < size <= len(o):
+                first = size // 2 if params.get("centered") else size - 1  # the first row with a whole window
+                w = np.lib.stride_tricks.sliding_window_view(v, size)
+                block = max(1, 1_000_000 // size)  # copied per block: every window is added up as np.mean does it
+                for b in range(0, len(w), block):
+                    m = np.ascontiguousarray(w[b:b + block]).mean(axis=1)
+                    r[first + b:first + b + len(m)] = m
         elif fn in ("lag", "change", "percent_change"):
             prev = np.r_[np.full(size, np.nan), v[:-size]] if size < len(v) else np.full(len(v), np.nan)
             r = prev if fn == "lag" else v - prev if fn == "change" else np.where(prev != 0, 100 * (v - prev) / np.abs(prev), np.nan)
