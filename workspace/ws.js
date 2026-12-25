@@ -33,8 +33,8 @@ import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
 import { questionKind } from "./question-kind.js";
 import { STATS, calculation, asksStatistic, asksToCalculate, aggregateParams, figuresOf, figureColumn } from "./calc-once.js";
-import { LEFT_OUT, saysLeftOut, cellToKeep, logWithoutRefused, knownFacts, traceNumbers } from "./number-check.js";
-import { aboutMessages, namesFigure, strangeWords, figureName, OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
+import { numbersIn, LEFT_OUT, saysLeftOut, cellToKeep, logWithoutRefused, knownFacts, traceNumbers } from "./number-check.js";
+import { aboutMessages, namesFigure, strangeWords, cellsWith, figureName, OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
 import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
@@ -1909,6 +1909,24 @@ function offerNearest(c, q, words, list, calc) {
   c.text = `${notFound(q, words)}\n\n${fixedAnswer("calc_nearest", q)}\n\n1. ${name}`;
   c.calcAsk = { calc, calcs: [calc], choices: [name], q };
 }
+// The same check for a figure that the language model looked up or read itself: "the pressure in the vessel" was a
+// concentration (owner, 2026-12-25). The app finds the cell the number comes from; a number that stands in no table is not checked here.
+async function checkWritten(c, q) {
+  const a = c.answer;
+  if (!a?.before || a.asked || a.changed || c.calc || c.sources?.length || !asksFigure(q) || WHY_RE.test(q) || asksChange(q)) return;
+  const list = orderList(q, orderSources(), 1000), own = numbersIn(q).map((n) => n.raw);
+  list.about = [S.model.title, S.model.description].filter((x) => typeof x === "string").join(" ");
+  if (!strangeWords(list, null, q).length) return;
+  const found = numbersIn(a.before).filter((n) => n.reads?.length && !own.includes(n.raw)).flatMap((n) => cellsWith(list, n, a.before)).sort((x, y) => y.score - x.score), top = found[0];
+  if (!top || (!top.score && new Set(found.map((x) => x.calc.columns[0])).size > 1)) return; // which column it is cannot be said
+  const words = strangeWords(list, top.calc, q).slice(0, 5);
+  if (!words.length) return;
+  cellStatus(c, "The language model is checking its answer…");
+  if (await isAbout(list, top.calc, words, q, S.size)) return;
+  log("WARN", "assistant", `the language model's answer was not shown, because its figure is about something else: ${a.before.slice(0, 200)}`);
+  c.answer = null; c.notes = [];
+  if (top.sure) offerNearest(c, q, words, list, top.calc); else c.text = notFound(q, words);
+}
 // The words of the question that the order leaves out: which of them say what rows count.
 async function unplaced(list, calc, loose, q, size) {
   const free = leftOver(list, calc, q), words = [...new Set([...loose.map((x) => x.toLowerCase()).filter((x) => leftOver(list, calc, x).length && !free.includes(x)), ...free])].filter((x, _, all) => !all.some((y) => y !== x && y.split(" ").includes(x)));
@@ -3062,6 +3080,7 @@ async function ask(q, obj = null) {
     log(e?.cause === "reloaded" ? "INFO" : "ERROR", "assistant", msg);
     if (assistant.llm.broken) await assistant.unload().catch(() => {});
   } finally {
+    if (!sparked) await checkWritten(c, q).catch((e) => log("WARN", "assistant", `the answer was not checked: ${String(e?.message ?? e).split("\n")[0]}`));
     c.status = "";
     if (c.answer) c.answer = cellToKeep(c).answer;
     S.asking = false;

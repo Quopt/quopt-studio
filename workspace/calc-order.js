@@ -498,6 +498,22 @@ export function strangeWords(list, calc, question, some = parts(question), meant
   const asked = STATS.reduce((s, k) => s.replace(rx(`(?<![\\p{L}\\p{N}]){stat_${k}}(?![\\p{L}\\p{N}])`, "giu"), " "), question); // "standard deviation" is two words
   return notInData(list, asked, some).filter((w) => !placed.includes(w) && !stats.some((k) => slip(k, w)) && !SMALL().some((k) => slip(k, w)) && !unit(w));
 }
+// Where a number that a language model wrote comes from: the cells of the tables that hold it, as an order for that
+// one figure. A column that the answer names comes first.
+export function cellsWith(list, number, text = "") { // number: one of numbersIn (number-check.js), which "5.507" reads two ways
+  const out = [], said = parts(text), can = number.reads.flatMap(({ v, dec }) => [1, ...(number.percent ? [0.01] : [])].map((k) => ({ v: v * number.sign * number.scale * k, off: 0.51 * 10 ** -dec * number.scale * k })));
+  for (const t of list.tables) for (const c of t.source.columns) {
+    const { names, rows } = t.source.records ?? {}, j = names?.indexOf(c.name) ?? -1;
+    if (!c.number || j < 0 || isWhen(c)) continue;
+    const i = rows.findLastIndex((r) => typeof r[j] === "number" && can.some((x) => Math.abs(r[j] - x.v) <= x.off));
+    if (i < 0) continue;
+    // the row by its moment or its name, when that says which one it is
+    const key = t.source.columns.find((x) => { const k = names.indexOf(x.name); return x !== c && k >= 0 && (isWhen(x) || !x.number) && rows[i][k] !== null && rows.filter((r) => r[k] === rows[i][k]).length === 1; });
+    const score = [c.name, c.label].map((x) => { const w = parts(x ?? "").filter((y) => y.length > 2); return w.length ? w.filter((y) => said.some((z) => near(y, z))).length / w.length : 0; });
+    out.push({ score: Math.max(...score), calc: { source: t.id, columns: [c.name], stats: [], group: null, by: "value", where: key ? [{ column: key.name, is: "=", value: rows[i][names.indexOf(key.name)] }] : [] }, sure: !!key });
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
 // Does the question name the column, or the row, that the order chose?
 export function namesFigure(list, calc, question) {
   const { text: what } = whatOf(list, calc), q = parts(question).filter((x) => !plainWord(x) && !STATS.some((k) => rx(`^{stat_${k}}$`, "iu").test(x)));

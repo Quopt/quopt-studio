@@ -4,7 +4,8 @@
 // Which statistic of which column a question asks for (calc-once.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asksFigure, orderList, orderMessages, readOrder, doubles, chosen, findValue, filterWhere, filterText, leftOver, wordChoices, readWords, rowChoices, guessed, baseless, notInData, sameMessages, namesFigure, strangeWords, figureName, aboutMessages, totalRow, vague, amounts, amountMessages, amountOf, ORDER_SCHEMA } from "../calc-order.js";
+import { numbersIn } from "../number-check.js";
+import { asksFigure, orderList, orderMessages, readOrder, doubles, chosen, findValue, filterWhere, filterText, leftOver, wordChoices, readWords, rowChoices, guessed, baseless, notInData, sameMessages, namesFigure, strangeWords, cellsWith, figureName, aboutMessages, totalRow, vague, amounts, amountMessages, amountOf, ORDER_SCHEMA } from "../calc-order.js";
 import { aggregateParams, figuresOf } from "../calc-once.js";
 
 const col = (name, values, extra = {}) => ({ name, label: "", number: values.every((v) => typeof v === "number"), values: [...new Set(values)], all: true, ...extra });
@@ -250,6 +251,13 @@ test("a unit of the figure and a slip in the word for a statistic are not strang
   assert.deepEqual(go("How many grams is it?", "capacity_gw"), ["grams"], "not the unit of this figure");
   assert.deepEqual(go("Hoeveel gram is het?", "mean_mass_g"), []); assert.deepEqual(go("How many milligrams of owls?", "level"), ["owls"]);
   assert.deepEqual(go("what is the aveerage level", "level"), []); assert.deepEqual(go("How large is the standard deviation of the level?", "level").filter((w) => /standard|deviation/.test(w)), []);
+});
+test("which cell a number of a written answer comes from (owner, 2026-12-25)", () => {
+  const t = { id: "sim", title: "sim", rows: 3, columns: [col("time", [0, 1, 2]), col("a_first", [5, 3.4567, 1]), col("a_second", [4, 2, 3.4567])], records: { names: ["time", "a_first", "a_second"], rows: [[0, 5, 4], [1, 3.4567, 2], [2, 1, 3.4567]] } };
+  const [top, next] = cellsWith(orderList("q", [t]), numbersIn("3.46")[0], "The pressure, a_second at the end, is 3.46.");
+  assert.deepEqual([top.calc.columns, top.calc.where, top.sure], [["a_second"], [{ column: "time", is: "=", value: 2 }], true]); assert.deepEqual(next.calc.columns, ["a_first"]);
+  assert.equal(cellsWith(orderList("q", [t]), numbersIn("It is 3.457.")[0], "").length, 2, "3.457 is not only 3457"); assert.equal(cellsWith(orderList("q", [t]), numbersIn("346%")[0], "").length, 2);
+  assert.deepEqual(cellsWith(orderList("q", [t]), numbersIn("99")[0], ""), []);
 });
 test("can a word mean a value: asked with the question and the other values (owner, 2026-12-25)", () => {
   const many = { id: "m", title: "Many", rows: 30, columns: [col("town", Array.from({ length: 30 }, (_, i) => `Town ${i}`))] }, l = orderList("q", [cars, many]);
