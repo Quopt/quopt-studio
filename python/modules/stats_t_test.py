@@ -22,7 +22,7 @@ the standard deviation of the differences (paired) or of the values
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, label, numbers, result, table
+from stats_common import column, label, numbers, per_value, result, table
 
 TYPES = ("one_sample", "independent", "paired")
 R_COLS = [("test", STRING), ("assumption", STRING), ("mean_difference", NUMBER), ("t", NUMBER), ("df", NUMBER), ("p", NUMBER),
@@ -71,9 +71,9 @@ def combine(params, ctx, inputs=None):
         rows = [[f"{v} - {s}", "paired", m, r.statistic, len(dd) - 1, r.pvalue, m - q(len(dd) - 1) * se, m + q(len(dd) - 1) * se, m / np.std(dd, ddof=1), None, None]]
         return {"result": result(R_COLS, rows), "groups": result(G_COLS, [_desc(v, x), _desc(s, y), _desc(f"{v} - {s}", dd)])}
     g = column(T, params.get("group"), "group")
-    gl = [None if (gv is None or (isinstance(gv, float) and gv != gv)) else label(gv) for gv in T[g].tolist()]
+    gl = per_value(lambda gv: None if (gv is None or (isinstance(gv, float) and gv != gv)) else label(gv), T[g])
     want = [label(a) for a in params.get("groups") or []]
-    present = sorted({a for a in gl if a is not None})
+    present = sorted(set(gl) - {None})
     if not want:
         if len(present) != 2:
             raise ValueError(f"group: '{g}' has {len(present)} values ({', '.join(present[:8])}); choose the two to compare in groups")
@@ -83,8 +83,8 @@ def combine(params, ctx, inputs=None):
     for a in want:
         if a not in present:
             raise ValueError(f"groups: '{a}' is not a value of '{g}'. Values: {', '.join(present[:12])}")
-    a = np.array([xi for xi, gi in zip(x, gl) if gi == want[0] and not np.isnan(xi)])
-    b = np.array([xi for xi, gi in zip(x, gl) if gi == want[1] and not np.isnan(xi)])
+    gl = np.array(gl, dtype=object)
+    a, b = (x[(gl == lv) & ~np.isnan(x)] for lv in want)
     if len(a) < 2 or len(b) < 2:
         raise ValueError("each group needs at least two rows with a number")
     lev = stats.levene(a, b, center="mean")

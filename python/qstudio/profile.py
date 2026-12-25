@@ -144,7 +144,7 @@ class _Column:
             present = ~np.isnan(a)
             vals = a[present]
         else:
-            present = np.fromiter((v is not None for v in a), dtype=bool, count=len(a))
+            present = np.not_equal(np.asarray(a, dtype=object), None)
             vals = np.asarray(a, dtype=object)[present]
         n = int(vals.size)
         self.missing += int(len(a) - n)

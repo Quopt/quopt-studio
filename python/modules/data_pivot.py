@@ -36,6 +36,7 @@ import math
 import numpy as np
 
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from stats_common import coded, row_groups
 
 FNS = ("sum", "mean", "count", "min", "max", "first")
 
@@ -85,15 +86,25 @@ def _measures(params, T):
     return out, single
 
 
-def _agg(fn, vals, num):
-    if fn == "count":
-        return float(len(vals))
-    if not vals:
-        return np.nan if num else None
-    if fn == "first":
-        return vals[0]
-    a = np.array(vals, dtype=float)
-    return float({"sum": np.sum, "mean": np.mean, "min": np.min, "max": np.max}[fn](a))
+AGG = {"sum": np.sum, "mean": np.mean, "min": np.min, "max": np.max}
+
+
+def _cells(m, a, idx, code, n):
+    """The n cells of a measure: cell i combines the values a[idx[code == i]], in that order."""
+    if m["fn"] == "count":
+        return np.bincount(code, minlength=n).astype(float)
+    present = ~np.isnan(a) if a.dtype != object else np.not_equal(a, None)
+    here = present[idx]
+    idx, code = idx[here], code[here]
+    v = a[idx[np.argsort(code, kind="stable")]]
+    size = np.bincount(code, minlength=n)
+    start = np.cumsum(size) - size
+    out = np.full(n, np.nan) if m["num"] else np.full(n, None, dtype=object)
+    one = size > 0 if m["fn"] == "first" else size == 1
+    out[one] = v[start[one]] + 0.0 if m["fn"] in ("sum", "mean") else v[start[one]]  # + 0.0: a sum starts at zero, so -0.0 becomes 0.0
+    for i in np.flatnonzero((size > 0) & ~one).tolist():
+        out[i] = AGG[m["fn"]](v[start[i]:start[i] + size[i]])
+    return out
 
 
 def combine(params, ctx, inputs=None):
@@ -135,33 +146,10 @@ def combine(params, ctx, inputs=None):
         if c in seen:
             raise ValueError(f"two new columns would be called '{c}'; give the measures other names")
         seen.add(c)
-    rv = list(zip(*[T[c].tolist() for c in rows])) if rows else [()] * T.num_rows
-    kv = [_key(k) for k in T[key].tolist()]
-    mv = [T[m["values"]].tolist() if m["fn"] != "count" else [1.0] * T.num_rows for m in measures]
-    groups, order = {}, []
-    for i, g in enumerate(rv):
-        g = tuple(_key(x) for x in g)
-        if g not in groups:
-            groups[g] = []
-            order.append(g)
-        groups[g].append(i)
-
-    def vals(m_i, idx, k):
-        m, out = measures[m_i], []
-        for i in idx:
-            if k is not _TOTAL and kv[i] != k:
-                continue
-            v = mv[m_i][i]
-            if m["fn"] == "count" or not (v is None or (isinstance(v, float) and math.isnan(v))):
-                out.append(v)
-        return out
-
-    def cell(idx, k, m):
-        m_i = measures.index(m)
-        v = vals(m_i, idx, k)
-        if not v and k is not _TOTAL and m["fn"] != "count":
-            return np.nan if m["num"] else None
-        return _agg(m["fn"], v, m["num"])
+    first_seen, kcode = coded(T[key])
+    kcode = np.array([keys.index(k) for k in first_seen], dtype=np.intp)[kcode]  # per row the place of its key in keys
+    groups = dict(row_groups([T[c] for c in rows])) if rows else {(): np.arange(T.num_rows)} if T.num_rows else {}
+    order = list(groups)
 
     lines = []  # (row labels, row indices, kind)
     prev = None
@@ -174,14 +162,14 @@ def combine(params, ctx, inputs=None):
         lines.append(("sub", prev))
     if col_totals:
         lines.append(("total", None))
-    everything = list(range(T.num_rows))
+    everything = np.arange(T.num_rows)
     out_rows, idx_of = [], []
     for kind, g in lines:
         if kind == "row":
             idx_of.append(groups[g])
             out_rows.append(list(g))
         elif kind == "sub":
-            idx_of.append([i for h in order if h[0] == g for i in groups[h]])
+            idx_of.append(np.concatenate([groups[h] for h in order if h[0] == g]))
             out_rows.append([g] + [("Subtotal" if T.schema[c].type == STRING else None) for c in rows[1:]])
         else:
             idx_of.append(everything)
@@ -189,18 +177,31 @@ def combine(params, ctx, inputs=None):
     data = {}
     for i, c in enumerate(rows):
         col = [r[i] for r in out_rows]
-        data[c] = np.array([np.nan if v is None else v for v in col], dtype=float) if T.schema[c].type == NUMBER else np.array(col, dtype=object)
+        data[c] = np.array(col, dtype=float) if T.schema[c].type == NUMBER else np.array(col, dtype=object)
+    # Every row of the result is a run of rows of the table: idx says which, line for which row of the result.
+    n, K = len(lines), len(keys)
+    idx = np.concatenate(idx_of) if n else np.arange(0)
+    line = np.repeat(np.arange(n), [len(x) for x in idx_of])
+
+    def cells(m, idx, line, n):
+        """The measure per line and key (a column each), and per line over all its rows."""
+        a = T[m["values"]] if m["fn"] != "count" else None
+        return _cells(m, a, idx, line * K + kcode[idx], n * K).reshape(n, K), _cells(m, a, idx, line, n)
+
+    made = [cells(m, idx, line, n) for m in measures]
+    whole = [cells(m, everything, np.zeros_like(everything), 1) for m in measures] if percent in ("column", "total") else None
     for k, name, m in newcols:
-        col = [cell(idx, k, m) for idx in idx_of]
+        m_i = measures.index(m)
+        per_key, per_line = made[m_i]
+        col = per_line if k is _TOTAL else per_key[:, keys.index(k)]
         if percent != "none":
             if percent == "row":
-                base = [cell(idx, _TOTAL, m) for idx in idx_of]
-            elif percent == "column":
-                base = [cell(everything, k, m)] * len(idx_of)
+                base = per_line
             else:
-                base = [cell(everything, _TOTAL, m)] * len(idx_of)
-            col = [np.nan if (v is None or b in (None, 0) or (isinstance(v, float) and math.isnan(v))) else v / b for v, b in zip(col, base)]
-        data[name] = np.array([np.nan if v is None and m["num"] else v for v in col], dtype=float if m["num"] else object)
+                base = whole[m_i][1] if percent == "total" or k is _TOTAL else whole[m_i][0][:, keys.index(k)]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                col = np.where(base == 0, np.nan, col / base)
+        data[name] = col.copy()
     fields = [T.schema[c] for c in rows] + [Field(name, NUMBER if m["num"] else STRING) for _, name, m in newcols]
     return {"data": Batch(Schema(fields), data)}
 

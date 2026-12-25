@@ -23,11 +23,7 @@ import math
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import columns, is_missing, label, result, stat_table
-
-
-def _key(T, key, i):
-    return tuple(label(T[k][i]) if not is_missing(T[k][i]) else "" for k in key)
+from stats_common import columns, is_missing, label, per_value, result, stat_table
 
 
 def combine(params, ctx, inputs=None):
@@ -45,8 +41,7 @@ def combine(params, ctx, inputs=None):
     tol = float(params.get("tolerance") or 0)
     def index(T, name):
         d = {}
-        for i in range(T.num_rows):
-            k = _key(T, key, i)
+        for i, k in enumerate(zip(*[per_value(lambda v: "" if is_missing(v) else label(v), T[c]) for c in key])):
             if k in d:
                 raise ValueError(f"key: {', '.join(k)} occurs twice in the {name} table; choose a key that identifies one row")
             d[k] = i
@@ -60,25 +55,24 @@ def combine(params, ctx, inputs=None):
     for k in ri:
         if k not in li:
             rows.append([" | ".join(k), "added", "", None, None, None])
-    for k, i in li.items():
-        j = ri.get(k)
-        if j is None:
-            continue
-        for c in cols:
-            a, b = L[c][i], R[c][j]
-            ma, mb = is_missing(a), is_missing(b)
-            if ma and mb:
-                continue
-            if not ma and not mb and isinstance(a, (float, np.floating)) and isinstance(b, (float, np.floating)):
-                if abs(float(a) - float(b)) <= tol:
-                    continue
-                diff = float(b) - float(a)
-            elif not ma and not mb and label(a) == label(b):
-                continue
-            else:
-                diff = None
-            changed.add(k)
-            rows.append([" | ".join(k), "changed", c, None if ma else label(a), None if mb else label(b), diff])
+    both = [k for k in li if k in ri]
+    i, j = np.array([li[k] for k in both], dtype=np.intp), np.array([ri[k] for k in both], dtype=np.intp)
+    differs = np.zeros((len(both), len(cols)), dtype=bool)
+    for m, c in enumerate(cols):
+        a, b = L[c][i], R[c][j]
+        if a.dtype != object and b.dtype != object:
+            with np.errstate(invalid="ignore"):
+                differs[:, m] = ~(np.abs(a - b) <= tol) & ~(np.isnan(a) & np.isnan(b))
+        else:
+            la, lb = (np.array(per_value(lambda v: None if is_missing(v) else label(v), x), dtype=object) for x in (a, b))
+            differs[:, m] = la != lb
+    for r, m in np.argwhere(differs).tolist():
+        k, c = both[r], cols[m]
+        a, b = L[c][i[r]], R[c][j[r]]
+        ma, mb = is_missing(a), is_missing(b)
+        number = not ma and not mb and isinstance(a, (float, np.floating)) and isinstance(b, (float, np.floating))
+        changed.add(k)
+        rows.append([" | ".join(k), "changed", c, None if ma else label(a), None if mb else label(b), float(b) - float(a) if number else None])
     summary = stat_table([("rows left", float(L.num_rows)), ("rows right", float(R.num_rows)),
                           ("added", float(sum(1 for r in rows if r[1] == "added"))), ("removed", float(sum(1 for r in rows if r[1] == "removed"))),
                           ("changed", float(len(changed))), ("unchanged", float(len([k for k in li if k in ri and k not in changed])))])

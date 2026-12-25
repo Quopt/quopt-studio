@@ -71,15 +71,18 @@ def load_regions(ctx, level, year):
 
 
 def inside(px, py, rings):
-    """Even-odd ray casting over all rings (holes count as outside)."""
-    c = False
+    """Per point (arrays px, py): even-odd ray casting over all rings (holes count as outside)."""
+    out = np.zeros(len(px), dtype=bool)
     for ring in rings:
         x, y = ring[:, 0], ring[:, 1]
         x2, y2 = np.roll(x, -1), np.roll(y, -1)
-        cross = ((y > py) != (y2 > py)) & (px < (x2 - x) * (py - y) / np.where(y2 != y, y2 - y, 1e-12) + x)
-        if np.count_nonzero(cross) % 2:
-            c = not c
-    return c
+        slope = np.where(y2 != y, y2 - y, 1e-12)
+        block = max(1, 1_000_000 // len(ring))  # points x sides per block
+        for b in range(0, len(px), block):
+            qx, qy = px[b:b + block, None], py[b:b + block, None]
+            cross = ((y > qy) != (y2 > qy)) & (qx < (x2 - x) * (qy - y) / slope + x)
+            out[b:b + block] ^= np.count_nonzero(cross, axis=1) % 2 == 1
+    return out
 
 
 def haversine(lat1, lon1, lat2, lon2):

@@ -23,7 +23,7 @@ observed share in ten bins).
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import is_missing, label, numbers, result, table
+from stats_common import categories, numbers, result, table
 from ml_common import load, metrics, predict_table
 
 
@@ -44,9 +44,10 @@ def combine(params, ctx, inputs=None):
                 "calibration": result([("bin", NUMBER), ("mean_predicted", NUMBER), ("observed", NUMBER), ("n", NUMBER)], [])}
     cl = meta["classes"]
     idx = {c: i for i, c in enumerate(cl)}
-    labs = [None if is_missing(v) else label(v) for v in T[tg].tolist()]
-    unknown = sum(1 for v in labs if v is not None and v not in idx)
-    y = np.array([np.nan if v is None or v not in idx else idx[v] for v in labs])
+    levels, codes = categories(T, tg)
+    place = np.array([idx.get(lv, np.nan) for lv in levels] + [np.nan], dtype=float)  # last: a missing value (code -1)
+    y = place[codes]
+    unknown = int((np.isnan(y) & (codes >= 0)).sum())
     if unknown:
         ctx.note(unknown_classes=unknown)
     ok = ~np.isnan(y)
@@ -55,9 +56,10 @@ def combine(params, ctx, inputs=None):
     if len(cl) == 2:
         s, yy = P[ok, 1], y[ok].astype(int)
         n1, n0 = max(1, yy.sum()), max(1, (1 - yy).sum())
-        for th in np.r_[np.inf, np.unique(s)[::-1]]:
-            hit = s >= th
-            curve.append([float(th) if np.isfinite(th) else None, float(np.sum(hit & (yy == 0)) / n0), float(np.sum(hit & (yy == 1)) / n1)])
+        ths = np.r_[np.inf, np.unique(s)[::-1]]
+        s0, s1 = (np.sort(s[(yy == k) & ~np.isnan(s)]) for k in (0, 1))
+        hit0, hit1 = (len(x) - np.searchsorted(x, ths, side="left") for x in (s0, s1))  # rows at or above each threshold
+        curve = [[float(th) if np.isfinite(th) else None, float(a / n0), float(b / n1)] for th, a, b in zip(ths, hit0, hit1)]
         bins = np.minimum((s * 10).astype(int), 9)
         for b in range(10):
             m = bins == b

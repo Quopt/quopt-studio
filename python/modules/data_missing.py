@@ -27,35 +27,31 @@ rows), because a mean, a median or the next value needs the whole column.
 import numpy as np
 
 from qstudio.table import NUMBER, Batch
+from stats_common import row_groups
 
 ACTIONS = ("drop", "constant", "mean", "median", "previous", "next")
 
 
 def _missing(a, typ):
-    return np.isnan(a) if typ == NUMBER else np.array([v is None for v in a], dtype=bool)
+    return np.isnan(a) if typ == NUMBER else np.equal(a, None)
 
 
 def _groups(T, by):
     """Row indices per group, in first-seen order."""
     if not by:
         return [np.arange(T.num_rows)]
-    keys = list(zip(*[T[c].tolist() for c in by]))
-    norm = [tuple(None if (isinstance(v, float) and v != v) else v for v in k) for k in keys]
-    out = {}
-    for i, k in enumerate(norm):
-        out.setdefault(k, []).append(i)
-    return [np.array(ix, dtype=np.int64) for ix in out.values()]
+    return [rows for _, rows in row_groups([T[c] for c in by])]
 
 
-def _carry(a, miss, idx, forward):
-    order = idx if forward else idx[::-1]
-    last, out = None, a.copy()
-    for i in order:
-        if miss[i]:
-            if last is not None:
-                out[i] = last
-        else:
-            last = a[i]
+def _carry(a, miss, groups, forward):
+    """a with each gap filled from the last value before it (forward) or the first after it, within its group."""
+    order = np.concatenate([ix if forward else ix[::-1] for ix in groups])
+    size = [len(ix) for ix in groups]
+    start = np.repeat(np.cumsum(size) - size, size)  # where the group of each place begins
+    last = np.maximum.accumulate(np.where(miss[order], -1, np.arange(len(order))))  # the last place with a value
+    fill = miss[order] & (last >= start)
+    out = a.copy()
+    out[order[fill]] = a[order[last[fill]]]
     return out
 
 
@@ -115,7 +111,6 @@ def combine(params, ctx, inputs=None):
                 if vals.size:
                     a[ix[miss[ix]]] = float(np.mean(vals) if action == "mean" else np.median(vals))
         else:
-            for ix in groups:
-                a = _carry(a, miss, ix, action == "previous")
+            a = _carry(a, miss, groups, action == "previous")
         out[c] = a
     return {"data": Batch(T.schema, out)}

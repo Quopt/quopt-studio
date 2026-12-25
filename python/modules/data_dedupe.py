@@ -39,7 +39,7 @@ import numpy as np
 
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
 from data_fuzzy_join import METHODS, SIM, normalise
-from stats_common import columns, is_missing, keep_rows, label, stat_table, table
+from stats_common import columns, is_missing, keep_rows, label, labels, per_value, stat_table, table
 
 KEEP = ("first", "last", "most_complete")
 
@@ -95,10 +95,8 @@ def combine(params, ctx, inputs=None):
             return label(v)
         s = normalise(v, drop)
         return s or None
-    vals = [T[c].tolist() for c in cols]
-    recs = [tuple(norm(c, v[i]) for c, v in zip(cols, vals)) for i in range(n)]
-    bvals = [T[c].tolist() for c in block]
-    bkeys = [tuple(None if is_missing(v[i]) else label(v[i]) for v in bvals) for i in range(n)]
+    recs = list(zip(*[per_value(lambda v: norm(c, v), T[c]) for c in cols]))
+    bkeys = list(zip(*[labels(T, c) for c in block])) if block else [()] * n
 
     parent = list(range(n))
     # Exact (normalised) duplicates first: cheap, and they need no comparison.
@@ -129,7 +127,7 @@ def combine(params, ctx, inputs=None):
     groups = {}
     for i in range(n):
         groups.setdefault(_find(parent, i), []).append(i)
-    filled = np.array([sum(not is_missing(T[c][i]) for c in T.schema.names) for i in range(n)]) if n else np.zeros(0)
+    filled = sum((~np.isnan(T[f.name]) if f.type == NUMBER else np.not_equal(T[f.name], None) & np.not_equal(T[f.name], "")).astype(int) for f in T.schema.fields)
     kept, gid, gsize, gkeep, gsim, grow = [], [], [], [], [], []
     f = SIM[method] if match == "similar" else (lambda x, y: 1.0 if x == y else 0.0)
     k = 0

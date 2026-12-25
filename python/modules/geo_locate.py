@@ -72,17 +72,14 @@ def combine(params, ctx, inputs=None):
             raise ValueError("coordinates must be wgs84 or rd")
         doc, regions = load_regions(ctx, level, year)
         bx, by = to_box(lat, lon, doc["height"])
-        codes, names = [], []
-        for px, py in zip(bx, by):
-            hit = None
-            if not (np.isnan(px) or np.isnan(py)):
-                for r in regions:
-                    x0, y0, x1, y1 = r["box"]
-                    if x0 <= px <= x1 and y0 <= py <= y1 and inside(px, py, r["rings"]):
-                        hit = r
-                        break
-            codes.append(hit["code"] if hit else None)
-            names.append(hit["name"] if hit else None)
+        codes, names = (np.full(T.num_rows, None, dtype=object) for _ in range(2))
+        todo = np.flatnonzero(~(np.isnan(bx) | np.isnan(by)))  # the points without a region so far
+        for r in regions:
+            x0, y0, x1, y1 = r["box"]
+            near = np.flatnonzero((x0 <= bx[todo]) & (bx[todo] <= x1) & (y0 <= by[todo]) & (by[todo] <= y1))
+            near = near[inside(bx[todo[near]], by[todo[near]], r["rings"])]
+            codes[todo[near]], names[todo[near]] = r["code"], r["name"]
+            todo = np.delete(todo, near)
     out = with_columns(T, [(f"{level}_code", STRING, codes), (f"{level}_name", STRING, names)])
     n_ok = sum(c is not None for c in codes)
     ctx.note(located=n_ok, rows=T.num_rows, level=level, year=year)

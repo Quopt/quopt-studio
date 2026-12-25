@@ -26,7 +26,7 @@ from datetime import date
 
 import numpy as np
 
-from stats_common import is_missing
+from stats_common import is_missing, per_value
 
 _Q = re.compile(r"^(\d{4})\s*-?\s*[Qq]([1-4])$")
 _M = re.compile(r"^(\d{4})\s*(?:-|M|m)\s*(\d{1,2})$")
@@ -54,16 +54,18 @@ def parse_time(v):
 
 def times(values):
     """(kind, ordinals as floats) for a whole column; every value must be of one kind."""
-    kinds, out = set(), []
-    for v in values:
+    def read(v):
         if is_missing(v):
             raise ValueError("time: the time column has empty values; filter them out first")
-        k, o = parse_time(v)
-        kinds.add(k)
-        out.append(o)
+        return parse_time(v)
+
+    if set(map(type, values)) == {float} and not np.isnan(values).any():
+        return "number", np.array(values)
+    found = per_value(read, values)
+    kinds = {k for k, _ in found}
     if len(kinds) > 1:
         raise ValueError(f"time: the column mixes {', '.join(sorted(kinds))}")
-    return (kinds.pop() if kinds else "number"), np.array(out, dtype=float)
+    return (kinds.pop() if kinds else "number"), np.array([o for _, o in found], dtype=float)
 
 
 def label_of(kind, o):

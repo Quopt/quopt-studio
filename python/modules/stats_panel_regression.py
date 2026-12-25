@@ -27,7 +27,7 @@ effects is reported (both covariances with the within estimate of σ²_e).
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, columns, design, is_missing, label, numbers, result, table
+from stats_common import categories, column, columns, design, numbers, result, table
 
 EFFECTS = ("pooled", "entity", "time", "twoway", "random")
 
@@ -78,17 +78,14 @@ def combine(params, ctx, inputs=None):
         raise ValueError("errors must be classical or clustered")
     X, names, keep = design(T, preds, constant=False)
     y = numbers(T, dep)
-    ev = [None if is_missing(v) else label(v) for v in T[ent].tolist()]
-    tv = [None if is_missing(v) else label(v) for v in T[tim].tolist()]
-    keep &= ~np.isnan(y) & np.array([a is not None and b is not None for a, b in zip(ev, tv)])
+    (_, g), (_, h) = categories(T, ent), categories(T, tim)
+    keep &= ~np.isnan(y) & (g >= 0) & (h >= 0)
     X, y = X[keep], y[keep]
-    ev = [v for v, k in zip(ev, keep) if k]
-    tv = [v for v, k in zip(tv, keep) if k]
-    elev, g = np.unique(ev, return_inverse=True)
-    tlev, h = np.unique(tv, return_inverse=True)
+    elev, g = np.unique(g[keep], return_inverse=True)
+    tlev, h = np.unique(h[keep], return_inverse=True)
     n, k = X.shape
     N, P = len(elev), len(tlev)
-    if len(set(zip(ev, tv))) < n:
+    if len(np.unique(g.astype(np.int64) * P + h)) < n:
         raise ValueError("entity and time: some entity has two rows for one period; aggregate first")
     if N < 2:
         raise ValueError("entity: at least two entities are needed")

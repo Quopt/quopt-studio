@@ -156,6 +156,25 @@ const script = (outs, seen = []) => async (msgs, schema, opts) => { seen.push({ 
   const no = await go([edit, { tool: "answer", text: "Not done." }], { runTool: async () => { throw Object.assign(new Error("refused"), { cause: "refused" }); } });
   assert.deepEqual([no.changed, no.refused], [false, true], "a refusal is not asked again");
 }
+{ // Asked to look on the internet and it answers or asks back before it looked: told once (owner, 2026-12-25).
+  const look = { tool: "search_reference", args: { query: "bicycle" } }, back = { tool: "ask_user", question: "What bicycle?" }, says = { tool: "answer", text: "A bicycle has two wheels." };
+  const go = (outs, seen = []) => runAgent({ question: "What can you find online about the bicycle?", tools, prefer: ["search_reference"], asksLookup: true, lookups: ["search_reference"], complete: script(outs, seen), runTool: async () => ({ text: "two wheels" }) });
+  const seen = [], late = await go([back, look, says], seen);
+  assert.match(seen[1].msgs.at(-1).content, /Nothing has been looked up yet/);
+  assert.deepEqual([late.text, late.steps.length, late.asked], [says.text, 1, undefined]);
+  const page = async () => ({ text: "Bicycle: a human-powered vehicle with pedals and two wheels attached to a frame" }), empty = { tool: "answer", text: "The search found Wikipedia pages about the bicycle." };
+  const more = [], full = await runAgent({ question: "What can you find online about the bicycle?", tools, prefer: ["search_reference"], asksLookup: true, lookups: ["search_reference"], complete: script([look, empty, says], more), runTool: page });
+  assert.match(more[2].msgs.at(-1).content, /only says that something was found/);
+  assert.equal(full.text, says.text);
+  const kept = await runAgent({ question: "What can you find online about the bicycle?", tools, prefer: ["search_reference"], asksLookup: true, lookups: ["search_reference"], complete: script([look, empty, "x", "y"], []), runTool: page });
+  assert.equal(kept.text, empty.text, "its first answer stands when nothing better comes");
+  const paper = { tool: "check_paper", args: { doi: "10.1038/171737a0" } }, yes = { tool: "answer", text: "Yes, it exists." };
+  const doi = await runAgent({ question: "Does the publication with doi 10.1038/171737a0 exist?", tools, prefer: ["check_paper"], asksLookup: true, lookups: ["check_paper"], complete: script([paper, yes], []), runTool: async () => ({ text: "DOI exists (Crossref): Molecular Structure of Nucleic Acids, Watson, Crick, Nature, cited often, address" }) });
+  assert.equal(doi.text, yes.text, "a short answer about a publication is an answer");
+  assert.equal((await go([look, back])).asked.question, "What bicycle?", "after a look-up it may ask back at once");
+  assert.equal((await go([back, back])).asked.question, "What bicycle?", "told once, then its question goes to the person");
+  assert.equal((await go([says, says])).steps.length, 0, "told once, then the app sees that nothing was looked up");
+}
 { // no usable choice: the app's two best; no usable answer: an error
   const seen = [];
   await runAgent({ question: "why does water rise", tools, complete: script(["nothing", { tool: "answer", text: "ok" }], seen), runTool: async () => ({}) });

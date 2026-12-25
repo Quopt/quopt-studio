@@ -29,7 +29,7 @@ import re
 from collections import Counter
 
 from qstudio.table import NUMBER, STRING
-from stats_common import column, is_missing, label, result, table
+from stats_common import column, is_missing, labels, result, table
 
 TOKEN = re.compile(r"[^\W_]+(?:['’][^\W_]+)?", re.UNICODE)
 STOP = {
@@ -74,7 +74,7 @@ def combine(params, ctx, inputs=None):
     min_count = int(params.get("min_count", 2))
     top = int(params.get("top", 20))
     counts, docs, totals = {}, {}, Counter()
-    groups = [None if (not gb or is_missing(v)) else label(v) for v in (T[gb].tolist() if gb else [None] * T.num_rows)]
+    groups = labels(T, gb) if gb else [None] * T.num_rows
     for txt, g in zip(T[tc].tolist(), groups):
         if is_missing(txt):
             continue

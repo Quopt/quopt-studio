@@ -17,7 +17,7 @@
 // tool the loop does not offer names the loop tool that gives the same facts.
 import assert from "node:assert/strict";
 import { INTENTS } from "../intents.js";
-import { META, CATEGORIES, loopAllows, catalogueRow } from "../tool-meta.js";
+import { META, CATEGORIES, loopAllows, catalogueRow, LOOKUPS, mustLookUp } from "../tool-meta.js";
 
 for (const it of INTENTS) {
   const x = META[it.id];
@@ -35,4 +35,11 @@ for (const id of Object.keys(META)) assert.ok(INTENTS.some((it) => it.id === id)
 assert.ok(["S", "M", "L"].every((z) => loopAllows("read_variable", z)) && !loopAllows("read_variable", "XS"));
 assert.ok(["S", "M"].every((z) => !loopAllows("write_code_step", z) && !loopAllows("build_pipeline", z)), "what only L has stays with L");
 assert.ok(!loopAllows("theme_dark", "L"), "screen-only commands stay out of the loop");
+// A language model that may only look things up on the internet (XS): those tools, and every other is refused where it runs.
+assert.deepEqual(INTENTS.map((it) => it.id).filter((id) => loopAllows(id, "XS")).sort(), [...LOOKUPS].sort());
+for (const it of INTENTS) {
+  if (LOOKUPS.includes(it.id)) { mustLookUp(it.id); assert.ok(!it.changes && META[it.id].kind === "L" && META[it.id].category === "Web search", it.id); }
+  else assert.throws(() => mustLookUp(it.id), /was not run/, it.id);
+}
+assert.throws(() => mustLookUp("no_such_tool"), /was not run/);
 console.log(`tool-meta: ${INTENTS.length} intents with category, kind and description; ${INTENTS.filter((it) => META[it.id].loop).length} in the loop`);

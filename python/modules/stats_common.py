@@ -79,6 +79,72 @@ def label(v):
     return str(v)
 
 
+def per_value(fn, values):
+    """[fn(v) for v in values], with fn called once per different value when values
+    repeat: a column of 100,000 rows often holds only a few. -0.0 counts as 0.0."""
+    vals = values.tolist() if isinstance(values, np.ndarray) else list(values)
+    if len(set(map(type, vals)) - {type(None)}) <= 1:  # mixed types may be equal and yet differ, such as 1 and True
+        seen = dict.fromkeys(vals)
+        if 2 * len(seen) <= len(vals):
+            return list(map({v: fn(v) for v in seen}.__getitem__, vals))
+    return [fn(v) for v in vals]
+
+
+def labels(T, name):
+    """The label of every row of a column, None for a missing value."""
+    return per_value(lambda v: None if is_missing(v) else label(v), T[name])
+
+
+def categories(T, name):
+    """(levels, codes): the labels of a column in sorted order, and per row the place of its label (-1: missing)."""
+    lab = labels(T, name)
+    levels = sorted(set(lab) - {None})
+    place = {v: i for i, v in enumerate(levels)}
+    place[None] = -1
+    return levels, np.fromiter(map(place.__getitem__, lab), dtype=np.intp, count=len(lab))
+
+
+def coded(values):
+    """(different, codes): the different values in order of first appearance (NaN as
+    None), and per row the place of its value among them."""
+    if isinstance(values, np.ndarray) and values.dtype != object:
+        _, first, inv = np.unique(values, return_index=True, return_inverse=True)
+        order = np.argsort(first)
+        place = np.empty(len(order), dtype=np.intp)
+        place[order] = np.arange(len(order))
+        return [None if v != v else v for v in values[first[order]].tolist()], place[inv]
+    vals = values.tolist() if isinstance(values, np.ndarray) else values
+    seen = dict.fromkeys(vals)
+    if any(v != v for v in seen):
+        vals = [None if v != v else v for v in vals]
+        seen = dict.fromkeys(vals)
+    place = {v: i for i, v in enumerate(seen)}
+    return list(seen), np.fromiter(map(place.__getitem__, vals), dtype=np.intp, count=len(vals))
+
+
+def row_codes(cols):
+    """The rows numbered by the combination of the values of cols (at least one column), in order of first appearance."""
+    _, code = coded(cols[0])
+    for c in cols[1:]:
+        different, k = coded(c)
+        code = coded(code.astype(np.int64) * len(different) + k)[1]
+    return code
+
+
+def row_groups(cols):
+    """[(key tuple, row indices)] for the combinations of the values of cols, in
+    order of first appearance; the rows of a group keep their order."""
+    code = row_codes(cols)
+    if not len(code):
+        return []
+    order = np.argsort(code, kind="stable")
+    ends = np.cumsum(np.bincount(code))
+    starts = np.r_[0, ends[:-1]]
+    first = order[starts].tolist()
+    keys = zip(*[[None if v != v else v for v in map(c.tolist().__getitem__ if isinstance(c, np.ndarray) else c.__getitem__, first)] for c in cols])
+    return [(key, order[a:b]) for key, a, b in zip(keys, starts.tolist(), ends.tolist())]
+
+
 def result(cols, rows):
     """A result table. cols: [(name, "number"|"string")]; rows: lists in that order."""
     clean = [[None if (isinstance(x, float) and not math.isfinite(x)) else (float(x) if isinstance(x, (np.floating, np.integer)) else x) for x in r] for r in rows]
@@ -118,20 +184,17 @@ def design(T, predictors, categorical=(), reference=None, constant=True):
     for p in predictors:
         column(T, p, "predictors")
         if p in cats or T.schema[p].type == STRING:
-            vals = T[p].tolist()
-            miss = np.array([is_missing(v) for v in vals])
-            keep &= ~miss
-            levels = sorted({label(v) for v, m in zip(vals, miss) if not m})
+            levels, codes = categories(T, p)
+            keep &= codes >= 0
             if len(levels) < 2:
                 raise ValueError(f"predictors: '{p}' has fewer than two values, so it cannot explain anything")
             ref = label(reference[p]) if p in reference else levels[0]
             if ref not in levels:
                 raise ValueError(f"reference: '{ref}' is not a value of '{p}'. Values: {', '.join(levels[:12])}")
-            lab = [None if m else label(v) for v, m in zip(vals, miss)]
-            for lv in levels:
+            for i, lv in enumerate(levels):
                 if lv == ref:
                     continue
-                parts.append(np.array([1.0 if x == lv else 0.0 for x in lab]))
+                parts.append((codes == i).astype(float))
                 names.append(f"{p}={lv}")
         else:
             x = numbers(T, p)
@@ -152,11 +215,7 @@ def group_index(T, group_by):
         column(T, g, "group by")
     if not group_by:
         return {(): np.arange(T.num_rows)}
-    keys = list(zip(*[[None if is_missing(v) else label(v) for v in T[g].tolist()] for g in group_by]))
-    out = {}
-    for i, k in enumerate(keys):
-        out.setdefault(k, []).append(i)
-    return {k: np.array(v) for k, v in out.items()}
+    return dict(row_groups([labels(T, g) for g in group_by]))
 
 
 def keep_rows(T, idx):
