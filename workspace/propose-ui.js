@@ -48,7 +48,8 @@ export function createProposeUI(host) {
       x.busy = true; x.say = "The language model reads your words…"; paint(kind, id);
       const out = await host.aiJson(proposeMessages(def, ctx, rules), proposeSchema(def, ctx)).catch((e) => { host.log("WARN", "editor", `Help me choose: the language model gave no proposal (${e.message}); the rules of the app made it.`, id); return null; });
       const r = out ? readProposal(def, ctx, out, rules) : null;
-      if (r && Object.keys(r.params).length) p = { ...r, by: "model" };
+      // An answer that only repeats what is set says that the words were not understood: the rules tell which.
+      if (r && settingChanges(def, s.params ?? {}, withSettings(s.params, r.params), names).length) p = { ...r, by: "model" };
     }
     x.busy = false;
     if (mine !== turn || S.model !== x.model || stepOf(kind, id).s?.module !== def.id) { x.say = ""; throw new Error("the step changed in the meantime; ask again"); }

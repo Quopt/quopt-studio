@@ -86,6 +86,13 @@ assert.deepEqual(readProposal(D("stats.aggregate"), ctx, null).params, {});
 assert.deepEqual(readProposal(D("stats.aggregate"), ctx, { settings: { constructor: "x" } }).params, {});
 for (const d of defs) { const s = proposeSchema(d, ctx), t = proposeMessages(d, ctx); assert.ok(!/anyOf|oneOf/.test(JSON.stringify(s)), d.id); assert.ok(t[1].content.length < 9000, `${d.id}: the request stays short (${t[1].content.length})`); }
 
+// a calculation that is there already keeps its own name; another one is new
+{ const now = { group_by: ["region"], aggregates: [{ fn: "mean", column: "sales", name: "avg" }] };
+  assert.deepEqual(readProposal(D("stats.aggregate"), { ...ctx, params: now }, { settings: { aggregates: [{ fn: "mean", column: "sales" }, { fn: "max", column: "sales" }] } }).params.aggregates, [now.aggregates[0], { fn: "max", column: "sales" }]);
+  assert.match(settingChanges(D("stats.aggregate"), now, { ...now, aggregates: [{ fn: "mean", column: "sales" }] })[0].from, /called avg/, "a name that goes is seen"); }
+// every column kept is what an empty setting means already
+assert.deepEqual(readProposal(D("data.filter"), ctx, { settings: { where: [{ column: "sales", op: ">", value: 1 }], columns: columns.map((c) => c.name) } }).params, { where: [{ column: "sales", op: ">", value: 1 }] });
+
 // ---- what a proposal changes, for a person
 const f = D("stats.aggregate"), before = { group_by: ["product"], aggregates: [{ fn: "count" }] }, after = withSettings(before, { group_by: ["region"] });
 assert.deepEqual(before.group_by, ["product"], "the settings of the step stay as they are");
