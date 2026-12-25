@@ -28,7 +28,7 @@
         "items": {
           "type": "string"
         },
-        "description": "The columns that stay as rows: one result row per combination."
+        "description": "The columns that stay as rows: one result row per combination. Leave empty for one row over the whole table."
       },
       "key": {
         "type": "string",
