@@ -91,6 +91,7 @@ import { createRecipeUI } from "./recipe-ui.js";
 import { createStoryUI } from "./story-ui.js";
 import { createRefresh } from "./refresh-ui.js";
 import { refreshFrom } from "./refresh.js";
+import { createRepairs } from "./repair-ui.js";
 
 const WORKSPACE = new URL("../../", import.meta.url);
 const $ = (id) => document.getElementById(id);
@@ -430,7 +431,7 @@ function openModelText(text, source, baseDir = "", quiet = false, edited = false
   if (S.keepClaim) S.keepClaim = false;
   else { S.readOnly = false; S.claimReady = tabClaim.claim(source).then((r) => setReadOnly(!r.mine, "open")); }
   S.results = { model: null, analysis: null }; S.stepState = { model: {}, analysis: {} };
-  S.colMem = {}; S.preview = null; S.previewError = null;
+  S.colMem = {}; S.preview = null; S.previewError = null; repairs.reset();
   S.sel = { model: model.pipeline.steps.at(-1)?.id ?? null, analysis: model.analyses[0].pipeline.steps.at(-1)?.id ?? null };
   if (!S.booting) { // reset moment: the notebook starts again from the model's base notebook (owner, 2026-12-17)
     try { localStorage.removeItem(nbKey()); } catch { /* */ }
@@ -4040,6 +4041,18 @@ const AGENT_HANDLERS = {
 };
 Object.assign(HANDLERS, AGENT_HANDLERS);
 queueMicrotask(() => Object.assign(HANDLERS, storyUI.handlers)); // storyUI is made further down
+// Repair a mistake (A48): the buttons under an error, code proposals and their tools (repair-ui.js).
+const repairs = createRepairs({
+  S, esc, log, toast: (msg, onUndo) => toast(msg, onUndo), announce: (text) => announce(text), refuse: () => refuseEdit(), undo: (kind) => { undo(kind); renderNotebooks(); },
+  wf: (kind) => wfOf(kind), ctx: (kind) => colCtx(kind), isCode: (s) => CODE_MODULES.has(s.module), problems: (kind, id) => problemsOf(kind)[id] ?? [],
+  snapshot: (kind) => snapshot(kind),
+  edited: (kind, id) => { if (kind === "model") S.dirty = true; S.sel[kind] = id; afterEdit(kind); renderNotebooks(); previewSoon(kind, id); },
+  // The step in its pane, where the difference and the approval are.
+  show: (kind, id) => { S.sel[kind] = id; S.tab = kind; const page = kind === "analysis" ? "analysis" : "pipeline"; if (current() !== page) location.hash = `#${page}`; drawGraph(kind); drawInspector(kind); renderNotebooks(); },
+  noModel: () => (S.asking ? "The assistant is busy with a question. Try again when it is done." : modelOff()),
+  aiJson: (msgs, schema) => assistant.json(msgs, schema, { size: S.size }),
+});
+Object.assign(HANDLERS, repairs.handlers);
 // Build recipes, "Start your own pipeline" (owner, 2026-12-21; SPEC-006): the
 // window and the assistant's recipe tools share one session (recipe-ui.js).
 const recipes = createRecipeUI({
@@ -4220,7 +4233,7 @@ function loopTools(size) {
   // The web tools are offered on or off (off, they say how to turn it on); web_search only with the installation's engine.
   const custom = !!customUrl(S.site.webSearch, "x");
   const dashboard = [S.model?.pipeline, ...(S.model?.analyses ?? []).map((a) => a.pipeline)].some((w) => w?.steps?.some((s) => s.module === "viz.dashboard")); // without one the dashboard tools can only fail
-  return toolList().filter((t) => (lookupOnly(size) ? looksUp(t.name) : loopAllows(t.name, size)) && loopFits(t.name, S.model, { calculated: !!S.lastCalc || S.cells.some((x) => x.calc) }) && (dashboard || !["read_dashboard", "set_dashboard_filter", "download_dashboard"].includes(t.name)) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
+  return toolList().filter((t) => (lookupOnly(size) ? looksUp(t.name) : loopAllows(t.name, size)) && loopFits(t.name, S.model, { calculated: !!S.lastCalc || S.cells.some((x) => x.calc), ...repairs.now() }) && (dashboard || !["read_dashboard", "set_dashboard_filter", "download_dashboard"].includes(t.name)) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
 }
 // A typed command: run it and say true, or false when the text is no command.
 function runCommand(q) {
@@ -5680,6 +5693,7 @@ async function runPipeline(kind, { into = null, auto = false } = {}) {
   if (prep?.later?.length && !reply.errors) cacheLater(prep.later, prep.keep);
   setActive([]);
   const stopped = !!S.runStop?.signal.aborted;
+  if (!stopped) repairs.note(kind, JSON.parse(srcWf), reply);
   S.running = null; S.runStop = null; S.runCompute = false;
   runBusy(false);
   runBar(reply.errors && !stopped ? { text: `Run failed · ${reply.errors[0]}`, pct: 100, error: true } : null);
@@ -5982,7 +5996,7 @@ function renderCells(root, compactView) {
   root.innerHTML = trash + S.cells.slice(0, compactView ? 12 : 40).map((c) => {
     if (c.kind === "ask") return `<div class="cell ask ${compactView ? "compact" : "cellfull"}${c.status ? " pending" : ""}" data-n="${c.n}"><div class="ch"><span class="no">[${c.n}]</span><b>✦ Question</b><span>· ${esc(c.at)}${!compactView && Number.isFinite(c.seconds) ? ` · ${c.seconds.toFixed(1)} s` : ""}</span>${c.status ? "" : `<button class="celldel" data-delcell="${c.n}" title="Delete this cell from the notebook" aria-label="Delete cell ${c.n}">🗑</button>`}</div><div class="cb">${askCellHTML(c, compactView)}${answerLink(c)}</div></div>`;
     const head = `<div class="ch"><span class="no">[${c.n}]</span><b>${c.pipeline === "analysis" ? (c.question ? "Answer" : "Try-out") : "Model"}</b><span>· ${esc(c.at)}${compactView || !Number.isFinite(c.seconds) ? "" : ` · ${c.seconds.toFixed(1)} s${c.from_cache ? " · from cache" : ""}`}</span>${restoreBtn(c)}<button class="celldel" data-delcell="${c.n}" title="Delete this cell from the notebook" aria-label="Delete cell ${c.n}">🗑</button></div>`;
-    if (c.errors) return `<div class="cell compact" data-n="${c.n}">${head}<div class="cb"><ul class="errs">${c.errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div></div>`;
+    if (c.errors) return `<div class="cell compact" data-n="${c.n}">${head}<div class="cb"><ul class="errs">${c.errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>${repairs.cellHTML(c)}</div></div>`;
     // A text cell (a note in a notebook file) and a cell of an unknown shape show what they hold; they never stop the notebook.
     if (c.kind === "text" || !c.tables) return `<div class="cell compact" data-n="${c.n}"><div class="ch"><span class="no">[${c.n}]</span><b>Note</b>${c.at ? `<span>· ${esc(c.at)}</span>` : ""}</div><div class="cb"><p>${esc(storyUI.fill(String(c.text ?? c.title ?? "")))}</p></div></div>`;
     const tables = Object.entries(c.tables);
@@ -6585,6 +6599,7 @@ async function previewStep(kind, id) {
   const reply = await runPart(kind, steps, `preview of ${id}`).catch((e) => ({ errors: [e.message] }));
   S.previewing = null;
   if (text() !== was || S.results[kind]) { paintPreview(kind); return { ok: false, error: "the step changed meanwhile" }; }
+  if (text() === was) repairs.note(kind, wfOf(kind), reply, steps.map((x) => x.id));
   if (reply.errors) S.previewError = { key: `${kind}:${id}`, text: reply.errors[0] };
   else { S.previewError = null; (S.preview ??= {})[kind] = { id, was, reply, text }; }
   if (wfOf(kind)?.steps.some((x) => x.id === id) && S.sel[kind] === id && !$(`i-${kind}`)?.contains(document.activeElement?.closest?.("input:not([type=radio]):not([type=checkbox]),textarea"))) drawInspector(kind);
@@ -6701,6 +6716,7 @@ function drawInspector(kind) {
     <h4>${wrong.length ? `<span class="errsign">!</span>` : ""}${esc(stepLabel(s))}</h4><div class="small">${esc(def?.title || (S.defs.failed?.some((f) => f.id === s.module) ? `${s.module}: not loaded` : "Unknown module"))}${S.pageFile?.[s.module] ? ` <button class="infobtn" data-explain="${esc(s.module)}" title="What this step does and the theory behind it" aria-label="Explanation of ${esc(def?.title || s.module)}">ⓘ</button>` : ""}</div>
     ${todo.length ? `<div class="todobox small" role="status"><b>Still to choose:</b> ${esc(todo.join(", "))}</div>` : ""}
     ${wrong.length ? `<div class="probbox" role="alert"><b>What is wrong</b><ul>${wrong.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></div>` : ""}
+    ${repairs.paneHTML(kind, s)}
     ${inputPickHTML(kind, wf, s, def)}
     ${SIZED.includes(s.module) ? panel : ""}
     ${fields.length ? `<div class="pform" id="${pre}pform">${stepFormHTML(kind, s, def, fields, pre)}</div>` : `<p class="small muted">${def ? "This step needs no settings." : `${S.defs.failed?.some((f) => f.id === s.module) ? "This step type is not loaded" : "Unknown module"}: edit the parameters as JSON.`}</p>`}

@@ -338,6 +338,7 @@ export default {
     rename: ["hernoem", "noem"],
     save: ["opslaan", "bewaar", "download", "exporteer"],
     undo: ["ongedaan", "terug", "herstel"],
+    repair: ["repareer", "repareren", "herstel", "herstellen", "fout", "fouten", "vergissing", "bedoelde je"],
     compute: ["verschil", "verhouding", "procent", "percentage", "aandeel", "keer", "vergelijk"],
     why: ["waarom", "oorzaak", "oorzaken", "doordat"],
     contribution: ["bijdrage", "bijdragen", "draagt", "opbouw", "uitsplitsing", "ontleed", "ontleden", "komt door", "verklaart"],

@@ -326,6 +326,7 @@ export default {
     rename: ["rename", "call"],
     save: ["save", "download", "export"],
     undo: ["undo", "revert", "back"],
+    repair: ["repair", "fix", "mistake", "mistakes", "did you mean"],
     compute: ["difference", "ratio", "percent", "percentage", "share", "times", "compare"],
     why: ["why", "cause", "causes", "because"],
     contribution: ["contribution", "contributions", "contributes", "contribute", "breakdown", "decompose", "made up of", "comes from", "explains"],

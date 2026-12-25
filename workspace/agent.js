@@ -50,6 +50,7 @@ const CONCEPT_TOOLS = {
   rename: ["rename_step"],
   save: ["save_model", "export_notebook", "export_result"],
   undo: ["undo", "redo"],
+  repair: ["find_repairs", "apply_repair", "propose_code_repair", "debug_code"],
   compute: ["compute", "compare_scenarios", "read_result"],
   why: ["why_chain", "why_causes", "why_loops", "explain_contribution", "explain_prediction", "explain_spread", "explain_series"],
   contribution: ["explain_contribution", "explain_step_result", "read_result"],

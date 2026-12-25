@@ -172,6 +172,7 @@ export const META = {
   read_support: tool("App and help", "L"), storage_status: tool("App and help", "L"), find_steps: tool("Pipeline and steps", "L"),
   list_modules: tool("Pipeline and steps", "L"), explain_step_result: tool("Pipeline and steps", "L"), read_step: tool("Pipeline and steps", "L"),
   debug_code: tool("Pipeline and steps", "R"),
+  find_repairs: tool("Pipeline and steps", "L"), apply_repair: tool("Pipeline and steps", "W"), propose_code_repair: tool("Pipeline and steps", "U", { note: "changes nothing: the person uses the proposal in the step pane and then approves the code" }),
   set_params: tool("Pipeline and steps", "W"),
   // The tool loop's own tools.
   read_workspace: tool("Model", "L"), search_model: tool("Model", "L"), read_model: tool("Model", "L"),
@@ -211,7 +212,8 @@ const PART = { story: ["read_story", "edit_story_block", "delete_story_block", "
 const STORED = ["read_stored_data", "check_new_data"]; // only where a table is stored with its source
 // Tools that can only fail otherwise: made for data without a pipeline, for a model with something to calculate, after a calculation.
 const hasData = (m) => Object.keys(m?.data ?? {}).length > 0, hasSteps = (m) => !!m?.pipeline?.steps?.length;
-const NEEDS = { read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), check_numbers: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated, read_calculated: (m, now) => !!now?.calculated };
+const NEEDS = { read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), check_numbers: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated, read_calculated: (m, now) => !!now?.calculated,
+  find_repairs: (m, now) => !!now?.mistakes, apply_repair: (m, now) => !!now?.mistakes, propose_code_repair: (m, now) => !!now?.codeStopped };
 export const loopFits = (id, model, now = {}) => (!NEEDS[id] || NEEDS[id](model, now)) && (!STORED.includes(id) || Object.values(model?.data ?? {}).some((d) => d?.refresh)) && Object.entries(PART).every(([k, ids]) => !ids.includes(id) || (k === "time" ? !!model?.notebook?.time : Array.isArray(model?.notebook?.[k]) && model.notebook[k].length > 0));
 
 // The tools that look something up on the internet: all that a language model with tools: "internet"
