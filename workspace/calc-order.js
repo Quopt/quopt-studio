@@ -471,10 +471,17 @@ export function readWords(calc, words, choices, out, question = "") {
 // A word that stands for a value: asked once more by itself, because a condition the table does not
 // hold ("furnished", "online") is easily taken for a kind it does hold ("apartment", "card").
 export const SAME_SCHEMA = { type: "object", properties: { same: { type: "string", enum: ["yes", "no"] } }, required: ["same"] };
-export const sameMessages = (word, value) => [
-  { role: "system", content: "You compare the meaning of two words. They may be in two languages. Write JSON only." },
-  { role: "user", content: `Can a person who says “${word}” mean “${cut(value)}”, as a synonym, a translation, or the people or things of it?\nWrite {"same": "yes"} or {"same": "no"}.` },
-];
+// With the question and the other values of the column: "women" with sex female, "zomer" with maand juli. Measured
+// 2026-12-25 on 40 pairs, 22 of them not the same: XS 17 of the 18 right ones (7 without them), S 18 (5), none wrong.
+export function sameMessages(list, calc, word, filter, question) {
+  const c = list.tables.find((t) => t.id === calc.source)?.source.columns.find((x) => x.name === filter.column), value = cut(filter.value);
+  const some = [...new Set((c?.values ?? []).filter((v) => typeof v === "string" && v.trim()).map((v) => cut(v)))], shown = some.slice(0, 12);
+  if (!shown.includes(value)) shown.splice(-1, shown.length === 12 ? 1 : 0, value);
+  return [
+    { role: "system", content: "You compare the meaning of two words. They may be in two languages. Write JSON only." },
+    { role: "user", content: `The person asks: ${String(question).trim()}\nA table has a column “${filter.column}” with: ${shown.join(", ")}${some.length > shown.length ? ", …" : ""}.\nWith “${word}”, can the person mean the rows with “${value}”?\nWrite {"same": "yes"} or {"same": "no"}.` },
+  ];
+}
 // What the figure of an order is about: the column, or the row of a table with a name, a value and a text per row.
 const whatOf = (list, calc) => {
   const t = list.tables.find((x) => x.id === calc.source), c = t.source.columns.find((x) => x.name === calc.columns[0]), named = c ? describes(t, calc.where) : []; // a count of rows has no row that describes it

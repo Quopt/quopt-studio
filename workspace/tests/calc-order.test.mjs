@@ -4,7 +4,7 @@
 // Which statistic of which column a question asks for (calc-once.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asksFigure, orderList, orderMessages, readOrder, doubles, chosen, findValue, filterWhere, filterText, leftOver, wordChoices, readWords, rowChoices, guessed, baseless, notInData, namesFigure, figureName, aboutMessages, totalRow, vague, amounts, amountMessages, amountOf, ORDER_SCHEMA } from "../calc-order.js";
+import { asksFigure, orderList, orderMessages, readOrder, doubles, chosen, findValue, filterWhere, filterText, leftOver, wordChoices, readWords, rowChoices, guessed, baseless, notInData, sameMessages, namesFigure, figureName, aboutMessages, totalRow, vague, amounts, amountMessages, amountOf, ORDER_SCHEMA } from "../calc-order.js";
 import { aggregateParams, figuresOf } from "../calc-once.js";
 
 const col = (name, values, extra = {}) => ({ name, label: "", number: values.every((v) => typeof v === "number"), values: [...new Set(values)], all: true, ...extra });
@@ -242,4 +242,10 @@ test("a figure for a word that stands nowhere: does the question name it, and wh
   const q = "How much propellant is there?", l = orderList(q, [k]), c = { source: "k", by: "value", columns: ["value"], stats: [], where: [{ column: "name", is: "=", value: "start_fuel" }] };
   assert.equal(figureName(l, c), "start_fuel: Fuel at launch (kg)");
   assert.ok(!namesFigure(l, c, q) && namesFigure(l, c, "How much fuel is there?"));
+});
+test("can a word mean a value: asked with the question and the other values (owner, 2026-12-25)", () => {
+  const many = { id: "m", title: "Many", rows: 30, columns: [col("town", Array.from({ length: 30 }, (_, i) => `Town ${i}`))] }, l = orderList("q", [cars, many]);
+  const ask = (source, word, column, value, q) => sameMessages(l, { source }, word, { column, value }, q)[1].content;
+  assert.match(ask("cars", "petrol-driven", "fuel", "petrol", "How many are petrol-driven?"), /^The person asks: How many are petrol-driven\?\nA table has a column “fuel” with: .*petrol.*\.\nWith “petrol-driven”, can the person mean the rows with “petrol”\?/);
+  const long = ask("m", "x", "town", "Town 25", "q"); assert.match(long, /Town 0, .*Town 25, …\./); assert.equal(long.match(/with: (.*), …/)[1].split(", ").length, 12, "a long column is cut, the value itself stays");
 });

@@ -1893,8 +1893,8 @@ async function askWhich(c, q) {
   if (r.fault) c.text = r.fault;
   return true;
 }
-async function meansSame(word, value, size) {
-  const says = await assistant.json(sameMessages(word, value), SAME_SCHEMA, { size }).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; return null; });
+async function meansSame(list, calc, word, filter, q, size) {
+  const value = filter.value, says = await assistant.json(sameMessages(list, calc, word, filter, q), SAME_SCHEMA, { size }).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; return null; });
   log("INFO", "assistant", `calculation words: “${word}” can mean “${value}”: ${says?.same ?? "no answer"}`);
   return says?.same === "yes";
 }
@@ -1996,7 +1996,7 @@ async function askOrder(c, q) {
       const maybe = [], doubt = [];
       const guesses = guessed(list, r.calc, out, q), drop = baseless(list, r.calc, guesses);
       r.calc.where = r.calc.where.filter((f) => !drop.includes(f));
-      for (const x of [...rest.from, ...guesses.filter((g) => !drop.includes(g.filter))]) if (!await meansSame(x.word, x.filter.value, size)) { maybe.push(x.filter); doubt.push(x.word); }
+      for (const x of [...rest.from, ...guesses.filter((g) => !drop.includes(g.filter))]) if (!await meansSame(list, r.calc, x.word, x.filter, q, size)) { maybe.push(x.filter); doubt.push(x.word); }
       if (maybe.length) return askRows({ ...r.calc, where: [...r.calc.where, ...rest.add].filter((f) => !maybe.includes(f)) }, doubt, maybe);
       r.calc.where.push(...rest.add);
       // Rows, or what a column adds up to? A second look; when the two differ the person says it.
