@@ -1664,7 +1664,7 @@ async function askRecipe(c, q, { recipe, title }) {
   catch (e) {
     const msg = String(e?.message ?? e).split("\n")[0];
     log("INFO", "assistant", `tool use_recipe recipe=${recipe}: ${msg}`);
-    c.text = e?.cause === "refused" ? `The build recipe “${title}” does this. You did not allow it, so nothing was added.` : `The build recipe “${title}” does this, but it could not be built: ${msg}`;
+    c.text = e?.cause === "refused" ? `The build recipe “${title}” does this. You did not allow it, so nothing was added.` : /^the run failed/.test(msg) ? `The build recipe “${title}” does this. Its steps were added to the pipeline, but the run failed: ${S.log.find((l) => l.level === "ERROR")?.msg ?? "the Log says why"} Undo takes the steps out again.` : `The build recipe “${title}” does this, but it could not be built: ${msg}`;
     c.notes = ["Start your own pipeline on the Model page opens the recipe, so that you can choose the data and the columns yourself."];
     return;
   }
@@ -2919,7 +2919,7 @@ async function ask(q, obj = null) {
       return;
     }
     // Tables in the model itself, which this route does not read: say so, not that there are no data.
-    if (!obj && !datasets.length && Object.keys(S.model.data ?? {}).length) { c.text = modelOff() || "The language model gave no usable answer to this question. The model has data but no results yet: ask for an analysis, or choose one with Start your own pipeline on the Model page."; return; }
+    if (!obj && !datasets.length && Object.keys(S.model.data ?? {}).length) { c.text = modelOff() || (agentOn() ? "The language model gave no usable answer to this question." : `This question has no answer here: the language model of size ${S.size} answers from the data and the results of this model. It cannot search the internet or use other tools; a larger size can.`) + " The model has data but no results yet: ask for an analysis, or choose one with Start your own pipeline on the Model page."; return; }
     const validate = async (wf) => (await ensurePool()).validate(wf);
     const out = await assistant.ask(about, { size: S.size, datasets, modules: S.defs, validate,
       onStatus: (x) => cellStatus(c, x), onText: (x) => cellStatus(c, `The language model is writing… ${x.length} characters`) });
@@ -3325,6 +3325,7 @@ const HANDLERS = {
   set_params: ({ step, params = {}, pipeline = "model" } = {}) => {
     const wf = wfOf(pipeline), s = wf?.steps.find((x) => x.id === step);
     if (!s) throw new Error(`no step “${step}” in the ${pipeline} pipeline`);
+    if (!Object.keys(params ?? {}).length) throw new Error("no settings in params, so nothing changed: give the settings and their values. A slider of the notebook is moved with set_slider"); // S said “successfully set” after such a call (2026-12-25)
     checkSettings(findDef(S.defs, s.module, s.version), Object.fromEntries(Object.entries(params).filter(([, v]) => v !== null)));
     snapshot(pipeline);
     s.params ??= {};
@@ -3359,10 +3360,11 @@ function restoreSnap(text) {
 // Run a changing tool so that `undo` can take it back as one step.
 async function withUndo(id, fn) {
   const before = modelSnap();
-  const out = await fn();
-  const after = modelSnap();
-  if (after !== before) { toolUndo.done.push({ id, before, after }); toolUndo.undone = []; if (toolUndo.done.length > 30) toolUndo.done.shift(); }
-  return out;
+  try { return await fn(); }
+  finally { // also when it fails halfway: a recipe adds its steps before its run fails
+    const after = modelSnap();
+    if (after !== before) { toolUndo.done.push({ id, before, after }); toolUndo.undone = []; if (toolUndo.done.length > 30) toolUndo.done.shift(); }
+  }
 }
 const toolKind = (k) => (k === "analysis" ? "analysis" : "model");
 const lc = (s) => String(s ?? "").trim().toLowerCase();

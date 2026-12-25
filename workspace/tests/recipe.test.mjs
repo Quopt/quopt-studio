@@ -367,4 +367,13 @@ if (py.status !== 0) {
   assert.equal(R.lastComplete(days("2022-01-01", 1200), "year"), "2024-12-31", "April is no whole year");
   assert.equal(R.lastComplete(days("2025-01-06", 38), "week"), "2025-02-09");
 }
+// A month's name without a year is no date: the recipe is not proposed for it (regression night, 2026-12-25).
+{
+  const table = (values) => R.profileData({ weather: { columns: ["month", "station", "rain"], rows: values.map((v, i) => [v, i % 2 ? "A" : "B", i * 1.5]) } });
+  const fit = (values) => R.matchRecipe(byId("period_report"), table(values));
+  assert.equal(fit(["January", "January", "July", "July"]).fits, false, "names of months only");
+  assert.deepEqual(fit(["January", "January", "July", "July"]).missing, ["data.date"]);
+  assert.equal(fit(["January 2025", "February 2025", "March 2025"]).roles["data.date"], "month");
+  assert.equal(fit(["2025MM01", "2025MM02", "2025MM03"]).roles["data.date"], "month");
+}
 console.log("recipe.test: ok");

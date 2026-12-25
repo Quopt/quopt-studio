@@ -63,6 +63,8 @@ const CONCEPT_TOOLS = {
   series: ["read_series", "read_variable", "explain_series"],
   create: ["create_scenario", "create_variant", "add_step", "add_data"],
   set: ["set_params", "set_variant_value", "edit_scenario"],
+  slider: ["set_slider", "read_sliders"],
+  time_bar: ["show_time", "read_time"],
   help: ["read_help", "read_term", "list_help"],
 };
 

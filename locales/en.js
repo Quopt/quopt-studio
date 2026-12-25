@@ -331,6 +331,8 @@ export default {
     result: ["result", "results", "outcome", "value", "values"],
     series: ["series", "trend", "over time", "between", "year", "years"],
     set: ["set", "change", "to"],
+    slider: ["slider", "sliders"],
+    time_bar: ["time bar", "timeline"],
     create: ["make", "create", "new", "add"],
     help: ["help", "how do i", "what is"],
   },

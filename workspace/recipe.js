@@ -230,7 +230,7 @@ function proposeTable(r, trole, prof, links, tableMap) {
   for (const c of order) {
     const key = `${trole}.${c.role}`;
     // shared: this role may take columns that play another part too.
-    const free = prof.columns.filter((x) => (c.shared ? x.name !== keyCol : !used.has(x.name)) && fitsType(c.type, x) && (!c.model_input || usable(x)));
+    const free = prof.columns.filter((x) => (c.shared ? x.name !== keyCol : !used.has(x.name)) && fitsType(c.type, x) && (c.type !== "date" || mayBeDate(x)) && (!c.model_input || usable(x)));
     const take = (n) => { if (!c.shared) used.add(n); if (c.key) keyCol = n; };
     const cands = free.map((x) => {
       let s = nameScore(x.name, [...(c.hints ?? []), c.role, c.title]) * 2;
@@ -900,6 +900,8 @@ export function mapColumnsSchema(r, run, profile) {
 // A text column can hold dates written as text; the model may choose it as a date
 // only when its values look like one (a number of two digits, or a month's name).
 const dateText = (y) => y.type !== "text" || y.sample.some((v) => /\d{2}|\b(jan|feb|m(aa|a|ä)?r|apr|ma[iy]|jun|jul|aug|sep|o[ck]t|nov|de[cz])/i.test(String(v)));
+// The app's own proposal is stricter: a month's name alone (January, July) is no date, its year is not known.
+const mayBeDate = (y) => !y.sample.length || (dateText(y) && (y.type !== "text" || y.sample.some((v) => /\d/.test(String(v)))));
 // Take the model's columns where they are valid; the rest stays as proposed.
 export function applyMapping(r, run, profile, out) {
   const roles = { ...run.answers.roles }, changed = [];

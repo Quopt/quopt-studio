@@ -344,6 +344,8 @@ export default {
     result: ["resultaat", "resultaten", "uitkomst", "waarde", "waarden"],
     series: ["reeks", "verloop", "trend", "tussen", "jaar", "jaren"],
     set: ["zet", "verander", "wijzig", "op"],
+    slider: ["schuif", "schuifje", "schuifregelaar", "schuifregelaars", "slider"],
+    time_bar: ["tijdbalk", "tijdlijn"],
     create: ["maak", "nieuw", "nieuwe", "voeg"],
     help: ["help", "hulp", "hoe moet", "wat is"],
   },
