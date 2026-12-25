@@ -35,7 +35,7 @@ export const MAX_CHOSEN = 3;
 // Concepts (from the phrase packs, any language) and the tools they point to.
 const CONCEPT_TOOLS = {
   variable: ["read_variable", "list_variables", "read_series", "search_model"],
-  step: ["read_step", "find_steps", "remove_step", "move_step", "connect_step", "rename_step", "read_module", "add_step", "set_params", "explain_step_result", "debug_code"],
+  step: ["read_step", "find_steps", "remove_step", "move_step", "connect_step", "rename_step", "read_module", "add_step", "set_params", "propose_step_settings", "explain_step_result", "debug_code"],
   pipeline: ["read_pipeline", "build_pipeline", "read_run", "find_recipes", "use_recipe", "start_recipe"],
   scenario: ["read_scenarios", "compare_scenarios", "create_scenario", "edit_scenario", "run_scenario"],
   variant: ["read_variants", "create_variant", "set_variant_value", "delete_variant"],
@@ -64,7 +64,7 @@ const CONCEPT_TOOLS = {
   result: ["read_result", "read_series", "explain_step_result", "explain_contribution"],
   series: ["read_series", "read_variable", "explain_series"],
   create: ["create_scenario", "create_variant", "add_step", "add_data"],
-  set: ["set_params", "set_variant_value", "edit_scenario"],
+  set: ["set_params", "propose_step_settings", "set_variant_value", "edit_scenario"],
   slider: ["set_slider", "read_sliders"],
   time_bar: ["show_time", "read_time"],
   help: ["read_help", "read_term", "list_help"],

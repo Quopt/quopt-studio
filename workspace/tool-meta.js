@@ -78,6 +78,11 @@ export const AGENT_INTENTS = [
   { id: "connect_step", changes: true, kind: "tool", description: "Connect an input of a step to an output of another step (rewire); output is step.output, such as source.data", params: { step: S, input: S, output: S, pipeline: PIPE }, required: ["step", "input", "output"] },
   { id: "rename_step", changes: true, kind: "tool", description: "Change the name of a step, as the pipeline shows it (title), or its technical id (id: only when asked for; everything that uses the step follows); not the title inside a chart, that is set_params", params: { step: S, id: S, title: S, pipeline: PIPE }, required: ["step"] },
   { id: "build_pipeline", changes: true, kind: "tool", description: "Several step changes at once, all or nothing, undone as one: a list of {op: add|remove|move|connect|rename|set_params, ...the op's parameters}", params: { ops: { type: "array", items: O }, pipeline: PIPE }, required: ["ops"] },
+  { id: "propose_step_settings", kind: "tool", description: "Help choose the settings of a step: from the person's words, or your own params, show a proposal on the step's page; nothing changes yet", params: { step: S, words: S, params: O, pipeline: PIPE }, required: ["step"] },
+  { id: "read_step_proposal", kind: "tool", description: "The proposed settings of a step: what each is now and becomes, and what was not understood", params: { step: S, pipeline: PIPE }, required: [] },
+  { id: "apply_step_proposal", changes: true, kind: "tool", description: "Fill the proposed settings in the step", params: { step: S, pipeline: PIPE }, required: [] },
+  { id: "suggest_next_steps", kind: "tool", description: "What next: three filled-in steps that fit the columns of a dataset or of the step that reads it, such as a chart over time or a total per group", params: { dataset: S, step: S, pipeline: PIPE }, required: [] },
+  { id: "add_next_step", changes: true, kind: "tool", description: "Add a suggested next step by its id, such as over_time or per_group", params: { id: S, dataset: S, step: S, pipeline: PIPE }, required: ["id"] },
   { id: "create_variant", changes: true, kind: "tool", description: "Make a variant of a table stored in the model (the base stays as it is); then set_variant_value changes its cells", params: { name: S, of: S, title: S }, required: ["name", "of"] },
   { id: "set_variant_value", changes: true, kind: "tool", description: "Set one value in a variant: the row by its key (such as {name: \"tap_flow\"}) or number, the column and the new value", params: { variant: S, row: { type: ["object", "integer"] }, column: S, value: { type: ["number", "string", "null"] } }, required: ["variant", "row", "column", "value"] },
   { id: "delete_variant", changes: true, kind: "tool", description: "Delete a variant; scenarios that use it no longer do", params: { name: S }, required: ["name"] },
@@ -175,6 +180,8 @@ export const META = {
   debug_code: tool("Pipeline and steps", "R"),
   find_repairs: tool("Pipeline and steps", "L"), apply_repair: tool("Pipeline and steps", "W"), propose_code_repair: tool("Pipeline and steps", "U", { note: "changes nothing: the person uses the proposal in the step pane and then approves the code" }),
   set_params: tool("Pipeline and steps", "W"),
+  suggest_next_steps: tool("Pipeline and steps", "L"), add_next_step: tool("Pipeline and steps", "W"),
+  propose_step_settings: tool("Pipeline and steps", "U"), read_step_proposal: tool("Pipeline and steps", "L"), apply_step_proposal: tool("Pipeline and steps", "W"),
   // The tool loop's own tools.
   read_workspace: tool("Model", "L"), search_model: tool("Model", "L"), read_model: tool("Model", "L"),
   list_variables: tool("Model", "L"), read_variable: tool("Model", "L"), read_loops: tool("Model", "L"), read_series: tool("Runs and results", "L"), explain_series: tool("Runs and results", "L"),
@@ -216,6 +223,7 @@ const hasData = (m) => Object.keys(m?.data ?? {}).length > 0, hasSteps = (m) => 
 const hasNames = (m) => Object.values(m?.data ?? {}).some((d) => d?.column_names);
 const NEEDS = { read_column_names: hasData, set_column_name: hasData, propose_column_names: hasData, remove_column_name: hasNames, refresh_column_names: (m) => Object.values(m?.data ?? {}).some((d) => /^https:|\.(sav|zsav|dta)$/i.test(d?.source ?? "")),
   read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), check_numbers: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated, read_calculated: (m, now) => !!now?.calculated,
+  suggest_next_steps: hasData, add_next_step: hasData, propose_step_settings: hasSteps, read_step_proposal: (m, now) => !!now?.proposal, apply_step_proposal: (m, now) => !!now?.proposal,
   find_repairs: (m, now) => !!now?.mistakes, apply_repair: (m, now) => !!now?.mistakes, propose_code_repair: (m, now) => !!now?.codeStopped };
 export const loopFits = (id, model, now = {}) => (!NEEDS[id] || NEEDS[id](model, now)) && (!STORED.includes(id) || Object.values(model?.data ?? {}).some((d) => d?.refresh)) && Object.entries(PART).every(([k, ids]) => !ids.includes(id) || (k === "time" ? !!model?.notebook?.time : Array.isArray(model?.notebook?.[k]) && model.notebook[k].length > 0));
 
