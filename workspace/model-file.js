@@ -25,6 +25,7 @@ import { checkStory } from "./story.js";
 import { checkSliders } from "./sliders.js";
 import { checkTime } from "./time.js";
 import { checkRefresh } from "./refresh.js";
+import { checkColumnNames } from "./column-names.js";
 
 // Format 1.0 (ROADMAP A29, owner 2026-12-18): the key is `qs_model`. Files of
 // format 0.1 (key `statsnow_model`, from the old product name) are migrated
@@ -175,6 +176,7 @@ export function checkModel(m) {
       else of.add(m.variants[vn].of);
     }
   }
+  errs.push(...checkColumnNames(data)); // readable names of columns (A49)
   errs.push(...mappingProblems(m)); // concepts and relations (A10b, ADR-0036)
   // A guided tour in the saved notebook (A12): steps with a title, text and an optional action.
   const tour = m.notebook?.tour;
