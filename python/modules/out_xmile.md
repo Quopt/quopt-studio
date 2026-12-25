@@ -19,6 +19,7 @@ XMILE (OASIS 2015) is an open XML format for system dynamics models: stocks with
 - Constants become auxiliaries with a number, which Import SD model reads back as constants. The constants table wins over constant rows in the equations, so exporting a variant's constants writes that variant.
 - A lookup variable becomes an auxiliary with its input as equation and its graphical function inside. An auxiliary LOOKUP(own name, x), as World3 writes them, is written the same way. A graphical function no variable holds becomes a graphical function of its own.
 - Built-ins: SMOOTH is written as SMTH1, SMOOTH3 and DLINF3 (both third-order information delays) as SMTH3; DELAY1, DELAY3, LOOKUP, IF THEN ELSE, MIN, MAX, ABS, EXP, LN, SQRT, TIME and DT as they are.
+- A minus before a power gets brackets: the step reads -z^2 as (-z)^2 and XMILE as -(z^2), so the file says (-z)^2 and gives the same outcomes elsewhere.
 - The integration method is Euler, as the step runs it.
 
 ### What XMILE does not hold

@@ -31,6 +31,8 @@ Translation:
   - built-ins: IF THEN ELSE, MIN, MAX, ABS, EXP, LN, SQRT, TIME, DT, SMTH1
     (SMOOTH), SMTH3, DELAY1, DELAY3, STEP, RAMP and PULSE (one pulse) are
     translated; a non-negative flow becomes MAX(0, ...);
+  - a minus before a power gets brackets: XMILE reads -z^2 as -(z^2), the step
+    as (-z)^2, so it is written -(z^2) and listed in the report;
   - not translated, and listed in the report: arrays (dimensions), modules,
     conveyors and queues, other built-ins, and an integration method other
     than Euler (the step runs Euler).
@@ -41,6 +43,7 @@ import xml.etree.ElementTree as ET
 import numpy as np
 
 from json_common import read_text
+from power_sign import with_brackets
 from qstudio.table import NUMBER, STRING
 from stats_common import result
 
@@ -140,6 +143,8 @@ def translate(eqn, names, notes, owner):
     s = re.sub(r"\bSTARTTIME\b", "0", s, flags=re.I)
     s = re.sub(r"\bIF_THEN_ELSE\b", "IF", s, flags=re.I)
     s = s.replace("**", "^").replace("==", "=").replace("!=", "<>")
+    s, bracketed = with_brackets(s, power_first=True)
+    notes += [(owner, "brackets added", f"{a} is written {b}, as XMILE reads it: this step takes the minus first") for a, b in bracketed]
     for w in sorted(set(re.findall(r"\b([A-Za-z_][A-Za-z0-9_.]*)\s*\(", s)), key=len, reverse=True):
         if w.upper() not in KNOWN and w.lower() not in names:
             notes.append((owner, "not translated", f"the built-in {w.upper()}"))

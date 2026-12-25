@@ -26,6 +26,7 @@ import { INTENTS, byId, pattern, matchCommand, recognise, SLASH_INTENTS, toolLis
 import { rx, PACKS, words, language, fixedAnswer } from "../locales/index.js";
 import { META, loopAllows, loopFits, looksUp, mustLookUp } from "./tool-meta.js";
 import { webQuestion } from "./web-question.js";
+import { formulaWarnings, powerWarnings, signedPowers } from "./power-sign.js";
 import { stepHints, textHints, nameHints, settingsText, unknownSettings, asksChange as changeAsked, asksChoices } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
@@ -3098,7 +3099,8 @@ const HANDLERS = {
     const s = wfOf(pipeline).steps.find((y) => y.id === sd.step);
     s.inputs = { equations: `${x.step}.equations`, constants: `${x.step}.constants`, tables: `${x.step}.tables` };
     afterEdit(pipeline);
-    return { import_step: x.step, model_step: sd.step, settings, next: "Run the pipeline; read_step on the import step shows its report: what was renamed, approximated or not translated." };
+    const signs = [...doc.getElementsByTagNameNS("*", "eqn")].flatMap((e) => signedPowers(e.textContent.replace(/\*\*/g, "^"), "sd"));
+    return { import_step: x.step, model_step: sd.step, settings, ...(signs.length ? { brackets_added: `${signs.length} time(s), so that the meaning stays: XMILE takes a power before the minus, this step the minus first. ${signs.slice(0, 4).map((p) => `${p.text} becomes ${p.after}`).join("; ")}` } : {}), next: "Run the pipeline; read_step on the import step shows its report: what was renamed, approximated, given brackets or not translated." };
   },
   // XMILE export (item 38): an Export SD model step next to a System dynamics step, with its inputs and settings.
   export_xmile_model: ({ step, pipeline = "model", title, filename, time_units } = {}) => {
@@ -3138,7 +3140,7 @@ const HANDLERS = {
     const problems = stepProblems(wfOf(kind), S.defs, S.model)[step.id] ?? [];
     log("INFO", "editor", `Step “${step.id}” (${def.title}) added at the end of the ${kind} pipeline.${problems.length ? " To fix: " + problems.join(" ") : ""}`, step.id);
     announce(`Step ${def.title} added${problems.length ? `; to fix: ${problems.join(" ")}` : ""}.`);
-    return { step: step.id, module: def.id, problems };
+    return { step: step.id, module: def.id, problems, ...withWarnings(kind, step) };
   },
   find_sources_for_question: (p) => findSourcesForQuestion(p),
   find_public_sources: (f = {}) => findSources(f).slice(0, 25).map(({ id, name, maintainer, provider_type, themes, protocol, licence, licence_class, access, coverage, frequency, adapter, flag, used, off }) => ({ id, name, maintainer, provider_type, themes, protocol, licence, licence_class, access, coverage, frequency, guided: !!adapter, ...(flag ? { flag } : {}), ...(used ? { used_in_this_model: true } : {}), ...(off ? { switched_off: true } : {}) })),
@@ -3348,7 +3350,7 @@ const HANDLERS = {
       .map(([k, v]) => ({ name: k, columns: (v.schema ?? []).map((f) => f.name), rows: (v.rows ?? []).slice(0, 20), num_rows: v.num_rows }));
     const sm = S.results[pipeline]?.samples?.[s.id];
     return { id: s.id, module: s.module, version: s.version, title: findDef(S.defs, s.module, s.version)?.title ?? s.module, inputs: s.inputs ?? {}, params: s.params ?? {},
-      problems: stepProblems(wf, S.defs, S.model)[s.id] ?? [], results: tables, ran: !!S.results[pipeline],
+      problems: stepProblems(wf, S.defs, S.model)[s.id] ?? [], ...withWarnings(pipeline, s), results: tables, ran: !!S.results[pipeline],
       // A source or transform that streams keeps no whole table: give the rows the run sampled (first rows, row count).
       ...(sm && !tables.length ? { sample: { columns: sm.columns, rows: (sm.rows ?? []).slice(0, 20), num_rows: sm.num_rows } } : {}) };
   },
@@ -3370,7 +3372,7 @@ const HANDLERS = {
     afterEdit(pipeline);
     const problems = stepProblems(wfOf(pipeline), S.defs, S.model)[s.id] ?? [];
     log("INFO", "editor", `Parameters of “${s.id}” set: ${JSON.stringify(params)}.${problems.length ? " To fix: " + problems.join(" ") : ""}`, s.id);
-    return { step: s.id, params: s.params, problems, ...(params.title != null && s.module.startsWith("viz.") ? { changed: `the title shown in the chart of step ${s.id}, not the name of the step (still “${stepLabel(s)}”)` } : {}) };
+    return { step: s.id, params: s.params, problems, ...withWarnings(pipeline, s), ...(params.title != null && s.module.startsWith("viz.") ? { changed: `the title shown in the chart of step ${s.id}, not the name of the step (still “${stepLabel(s)}”)` } : {}) };
   },
 };
 // ------------------------------------------------------------ the tool loop's tools (owner, 2026-12-20)
@@ -3405,6 +3407,7 @@ async function withUndo(id, fn) {
 const toolKind = (k) => (k === "analysis" ? "analysis" : "model");
 const lc = (s) => String(s ?? "").trim().toLowerCase();
 
+const withWarnings = (kind, s) => { const warnings = warningsOf(kind === "analysis" ? "analysis" : "model", s); return warnings.length ? { warnings } : {}; };
 // The variables of the open model: a System dynamics step's structure (after a
 // run) or its equations and constants (before), else the labels of a model with
 // a why-analysis (World3). [{name, title, kind, units, equation, reads, doc}]
@@ -3562,7 +3565,7 @@ const AGENT_HANDLERS = {
     const sr = seriesOf(v.name);
     const vals = sr ? { start: { [sr.x]: sr.xs[0], value: round(sr.ys[0]) }, end: { [sr.x]: sr.xs.at(-1), value: round(sr.ys.at(-1)) },
       min: round(Math.min(...sr.ys.filter(Number.isFinite))), max: round(Math.max(...sr.ys.filter(Number.isFinite))), ...(year !== null ? { at: valueAt(sr, Number(year)) } : {}) } : null;
-    return { variable: v.name, title: v.title, kind: v.kind || null, units: v.units || null, equation: v.equation || null, reads: v.reads.join(", ") || null, read_by: readers.join(", ") || null, doc: v.doc || null,
+    return { variable: v.name, title: v.title, kind: v.kind || null, units: v.units || null, equation: v.equation || null, ...(powerWarnings(v.equation, "sd").length ? { warning: powerWarnings(v.equation, "sd").join(" ") } : {}), reads: v.reads.join(", ") || null, read_by: readers.join(", ") || null, doc: v.doc || null,
       values: vals ?? (S.results.model ? "not in the run output" : "the model has not run yet: run_model first") };
   },
   read_loops: ({ variable = "", limit = 8 } = {}) => {
@@ -5104,6 +5107,13 @@ function dsStatus(d) {
 }
 // Problems per step (broken dataset or input, missing parameter): a red ! with
 // the explanation; a pipeline with problems does not run.
+// A minus before a power without brackets, per formula of a step (power-sign.js): said, never blocking (owner, 2026-12-25).
+function warningsOf(kind, s) {
+  const wf = wfOf(kind), src = s?.module === "sim.system_dynamics" && wf?.steps.find((x) => x.id === String(s.inputs?.equations ?? "").split(".")[0]);
+  const e = src && S.model?.data?.[src.params?.data]?.embedded, at = (n) => e?.columns.findIndex((c) => (typeof c === "string" ? c : c.name) === n);
+  return formulaWarnings(s, findDef(S.defs, s?.module, s?.version), e ? e.rows.map((r) => ({ name: r[at("name")], equation: r[at("equation")] })) : []);
+}
+const formulaBox = (list) => (list.length ? `<div class="warnbox small"><b>⚠ A minus before a power</b><ul>${list.slice(0, 8).map((m) => `<li>${esc(m)}</li>`).join("")}</ul>${list.length > 8 ? `<p>And ${list.length - 8} more.</p>` : ""}<p>The step runs as it is; brackets show what you mean.</p></div>` : "");
 const problemsOf = (kind) => { const wf = wfOf(kind); return wf ? stepProblems(wf, S.defs, S.model) : {}; };
 const errSign = (kind, id, probs = problemsOf(kind)) => (probs[id]?.length ? `<span class="errsign" role="img" aria-label="Problem" title="${esc(probs[id].join("\n"))}">!</span>` : "");
 const modTitle = (s) => findDef(S.defs, s.module, s.version)?.title || s.module;
@@ -6717,6 +6727,7 @@ function drawInspector(kind) {
     ${todo.length ? `<div class="todobox small" role="status"><b>Still to choose:</b> ${esc(todo.join(", "))}</div>` : ""}
     ${wrong.length ? `<div class="probbox" role="alert"><b>What is wrong</b><ul>${wrong.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></div>` : ""}
     ${repairs.paneHTML(kind, s)}
+    <div data-formulas role="status">${formulaBox(warningsOf(kind, s))}</div>
     ${inputPickHTML(kind, wf, s, def)}
     ${SIZED.includes(s.module) ? panel : ""}
     ${fields.length ? `<div class="pform" id="${pre}pform">${stepFormHTML(kind, s, def, fields, pre)}</div>` : `<p class="small muted">${def ? "This step needs no settings." : `${S.defs.failed?.some((f) => f.id === s.module) ? "This step type is not loaded" : "Unknown module"}: edit the parameters as JSON.`}</p>`}
@@ -6851,6 +6862,8 @@ function drawInspector(kind) {
     keepResults();
     remember();
     $b("in-params").value = JSON.stringify(s.params ?? {}, null, 2);
+    const signs = box.querySelector("[data-formulas]"), said = formulaBox(warningsOf(kind, s));
+    if (signs && signs.innerHTML !== said) signs.innerHTML = said;
     msg.textContent = "Saved in the model."; msg.className = "small status-good";
     drawGraph(kind);
     renderOverviewFlow(); renderDataBlock();
@@ -7963,7 +7976,8 @@ function editCell(d, r, k, inp) {
   S.model.variants[vn] = setCell(v, d.src, r, cols[k], value);
   S.dirty = true; remember();
   const n = S.model.variants[vn].changes.length;
-  $("var-msg").textContent = `Saved in variant '${vn}' · ${n} change(s).`; $("var-msg").className = "small";
+  const signs = cols[k] === "equation" ? powerWarnings(value, "sd") : [];
+  $("var-msg").textContent = `Saved in variant '${vn}' · ${n} change(s).${signs.length ? ` ⚠ ${signs.join(" ")}` : ""}`; $("var-msg").className = "small";
   const opt = $("var-sel")?.querySelector(`option[value="${CSS.escape(vn)}"]`);
   if (opt) opt.textContent = `${v.title || vn} · ${n} change(s)`;
   inp.parentElement.classList.toggle("chg", value !== was);

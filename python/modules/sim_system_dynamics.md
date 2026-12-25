@@ -41,6 +41,10 @@ A smaller *dt* is more accurate and slower. A rule of thumb: *dt* should be at m
 
 People do not react to the true number of ill people but to what they *believe* it is, which lags behind. `SMOOTH(x, T)` is a first-order information delay: the belief moves towards the true value by a fraction dt/T each step, so it follows changes with an average lag of T. Delays are the main source of oscillation and overshoot.
 
+### A minus before a power
+
+The step takes a minus directly before a value first and the power after it: `-z ^ 2` is (−z)², so 9 when z is 3. Stella and other XMILE programs read it as −(z²), which is −9. Write the brackets: `(-z) ^ 2` or `-(z ^ 2)`. The step's panel shows a warning at a formula without them; the run goes on. `a - z ^ 2` has one reading and gets no warning. Import and Export SD model write the brackets themselves.
+
 ### Lookup tables (graphical functions)
 
 Many relations are not a formula but a shape known from data or judgement: "contacts drop as people believe more are ill". A lookup table gives points (x, y) and the step interpolates linearly between them. Outside the table the end value is kept.

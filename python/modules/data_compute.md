@@ -35,7 +35,7 @@ You write the formula once, as if for one row, and the step applies it to all ro
 | 6 | `== != < <= > >= in` | compare |
 | 7 | `not`, then `and`, then `or` | combine conditions |
 
-When in doubt, add brackets: `(price - cost) * amount`.
+When in doubt, add brackets: `(price - cost) * amount`. A power comes before a minus sign, so `-x ** 2` is −(x²). SQL and the System dynamics step read it the other way round; the step's panel therefore warns and shows both spellings, `(-x) ** 2` and `-(x ** 2)`.
 
 ### Decimal division and whole-number division
 

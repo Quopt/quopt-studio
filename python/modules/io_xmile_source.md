@@ -20,6 +20,7 @@ XMILE (OASIS 2015) is an open XML format for system dynamics models. A model is 
 - Graphical functions: an auxiliary with a gf becomes a lookup variable, and its points a table; points without x values are spread evenly over the x scale.
 - Names with spaces or other characters become names with underscores ("tap flow" becomes tap_flow); names are matched without case, as XMILE does.
 - The built-ins IF THEN ELSE, MIN, MAX, ABS, EXP, LN, SQRT, TIME, DT, SMTH1, SMTH3, DELAY1, DELAY3, STEP and RAMP, and PULSE for a single pulse. A non-negative flow becomes MAX(0, …).
+- A minus before a power gets brackets: XMILE reads -z^2 as -(z^2) and the System dynamics step as (-z)^2, so the step writes -(z^2) and the report says so.
 
 ### What does not
 
