@@ -487,22 +487,35 @@ const whatOf = (list, calc) => {
   const t = list.tables.find((x) => x.id === calc.source), c = t.source.columns.find((x) => x.name === calc.columns[0]), named = c ? describes(t, calc.where) : []; // a count of rows has no row that describes it
   return { t, c, named, text: c && !(plainName(c.name) && named.length) ? `${c.name}${c.label && c.label !== c.name ? ` (${cut(c.label, 80)})` : ""}` : named.length ? named.map((x) => cut(x, 80)).join(": ") : null };
 };
+// The words of a question that stand nowhere in the model: what the figure may not be about. Not a slip in the
+// word for a statistic ("aveerage"), and not the unit of the figure.
+export function strangeWords(list, calc, question, some = parts(question), meant = []) { // meant: words that a condition stands for
+  const placed = meant.flatMap(parts);
+  const stats = STATS.flatMap((k) => phrases(`stat_${k}`)).map((w) => w.replace(/s\?$/, "")).filter((w) => /^\p{L}{5,}$/u.test(w));
+  // a unit that the figure is in: "gigawatts" for capacity_gw, "grams" for mean_mass_g
+  const c = calc && list.tables.find((t) => t.id === calc.source)?.source.columns.find((x) => x.name === calc.columns[0]), signs = c ? parts(`${c.name} ${c.label ?? ""}`.replace(/²|³/g, "")) : [];
+  const unit = (w) => phrases("unit_names").some((u) => { const [name, ...short] = u.split("="); return new RegExp(`^(?:${name})$`, "iu").test(w) && short.some((x) => signs.includes(x)); });
+  const asked = STATS.reduce((s, k) => s.replace(rx(`(?<![\\p{L}\\p{N}]){stat_${k}}(?![\\p{L}\\p{N}])`, "giu"), " "), question); // "standard deviation" is two words
+  return notInData(list, asked, some).filter((w) => !placed.includes(w) && !stats.some((k) => slip(k, w)) && !SMALL().some((k) => slip(k, w)) && !unit(w));
+}
 // Does the question name the column, or the row, that the order chose?
 export function namesFigure(list, calc, question) {
   const { text: what } = whatOf(list, calc), q = parts(question).filter((x) => !plainWord(x) && !STATS.some((k) => rx(`^{stat_${k}}$`, "iu").test(x)));
   return !!what && parts(what.replace(/\(.*$/, "")).some((x) => x.length > 2 && q.some((y) => near(x, y) || slip(x, y)));
 }
-// Measured 2026-12-25 on 70 pairs, 35 of them absent: XS 59 right, S 67. Asking for a translation first made XS say no to nearly all.
-// A word that occurs nowhere in the model, next to a figure: can the figure be about it? Asked for the word and
+// Measured 2026-12-25 on 120 cases, 54 of them absent, XS: all unknown words in one question keeps 48 of the 66 right
+// figures and stops 53; a question per word, examples, or the reason first kept fewer or let more through.
+// Words that occur nowhere in the model, next to a figure: can the figure be about them? Asked for the words and
 // what the app is about to answer with, in the words of the table.
-export const aboutMessages = (list, calc, word, question) => {
+export const aboutMessages = (list, calc, words, question) => {
   const { t, named, text: fig } = whatOf(list, calc), of = (n) => t.source.columns.find((x) => x.name === n) ?? { name: n }, show = (x) => `${x.name} ${cut(String(x.values?.[0] ?? ""), 40)}`.trim();
+  const those = words.map((w) => `“${w}”`).join(", ");
   // which rows it is about, but not the moment of a run: without it the model said no to "how many people live in Leeds"
   const only = (named.length ? [] : calc.where).filter((f) => !isWhen(of(f.column))).map((f) => `${f.column} ${f.is} ${cut(String(f.value), 40)}`).join(" and "), title = cut(t.title, 70);
   const what = fig ? (only ? `${fig} in the table “${title}”, only where ${only}` : fig) : `how many rows the table “${title}” has${only ? ` where ${only}` : ""}. A row is, for example: ${t.source.columns.slice(0, 5).map(show).join(", ")}`;
   return [
     { role: "system", content: "You check whether a figure of an app is about what a person asks for. The words may be synonyms, everyday words, or in two languages. Write JSON only." },
-    { role: "user", content: `The person asks: ${String(question).trim()}\nThe app has a figure of: ${what}${calc.group ? `, per ${calc.group}` : ""}.\nThe word “${word}” stands nowhere in the data. Can “${word}” be another word for what this figure is about, or for a part of how the question is asked? Or does the person ask for another thing, which the app does not have?\nWrite {"same": "yes"} when the figure is about what is asked, or {"same": "no"} when it is about another thing.` },
+    { role: "user", content: `The person asks: ${String(question).trim()}\nThe app has a figure of: ${what}${calc.group ? `, per ${calc.group}` : ""}.\nThe question has ${those}, which stands nowhere in the data. Can ${those} be another word for what this figure is about, or for a part of how the question is asked? Or does the person ask for another thing, which the app does not have?\nWrite {"same": "yes"} when the figure is about what is asked, or {"same": "no"} when it is about another thing.` },
   ];
 };
 // The figure in short, for the choice that the person gets.

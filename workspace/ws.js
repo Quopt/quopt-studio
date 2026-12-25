@@ -34,7 +34,7 @@ import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
 import { questionKind } from "./question-kind.js";
 import { STATS, calculation, asksStatistic, asksToCalculate, aggregateParams, figuresOf, figureColumn } from "./calc-once.js";
 import { LEFT_OUT, saysLeftOut, cellToKeep, logWithoutRefused, knownFacts, traceNumbers } from "./number-check.js";
-import { aboutMessages, namesFigure, figureName, OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
+import { aboutMessages, namesFigure, strangeWords, figureName, OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
 import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
@@ -1898,10 +1898,16 @@ async function meansSame(list, calc, word, filter, q, size) {
   log("INFO", "assistant", `calculation words: “${word}” can mean “${value}”: ${says?.same ?? "no answer"}`);
   return says?.same === "yes";
 }
-async function isAbout(list, calc, word, q, size) {
-  const says = await assistant.json(aboutMessages(list, calc, word, q), SAME_SCHEMA, { size }).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; return null; });
-  log("INFO", "assistant", `calculation words: “${word}” can be about “${figureName(list, calc) || "the rows"}”: ${says?.same ?? "no answer"}`);
+async function isAbout(list, calc, words, q, size) {
+  const says = await assistant.json(aboutMessages(list, calc, words, q), SAME_SCHEMA, { size }).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; return null; });
+  log("INFO", "assistant", `calculation words: ${words.map((x) => `“${x}”`).join(", ")} can be about “${figureName(list, calc) || "the rows"}”: ${says?.same ?? "no answer"}`);
   return says?.same !== "no"; // without an answer it goes as before
+}
+// No figure, but which one is nearest, with the rows it is about; the reply “1” gives it.
+function offerNearest(c, q, words, list, calc) {
+  const rows = filterText(calc.where ?? []), name = `${figureName(list, calc) || fixedAnswer("calc_count_rows", q)}${rows ? `, ${rows}` : ""}`;
+  c.text = `${notFound(q, words)}\n\n${fixedAnswer("calc_nearest", q)}\n\n1. ${name}`;
+  c.calcAsk = { calc, calcs: [calc], choices: [name], q };
 }
 // The words of the question that the order leaves out: which of them say what rows count.
 async function unplaced(list, calc, loose, q, size) {
@@ -1993,10 +1999,10 @@ async function askOrder(c, q) {
         return askRows(r.calc, rest.unknown);
       }
       // What the model made of a word is right only when the word can mean that.
-      const maybe = [], doubt = [];
+      const maybe = [], doubt = [], meant = [];
       const guesses = guessed(list, r.calc, out, q), drop = baseless(list, r.calc, guesses);
       r.calc.where = r.calc.where.filter((f) => !drop.includes(f));
-      for (const x of [...rest.from, ...guesses.filter((g) => !drop.includes(g.filter))]) if (!await meansSame(list, r.calc, x.word, x.filter, q, size)) { maybe.push(x.filter); doubt.push(x.word); }
+      for (const x of [...rest.from, ...guesses.filter((g) => !drop.includes(g.filter))]) if (await meansSame(list, r.calc, x.word, x.filter, q, size)) meant.push(x.word); else { maybe.push(x.filter); doubt.push(x.word); }
       if (maybe.length) return askRows({ ...r.calc, where: [...r.calc.where, ...rest.add].filter((f) => !maybe.includes(f)) }, doubt, maybe);
       r.calc.where.push(...rest.add);
       // Rows, or what a column adds up to? A second look; when the two differ the person says it.
@@ -2013,14 +2019,12 @@ async function askOrder(c, q) {
           return true;
         }
       }
-      // Words that stand nowhere in the model, and a figure the question does not name: "how many owls" gave the
-      // number of foxes. The model says whether it can be about that; if not, the person does (owner, 2026-12-25).
-      if (!namesFigure(list, r.calc, q)) for (const w of notInData(list, q, leftOver(list, r.calc, q)).slice(0, 3)) if (!await isAbout(list, r.calc, w, q, size)) {
-        const name = figureName(list, r.calc) || fixedAnswer("calc_count_rows", q);
-        c.text = `${notFound(q, [w])}\n\n${fixedAnswer("calc_nearest", q)}\n\n1. ${name}`;
-        c.calcAsk = { calc: r.calc, calcs: [r.calc], choices: [name], q };
-        return true;
-      }
+      // Words that stand nowhere in the model: "how many owls" gave the number of foxes. The model says whether the
+      // figure can be about them, all in one question; if not, the person does (owner, 2026-12-25). When the question
+      // names the figure, the words are shown as not used: "loaves" in "how many loaves were sold", with units_sold.
+      const strange = strangeWords(list, r.calc, q, leftOver(list, r.calc, q), meant).slice(0, 5);
+      if (strange.length && namesFigure(list, r.calc, q)) rest.unclear.push(...strange.filter((w) => !rest.unclear.includes(w)));
+      else if (strange.length && !await isAbout(list, r.calc, strange, q, size)) { offerNearest(c, q, strange, list, r.calc); return true; }
       const did = await runOrder(c, r.calc, q).catch((e) => ({ fault: String(e?.message ?? e).split("\n")[0] }));
       if (did.ok) {
         if (r.also) { // the second moment of the question
