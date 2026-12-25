@@ -60,6 +60,7 @@ export default {
     calc_small: ["someone", "somebody", "anyone", "everyone", "ones?", "many", "few", "more", "less", "often", "after", "before", "until", "till", "since", "during", "within", "between", "over", "under", "than", "then", "not", "no", "only", "other", "others", "some", "any", "every", "single", "whole", "end", "start", "beginning", "period", "time", "times", "moment", "run", "runs", "simulation", "model", "minutes?", "hours?", "days?", "weeks?", "months?", "quarters?", "years?", "seconds?", "long", "ago", "ever", "their", "his", "her", "they", "he", "she", "we", "be", "been", "being", "has", "had", "having", "will", "would", "might", "may", "if", "when", "while", "where", "by", "at", "or", "but", "into", "out", "up", "down", "off", "left", "still", "already", "per", "thousand", "million", "people"],
     calc_than: ["than"],
     calc_which: ["which", "who", "whose", "(?:at|in|for|on|from|to|by|with) which"], // asks for one of them, not for a figure of all
+    calc_kinds: ["(?:kinds|types|sorts) of", "different"], // "how many kinds of products"
     calc_not: ["not", "no", "never", "except", "without"],
     at_end: ["end", "ending", "last", "latest", "final(?:ly)?", "finish"], at_start: ["start", "starting", "beginning", "begin", "first", "initial(?:ly)?"], // a moment of a run or a series
     calc_typical: ["typical(?:ly)?", "usual(?:ly)?", "normal(?:ly)?", "generally", "expect(?:ed)?", "roughly", "mostly"], // asks for an average without the word

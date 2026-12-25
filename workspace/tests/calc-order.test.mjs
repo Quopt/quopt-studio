@@ -155,3 +155,31 @@ test("a total row, words the model does not have (2026-12-24)", () => {
   assert.deepEqual(notInData(list, "What was the score of the final?"), ["score", "final"]);
   assert.deepEqual(notInData(list, "How many penguins are there?"), []); assert.deepEqual(notInData(list, "how much is it"), []);
 });
+test("the end of a run, a kind that is named, columns of another table (2026-12-25)", () => {
+  const sim = { id: "sim", title: "Run", rows: 4, columns: [col("time", [0, 1, 2, 3]), col("water", [10, 40, 30, 20]), col("total_caught", [0, 5, 9, 12])] }, at = (q, o = {}) => read({ do: "max", column: "water", pick: "highest", ...o }, q, [sim]).calc;
+  assert.deepEqual([at("What is the water at the end of the run?").by, at("What is the water at the end of the run?").where], ["value", [{ column: "time", is: "=", value: 3 }]]);
+  assert.equal(at("What is the highest water at the end of the run?").by, "row", "the highest is asked");
+  assert.deepEqual(at("How much was caught in total after 3 years?", { do: "sum", column: "total_caught", pick: "all", where: [{ column: "time", is: ">", value: "3" }] }).where, [{ column: "time", is: "=", value: 3 }], "nothing lies beyond the last moment");
+  const rows = [["new", 1, 5], ["new", 2, 6], ["new", 3, 7], ["loyal", 1, 1], ["loyal", 2, 2], ["loyal", 3, 4]], kinds = { id: "k", title: "Month by month", rows: 6, columns: [col("state", ["new", "loyal"]), col("period", [1, 2, 3]), col("people", [5, 6, 7, 1, 2, 4])], records: { names: ["state", "period", "people"], rows } };
+  const last = (o) => read({ do: "value", column: "people", ...o }, "What is the value of loyal at the last period?", [kinds]).calc;
+  assert.deepEqual(last({ where: [{ column: "state", is: "=", value: "loyal" }] }).where, [{ column: "state", is: "=", value: "loyal" }, { column: "period", is: "=", value: 3 }]);
+  assert.deepEqual(read({ do: "sum", column: "people" }, "How many people after 2 period", [kinds]).calc.where, [{ column: "period", is: "=", value: 2 }]);
+  const m = { id: "m", title: "Metrics", rows: 4, columns: [col("set", ["train", "test"]), col("metric", ["accuracy", "recall"]), col("value", [1, 0.95, 0.9, 0.8])] };
+  assert.deepEqual(read({ column: "value", per: "set", pick: "highest", where: [{ column: "metric", is: "=", value: "accuracy" }] }, "what's the accuracy on the test set, not the training set", [m]).calc.where, [{ column: "metric", is: "=", value: "accuracy" }, { column: "set", is: "=", value: "test" }]);
+  const near = { id: "near", title: "Nearest", rows: 2, columns: [col("shop_no", [1, 2]), col("nearest_km", [3, 8])] }, shops = { id: "shops", title: "Shops", rows: 2, columns: [col("shop", ["Rotterdam", "Leiden"]), col("lon", [4.4, 4.5])] };
+  assert.match(read({ do: "value", column: "lon", where: [{ column: "shop", is: "=", value: "Rotterdam" }] }, "What is nearest km for shop Rotterdam?", [shops, near]).fault, /nearest_km, which stands in table 2/);
+  assert.deepEqual(read({ do: "value", column: "shop", where: [{ column: "shop", is: "=", value: "Leiden" }] }, "What is a good recipe for Leiden?", [shops]), { none: true });
+  assert.equal(read({ do: "count", column: "brand" }, "How many kinds of brands are there?").calc.by, "different");
+});
+test("words that need no question back, and those that do (2026-12-25)", () => {
+  const list = orderList("q", [cars]), calc = { source: "cars", columns: ["price"], stats: ["mean"], group: null, where: [], by: "mean" };
+  assert.deepEqual(leftOver(list, { ...calc, where: [{ column: "mileage", is: ">", value: 73.7 }] }, "How many cars have a mileage above 73.7?"), []);
+  assert.deepEqual(leftOver(list, calc, "What is the average milleage in this table (x 1000 euros)?"), [], "a slip and a unit");
+  assert.deepEqual(leftOver(list, calc, "What is the average price in the north?"), ["north"], "another word is no slip");
+  const read1 = (role, q, w) => readWords(calc, [w], [], { words: [{ word: w, means: role }] }, q);
+  assert.deepEqual(read1("what is calculated", "What is deaths per 10000 for Lambeth?", "10000").unknown, ["10000"], "a rate the table does not hold");
+  assert.deepEqual(read1("what is calculated", "What do 10000 cost?", "10000").unknown, []);
+  const q = { id: "q", title: "Queues", rows: 2, columns: [col("name", ["a", "b"]), col("mean_queue", [1, 2]), col("max_queue", [8, 19])] }, ql = orderList("q", [q]);
+  assert.deepEqual(doubles(ql, { source: "q", columns: ["max_queue"], by: "row", top: { rank: "highest" }, where: [] }, null, "What was the longest queue at b?"), []);
+  assert.deepEqual(doubles(ql, { source: "q", columns: ["mean_queue"], by: "value", where: [] }, null, "What was the queue at b?"), ["mean_queue", "max_queue"]);
+});

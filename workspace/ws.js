@@ -1851,6 +1851,7 @@ async function runOrder(c, calc, q) {
     if (out.rows.every((r) => r[j] === null || r[j] === undefined)) return { fault: "the figure is empty there" };
     if (calc.by === "value" && new Set(out.rows.map((r) => r[j])).size > 1) return { fault: `${out.n} rows fit, so there is no single value; add what the question says to where, or write do “none”` };
   } else if (!out.figures.length || (!calc.group && calc.columns.length && !out.figures[0].count)) return { fault: `no row fits ${filterText(calc.where ?? []) || "this"}` };
+  else if (calc.columns.length && ["std", "variance"].includes(calc.stats[0]) && out.figures.every((f) => f.count < 2)) return { fault: `one row fits, and one figure has no ${calc.stats[0] === "std" ? "standard deviation" : "variance"}; use the table with the single rows, or do “value” of a column that holds it` };
   Object.assign(c, calcAnswer(calc, out, q), { calc });
   S.lastCalc = calc;
   log("INFO", "assistant", `calculated once: ${calc.by ?? calc.stats.join(", ")} of ${calc.source} ${calc.columns.join(", ")}${calc.group ? ` per ${calc.group}` : ""}${calc.where?.length ? ` where ${filterText(calc.where)}` : ""}; the model did not change`);
@@ -1904,6 +1905,7 @@ async function askOrder(c, q) {
     return true;
   };
   let lost = null; // an order with a condition the table does not hold, without that condition
+  const limited = new Set(); // words that an order of the model called a limit, also when a later order left them out
   for (let go = 0, heard = null, one = false; go < 3; go++) {
     cellStatus(c, "The language model is choosing what to calculate…");
     const t0 = performance.now();
@@ -1916,6 +1918,7 @@ async function askOrder(c, q) {
       msgs[1] = { ...msgs[1], content: `${msgs[1].content}\n\nWrite the JSON order and no other text.${e?.cause === "misfit" ? ` An earlier answer could not be used: ${e.why}.` : ""}` };
       continue;
     }
+    for (const x of Array.isArray(out?.limits) ? out.limits : []) for (const w of String(x).toLowerCase().split(/[^\p{L}\p{N}]+/u)) if (w) limited.add(w);
     const r = readOrder(list, out, q, heard !== null && heard === JSON.stringify(out?.limits ?? null));
     heard = r.fault?.startsWith("limits ") ? JSON.stringify(out?.limits ?? null) : null;
     log("INFO", "assistant", `calculation order: ${JSON.stringify(out)} → ${r.none ? "none, the question goes on" : r.fault ?? "fits"} (${Math.round(performance.now() - t0)} ms)`);
@@ -1940,6 +1943,16 @@ async function askOrder(c, q) {
         return true;
       }
       const rest = await unplaced(list, r.calc, r.loose ?? [], q, size);
+      rest.unknown.push(...(rest.rows ?? []).filter((w) => limited.has(w))); // a limit in one order is not "all rows" in the next
+      const gone = isSimulation() && r.calc.by === "count" && !r.calc.where.length && rest.figure?.length ? notInData(list, q) : [];
+      if (gone.length) { c.text = notFound(q, gone); return true; } // the equations of a simulation are not the cats of the question
+      // A word that is nowhere in the data, in a table with nothing to choose from, limits nothing: it is named under
+      // the answer. A number still stops, and so do a word the model itself called a limit and a question of which no word is in the data.
+      if (rest.unknown.length && !rest.unknown.some((w) => /\d/.test(w) || limited.has(w)) && !rowChoices(list, r.calc).length) {
+        const strange = notInData(list, q);
+        if (strange.length) { c.text = notFound(q, strange); return true; }
+        rest.unclear.push(...rest.unknown.splice(0).filter((w) => !rest.unclear.includes(w)));
+      }
       if (rest.unknown.length) { // no figure while a condition has no place: it would be the figure of something else
         return askRows(r.calc, rest.unknown);
       }

@@ -59,6 +59,7 @@ export default {
     calc_small: ["iemand", "iedereen", "na", "veel", "weinig", "meer", "minder", "vaak", "voor", "tot", "sinds", "tijdens", "binnen", "tussen", "over", "onder", "dan", "niet", "geen", "alleen", "andere", "anderen", "sommige", "enkele", "hele", "heel", "eind", "einde", "begin", "periode", "tijd", "keer", "moment", "run", "simulatie", "model", "minuten", "minuut", "uren", "uur", "dagen", "dag", "weken", "week", "maanden", "maand", "kwartalen", "kwartaal", "jaren", "jaar", "seconden", "seconde", "lang", "geleden", "ooit", "hun", "zijn", "haar", "zij", "hij", "wij", "we", "worden", "wordt", "werd", "werden", "hebben", "heeft", "had", "hadden", "zal", "zou", "kan", "als", "wanneer", "terwijl", "waar", "door", "om", "of", "maar", "naar", "uit", "op", "af", "nog", "al", "per", "duizend", "miljoen", "mensen", "er", "bij", "aan"],
     calc_than: ["dan"],
     calc_which: ["welke?", "wie", "wiens", "(?:in|op|bij|voor|van|uit|naar|met) welke?"],
+    calc_kinds: ["soorten", "typen", "types", "verschillende"],
     calc_not: ["niet", "geen", "nooit", "behalve", "zonder"],
     at_end: ["eind", "einde", "laatste", "slot", "uiteindelijk"], at_start: ["begin", "start", "eerste", "beginwaarde"],
     calc_typical: ["typische?", "meestal", "doorgaans", "normaal", "gewoonlijk", "gebruikelijke?", "ongeveer"],
