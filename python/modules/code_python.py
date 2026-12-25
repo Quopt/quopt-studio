@@ -63,6 +63,10 @@ def to_table(res):
         raise ValueError(f"result: the columns differ in length: {lens}")
     fields, cols = [], {}
     for k, v in res.items():
+        if type(v) is np.ndarray and v.ndim == 1 and v.dtype.kind in "fiub":
+            fields.append(Field(str(k), NUMBER))
+            cols[str(k)] = v.astype(float)
+            continue
         arr = np.asarray(v, dtype=object)
         nums = all(x is None or isinstance(x, (int, float, np.integer, np.floating, bool, np.bool_)) for x in arr)
         if nums:

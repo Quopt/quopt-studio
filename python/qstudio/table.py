@@ -105,7 +105,7 @@ class Batch:
         for i, f in enumerate(schema.fields):
             vals = [r[i] for r in rows]
             if f.type == NUMBER:
-                cols[f.name] = np.array([np.nan if v is None else v for v in vals], dtype=float)
+                cols[f.name] = np.array(vals, dtype=float)  # None becomes NaN
             else:
                 cols[f.name] = np.array(vals, dtype=object)
         return Batch(schema, cols)
