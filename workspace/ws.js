@@ -95,7 +95,6 @@ import { createStoryUI } from "./story-ui.js";
 import { createRefresh } from "./refresh-ui.js";
 import { createProposeUI } from "./propose-ui.js";
 import { createNextUI } from "./next-ui.js";
-import { readableNames, datasetNames } from "./column-names.js";
 import { refreshFrom } from "./refresh.js";
 import { createRepairs } from "./repair-ui.js";
 
