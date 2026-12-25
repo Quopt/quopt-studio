@@ -166,6 +166,11 @@ const script = (outs, seen = []) => async (msgs, schema, opts) => { seen.push({ 
   const more = [], full = await runAgent({ question: "What can you find online about the bicycle?", tools, prefer: ["search_reference"], asksLookup: true, lookups: ["search_reference"], complete: script([look, empty, says], more), runTool: page });
   assert.match(more[2].msgs.at(-1).content, /only says that something was found/);
   assert.equal(full.text, says.text);
+  const kept = await runAgent({ question: "What can you find online about the bicycle?", tools, prefer: ["search_reference"], asksLookup: true, lookups: ["search_reference"], complete: script([look, empty, "x", "y"], []), runTool: page });
+  assert.equal(kept.text, empty.text, "its first answer stands when nothing better comes");
+  const paper = { tool: "check_paper", args: { doi: "10.1038/171737a0" } }, yes = { tool: "answer", text: "Yes, it exists." };
+  const doi = await runAgent({ question: "Does the publication with doi 10.1038/171737a0 exist?", tools, prefer: ["check_paper"], asksLookup: true, lookups: ["check_paper"], complete: script([paper, yes], []), runTool: async () => ({ text: "DOI exists (Crossref): Molecular Structure of Nucleic Acids, Watson, Crick, Nature, cited often, address" }) });
+  assert.equal(doi.text, yes.text, "a short answer about a publication is an answer");
   assert.equal((await go([look, back])).asked.question, "What bicycle?", "after a look-up it may ask back at once");
   assert.equal((await go([back, back])).asked.question, "What bicycle?", "told once, then its question goes to the person");
   assert.equal((await go([says, says])).steps.length, 0, "told once, then the app sees that nothing was looked up");

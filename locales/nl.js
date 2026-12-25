@@ -390,6 +390,7 @@ export default {
     web_none: "Er is voor deze vraag niets op internet opgezocht, dus ik geef geen antwoord uit het geheugen. Vraag het nog eens en zeg wat ik moet opzoeken, bijvoorbeeld: “zoek op internet naar de waterkringloop”.",
     web_off: "Er is niets op internet gezocht: zoeken op het web staat uit. Zet Web search aan bij Settings, laad de pagina één keer opnieuw en vraag het nog eens.",
     web_failed: "Ik heb niets op internet gevonden: de bron was niet bereikbaar of gaf geen antwoord. Probeer het later nog eens.",
+    web_unread: "Er is iets gevonden op internet, maar het taalmodel gaf er geen bruikbaar antwoord over. De bronnen staan hieronder; vraag het nog eens, of open ze.",
     web_nothing: "De bronnen die aanstaan gaven geen resultaat voor deze vraag, dus ik kan hem niet beantwoorden. Probeer andere woorden, of zet meer bronnen aan bij Settings.",
     not_changed: "Er is niets gewijzigd: het taalmodel heeft dit verzoek niet uitgevoerd. Zeg precies wat er moet veranderen en wat het moet worden, of pas het zelf aan op de pagina waar het staat.",
     not_allowed: "Er is niets gewijzigd, omdat je het niet hebt toegestaan. Vraag het opnieuw als je deze wijziging toch wilt.",

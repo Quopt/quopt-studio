@@ -379,6 +379,7 @@ export default {
     web_none: "Nothing was looked up on the internet for this question, so I give no answer from memory. Ask it once more and say what to look up, for example: “search the internet for the water cycle”.",
     web_off: "Nothing was searched on the internet: web search is off. Turn on Web search in Settings, reload the page once, and ask again.",
     web_failed: "I found nothing on the internet: the source could not be reached or gave no answer. Try again later.",
+    web_unread: "Something was found on the internet, but the language model gave no usable answer about it. The sources are below; ask once more, or open them.",
     web_nothing: "The sources that are switched on gave no result for this question, so I cannot answer it. Try other words, or switch on more sources in Settings.",
     not_changed: "Nothing was changed: the language model did not carry out this request. Say exactly what to change and what it must become, or change it yourself on the page where it stands.",
     not_allowed: "Nothing was changed, because you did not allow it. Ask it again if you do want this change.",

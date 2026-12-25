@@ -1662,7 +1662,9 @@ async function askWeb(c, q, web) {
   if (!canLookUp()) return false;
   if (!webOn()) { c.text = fixedAnswer("web_off", q); return true; }
   if (await askAgent(c, q, web)) return true;
-  if (web.sure) c.text = fixedAnswer("web_none", q);
+  // Something was found, but the language model made no answer of it: its sources stand under the text.
+  if (web.sure && S.webSources.length) Object.assign(c, { text: fixedAnswer("web_unread", q), sources: webFound() });
+  else if (web.sure) c.text = fixedAnswer("web_none", q);
   return web.sure;
 }
 // A question that a build recipe answers: the language model chose it, the app fills it

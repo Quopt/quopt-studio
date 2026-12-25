@@ -228,7 +228,7 @@ export async function runAgent(ctx) {
   // 2. Call.
   const steps = [], seen = [];
   const msgs = callMessages({ question, lang, card, recent, chosen, maxSteps });
-  let calls = 0, invalid = 0, closed = false, changed = false, told = false, toldLookup = false, toldSay = false, refused = false, warned = null;
+  let calls = 0, invalid = 0, closed = false, changed = false, told = false, toldLookup = false, toldSay = null, refused = false, warned = null;
   for (let turn = 0; turn < maxSteps + 4; turn++) {
     if (calls >= maxSteps && !closed && (closed = true)) msgs.push({ role: "user", content: 'No more tool calls. Write your answer now: {"tool":"answer","text":...}.' });
     // Older tool results shrink to one line: the latest stays whole.
@@ -261,8 +261,8 @@ export async function runAgent(ctx) {
         continue;
       }
       // It looked something up and only says that a page was found: once more, for what the page says.
-      if (asksLookup && !toldSay && saysNothing(text, question, steps.filter((s) => !s.error && lookups.includes(s.tool)))) {
-        toldSay = true;
+      if (asksLookup && !toldSay && saysNothing(text, question, steps.filter((s) => !s.error && lookups.includes(s.tool) && !SHORT_ANSWERS.has(s.tool)))) {
+        toldSay = { text }; // kept: it stands when nothing better comes
         msgs.push({ role: "user", content: "That only says that something was found. Answer the question with what the result says about it." });
         continue;
       }
@@ -313,9 +313,12 @@ export async function runAgent(ctx) {
     const head = `Result of ${t.name}${Object.keys(args).length ? ` ${JSON.stringify(args)}` : ""}:\n`;
     msgs.push({ role: "user", content: `${head}${body}\n\n${Math.max(0, maxSteps - calls)} tool call(s) left. Next call or your answer.`, full: true, head, body });
   }
+  if (toldSay && !unknown(toldSay.text, seen).length) return { kind: "agent", text: toldSay.text, changed, refused, steps, seen, chosen: chosen.map((t) => t.name), grammar };
   throw Object.assign(new Error("the language model gave no usable answer in the tool loop"), { cause: "no_answer", steps });
 }
 
+// "Does this publication exist?" and "How many people live there?" have a short right answer.
+const SHORT_ANSWERS = new Set(["check_paper", "check_fact"]);
 // A short answer with hardly a word of what was found, apart from the words of the question.
 function saysNothing(text, question, looked) {
   const said = tokens(text), own = new Set([...tokens(question), "wikipedia", "wikidata", "eurostat", "page", "pages", "article", "articles", "about", "result", "results", "search", "found", "find", "contains", "information", "general"]);
