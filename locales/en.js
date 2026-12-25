@@ -66,6 +66,20 @@ export default {
     calc_typical: ["typical(?:ly)?", "usual(?:ly)?", "normal(?:ly)?", "generally", "expect(?:ed)?", "roughly", "mostly"], // asks for an average without the word
     calc_most: ["\\p{L}+est", "most", "least", "top", "best", "worst"], // the highest or lowest of something
     calc_filler: ["please", "can you", "could you", "would you", "i", "want", "would", "like", "need", "to", "know", "see", "have", "me", "us", "you", "give", "tell", "show", "find", "get", "calculate", "compute", "work", "out", "determine", "what", "what's", "whats", "is", "are", "was", "were", "how", "much", "high", "big", "large", "the", "a", "an", "and", "of", "for", "in", "on", "with", "from", "it", "its", "this", "that", "these", "all", "whole", "entire", "overall", "together", "both", "also", "as", "well", "too", "besides", "next", "alongside", "along", "plus", "at", "once", "just", "quickly", "values?", "figures?", "numbers?", "columns?", "fields?", "tables?", "data", "dataset", "list", "rows?", "records?", "sample", "do", "does", "across", "so", "now", "here", "there", "my", "our", "same", "number", "typically", "usually", "normally", "generally", "about", "roughly", "around", "each", "every", "there", "euros?", "dollars?", "percent", "percentage", "units?"],
+    // "Help me choose" and "What next?" (propose.js, next-steps.js; owner 2026-12-25): the words of a wish for one step.
+    pr_gt: ["(?:more|greater|higher|larger|bigger|longer|older|later) than", "above", "over", "after"], pr_ge: ["at least", "no less than", "from", "since", "minimum"],
+    pr_lt: ["(?:less|lower|smaller|fewer|shorter|younger|earlier) than", "below", "under", "before"], pr_le: ["at most", "no more than", "up to", "until", "till", "maximum"],
+    pr_between: ["between"], pr_and: ["and"], pr_eq: ["is", "are", "equals?", "equal to", "is equal to"], pr_ne: ["is not", "are not", "isn't", "aren't", "not", "no", "except", "except for", "other than", "without", "excluding", "exclude"],
+    pr_empty: ["empty", "missing", "blank", "empty (?:cells|values)", "missing values?"], pr_remove: ["remove", "delete", "drop", "leave out", "throw away", "exclude", "without"],
+    pr_plus: ["plus", "added to"], pr_minus: ["minus", "less"], pr_times: ["times", "multiplied by"], pr_divided: ["divided by", "per"], pr_difference: ["(?:the )?difference between"], pr_percent_of: ["(?:as )?(?:a |the )?(?:percentage|percent|share) of", "as % of", "% of"],
+    pr_percent: ["percent", "per cent", "percentage"], pr_named: ["called", "named", "with the name", "name it", "call it"], pr_title: ["title", "titled", "with the title"], pr_rename: ["rename"], pr_to: ["to", "into", "becomes?", "as"], pr_against: ["against", "versus", "vs"],
+    pr_down: ["descending", "highest first", "largest first", "newest first", "from high to low", "high to low", "biggest first"], pr_up: ["ascending", "lowest first", "smallest first", "oldest first", "from low to high", "low to high"],
+    pr_low_end: ["lowest", "smallest", "least", "worst", "bottom"], pr_count: ["how many", "number of", "count(?: of)?", "amount of rows"], pr_over_time: ["over time", "through time", "trend", "development", "over the years"],
+    pr_day: ["day", "days", "daily"], pr_week: ["week", "weeks", "weekly"], pr_month: ["month", "months", "monthly"], pr_quarter: ["quarter", "quarters", "quarterly"], pr_year: ["year", "years", "yearly", "annual"],
+    pr_divide: ["divide(?:d)?", "divide by"], pr_multiply: ["multiply"],
+    pr_everything: ["everything", "all results", "all steps", "all charts"], pr_unique: ["unique"],
+    pr_rate: ["price", "rent", "rate", "average", "mean", "median", "percentage", "percent", "pct", "share", "ratio", "temperature", "temp", "age", "score", "index", "height", "length", "width", "depth", "weight", "mass", "speed", "density", "level", "grade", "per"], // a column of this name is averaged, not added up
+    pr_filler: ["then", "if", "when", "where", "only", "keep", "use", "using", "make", "set", "put", "add", "new", "step", "chart", "graph", "plot", "group", "groups", "split", "combine", "than", "or", "be", "by", "at", "into", "should", "must", "through", "against", "depends?", "depend", "influences?", "affects?", "explains?", "explained", "predicts?", "predict", "ahead", "want", "choose", "based", "effect", "between", "differs?", "different", "difference", "compare", "help", "other", "per", "remove", "sort", "sorted", "order", "take", "fill", "filled", "change", "their", "them", "one", "time", "result", "results"],
     // What a typed question is when there is data and no pipeline yet (question-kind.js, owner 2026-12-24).
     ask_lead: ["please", "can you", "could you", "would you", "i (?:want|would like|need)(?: you)?(?: to)?", "help me(?: to)?"],
     make_word: ["make", "build", "create", "set up", "prepare", "remove", "clean", "check", "combine", "merge", "join", "match", "add", "do", "divide", "split", "group", "report", "forecast", "predict", "screen", "reconcile", "explain", "compare", "analy[sz]e", "turn", "draw", "plot", "chart", "start", "sort"],
@@ -289,6 +303,26 @@ export default {
     stop: ["what", "which", "with", "from", "that", "this", "have", "does", "about", "over", "into", "trend", "trends", "data", "table", "tables", "want", "study", "global", "world", "sources", "country", "countries", "per"],
   },
   // Words of a request that name a kind of step (workspace/step-hints.js): module -> patterns.
+  // The choices of a setting in other words (propose.js): "step type.setting" -> choice -> words. "*": of every step type.
+  step_options: {
+    "data.missing.action": { drop: ["remove", "delete", "drop", "leave out"], constant: ["fixed value", "zero"], mean: ["average", "mean"], median: ["median", "middle value"], previous: ["previous", "value before", "last known"], next: ["next", "value after"] },
+    "data.text.operation": { trim: ["spaces", "extra spaces", "trim"], lower: ["lower ?case", "small letters"], upper: ["upper ?case", "capitals", "capital letters"], title: ["title case", "capital per word"], remove_accents: ["accents"], replace: ["replace"], extract: ["extract", "take out"], split: ["split"], postcode: ["postcodes?", "postal codes?"], length: ["length", "number of characters", "count the letters"] },
+    "data.window.function": { running_total: ["running total", "cumulative", "total so far", "adds? up"], moving_average: ["moving average", "rolling average", "smooth(?:ed)?"], lag: ["previous", "lag", "value before"], lead: ["next", "lead", "value after"], percent_change: ["percent(?:age)? change", "change in percent", "growth"], change: ["change", "difference", "increase"], share_of_group: ["share", "part of the total"], row_number: ["row number", "number the rows"] },
+    "data.join.how": { inner: ["in both", "found in both", "only matching"], left: ["all rows of the first", "keep the first"], right: ["all rows of the second", "keep the second"], full: ["all rows of both", "everything of both"], anti: ["not in the second", "missing in the second"], semi: ["also in the second"], cross: ["every row with every row"] },
+    "data.cast.to": { number: ["numbers?", "numeric"], text: ["text", "words"], date: ["dates?"] },
+    "data.sample.method": { random: ["random(?:ly)?"], share: ["part", "share"], first: ["first"] },
+    "data.bin.method": { equal_width: ["equally wide", "equal width"], quantile: ["equally many", "equal size", "quantiles?", "quartiles?"], custom: ["own limits"] },
+    "data.rank.method": { percentile: ["percentiles?"], percent_rank: ["percent rank"], dense: ["dense", "without gaps"] },
+    "data.pivot.percent": { row: ["percent of the row"], column: ["percent of the column"], total: ["percent of (?:the total|everything)"] },
+    "data.dedupe.match": { similar: ["similar", "almost the same", "alike"], exact: ["exact(?:ly)?"] },
+    "data.split.method": { time: ["in time", "by time", "later rows"], stratified: ["same shares", "stratified"], kfold: ["folds", "cross.?validation"] },
+    "stats.crosstab.show": { row_percent: ["row percent(?:ages)?", "percent of the row"], column_percent: ["column percent(?:ages)?", "percent of the column"], total_percent: ["percent of the total"] },
+    "stats.t_test.type": { paired: ["paired", "before and after", "same people"], one_sample: ["one sample", "one number", "fixed number"], independent: ["two groups"] },
+    "stats.outliers.action": { flag: ["mark", "flag"], drop: ["remove", "drop", "delete"], cap: ["cap", "limit"] },
+    "out.export.format": { xlsx: ["excel", "xlsx"], csv: ["csv"] },
+    "viz.distribution.type": { histogram: ["histogram", "bars"], box: ["box ?plot", "box"], density: ["density", "smooth line"], qq: ["qq", "normal check"] },
+    "*.algorithm": { linear: ["linear"], tree: ["decision tree", "tree"], forest: ["random forest", "forest"], boosting: ["boosting"] },
+  },
   step_words: {
     "data.filter": ["filters?", "filtering", "keep only", "only keep"],
     "stats.aggregate": ["group(?:s|ed)? by", "aggregates?", "add up", "sum per", "average per", "totals? per"],

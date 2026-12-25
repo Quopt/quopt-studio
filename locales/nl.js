@@ -65,6 +65,20 @@ export default {
     calc_typical: ["typische?", "meestal", "doorgaans", "normaal", "gewoonlijk", "gebruikelijke?", "ongeveer"],
     calc_most: ["\\p{L}+ste", "meest", "minst", "top"], // the highest or lowest of something
     calc_filler: ["graag", "kun", "kan", "wil", "zou", "je", "jij", "ik", "mij", "ons", "even", "eens", "weten", "zien", "hebben", "geef", "vertel", "toon", "laat", "noem", "bereken", "reken", "uit", "bepaal", "wat", "is", "zijn", "was", "waren", "hoe", "hoog", "hoeveel", "groot", "de", "het", "een", "en", "van", "voor", "bij", "in", "op", "met", "uit", "ervan", "er", "die", "dat", "deze", "dit", "alle", "alles", "hele", "gehele", "samen", "beide", "ook", "naast", "daarnaast", "plus", "erbij", "tegelijk", "nog", "maar", "waardes?", "waarden", "cijfers?", "getallen", "kolom(?:men)?", "velden", "veld", "tabel(?:len)?", "gegevens", "dataset", "lijst", "rijen", "regels", "steekproef", "over", "nu", "hier", "mijn", "onze", "zelfde", "aantal", "me", "eigenlijk", "meestal", "doorgaans", "normaal", "gewoonlijk", "ongeveer", "circa", "ieder", "iedere", "elk", "elke", "euro", "euro's", "dollar", "dollars", "procent", "percentage", "eenheden"],
+    // "Help me choose" and "What next?" (propose.js, next-steps.js; owner 2026-12-25)
+    pr_gt: ["(?:meer|groter|hoger|langer|ouder|later) dan", "boven", "na"], pr_ge: ["minstens", "minimaal", "ten ?minste", "vanaf", "sinds", "niet minder dan"],
+    pr_lt: ["(?:minder|lager|kleiner|korter|jonger|eerder) dan", "onder", "beneden", "voor"], pr_le: ["hoogstens", "maximaal", "ten hoogste", "niet meer dan", "tot en met", "tot"],
+    pr_between: ["tussen"], pr_and: ["en"], pr_eq: ["is", "zijn", "gelijk aan", "is gelijk aan"], pr_ne: ["is niet", "zijn niet", "niet", "geen", "behalve", "anders dan", "zonder", "uitgezonderd"],
+    pr_empty: ["lege?", "leeg", "ontbrekende?", "ontbreekt", "ontbreken", "lege (?:cellen|waarden)", "ontbrekende waarden"], pr_remove: ["verwijder", "wis", "haal weg", "laat weg", "gooi weg", "zonder"],
+    pr_plus: ["plus", "opgeteld bij"], pr_minus: ["min"], pr_times: ["keer", "maal", "vermenigvuldigd met"], pr_divided: ["gedeeld door", "per"], pr_difference: ["(?:het )?verschil tussen"], pr_percent_of: ["(?:als )?(?:het )?(?:percentage|procent|aandeel) van", "als % van", "% van"],
+    pr_percent: ["procent", "percentage"], pr_named: ["genaamd", "genoemd", "met de naam", "noem het", "noem die"], pr_title: ["titel", "met de titel"], pr_rename: ["hernoem"], pr_to: ["naar", "in", "wordt", "tot"], pr_against: ["tegen", "tegenover", "versus"],
+    pr_down: ["aflopend", "hoogste eerst", "grootste eerst", "nieuwste eerst", "van hoog naar laag", "hoog naar laag"], pr_up: ["oplopend", "laagste eerst", "kleinste eerst", "oudste eerst", "van laag naar hoog", "laag naar hoog"],
+    pr_low_end: ["laagste", "kleinste", "minste", "slechtste", "onderste"], pr_count: ["hoeveel", "aantal", "het aantal", "tel"], pr_over_time: ["door de tijd", "in de tijd", "over de tijd", "door de jaren", "verloop", "ontwikkeling"],
+    pr_day: ["dag", "dagen", "dagelijks"], pr_week: ["week", "weken", "wekelijks"], pr_month: ["maand", "maanden", "maandelijks"], pr_quarter: ["kwartaal", "kwartalen"], pr_year: ["jaar", "jaren", "jaarlijks"],
+    pr_divide: ["deel", "delen"], pr_multiply: ["vermenigvuldig"],
+    pr_everything: ["alles", "alle resultaten", "alle stappen", "alle grafieken"], pr_unique: ["uniek", "unieke"],
+    pr_rate: ["prijs", "huur", "percentage", "aandeel", "gemiddelde?", "mediaan", "temperatuur", "leeftijd", "score", "index", "hoogte", "lengte", "breedte", "diepte", "gewicht", "snelheid", "dichtheid", "cijfer"],
+    pr_filler: ["dan", "als", "alleen", "bewaar", "houd", "gebruik", "maak", "zet", "voeg", "toe", "nieuwe?", "stap", "grafiek", "groep", "groepen", "groepeer", "splits", "door", "of", "aan", "naar", "tegen", "hangt", "af", "afhankelijk", "beinvloedt", "invloed", "verklaart?", "voorspel", "voorspelt", "vooruit", "kies", "verschil", "verschilt", "verschillen", "vergelijk", "help", "andere", "sorteer", "neem", "vul", "verander", "wijzig", "waar", "waarbij", "wordt", "moet", "moeten", "tijd", "resultaat", "resultaten", "om", "te"],
     // What a typed question is when there is data and no pipeline yet (question-kind.js, owner 2026-12-24).
     ask_lead: ["graag", "kun je", "kan je", "wil je", "ik wil(?: graag)?", "help me(?: om)?"],
     make_word: ["maak", "bouw", "zet", "haal", "verwijder", "controleer", "combineer", "voeg", "koppel", "doe", "verdeel", "splits", "groepeer", "rapporteer", "voorspel", "stem", "verklaar", "vergelijk", "analyseer", "teken", "sorteer"],
@@ -303,6 +317,18 @@ export default {
     stop: ["wereldwijde", "wereldwijd", "welke", "zijn", "voor", "naar", "over", "mijn", "graag", "onderzoek", "bronnen", "landen", "studie"],
   },
   // Words of a request that name a kind of step (workspace/step-hints.js): module -> patterns.
+  step_options: {
+    "data.missing.action": { drop: ["verwijder", "wis", "laat weg", "weg"], constant: ["vaste waarde", "nul"], mean: ["gemiddelde"], median: ["mediaan", "middelste waarde"], previous: ["vorige", "waarde ervoor"], next: ["volgende", "waarde erna"] },
+    "data.text.operation": { trim: ["spaties"], lower: ["kleine letters"], upper: ["hoofdletters"], remove_accents: ["accenten"], replace: ["vervang"], extract: ["haal eruit"], split: ["splits"], postcode: ["postcodes?"], length: ["lengte", "aantal letters"] },
+    "data.window.function": { running_total: ["lopend totaal", "cumulatief", "opgeteld"], moving_average: ["voortschrijdend gemiddelde", "lopend gemiddelde"], lag: ["vorige"], lead: ["volgende"], percent_change: ["procentuele verandering", "groei"], change: ["verandering", "verschil", "toename"], share_of_group: ["aandeel"], row_number: ["rijnummer", "nummer de rijen"] },
+    "data.join.how": { inner: ["in beide"], left: ["alle rijen van de eerste"], right: ["alle rijen van de tweede"], full: ["alle rijen van beide"], anti: ["niet in de tweede"] },
+    "data.cast.to": { number: ["getal", "getallen"], text: ["tekst"], date: ["datum", "datums"] },
+    "data.sample.method": { random: ["willekeurige?"], first: ["eerste"], share: ["deel"] },
+    "stats.crosstab.show": { row_percent: ["rijpercentages"], column_percent: ["kolompercentages"] },
+    "stats.t_test.type": { paired: ["gepaard", "voor en na"], independent: ["twee groepen"] },
+    "stats.outliers.action": { flag: ["markeer"], drop: ["verwijder"] },
+    "viz.distribution.type": { histogram: ["histogram", "staven"], box: ["boxplot"] },
+  },
   step_words: {
     "data.filter": ["filter", "filters", "houd alleen", "alleen .* over"],
     "stats.aggregate": ["groepeer", "groepeert", "tel .* op", "som per", "gemiddelde per", "totaal per", "totalen per"],
