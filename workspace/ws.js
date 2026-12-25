@@ -45,7 +45,7 @@ import { stepProblems, paramFields, readParams } from "./step-check.js";
 import { layout, GOALS, goalOf, chartSlots, chartGroups, chartStart, human, nameOf, needed, isEmpty, INPUT_NAMES } from "./step-options.js";
 import { traceHTML, traceFacts, startAt } from "./code-steps.js";
 import { formHTML, readForm, valueText, firstLine, keepUntouched } from "./step-form.js";
-import { rememberColumns, columnsOfRef, inputsOf, choicesFor, upstream } from "./step-columns.js";
+import { rememberColumns, columnsOfRef, inputsOf, choicesFor, upstream, columnType, signature as stepSignature } from "./step-columns.js";
 import { loadStepTypes, retrying, notLoadedText, ALL_TYPES } from "./step-types.js";
 import { mdToHTML, mdSections } from "./markdown.js";
 import { datasetOfStep, pipelineRows, groupedRows, rowIds, groupState, dataReads, workerCount, compact, stepLabel, readsFrom, MB_PER_WORKER, MAX_PER_ROW } from "./layout.js";
@@ -90,6 +90,7 @@ import { createRecipeUI } from "./recipe-ui.js";
 import { createStoryUI } from "./story-ui.js";
 import { createRefresh } from "./refresh-ui.js";
 import { createProposeUI } from "./propose-ui.js";
+import { createNextUI } from "./next-ui.js";
 import { readableNames, datasetNames } from "./column-names.js";
 import { refreshFrom } from "./refresh.js";
 
@@ -4079,6 +4080,54 @@ const proposeUI = createProposeUI({
   refuse: () => refuseEdit(),
 });
 Object.assign(HANDLERS, proposeUI.handlers);
+// "What next?" after loading data (owner, 2026-12-23; ROADMAP A47; next-ui.js).
+const readsData = (s) => /^io\./.test(s.module) && "data" in (s.params ?? {}) && !/^io\.xmile/.test(s.module);
+const nextSource = (name) => { const d = S.datasets.find((x) => x.name === name) ?? { name, ...(S.model.data?.[name] ?? {}) }, k = S.model.data?.[name]?.embedded ? { module: "io.embedded_source", params: {} } : sourceStepFor(d); return { ...k, version: defVersion(k.module) }; };
+const nextUI = createNextUI({
+  S, esc, log, toast,
+  ready: () => !!S.pool && !S.running, // looks at the data by itself only when Python is there already
+  signature: (at) => (at.step ? stepSignature(wfOf(at.kind), at.step) : `${S.model.data?.[at.data]?.embedded?.rows.length ?? ""}|${S.model.data?.[at.data]?.fingerprint ?? ""}`) + JSON.stringify(nextNames(at)),
+  title: (at) => { const d = at.data ?? wfOf(at.kind).steps.find((x) => x.id === at.step)?.params?.data; return [S.model.data?.[d]?.title ?? d, S.model.data?.[d]?.description].filter(Boolean).join(". "); },
+  // The columns with types and rows, when they are known without a run: a table in the model file, or an earlier run.
+  known: (at) => {
+    const data = at.data ?? wfOf(at.kind).steps.find((x) => x.id === at.step)?.params?.data, e = S.model.data?.[data]?.embedded, names = nextNames(at);
+    if (e) { const rows = e.rows.slice(0, 5000), cols = e.columns.map((c, i) => ({ name: c?.name ?? c, type: columnType(typeof rows.find((r) => r[i] !== null && r[i] !== "")?.[i] === "number" ? "number" : null, rows.map((r) => r[i])) })); return { columns: cols, rows, num_rows: e.rows.length, names }; }
+    if (!at.step || !wfOf(at.kind).steps.some((x) => x.id === at.step)) return null;
+    const ref = `${at.step}.${outputsOf(wfOf(at.kind).steps.find((x) => x.id === at.step))[0] ?? "data"}`, c = columnsOfRef(ref, colCtx(at.kind)), m = colMem(at.kind)[ref];
+    return c?.how && c.columns.every((x) => x.type) && m?.rows ? { columns: c.columns, rows: m.columns?.length === c.columns.length ? m.rows : null, num_rows: m.num_rows ?? null, names } : null;
+  },
+  read: async (at) => {
+    const s = at.step ? wfOf(at.kind).steps.find((x) => x.id === at.step) : null, name = at.data ?? s.params.data, d = S.datasets.find((x) => x.name === name);
+    if (!d) throw new Error(`no data named '${name}'`);
+    const t = await readHead(d, 1000, s), rows = t.rows;
+    return { columns: t.schema.map((f, i) => ({ name: f.name, type: columnType(/int|float|double|decimal|number/i.test(f.type ?? "") ? "number" : null, rows.map((r) => r[i])) })), rows, num_rows: t.total ?? t.num_rows, names: nextNames(at) };
+  },
+  canAsk: () => !!assistant.modelId && usesTools(S.size) && !S.asking,
+  aiJson: (msgs, schema) => assistant.json(msgs, schema, { size: S.size }),
+  // The dataset or the step a tool means: the named one, the selected step, else the only data there is.
+  find: ({ step, dataset, pipeline = "model" } = {}) => {
+    const wf = wfOf(pipeline), steps = (wf?.steps ?? []).filter(readsData), byData = (n) => steps.find((s) => s.params.data === n);
+    if (step) { const s = wf?.steps.find((x) => x.id === step); if (!s) throw new Error(`no step “${step}” in the ${pipeline} pipeline`); if (!readsData(s)) throw new Error(`“${step}” does not read a dataset; the steps that do: ${steps.map((x) => x.id).join(", ") || "none"}`); return { kind: pipeline, step }; }
+    const names = Object.keys(S.model.data ?? {});
+    if (dataset && !names.includes(dataset)) throw new Error(`no dataset “${dataset}”; there is: ${names.join(", ") || "none"}`);
+    const picked = dataset ?? steps.find((s) => s.id === S.sel[pipeline])?.params.data ?? names.find((n) => !byData(n)) ?? names[0];
+    if (!picked) throw new Error("this model has no data yet: add data first");
+    const s = byData(picked);
+    return s ? { kind: pipeline, step: s.id } : { data: picked };
+  },
+  addStep: (at, p) => {
+    const kind = at.kind ?? "model", wf = wfOf(kind); let from = at.step;
+    snapshot(kind);
+    if (!from) { const k = nextSource(at.data); if (!k.version) throw new Error("no step type reads this data"); from = uniqueId(wf.steps, at.data); wf.steps.unshift({ id: from, module: k.module, version: k.version, params: { data: at.data, ...k.params } }); }
+    let r; try { r = HANDLERS.add_step({ module: p.module, params: JSON.parse(JSON.stringify(p.params)), pipeline: kind, after: from }); } catch (e) { undo(kind); throw e; }
+    undoDrop(kind); // one undo takes both steps out
+    previewSoon(kind, r.step);
+    return { ...r, reads: from, undo: () => undo(kind) };
+  },
+  refuse: () => refuseEdit(),
+});
+function nextNames(at) { const n = at.data ?? wfOf(at.kind).steps.find((x) => x.id === at.step)?.params?.data, e = S.model.data?.[n]; return e?.column_names ? datasetNames(e, Object.keys(e.column_names)) : {}; }
+Object.assign(HANDLERS, nextUI.handlers);
 // Web search (owner, 2026-12-20; web-search.js): off until the person turns it on in
 // Settings. Turning it on adds the services' hosts to the data hosts, so the
 // Content-Security-Policy lets the browser reach them after a reload; off removes them.
@@ -6706,6 +6755,7 @@ function drawInspector(kind) {
     ${todo.length ? `<div class="todobox small" role="status"><b>Still to choose:</b> ${esc(todo.join(", "))}</div>` : ""}
     ${wrong.length ? `<div class="probbox" role="alert"><b>What is wrong</b><ul>${wrong.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></div>` : ""}
     ${proposeUI.html(kind, s, def, pre)}
+    ${readsData(s) ? nextUI.html({ kind, step: s.id }, !wf.steps.some((x) => Object.values(x.inputs ?? {}).some((ref) => String(ref).split(".")[0] === s.id))) : ""}
     ${inputPickHTML(kind, wf, s, def)}
     ${SIZED.includes(s.module) ? panel : ""}
     ${fields.length ? `<div class="pform" id="${pre}pform">${stepFormHTML(kind, s, def, fields, pre)}</div>` : `<p class="small muted">${def ? "This step needs no settings." : `${S.defs.failed?.some((f) => f.id === s.module) ? "This step type is not loaded" : "Unknown module"}: edit the parameters as JSON.`}</p>`}
@@ -6735,6 +6785,7 @@ function drawInspector(kind) {
     </div>
     <div class="small muted">Statistics are always shown. This setting changes what is shown, not what is computed.</div></div>`;
   proposeUI.wire(kind, s, box);
+  if (readsData(s)) nextUI.wire({ kind, step: s.id }, box);
   if (s.module === "viz.chart") wireChartPanel(kind, s, box);
   if (s.module === "out.publish") $b("btn-publish")?.addEventListener("click", () => HANDLERS.download_publication({ step: s.id, pipeline: kind }).catch((e) => log("ERROR", "publish", e.message)));
   if (s.module === "viz.dashboard" && res?.tables) fillDashboard(kind, s, $b("dash")).catch((e) => { const el = $b("dash"); if (el) el.textContent = `The dashboard could not be built: ${e.message}`; });
@@ -6906,17 +6957,20 @@ function renderData() {
   const list = datasetsOfModel();
   const cur = list.find((d) => d.id === S.dataView.ds) ?? list[0];
   if (cur) S.dataView.ds = cur.id;
+  // "What next?" stands above the rows of data that no step of the pipeline reads yet (A47).
+  const nextFor = (d) => (S.model.data?.[d.name] && !usedBy(d).includes("model") ? { data: d.name } : null);
   const usedBy = (d) => [["model", S.model.pipeline], ["analysis", S.model.analyses[0].pipeline]].filter(([, w]) => w.steps.some((s) => datasetFor(s)?.id === d.id)).map(([k]) => k);
   v.innerHTML = `<div class="page">${header("Data", "View the datasets of this model, their statistics and their rows. Originals are read-only (ADR-0009).")}
    <div class="pb"><aside class="pane w250 scrollcol"><h3>Data of this model</h3>${S.removedData && !S.model.data?.[S.removedData.name] ? `<div class="pad small"><button id="btn-restore">↶ Restore “${esc(S.removedData.name)}”</button></div>` : ""}<div class="tree">${list.map((d) => `<a data-ds="${esc(d.id)}" class="${cur?.id === d.id ? "on" : ""}">${untrusted(d) ? `<span class="warnsign" title="${esc(warnText(d))}">⚠</span>` : ""}${esc(shortTitle(d))}<small>${d.rows != null ? `${fmt.format(d.rows)} rows · ` : ""}${esc(STATUS_TEXT[dsStatus(d)] ?? "")}${usedBy(d).length ? ` · used by ${usedBy(d).join(", ")}` : ""}</small></a>`).join("") || `<div class="pad small muted">None yet. A new workspace starts empty; add data below.</div>`}</div>
      <div class="pad"><button id="btn-adddata" aria-pressed="${!!S.dataView.add}">＋ Add data</button></div></aside>
    <div class="col grow1">${S.dataView.add || !cur ? `<div class="scrollcol">${addWizard()}</div>` : cur ? `<div class="toolbar"><b>${esc(cur.title)}</b><span class="muted small">${esc(cur.url ?? cur.path)}</span><span class="grow"></span>${dataTools(cur)}<button id="btn-def" aria-pressed="${S.dataView.def}">${S.dataView.def ? "Show rows" : "Definition"}</button>${cur.embedded || cur.url ? "" : `<a class="small" href="../${esc(cur.path)}" download>⇩ Download</a>`}</div>
-     ${S.dataView.def ? "" : `${rowsBar(cur)}${dataTerms(cur)}`}
+     ${nextFor(cur) ? nextUI.html(nextFor(cur), true) : ""}${S.dataView.def ? "" : `${rowsBar(cur)}${dataTerms(cur)}`}
      <div class="scrollcol pad16${S.dataView.def ? "" : " rowspane"}" id="data-main"${S.dataView.def ? ` tabindex="0" aria-label="Definition of the dataset"` : ""}>${S.dataView.def ? `${cur.description ? `<p class="small">${esc(cur.description)}</p>` : ""}${defInfo(cur)}${colsTable(cur)}` : rowsView()}</div>` : `<div class="msg-empty">This model has no data yet. Add a workspace file or an https:// address on the left, or take a set from another model file (.qs).</div>`}</div>
    </div></div>`;
   v.querySelectorAll(".tree a[data-ds]").forEach((a) => (a.onclick = () => { S.dataView = viewOf(a.dataset.ds); renderData(); }));
   $("btn-def")?.addEventListener("click", () => { S.dataView.def = !S.dataView.def; renderData(); });
   if (cur && !S.dataView.def && !S.dataView.add) wireRows(cur);
+  if (cur && !S.dataView.add && nextFor(cur)) nextUI.wire(nextFor(cur), v);
   $("btn-adddata").onclick = () => { S.dataView.add = !S.dataView.add; renderData(); if (S.dataView.add) $("wiz-h")?.focus(); };
   if (S.dataView.add || !cur) wireAddWizard();
   v.querySelectorAll("[data-take]").forEach((a) => (a.onclick = () => {

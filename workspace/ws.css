@@ -1380,3 +1380,8 @@ body.hide-assistant .cmdbar{border-color:transparent;background:none;box-shadow:
 .prchanges{width:100%;font-size:12px}
 .prchanges th[scope=row]{text-align:left;font-weight:500}
 .prchanges td{overflow-wrap:anywhere;white-space:normal}
+/* What next? after loading data (A47) */
+.nxlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+.nxlist button{display:block;height:auto;text-align:left;padding:8px 10px;white-space:normal}
+.nxlist small{display:block;margin-top:2px;color:var(--muted)}
+#v-data .nxbox{margin:8px 16px;flex:none}
