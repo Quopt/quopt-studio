@@ -82,7 +82,8 @@ export function refOf(url) {
 export const fileUrl = (ref) => dataUrl({ chart: ref.chart, view: ref.view }).split("#")[0];
 export const metadataUrl = (ref) => `${OWID_BASE}/${ref.chart}.metadata.json${ref.view ? `?${ref.view}` : ""}`;
 export const indicatorUrl = (id) => { if (!/^\d+$/.test(String(id))) throw new Error(`'${id}' is no indicator number`); return `${INDICATORS}/${id}.metadata.json`; };
-export const searchUrl = (words, limit = 20) => `${API}?q=${encodeURIComponent(String(words ?? "").trim())}&type=charts&hitsPerPage=${limit}`;
+export const searchUrl = (words, page = 0) => `${API}?q=${encodeURIComponent(String(words ?? "").trim())}&type=charts&hitsPerPage=${SEARCH_PAGE}${page ? `&page=${page}` : ""}`;
+export const SEARCH_PAGE = 100; // the most that the site gives at once; it stops after 10 pages (measured 2026-12-26)
 
 export function searchResults(doc) {
   if (!Array.isArray(doc?.results)) throw new Error("this is no answer of the search of Our World in Data");

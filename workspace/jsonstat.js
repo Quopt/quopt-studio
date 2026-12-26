@@ -22,6 +22,7 @@
 // The address ends in #json-stat.
 
 import { dimensionTitles, withUnit } from "./column-names.js";
+import { byTitle } from "./table-list.js";
 
 export const JSONSTAT_HINT = "#json-stat";
 export const isJsonStat = (url) => String(url).endsWith(JSONSTAT_HINT);
@@ -63,11 +64,15 @@ export function metadataUrl(office, table) {
   if (o.kind === "dst") return `${o.base}/tableinfo/${checkTable(table)}?lang=en&format=JSON`;
   return o.kind === "pxstat" ? `${o.base}/PxStat.Data.Cube_API.ReadMetadata/${checkTable(table)}/JSON-stat/2.0/en` : `${o.base}/tables/${checkTable(table)}/metadata?lang=en`;
 }
-export function searchUrl(office, words, { top = 30 } = {}) {
+// Without words: every table. The offices give up to 10,000 tables in one answer (measured
+// 2026-12-26: Norway 3,795, Sweden 2,843); PxStat (Ireland) has no search, only its whole list.
+export const PAGE_SIZE = 10000;
+export function searchUrl(office, words, { page = 1 } = {}) {
   const o = officeOf(office);
-  if (o.kind === "dst") return `${o.base}/tables?lang=en&format=JSON&searchText=${encodeURIComponent(String(words ?? "").trim())}`;
-  if (o.kind !== "pxweb2") return null;
-  return `${o.base}/tables?lang=en&query=${encodeURIComponent(String(words ?? "").trim())}&pageSize=${top}`;
+  const w = encodeURIComponent(String(words ?? "").trim());
+  if (o.kind === "dst") return `${o.base}/tables?lang=en&format=JSON${w ? `&searchText=${w}` : ""}`;
+  if (o.kind !== "pxweb2") return `${o.base}/PxStat.Data.Cube_API.ReadCollection`;
+  return `${o.base}/tables?lang=en${w ? `&query=${w}` : ""}&pageSize=${PAGE_SIZE}${page > 1 ? `&pageNumber=${page}` : ""}`;
 }
 // {office, table} back from an address.
 export function refOf(url) {
@@ -94,7 +99,25 @@ export function datasetOf(js) {
 // Search answers as [{id, label, firstPeriod, lastPeriod, updated}].
 export function searchResults(office, json) {
   if (officeOf(office).kind === "dst") return (Array.isArray(json) ? json : []).filter((t) => t.active !== false).map((t) => ({ id: t.id, label: t.text, firstPeriod: t.firstPeriod, lastPeriod: t.latestPeriod, updated: t.updated }));
+  if (officeOf(office).kind === "pxstat") return (json?.link?.item ?? []).filter((t) => t.extension?.matrix).map((t) => ({ id: t.extension.matrix, label: String(t.label ?? t.extension.matrix), updated: t.updated }));
   return (json?.tables ?? []).map(({ id, label, firstPeriod, lastPeriod, updated }) => ({ id, label, firstPeriod, lastPeriod, updated }));
+}
+// Every table that has the words, the best first; without words all of them, in alphabetical order.
+const kept = new Map(); // the whole list of PxStat (47 MB) is read once per visit; only id, title and date stay
+export async function search(office, words, getJSON) {
+  const o = officeOf(office), w = String(words ?? "").trim();
+  let found;
+  if (o.kind === "pxstat") {
+    if (!kept.has(office)) kept.set(office, getJSON(searchUrl(office)).then((r) => searchResults(office, r)).catch((e) => { kept.delete(office); throw e; }));
+    const ws = w.toLowerCase().split(/\s+/).filter(Boolean);
+    found = (await kept.get(office)).filter((t) => { const s = `${t.id} ${t.label}`.toLowerCase(); return ws.every((x) => s.includes(x)); });
+    if (w) found.sort((a, b) => a.label.length - b.label.length);
+  } else {
+    const first = await getJSON(searchUrl(office, w));
+    found = searchResults(office, first);
+    for (let page = 2; page <= (first?.page?.totalPages ?? 1); page++) found.push(...searchResults(office, await getJSON(searchUrl(office, w, { page }))));
+  }
+  return w ? found : byTitle(found, (t) => t.label);
 }
 // A table's metadata as {title, updated, vars}.
 export function tableOf(office, json) {

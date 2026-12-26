@@ -76,7 +76,7 @@
    "home": "https://www.cbs.nl/en-gb/our-services/open-data",
    "api": "https://datasets.cbs.nl/odata/v1/CBS",
    "adapter": "cbs",
-   "notes": "About 5,000 tables; titles in Dutch, many also in English."
+   "notes": "About 1,300 current tables, titles in Dutch. A search leaves out the 3,600 or so that CBS has discontinued."
   },
   {
    "id": "estat",

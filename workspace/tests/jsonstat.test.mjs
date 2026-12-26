@@ -24,7 +24,7 @@ assert.throws(() => dataUrl({ office: "SSB", table: "07459", filter: { Region: [
 assert.throws(() => dataUrl({ office: "XX", table: "1" }), /unknown office/);
 assert.throws(() => dataUrl({ office: "SSB", table: "../x" }), /no table id/);
 assert.match(searchUrl("SCB", "unemployment rate"), /tables\?lang=en&query=unemployment%20rate/);
-assert.equal(searchUrl("CSO", "x"), null);
+assert.match(searchUrl("CSO"), /ReadCollection$/);
 assert.match(metadataUrl("CSO", "CPM01"), /ReadMetadata\/CPM01\//);
 assert.equal(jsonstatEntry({ office: "scb", table: "TAB638" }).licence, "CC0");
 

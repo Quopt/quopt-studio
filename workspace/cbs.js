@@ -35,12 +35,13 @@ function checkTable(table) {
   return String(table);
 }
 
-// Search the CBS catalogue: words in the title (all must occur), newest first.
-export function searchUrl(words, { top = 30 } = {}) {
+// Search the CBS catalogue: words in the title (all must occur), newest first; without words
+// every table. Discontinued tables are left out. A table id has a digit: "inkomen" is a word.
+export function searchUrl(words) {
   const ws = String(words ?? "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
   const f = [...ws.map((w) => `contains(tolower(Title),${q(w)})`), "Status ne 'Gediscontinueerd'"];
-  if (/^[a-z0-9]{4,12}$/i.test(String(words).trim())) return `${CBS_BASE}/Datasets?$filter=Identifier eq ${q(String(words).trim().toUpperCase())}&$select=Identifier,Title,Language,Modified,Status,Version`;
-  return `${CBS_BASE}/Datasets?$filter=${encodeURIComponent(f.join(" and "))}&$select=Identifier,Title,Language,Modified,Status,Version&$orderby=Modified desc&$top=${top}`;
+  if (/^(?=.*\d)[a-z0-9]{4,12}$/i.test(String(words).trim())) return `${CBS_BASE}/Datasets?$filter=Identifier eq ${q(String(words).trim().toUpperCase())}&$select=Identifier,Title,Language,Modified,Status,Version`;
+  return `${CBS_BASE}/Datasets?$filter=${encodeURIComponent(f.join(" and "))}&$select=Identifier,Title,Language,Modified,Status,Version&$orderby=Modified desc`;
 }
 export const versionUrl = (table) => `${CBS_BASE}/Datasets?$filter=Identifier eq ${q(checkTable(table))}&$select=Identifier,Title,Version,Modified`;
 export const dimensionsUrl = (table) => `${CBS_BASE}/${checkTable(table)}/Dimensions`;

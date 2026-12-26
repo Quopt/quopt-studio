@@ -29,6 +29,7 @@
 
 import { datasetOf, variablesOf } from "./jsonstat.js";
 import { dimensionTitles, withUnit } from "./column-names.js";
+import { allPages, byTitle } from "./table-list.js";
 
 const HINT = "#opendata=";
 export const isOpenData = (url) => String(url).includes(HINT);
@@ -124,13 +125,13 @@ const date = (ref, k) => { const v = one(ref, k); if (v && !/^\d{4}(-\d{2}(-\d{2
 // 2020 -> 2020-01-01, or 2020-12-31 at the end of a period.
 const fullDay = (v, end) => (!v ? v : v.length === 10 ? v : v.length === 7 ? (end ? day(new Date(Date.UTC(+v.slice(0, 4), +v.slice(5), 0))) : `${v}-01`) : end ? `${v}-12-31` : `${v}-01-01`);
 const number = (ref, k, lo, hi) => { const v = one(ref, k); if (v === undefined) return undefined; const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) throw new Error(`${k} '${v}' must be a number from ${lo} to ${hi}`); return n; };
-// Titles that hold every word; without one, those that hold most of them.
-export function pick(items, words, n = 50) {
+// Titles that hold every word; without one, those that hold most of them. Without words all items.
+export function pick(items, words) {
   const ws = String(words ?? "").toLowerCase().split(/[\s,;]+/).filter((w) => w.length > 1);
-  if (!ws.length) return items.slice(0, n);
+  if (!ws.length) return items;
   const scored = items.map((x) => { const t = `${x.id} ${x.label} ${x.about ?? ""}`.toLowerCase(); return [ws.filter((w) => t.includes(w)).length, x]; }).filter(([s]) => s);
   const best = Math.max(0, ...scored.map(([s]) => s));
-  return scored.filter(([s]) => s === best).sort((a, b) => a[1].label.length - b[1].label.length).slice(0, n).map(([, x]) => x);
+  return scored.filter(([s]) => s === best).sort((a, b) => a[1].label.length - b[1].label.length).map(([, x]) => x);
 }
 const show = ({ about, ...x }) => x;
 // Records as columns and rows, in the order the columns first appear.
@@ -232,9 +233,8 @@ const nasaPlace = (ref) => { const lat = number(ref, "latitude", -90, 90), lon =
 const KINDS = {
   pxweb1: {
     async search(o, words, io) {
-      need(words, "give words to search for");
-      const r = await io.json(`${o.base}?query=${enc(words)}&filter=title`);
-      return (Array.isArray(r) ? r : []).slice(0, 50).map((x) => ({ id: `${x.path}/${x.id}`.replace(/^\/+/, ""), label: x.title, ...(x.published ? { updated: x.published } : {}) }));
+      const r = await io.json(`${o.base}?${words ? `query=${enc(words)}&filter=title` : "query=*&filter=*"}`); // * and *: every table
+      return (Array.isArray(r) ? r : []).map((x) => ({ id: `${x.path}/${x.id}`.replace(/^\/+/, ""), label: x.title, ...(x.published ? { updated: x.published } : {}) }));
     },
     async table(o, id, io) {
       const t = await io.json(`${o.base}/${pxPath(id)}`);
@@ -452,8 +452,8 @@ const KINDS = {
   },
   socrata: {
     async search(o, words, io) {
-      const r = await io.json(`https://api.us.socrata.com/api/catalog/v1?domains=${new URL(o.base).hostname}&q=${enc(words ?? "")}&limit=100&only=datasets`);
-      return (r.results ?? []).filter((x) => openLicence(x.metadata?.license)).slice(0, 50).map((x) => ({ id: x.resource.id, label: x.resource.name, updated: x.resource.data_updated_at }));
+      const all = await allPages(1000, async (at) => { const r = await io.json(`https://api.us.socrata.com/api/catalog/v1?domains=${new URL(o.base).hostname}&q=${enc(words ?? "")}&limit=1000${at ? `&offset=${at}` : ""}&only=datasets`); return { items: r.results ?? [], total: r.resultSetSize }; });
+      return all.filter((x) => openLicence(x.metadata?.license)).map((x) => ({ id: x.resource.id, label: x.resource.name, updated: x.resource.data_updated_at }));
     },
     view: (o, id, io) => io.json(`${o.base}/api/views/${socrataId(id)}.json`),
     async table(o, id, io) {
@@ -473,8 +473,8 @@ const KINDS = {
   },
   ods: {
     async search(o, words, io) {
-      const r = await io.json(`${o.base}?limit=100${words ? `&where=${enc(`search("${String(words).replace(/["\\]/g, " ")}")`)}` : ""}`);
-      return (r.results ?? []).map((x) => [x, x.metas?.default ?? {}]).filter(([, m]) => openLicence(m.license)).slice(0, 50).map(([x, m]) => ({ id: x.dataset_id, label: m.title ?? x.dataset_id, updated: m.data_processed ?? m.modified }));
+      const all = await allPages(100, async (at) => { const r = await io.json(`${o.base}?limit=100${at ? `&offset=${at}` : ""}${words ? `&where=${enc(`search("${String(words).replace(/["\\]/g, " ")}")`)}` : ""}`); return { items: r.results ?? [], total: r.total_count }; });
+      return all.map((x) => [x, x.metas?.default ?? {}]).filter(([, m]) => openLicence(m.license)).map(([x, m]) => ({ id: x.dataset_id, label: m.title ?? x.dataset_id, updated: m.data_processed ?? m.modified }));
     },
     meta: async (o, id, io) => { need(/^[a-z0-9_-]+$/i.test(id), `'${id}' is no dataset id`); const d = await io.json(`${o.base}/${id}`); return { ...(d.metas?.default ?? {}), fields: (d.fields ?? []).filter((f) => !/^geo/.test(f.type ?? "")) }; },
     async table(o, id, io) { const m = await this.meta(o, id, io); return { title: m.title ?? id, about: String(m.description ?? "").replace(/<[^>]*>/g, " ").slice(0, 400), updated: m.data_processed ?? m.modified, rows: m.records_count, licence: needOpen(m.license, m.title ?? id), vars: columnVars(m.fields.map((f) => ({ id: f.name, title: f.label }))), ...(m.publisher ? { attribution: `Source: ${m.publisher}, Qatar Open Data Portal` } : {}) }; },
@@ -491,8 +491,8 @@ const KINDS = {
   },
   ckan: {
     async search(o, words, io) {
-      const r = await ckan(o, "package_search", { q: words ?? "", rows: 100, fq: `license_id:(${Object.keys(OPEN_ID).map((x) => `"${x}"`).join(" OR ")})` }, io);
-      return (r.results ?? []).filter((p) => openLicence(p.license_id)).flatMap((p) => (p.resources ?? []).filter((x) => x.datastore_active).map((x) => ({ id: x.id, label: p.resources.length > 1 && x.name && x.name !== p.title ? `${p.title}: ${x.name}` : p.title, updated: x.last_modified ?? p.metadata_modified }))).slice(0, 50);
+      const all = await allPages(1000, async (at) => { const r = await ckan(o, "package_search", { q: words ?? "", rows: 1000, ...(at ? { start: at } : {}), fq: `license_id:(${Object.keys(OPEN_ID).map((x) => `"${x}"`).join(" OR ")})` }, io); return { items: r.results ?? [], total: r.count }; });
+      return all.filter((p) => openLicence(p.license_id)).flatMap((p) => (p.resources ?? []).filter((x) => x.datastore_active).map((x) => ({ id: x.id, label: p.resources.length > 1 && x.name && x.name !== p.title ? `${p.title}: ${x.name}` : p.title, updated: x.last_modified ?? p.metadata_modified })));
     },
     // A file and the dataset it belongs to, which states the licence.
     file: async (o, id, io) => { const x = await ckan(o, "resource_show", { id: uuid(id) }, io), p = await ckan(o, "package_show", { id: x.package_id }, io), title = p.resources?.length > 1 && x.name && x.name !== p.title ? `${p.title}: ${x.name}` : p.title; return { title, licence: needOpen(p.license_id, title), org: p.organization?.title, updated: x.last_modified ?? p.metadata_modified, notes: p.notes }; },
@@ -519,7 +519,12 @@ function withOnce(io) {
   return { ...io, once: (url) => { if (!lists.has(url)) lists.set(url, io.json(url).catch((e) => { lists.delete(url); throw e; })); return lists.get(url); } };
 }
 export const forgetLists = () => lists.clear();
+// Every table that has the words, the best first; without words all of them, in alphabetical order.
 export async function search(source, words, io) {
+  const found = await hits(source, words, io);
+  return String(words ?? "").trim() ? found : byTitle(found, (x) => x.label);
+}
+async function hits(source, words, io) {
   const o = sourceOf(source), k = kindOf(o), w = String(words ?? "").trim();
   if (k.list) { const got = pick(listOf(k.list), w); return got.length ? got : listOf(k.list); }
   if (k.search) return k.search(o, w, withOnce(io));

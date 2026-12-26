@@ -29,6 +29,8 @@
 // python/tools/build_source_index.py, because the page cannot read that
 // metadata: it is sent without a CORS header). Tests: tests/worldbank.test.mjs.
 
+import { byTitle } from "./table-list.js";
+
 export const WB_BASE = "https://api.worldbank.org/v2";
 export const WB_HINT = "#worldbank";
 export const isWorldBank = (url) => String(url).endsWith(WB_HINT);
@@ -139,18 +141,18 @@ export async function fetchCsv(url, getJSON, { maxRows = MAX_ROWS } = {}) {
 }
 
 // Search the indicators of the local index (rows of provider WB): every word
-// must be in the title or id; short titles first. Only indicators under CC BY.
-export function searchIndicators(index, words, { limit = 25 } = {}) {
+// must be in the title or id; short titles first. Without words every indicator, in
+// alphabetical order. Only indicators under CC BY.
+export function searchIndicators(index, words) {
   const norm = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const ws = norm(words).split(/\s+/).filter(Boolean).slice(0, 8);
-  if (!ws.length) return [];
   const hits = [];
   for (const r of index?.items ?? []) {
     if (r[0] !== "WB") continue;
     const t = norm(`${r[2]} ${r[1]}`);
     if (ws.every((w) => t.includes(w))) hits.push({ indicator: r[1], title: r[2], ...(r[7] ? { database: index.databases?.WB?.[r[7]] ?? String(r[7]) } : {}), exact: norm(r[1]) === ws.join(" ") });
   }
-  return hits.sort((a, b) => b.exact - a.exact || a.title.length - b.title.length).slice(0, limit).map(({ exact: _, ...h }) => h);
+  return (ws.length ? hits.sort((a, b) => b.exact - a.exact || a.title.length - b.title.length) : byTitle(hits, (h) => h.title)).map(({ exact: _, ...h }) => h);
 }
 // The number of the database an indicator of the index is in; "" for the main one or an unknown indicator.
 export const databaseIn = (index, id) => String((index?.items ?? []).find((r) => r[0] === "WB" && r[1] === id)?.[7] ?? "");
