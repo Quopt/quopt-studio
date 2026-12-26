@@ -1920,7 +1920,7 @@ async function checkWritten(c, q) {
   const found = numbersIn(a.before).filter((n) => n.reads?.length && !own.includes(n.raw)).flatMap((n) => cellsWith(list, n, a.before)).sort((x, y) => y.score - x.score), top = found[0];
   if (!top || (!top.score && new Set(found.map((x) => x.calc.columns[0])).size > 1)) return; // which column it is cannot be said
   const words = strangeWords(list, top.calc, q).slice(0, 5);
-  if (!words.length) return;
+  if (!words.length || namesFigure(list, top.calc, q)) return; // as with an order: "how many healthy people get a positive result"
   cellStatus(c, "The language model is checking its answer…");
   if (await isAbout(list, top.calc, words, q, S.size)) return;
   log("WARN", "assistant", `the language model's answer was not shown, because its figure is about something else: ${a.before.slice(0, 200)}`);
