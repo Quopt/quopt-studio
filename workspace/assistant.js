@@ -677,6 +677,7 @@ export class Assistant {
     let a = P.parseAnswer(out.text);
     // A small model sometimes answers with nothing (XS, the bathtub, 2026-12-19): once more.
     if (!hasWords(a.before)) { out = await this.#complete(msgs, null, { onText: (x) => onText(P.parseAnswer(x).before) }); a = P.parseAnswer(out.text); }
+    if (!hasWords(a.before) && a.kind === "not_answerable" && !basis) return { kind: "none", text: fixedAnswer("cannot_answer", question) }; // only that word, twice: said in a sentence
     if (!hasWords(a.before)) { this.log("WARN", `empty answer; the model wrote: ${JSON.stringify(String(out.text ?? "").slice(0, 300))}`); throw new Error("empty answer"); }
     let refused = false;
     if (basis && a.kind === "not_answerable") { // the facts are there: once more, and else the app's own answer stands

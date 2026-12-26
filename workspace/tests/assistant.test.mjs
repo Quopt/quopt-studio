@@ -92,6 +92,7 @@ assert.deepEqual(Object.keys(explainTables({ a: { schema: [{ name: "x" }], rows:
 
 // end to end with a fake model
 const calls = [];
+let REPLY = null; // what the fake model writes instead of its usual explanation
 const fake = {
   loaded: false, modelId: null, broken: false, warm: new Set(),
   async load(id, { onProgress }) { onProgress({ progress: 0.5, text: "half" }); this.loaded = true; this.modelId = id; calls.push(`load ${id}`); },
@@ -100,7 +101,7 @@ const fake = {
   async prepare(msgs, schema) { this.warm.add(JSON.stringify(schema)); calls.push("prepare"); return { text: "{}", finishReason: "stop", seconds: 0.1 }; },
   async complete(msgs, schema, { onText = () => {} } = {}) {
     if (!schema) { // explanation
-      const text = "ANSWER: with_numbers\nBEFORE: Utrecht heeft het hoogste inkomen, 65.1.\nAFTER: Groningen 99.9.";
+      const text = REPLY ?? "ANSWER: with_numbers\nBEFORE: Utrecht heeft het hoogste inkomen, 65.1.\nAFTER: Groningen 99.9.";
       onText(text); calls.push("explain"); return { text, seconds: 0.1, finishReason: "stop" };
     }
     const simple = inc.form.simple.examples[0].simple;
@@ -144,6 +145,17 @@ assert.equal(ex.kind, "with_numbers");
 assert.deepEqual(ex.left_out, ["99.9"]);
 assert.ok(ex.before.includes("65.1") && !`${ex.before} ${ex.after}`.includes("99.9"), "a number that is not in the table is not shown");
 assert.ok(calls.includes("load gemma-4-E4B-it-litert-lm"), "size S loads Gemma 4 E4B");
+
+// only the word for the kind of answer (S, 2026-12-26): never shown as the answer, but said in a sentence, in the language of the question
+{
+  REPLY = "not_answerable";
+  const say = async (q) => a.explain(q, inc, "t", tables, out.workflow, { size: "S" });
+  const nl = await say("Hoeveel fietsen zijn er?"), en = await say("How many bicycles are there?");
+  assert.deepEqual([nl.kind, en.kind], ["none", "none"]);
+  assert.match(nl.text, /^In dit resultaat staat niet/); assert.match(en.text, /^This result does not hold/);
+  await assert.rejects(a.explain("How many bicycles are there?", inc, "t", tables, out.workflow, { size: "S", basis: "source" }), /empty answer/, "with facts of the app, the app's own answer stands");
+  REPLY = null;
+}
 
 // a why-question about a simulation run (a chart of the clinic DES model) is
 // explained from the run; about a dataset table it cannot be answered

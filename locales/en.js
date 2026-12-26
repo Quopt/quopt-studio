@@ -418,6 +418,7 @@ export default {
     nothing_changed: "Nothing was changed.",
     calc_nearest: "The nearest that this model has is this. If you mean it, answer “1”:",
     not_in_data: "I cannot find {words} in this model, its data or its results, so I give no figure. Ask it with a name from the model, or ask what this model has.",
+    cannot_answer: "This result does not hold what is needed to answer the question. Ask it with a name from the model, or ask what this model has.",
     not_sure: "I am not sure. The figure the language model gave is not in the data or in a result, so it is not shown. Ask for a calculation with the name of the column, for example: “the average price per region”.",
     web_none: "Nothing was looked up on the internet for this question, so I give no answer from memory. Ask it once more and say what to look up, for example: “search the internet for the water cycle”.",
     web_off: "Nothing was searched on the internet: web search is off. Turn on Web search in Settings, reload the page once, and ask again.",

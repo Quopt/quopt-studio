@@ -26,6 +26,7 @@
 // Pure, no DOM; tested in Node: tests/agent.test.mjs.
 
 import { toolWords } from "../locales/index.js";
+import { onlyKind } from "../llm/workflow-prompt.js";
 import { TokenCounter, toolText, digest, fitMessages, promptLimit, ANSWER_RESERVE } from "../llm/context-budget.js";
 
 export const MAX_STEPS = 4;
@@ -254,7 +255,7 @@ export async function runAgent(ctx) {
     }
     if (call.tool === "answer" || calls >= maxSteps) {
       const text = String(call.text ?? "").trim();
-      if (!text) { if (++invalid > 1) break; msgs.push({ role: "user", content: 'Write your answer: {"tool":"answer","text":...}.' }); continue; }
+      if (!text || onlyKind(text)) { if (++invalid > 1) break; msgs.push({ role: "user", content: 'Write your answer: {"tool":"answer","text":...}.' }); continue; }
       // It answers a request for a change, but no tool changed anything: once more, with that fact.
       changed ||= hasChanged();
       if (asksChange && !changed && !refused && !told && calls < maxSteps) {

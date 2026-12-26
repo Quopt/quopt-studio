@@ -945,9 +945,13 @@ export { normAnswer } from "./legacy-0.1.js";
 // The words per language are in the phrase packs (app/locales).
 export const WHY = rx("{why}");
 
+// A small model may write one of those words alone, without the label ("not_answerable", S, 2026-12-26).
+const BARE_KIND = new RegExp(`^[\\s"'\`*.]*(${[...ANSWER_KINDS, ...Object.keys(OLD_KINDS)].join("|").replace(/_/g, "[_ ]")})[\\s"'\`*.:]*(?:\\n|$)`, "i");
+/** Is this text only the word for a kind of answer, and so no answer to show? */
+export const onlyKind = (text) => { const m = BARE_KIND.exec(String(text ?? "")); return !!m && !String(text).slice(m[0].length).trim(); };
 export function parseAnswer(text) {
   // Qwen3.5 may still write a thinking block in plain text (WebLLM issue 778).
-  const t = String(text ?? "").replace(/\r/g, "").replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+  const t = String(text ?? "").replace(/\r/g, "").replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim().replace(BARE_KIND, "ANSWER: $1\n").trim();
   // The labels are ANSWER, BEFORE and AFTER; the labels of before A6c still parse.
   const K = `(?:ANSWER|${OLD_LABELS.answer})`, B = `(?:BEFORE|${OLD_LABELS.before})`, A = `(?:AFTER|${OLD_LABELS.after})`;
   const kindLine = t.match(new RegExp(`${K}\\s*:\\s*([a-z_ ]+)`, "i"))?.[1]?.trim().toLowerCase().replace(/\s+/g, "_") ?? "";

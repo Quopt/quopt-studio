@@ -319,6 +319,11 @@ test("answer in words: parsed from plain text; filter values count as known numb
   assert.equal(W.parseAnswer("Just a sentence without labels.").before, "Just a sentence without labels.");
   // XS wrote it all on the ANSWER line, the labels as words (2026-12-19)
   assert.equal(W.parseAnswer("<think>\n\n</think>\n\nANSWER: in_words, before... After... the water rises because the tap runs.").before, "the water rises because the tap runs.");
+  // The word for the kind alone, without its label: a kind, and no text to show (S, 2026-12-26)
+  for (const x of ["not_answerable", "Not answerable.", " `not_answerable`\n", "niet_te_beantwoorden"]) { assert.deepEqual(W.parseAnswer(x), { kind: "not_answerable", before: "", after: "" }, x); assert.ok(W.onlyKind(x), x); }
+  assert.deepEqual(W.parseAnswer("not_answerable\nThe table has no ages."), { kind: "not_answerable", before: "The table has no ages.", after: "" });
+  assert.equal(W.parseAnswer("not_answerable\nBEFORE: No ages.\nAFTER: It has names.").after, "It has names.");
+  for (const x of ["In words it is a lot.", "Not answerable with this table.", ""]) assert.ok(!W.onlyKind(x), x);
   // Labels and kinds of before A6c (ADR-0035) still parse, into today's fields.
   const o = W.parseAnswer("ANTWOORD: niet_te_beantwoorden\nVOOR: De tabel laat geen oorzaken zien.\nNA: Wel het inkomen per provincie in 2024.");
   assert.deepEqual(o, { kind: "not_answerable", before: "De tabel laat geen oorzaken zien.", after: "Wel het inkomen per provincie in 2024." });

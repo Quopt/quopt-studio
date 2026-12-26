@@ -140,6 +140,8 @@ const script = (outs, seen = []) => async (msgs, schema, opts) => { seen.push({ 
     runTool: async () => { throw Object.assign(new Error("refused"), { cause: "refused" }); } });
   assert.equal(r.steps.length, 1);
   assert.match(r.steps[0].lines[0], /did not allow remove_step/);
+  const k = await runAgent({ question: "q", tools, complete: script([{ tools: [] }, { tool: "answer", text: "not_answerable" }, { tool: "answer", text: "This model has no bicycles." }]), runTool: async () => ({}) });
+  assert.equal(k.text, "This model has no bicycles.", "the word for a kind of answer is no answer");
   const a = await runAgent({ question: "change it", tools, complete: script([{ tools: [] }, { tool: "ask_user", question: "Which step?", options: ["filter", "sort"] }]), runTool: async () => ({}) });
   assert.deepEqual(a.asked, { question: "Which step?", options: ["filter", "sort"] });
 }
