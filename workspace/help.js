@@ -135,7 +135,7 @@ There is no assistant on another website, and nothing is kept on the visitor's c
 | Enter or Space | Open what has the focus |
 
 *Settings › Text mode* turns every chart into text and tables for screen readers.` },
-  { id: "faq", title: "Questions and answers", words: ["faq", "is my data", "my data sent", "offline", "does it cost", "is it free"],
+  { id: "faq", title: "Questions and answers", words: ["faq", "is my data", "my data sent", "offline", "does it cost$", "does it cost to use", "is it free$", "is it free to use"],
     md: () => `**Is my data sent anywhere?** No. Data you load stays in your browser and is computed there. Public statistics are fetched straight from the statistical office. See *Privacy*.
 
 **Does it work offline?** After the first start, models and data that are already loaded keep working; fetching new public data needs a connection.
@@ -245,9 +245,9 @@ export const topicOf = (id) => TOPICS.find((t) => t.id === norm(id) || norm(t.ti
 /** The topic a question is about, or null: the longest matching word wins. */
 export function helpTopicFor(q) {
   const clean = (x) => norm(x).replace(/[^\p{L}\p{N} -]+/gu, " ").replace(/\s+/g, " ").trim();
-  const s = ` ${clean(q)} `;
+  const s = ` ${clean(q)} `, fits = (w) => (w.endsWith("$") ? s.endsWith(` ${clean(w)} `) : s.includes(` ${clean(w)}`)); // "$": only at the end ("what does it cost to hire a boat" is about the data)
   let best = null, len = 0;
-  for (const t of TOPICS) for (const w of t.words) if (s.includes(` ${clean(w)}`) && w.length > len) { best = t; len = w.length; } // a word may take an ending: requirement(s)
+  for (const t of TOPICS) for (const w of t.words) if (fits(w) && w.length > len) { best = t; len = w.length; } // a word may take an ending: requirement(s)
   return best;
 }
 

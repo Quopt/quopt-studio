@@ -65,7 +65,7 @@ export function toMarkdown(cells, meta = {}) {
   if (meta.model) out.push(`Model: ${meta.model}${meta.version ? ` (version ${meta.version})` : ""}. Exported ${meta.at ?? new Date().toISOString().slice(0, 16).replace("T", " ")}.`, "");
   const fill = meta.fill ?? ((t) => t); // the figures of a text, filled in by the page (story.js)
   // The columns of a chart with their readable names, as the page shows them; under the table the names of the columns themselves.
-  const namesOf = (ch) => { const l = new Map((ch.labels ?? []).filter((x) => x[1]).map((x) => [x[0], x[1]])), own = meta.names?.(ch) ?? {}; return (c) => l.get(c) ?? own[c] ?? c; };
+  const namesOf = (ch) => { const l = new Map((ch.labels ?? []).filter((x) => x[1] && x[1] !== x[0]).map((x) => [x[0], x[1]])), own = meta.names?.(ch) ?? {}; return (c) => l.get(c) ?? own[c] ?? c; };
   const chartMd = (ch) => {
     const step = Math.max(1, Math.ceil(ch.rows.length / 20)), nm = namesOf(ch), cols = [ch.x, ...ch.cols], other = cols.filter((c) => nm(c) !== c && !nm(c).includes(`(${c})`));
     return mdTable(cols.map(nm), ch.rows.filter((_, i) => i % step === 0), null) + (other.length ? `\n\nOriginal names: ${other.map((c) => `${nm(c)} is ${c}`).join("; ")}.` : "");

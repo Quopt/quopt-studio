@@ -34,6 +34,8 @@ assert.ok(/version 1\.0\.0[\s\S]*updated[\s\S]*### 0\.1\.0/.test(helpText("chang
 const asks = { "What are the system requirements?": "requirements", "Does it run in Safari?": "requirements", "Is my data sent anywhere?": "faq",
   "How do I contact support?": "support", "Where is the source code?": "source", "What are the keyboard shortcuts?": "keys", "What about privacy?": "privacy",
   "How do I get started?": "start", "Is there a warranty?": "terms", "Which licence do the included parts have?": "licences", "What's new in this version?": "changes" };
+assert.equal(helpTopicFor("What does it cost?")?.id, "faq"); assert.equal(helpTopicFor("What does it cost to use Quopt Studio?")?.id, "faq");
+assert.equal(helpTopicFor("How much does it cost to hire a boat for 3 hours?"), null, "a question about the data of a model");
 for (const [q, id] of Object.entries(asks)) assert.equal(helpTopicFor(q)?.id, id, q);
 for (const q of ["What is the mean of income?", "Why does the queue grow?", "Run the model", "Which group is highest and lowest?", "Compare the scenarios with the base", "Does the data support the claim?"])
   assert.equal(helpTopicFor(q), null, q);
