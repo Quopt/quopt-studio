@@ -20,6 +20,6 @@ Put a `.qs` file on your website and paste two lines in the page. Every website 
 <script async src="https://studio.quopt.com/app/q-studio.js"></script>
 ```
 
-With attributes you choose the start page, the top bar, the side bar and each of its icons, the height, and whether the model runs. [EMBED.md](EMBED.md) explains them all, and what your website needs.
+With attributes you choose the start page, the top bar, the side bar and each of its icons, the reader view or the full view, the height, and whether the model runs. [EMBED.md](EMBED.md) explains them all, and what your website needs.
 
 Dual licensed: AGPL-3.0 or a commercial licence from Quopt IT Services B.V. (see LICENSE and LICENSING.md).

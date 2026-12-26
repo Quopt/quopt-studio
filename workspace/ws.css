@@ -1403,12 +1403,13 @@ body.hide-assistant .cmdbar{border-color:transparent;background:none;box-shadow:
 #embed-foot a{text-decoration:underline}
 #embed-stop{margin:auto;padding:16px;font-size:14px}
 body.embed .brand,body.embed #btn-exp,body.embed .setrow:has(#sizes,#set-autoload,#set-websearch,#set-datasources),body.embed #set-hosts,body.embed #m-new,body.embed #m-open,body.embed #m-url,body.embed #m-openurl,body.embed #viewcard,body.embed #v-model .pane.right,body.embed #start .starttitle{display:none}
+body.embed #rail{min-height:0;overflow:hidden auto;scrollbar-width:none}
 body.embed.no-rail #rail{display:none}
 body.embed.no-topbar .topbar{display:none}
-/* Without the top bar a visitor who may run the model keeps that button and the progress of the run. */
-body.embed.no-topbar.run-by-hand:not(.hide-run) .topbar{display:flex;height:40px}
+/* Without the top bar a visitor keeps the buttons to run the model and to choose the view, when they may. */
+body.embed.no-topbar.run-by-hand:not(.hide-run) .topbar,body.embed.no-topbar.view-both .topbar{display:flex;height:40px}
 body.embed.no-topbar .topbar{justify-content:flex-end}
-body.embed.no-topbar .topbar>:not(.cmdbar,#run-state,#btn-run){display:none}
+body.embed.no-topbar .topbar>:not(.cmdbar,#run-state,#btn-run,#btn-view){display:none}
 body.closed-home a[href="#home"],body.closed-model a[href="#model"],body.closed-overview #rail a[data-m="overview"],body.closed-overview a.back,body.closed-data a[href="#data"],body.closed-scenarios a[href="#scenarios"],body.closed-pipeline a[href="#pipeline"],body.closed-pipeline a[href="#analysis"],body.closed-output a[href="#output"],body.closed-output #btn-nb,body.closed-log a[href="#log"],body.closed-run a[href="#run"],body.closed-prompt a[href="#prompt"]{display:none}
 /* run="off": nothing on any page starts a calculation. */
 body.no-run [data-act="run"],body.no-run [data-drawchart],body.no-run #sc-run,body.no-run #ov-run-analysis,body.no-run .runctl,body.no-run .scform{display:none}

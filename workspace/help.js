@@ -118,7 +118,7 @@ You can also type it: "make it bigger", "make this chart smaller", "make the cha
 
 **Several models on one page:** one \`<q-studio>\` for each, with its own options. The script line is needed once.
 
-**Choose what a visitor sees** with attributes: \`start="notebook"\`, \`sidebar="off"\`, \`topbar="off"\`, \`icon-log="off"\` (one for every icon), \`run="off"\` or \`run="auto"\`, \`theme="dark"\`, \`height="500"\`. Everything is on unless you say otherwise.
+**Choose what a visitor sees** with attributes: \`start="notebook"\`, \`sidebar="off"\`, \`topbar="off"\`, \`view="full"\` (or \`reader\`, or \`both\` with a button), \`icon-log="off"\` (one for every icon), \`run="off"\` or \`run="auto"\`, \`theme="dark"\`, \`height="500"\`. Everything is on unless you say otherwise.
 
 **Or ask the assistant** for the lines, such as "give me the HTML to show this model on my website, without the pipeline".
 
