@@ -62,7 +62,7 @@ import { createDrafts, opfsStore, localStore, draftId } from "./drafts.js";
 import { ModelClaim } from "./tab-claim.js";
 import { explainError, diagnosticsText } from "./diagnose.js";
 import { createHosts, hostOfURL, loadTrusted, listMissingText } from "./hosts.js";
-import { isJsonStat, refOf as jsRefOf, metadataUrl as jsMetadataUrl, searchUrl as jsSearchUrl, toCsv as jsToCsv, variablesOf as jsVariablesOf, jsonstatEntry, JSONSTAT_OFFICES, canChoose as jsCanChoose, searchResults as jsSearchResults, tableOf as jsTableOf } from "./jsonstat.js";
+import { isJsonStat, refOf as jsRefOf, metadataUrl as jsMetadataUrl, toCsv as jsToCsv, variablesOf as jsVariablesOf, jsonstatEntry, JSONSTAT_OFFICES, canChoose as jsCanChoose, search as jsSearch, tableOf as jsTableOf } from "./jsonstat.js";
 import { RELATIONS, RELATION_TEXT, CONCEPTS, conceptFor, relationOf, comparablePairs, storeProposal, confirmRelation, relationLine, removeRelation } from "./compare.js";
 import { readText, editText, editableTexts, learnAlias, tourFromCells, reviewList } from "./model-edit.js";
 import { parseTableText, MAX_TABLE_ROWS } from "./table-text.js";
@@ -88,6 +88,7 @@ import * as Charts from "./charts.js";
 import { start, endStart, appIsLoaded } from "./start-progress.js";
 import { detectEnv, detectEnvAsync, supportReport, supportLine } from "./support.js";
 import { isWorldBank, refOf as wbRefOf, versionUrl as wbVersionUrl, versionOf as wbVersionOf, answerOf as wbAnswerOf, fetchCsv as wbFetchCsv, indicatorUrl as wbIndicatorUrl, countriesUrl as wbCountriesUrl, countriesOf as wbCountriesOf, rowsOf as wbRowsOf, searchIndicators, licenceOf as wbLicenceOf, worldBankEntry, databaseIn as wbDatabaseIn, COLUMNS as WB_COLUMNS } from "./worldbank.js";
+import { byTitle, pageOf as foundPage } from "./table-list.js";
 import { isOwid, chartOf, chartId, refOf as owidRefOf, fileUrl as owidFileUrl, metadataUrl as owidMetadataUrl, indicatorUrl as owidIndicatorUrl, searchUrl as owidSearchUrl, searchResults as owidSearchResults, metaOf as owidMetaOf, licenceOf as owidLicenceOf, tableOf as owidTableOf, fetchCsv as owidFetchCsv, owidEntry } from "./owid.js";
 import { PROFILES, sdmxEntry, catalogueUrl, structureUrl, dimensionsOf, definitionDiffs, hasCodes, codesUrl as sdmxCodesUrl, tableOf as sdmxTableOf, previewUrl as sdmxPreviewUrl, seriesOf as sdmxSeriesOf, describeSeries, keepOf, dimTitles, buildKey, profileOf } from "./sdmx.js";
 import { createRecipeUI } from "./recipe-ui.js";
@@ -3274,7 +3275,7 @@ const HANDLERS = {
     if (!s) return { error: `no source '${id}' in the catalogue; find_public_sources lists them` };
     return { ...s, how_to_add: s.adapter?.startsWith("sdmx:") ? `${hasCodes(s.adapter.slice(5)) ? "sdmx_search, sdmx_table (main series, codes, preview), then " : ""}add_sdmx_data with provider ${s.adapter.slice(5)}` : s.adapter?.startsWith("jsonstat:") ? `office_search, office_table, then add_office_data with office ${s.adapter.slice(9)}` : s.adapter?.startsWith("opendata:") ? `office_search, office_table, then add_office_data with office ${s.adapter.slice(9)}` : s.adapter === "cbs" ? "cbs_search, cbs_table, cbs_preview, then add_cbs_data" : s.adapter === "worldbank" ? "wb_search, wb_table, then add_wb_data" : s.adapter === "owid" ? "owid_search, owid_table, then add_owid_data" : "no guided form: the person adds a file or address of it (add_data), after allowing its host", host_allowed: S.hosts.allows(s.api), ...(dataSource(s.adapter) ? { switched_on: dataSourceOn(s.adapter) } : {}) };
   },
-  cbs_search: ({ words }) => cbsSearch(words),
+  cbs_search: async (p = {}) => foundPage(await cbsSearch(p.words), p),
   read_tour: () => { const tr = tourOf(); return tr ? { title: tr.title, open: !!S.tour, step: S.tour ? S.tour.i + 1 : null, steps: tr.steps.map((s, i) => ({ n: i + 1, title: s.title, action: s.action ?? null, ask: s.ask ?? null })) } : { text: "This model has no guided tour." }; },
   add_tour_step: (p = {}) => tourChanged(addTourStep(S.model, checkAbout(p))),
   edit_tour_step: ({ n, to, ...p } = {}) => { const r = editTourStep(S.model, n, checkAbout(p)); return tourChanged(to != null ? { ...r, ...moveTourStep(S.model, n, to) } : r); },
@@ -3388,20 +3389,20 @@ const HANDLERS = {
   },
   propose_relation: ({ a, b }) => { const r = storeProposal(S.model, a, b); S.dirty = true; remember(); renderMode(current()); return r; },
   confirm_relation: ({ a, b, relation, note, by }) => { const r = confirmRelation(S.model, a, b, relation, { by: by || "user", note }); S.dirty = true; remember(); renderMode(current()); return r; },
-  office_search: ({ office, words }) => jsonstatSearch(String(office).toUpperCase(), words),
+  office_search: async ({ office, ...p }) => foundPage(await jsonstatSearch(String(office).toUpperCase(), p.words), p, 50),
   office_table: async ({ office, table }) => { const t = await jsonstatTable(String(office).toUpperCase(), table); return { ...t, vars: t.vars.map((v) => ({ ...v, codes: v.codes.slice(0, 150), ...(v.codes.length > 150 ? { more_codes: v.codes.length - 150 } : {}) })) }; },
   add_office_data: (p) => addJsonstatData(p).then(() => ({ ok: true, name: p.name, terms: termsOfData(p.name) })),
   cbs_table: async ({ table }) => { const t = await cbsTable(table); return { ...t, dims: t.dims.map((d) => ({ ...d, codes: d.codes.slice(0, 150), ...(d.codes.length > 150 ? { more_codes: d.codes.length - 150 } : {}) })) }; },
   cbs_preview: ({ table, filter = {}, measures }) => cbsPreview({ table, filter, ...(measures?.length ? { measures } : {}) }),
   add_cbs_data: (p) => addCbsData(p).then(() => ({ ok: true, name: p.name, terms: termsOfData(p.name) })),
   add_sdmx_data: (p) => addSdmxData(p),
-  sdmx_search: ({ provider = "ECB", words }) => sdmxSearch(provider, words),
+  sdmx_search: async ({ provider = "ECB", ...p } = {}) => foundPage(await sdmxSearch(provider, p.words), p, 25),
   sdmx_table: (p) => sdmxTableFacts(p),
   sdmx_preview: (p) => sdmxPreview(p),
-  wb_search: ({ words }) => wbSearch(words),
+  wb_search: async (p = {}) => foundPage(await wbSearch(p.words), p, 25),
   wb_table: (p) => wbPreview(p),
   add_wb_data: (p) => addWbData(p),
-  owid_search: ({ words }) => owidSearch(words),
+  owid_search: async (p = {}) => foundPage(await owidSearch(p.words), p, 20),
   owid_table: (p) => owidPreview(p),
   add_owid_data: (p) => addOwidData(p),
   add_data: ({ name, source }) => addData(name, source).then(() => ({ ok: true, name })),
@@ -7164,7 +7165,7 @@ function confirmBar(msg, yes) {
 
 // ------------------------------------------------------------ data mode
 function renderData() {
-  const v = $("v-data");
+  const v = $("v-data"), place = wizPlace(v);
   grid?.destroy(); grid = null;
   const list = datasetsOfModel();
   const cur = list.find((d) => d.id === S.dataView.ds) ?? list[0];
@@ -7185,7 +7186,7 @@ function renderData() {
   if (cur && S.dataView.def && !S.dataView.add && S.model.data?.[cur.name]) wireNames(cur);
   if (cur && !S.dataView.add && nextFor(cur)) nextUI.wire(nextFor(cur), v);
   $("btn-adddata").onclick = () => { S.dataView.add = !S.dataView.add; renderData(); if (S.dataView.add) $("wiz-h")?.focus(); };
-  if (S.dataView.add || !cur) wireAddWizard();
+  if (S.dataView.add || !cur) { wireAddWizard(); backToPlace(v, place); }
   v.querySelectorAll("[data-take]").forEach((a) => (a.onclick = () => {
     const n = a.dataset.take, e = S.fromQs.list.find(([k]) => k === n)?.[1];
     if (S.model.data?.[n] || !e) return;
@@ -7289,11 +7290,11 @@ function catalogPanel() {
   const list = findSources(f), cur = (cat.sources ?? []).find((s) => s.id === S.catPick);
   const d = S.discover;
   return `<div class="discover"><label class="small" for="disc-q">Describe what you want to study</label><div class="addform"><input id="disc-q" type="search" placeholder="the global trend in wage growth; werkloosheid in Europa…" value="${esc(d?.q ?? "")}"><button id="disc-go">Find tables</button></div>
-    ${d?.candidates ? (d.candidates.length ? `<ul class="catlist" aria-label="Candidate tables">${d.candidates.map((c, i) => `<li><button data-cand="${i}"><b>${esc(c.title)}</b><small>${esc(c.provider_name)} · <span class="mono">${esc(c.id)}</span>${c.from ? ` · ${esc(c.from)}–${esc(c.to ?? "")}` : ""} · ${esc(c.licence)}</small></button></li>`).join("")}</ul>` : `<p class="small muted">No table found; try other words.</p>`) : ""}</div>
+    ${d?.candidates ? (d.candidates.length ? `<ul class="catlist" data-place="${esc(`candidates ${d.q}`)}" aria-label="Candidate tables">${d.candidates.map((c, i) => `<li><button data-cand="${i}"><b>${esc(c.title)}</b><small>${esc(c.provider_name)} · <span class="mono">${esc(c.id)}</span>${c.from ? ` · ${esc(c.from)}–${esc(c.to ?? "")}` : ""} · ${esc(c.licence)}</small></button></li>`).join("")}</ul>` : `<p class="small muted">No table found; try other words.</p>`) : ""}</div>
     <div class="catfind"><input id="cat-q" type="search" placeholder="search: unemployment, climate, exchange rates, CBS…" aria-label="Search the public sources" value="${esc(f.query ?? "")}">
       ${sel("cat-theme", "Theme", cat.themes ?? [], f.theme)}${sel("cat-type", "Provider", cat.provider_types ?? [], f.provider_type)}${sel("cat-class", "Licence class", ["A", "B", "C"], f.licence_class)}${sel("cat-access", "Access", ["direct", "key", "relay", "account"], f.access)}</div>
     <p class="small muted">${list.length} of ${(cat.sources ?? []).length} sources. Sources this model already uses come first, then those with a guided form. Left out on purpose: ${(cat.excluded ?? []).map((e) => esc(e.name)).join("; ")}.</p>
-    <div class="catgrid"><ul class="catlist" aria-label="Public data sources">${list.map((s) => `<li><button data-src="${esc(s.id)}" aria-pressed="${s.id === S.catPick}"><b>${esc(s.name)}</b><small>${esc(s.maintainer)} · ${esc(s.protocol)} · <span class="lic lic-${s.licence_class}" title="${esc(LIC_TEXT[s.licence_class])}">${s.licence_class}</span> ${esc(s.licence)}${s.flag ? " · ⚠" : ""}${s.adapter ? " · guided" : ""}${s.used ? " · in this model" : ""}${s.off ? " · switched off" : ""}</small></button></li>`).join("") || `<li class="small muted">No source matches. Try fewer words, or another theme.</li>`}</ul>
+    <div class="catgrid"><ul class="catlist" data-place="${esc(`sources ${JSON.stringify(f)}`)}" aria-label="Public data sources">${list.map((s) => `<li><button data-src="${esc(s.id)}" aria-pressed="${s.id === S.catPick}"><b>${esc(s.name)}</b><small>${esc(s.maintainer)} · ${esc(s.protocol)} · <span class="lic lic-${s.licence_class}" title="${esc(LIC_TEXT[s.licence_class])}">${s.licence_class}</span> ${esc(s.licence)}${s.flag ? " · ⚠" : ""}${s.adapter ? " · guided" : ""}${s.used ? " · in this model" : ""}${s.off ? " · switched off" : ""}</small></button></li>`).join("") || `<li class="small muted">No source matches. Try fewer words, or another theme.</li>`}</ul>
     <div class="catdetail" id="cat-detail">${cur ? sourceDetail(cur) : `<p class="small muted">Choose a source to see its licence, coverage and how to add it.</p>`}</div></div>`;
 }
 function sourceDetail(s) {
@@ -7471,12 +7472,60 @@ async function addUpload(name, file) {
   await addData(name, null, { title: file.name, source, read_only: true, fingerprint: got.fingerprint, bytes: file.size });
   log("INFO", "data", `${file.name} (${fmtBytes(file.size)}) is kept in this browser as '${name}'.`);
 }
+// ---- what a search found: every table, drawn FOUND_STEP at a time while the person scrolls (owner, 2026-12-26)
+const FOUND_STEP = 200;
+let foundNo = 0;
+const foundRow = (x) => `<li><button data-found="${esc(x.id)}" aria-pressed="${!!x.on}"><b>${esc(x.title)}</b><small>${esc(x.sub)}</small></button></li>`;
+// rows: [{id, title, sub, on}]; f keeps the words asked for (asked), which search it was (no) and how many rows are drawn (shown).
+function foundList(f, rows, noun = "table") {
+  if (f.asked === undefined && !rows.length) return "";
+  if (!rows.length) return `<p class="small muted">No ${noun} found; try other words.</p>`;
+  return `<p class="small muted" id="found-count">${foundText(f, noun)}</p><ul class="catlist" id="found-list" data-place="found${f.no ?? 0}" aria-label="Found: ${noun}s">${rows.slice(0, f.shown ?? FOUND_STEP).map(foundRow).join("")}</ul>`;
+}
+const foundText = (f, noun) => `${fmt.format(f.found.length)}${f.found.total ? ` of ${fmt.format(f.found.total)}` : ""} ${noun}${(f.found.total ?? f.found.length) === 1 ? "" : "s"}${f.asked === "" ? `, in alphabetical order. Type words to narrow the list.` : " found."}`;
+function wireFound(f, rows, open) {
+  const ul = $("found-list");
+  if (!ul) return;
+  ul.onclick = (ev) => { const b = ev.target.closest("[data-found]"); if (b) open(b.dataset.found); };
+  ul.onscroll = () => {
+    const at = ul.children.length;
+    if (at >= f.found.length || ul.scrollTop + ul.clientHeight < ul.scrollHeight - 600) return;
+    f.shown = at + FOUND_STEP;
+    ul.insertAdjacentHTML("beforeend", rows().slice(at, f.shown).map(foundRow).join(""));
+  };
+}
+// One search from a form: the page stays where it is, and the button says that it is busy.
+async function findInForm(f, button, words, noun, ask) {
+  if (f.busy) return;
+  const b = $(button), was = b.textContent;
+  f.q = words; f.busy = true; b.textContent = "Searching…"; wizMsg("");
+  try {
+    f.found = await ask(words);
+    f.asked = words; f.no = ++foundNo; f.shown = FOUND_STEP;
+    f.busy = false; renderData(); announce(f.found.length ? foundText(f, noun) : `No ${noun} found.`);
+  } catch (e) { f.busy = false; b.textContent = was; wizMsg(e.message, true); }
+}
+// Where the person is in the wizard: how far the page and its lists are scrolled, and which control has the focus.
+function wizPlace(v) {
+  const wiz = v.querySelector(".addwiz");
+  if (!wiz) return null;
+  const a = wiz.contains(document.activeElement) ? document.activeElement : null, k = ["data-found", "data-src", "data-cand"].find((x) => a?.hasAttribute(x));
+  return { top: wiz.parentElement.scrollTop, lists: [...wiz.querySelectorAll("[data-place]")].map((x) => [x.dataset.place, x.scrollTop]), focus: a?.id ? `#${CSS.escape(a.id)}` : k ? `[${k}="${CSS.escape(a.getAttribute(k))}"]` : null };
+}
+function backToPlace(v, at) {
+  const wiz = v.querySelector(".addwiz");
+  if (!at || !wiz) return;
+  for (const [k, top] of at.lists) { const x = [...wiz.querySelectorAll("[data-place]")].find((y) => y.dataset.place === k); if (x) x.scrollTop = top; }
+  wiz.parentElement.scrollTop = at.top;
+  if (at.focus) wiz.querySelector(at.focus)?.focus({ preventScroll: true });
+}
 // --- CBS StatLine: search a table, choose codes per dimension, preview, add.
+const cbsRows = (c) => c.found.map((x) => ({ id: x.Identifier, title: x.Title, sub: `${x.Identifier} · ${String(x.Modified ?? "").slice(0, 10)}`, on: x.Identifier === c.table?.id }));
 function cbsForm() {
   const c = S.cbsForm ??= { q: "", found: [], table: null };
   const dimSel = (d) => `<label class="small cbsdim">${esc(d.title)} <span class="muted">(${d.codes.length})</span><select multiple size="${Math.min(6, Math.max(2, d.codes.length))}" data-dim="${esc(d.id)}" aria-label="${esc(d.title)}: codes to keep (none = all)">${d.codes.map((x) => `<option value="${esc(x.id)}"${(c.sel?.[d.id] ?? []).includes(x.id) ? " selected" : ""}>${esc(x.title)}${x.unit ? ` [${esc(x.unit)}]` : ""}</option>`).join("")}</select></label>`;
   return `<h3>A CBS table</h3><div class="addform"><input id="cbs-q" type="search" placeholder="words in the title (Dutch), or a table id such as 86161NED" aria-label="Search CBS tables" value="${esc(c.q)}"><button id="cbs-find">Search</button></div>
-    ${c.found.length ? `<ul class="catlist">${c.found.map((x) => `<li><button data-cbs="${esc(x.Identifier)}" aria-pressed="${x.Identifier === c.table?.id}"><b>${esc(x.Title)}</b><small>${esc(x.Identifier)} · ${esc(String(x.Modified ?? "").slice(0, 10))}</small></button></li>`).join("")}</ul>` : ""}
+    ${foundList(c, cbsRows(c))}
     ${c.table ? `<h4>${esc(c.table.title)} <span class="mono small">${esc(c.table.id)}</span></h4><p class="small muted">Choose codes per dimension; none chosen means all. Hold Ctrl or Shift to choose more.</p>
       <div class="cbsdims">${c.table.dims.map(dimSel).join("")}</div>
       <div class="addform"><input id="cbs-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(c.name ?? `cbs_${c.table.id.toLowerCase()}`)}"><button id="cbs-preview">Preview</button><button id="cbs-add">Add</button></div>
@@ -7489,8 +7538,10 @@ const cbsSelection = () => {
   return { table: S.cbsForm.table.id, filter, ...(measures ? { measures } : {}) };
 };
 async function cbsSearch(words) {
-  const r = await getSourceJSON(cbsSearchUrl(words));
-  return (r.value ?? []).map(({ Identifier, Title, Modified, Language }) => ({ Identifier, Title, Modified, Language }));
+  const all = [];
+  for (let next = cbsSearchUrl(words); next;) { const r = await getSourceJSON(next); all.push(...(r.value ?? [])); next = r["@odata.nextLink"]; }
+  const found = all.map(({ Identifier, Title, Modified, Language }) => ({ Identifier, Title, Modified, Language }));
+  return String(words ?? "").trim() ? found : byTitle(found, (x) => x.Title);
 }
 async function cbsTable(table) {
   const id = String(table);
@@ -7512,15 +7563,11 @@ async function cbsPreview(ref, n = 10) {
 }
 function wireCbsForm() {
   const c = S.cbsForm;
-  $("cbs-find").onclick = async () => {
-    c.q = $("cbs-q").value.trim();
-    try { wizMsg("Searching CBS…"); c.found = await cbsSearch(c.q); wizMsg(`${c.found.length} table(s) found.`); renderData(); }
+  $("cbs-find").onclick = () => findInForm(c, "cbs-find", $("cbs-q").value.trim(), "table", cbsSearch);
+  wireFound(c, () => cbsRows(c), async (id) => {
+    try { wizMsg("Reading the dimensions of the table…"); c.table = await cbsTable(id); c.sel = {}; c.preview = ""; c.name = undefined; wizMsg(""); renderData(); }
     catch (e) { wizMsg(e.message, true); }
-  };
-  document.querySelectorAll("[data-cbs]").forEach((b) => (b.onclick = async () => {
-    try { wizMsg("Reading the dimensions of the table…"); c.table = await cbsTable(b.dataset.cbs); c.sel = {}; c.preview = ""; c.name = undefined; wizMsg(""); renderData(); }
-    catch (e) { wizMsg(e.message, true); }
-  }));
+  });
   const keepSel = () => { const r = cbsSelection(); c.sel = { ...r.filter, ...(r.measures ? { Measure: r.measures } : {}) }; c.name = $("cbs-name").value.trim(); return r; };
   $("cbs-preview")?.addEventListener("click", async () => {
     const ref = keepSel();
@@ -7538,26 +7585,28 @@ function wireCbsForm() {
   });
 }
 // --- Offices with JSON-stat (A10): search or name a table, choose codes, add.
+const jsRows = (f) => f.found.map((x) => ({ id: x.id, title: x.label, sub: `${x.id}${x.firstPeriod ? ` · ${x.firstPeriod}–${x.lastPeriod ?? ""}` : ""}`, on: x.id === f.table?.id }));
 function jsonstatForm(office) {
   const f = S.jsForm?.office === office ? S.jsForm : (S.jsForm = { office, q: "", found: [], table: null });
   if (hasOpenSource(office)) return openDataForm(office, f);
   const o = JSONSTAT_OFFICES[office], search = jsCanChoose(office);
   const n = f.table ? f.table.vars.reduce((a, v) => a * ((f.sel?.[v.id]?.length) || v.codes.length), 1) : 0;
-  return `<h3>A ${esc(o.name)} table</h3><div class="addform"><input id="js-q" type="search" placeholder="${search ? "words in the title, or a table id" : "a table id, such as CPM01"}" aria-label="${search ? "Search tables" : "Table id"}" value="${esc(f.q)}"><button id="js-go">${search ? "Search" : "Open"}</button></div>
-    ${f.found.length ? `<ul class="catlist">${f.found.map((x) => `<li><button data-jst="${esc(x.id)}" aria-pressed="${x.id === f.table?.id}"><b>${esc(x.label)}</b><small>${esc(x.id)}${x.firstPeriod ? ` · ${esc(x.firstPeriod)}–${esc(x.lastPeriod ?? "")}` : ""}</small></button></li>`).join("")}</ul>` : ""}
+  return `<h3>A ${esc(o.name)} table</h3><div class="addform"><input id="js-q" type="search" placeholder="words in the title, or a table id${search ? "" : ", such as CPM01"}" aria-label="Search tables" value="${esc(f.q)}"><button id="js-go">Search</button></div>
+    ${foundList(f, jsRows(f))}
     ${f.table ? `<h4>${esc(f.table.title)} <span class="mono small">${esc(f.table.id)}</span></h4>
       ${search ? `<p class="small muted">Choose codes per variable; none chosen means all. Hold Ctrl or Shift to choose more.</p><div class="cbsdims">${f.table.vars.map((v) => `<label class="small cbsdim">${esc(v.title)} <span class="muted">(${v.codes.length})</span><select multiple size="${Math.min(6, Math.max(2, v.codes.length))}" data-jsdim="${esc(v.id)}" aria-label="${esc(v.title)}: codes to keep (none = all)">${v.codes.map((x) => `<option value="${esc(x.id)}"${(f.sel?.[v.id] ?? []).includes(x.id) ? " selected" : ""}>${esc(x.title)}</option>`).join("")}</select></label>`).join("")}</div>` : `<p class="small muted">The whole table is read: ${f.table.vars.map((v) => `${esc(v.title)} (${v.codes.length})`).join(", ")}.</p>`}
       <p class="small" id="js-count">About ${n.toLocaleString("en")} figures.</p>
       <div class="addform"><input id="js-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(f.name ?? `${office.toLowerCase()}_${f.table.id.toLowerCase()}`)}"><button id="js-add">Add</button></div>
       <p class="small">Licence: ${esc(o.licence)}, ${esc(o.attribution)}.</p>${termsBox(termsOf(o, `jsonstat:${office}`))}` : ""}`;
 }
+// An office that reads a table whole (Ireland): its list is large, so a table id opens the table at once.
+const isCsoId = (office, words) => !hasOpenSource(office) && !jsCanChoose(office) && /^[A-Z]{1,4}\d{2,4}[A-Z]?$/i.test(String(words ?? "").trim());
 // The sources of open-data.js share this form and these functions.
 async function jsonstatSearch(office, words) {
   needDataSource(office);
   if (hasOpenSource(office)) return openSearch(office, words, openIo);
-  const u = jsSearchUrl(office, words);
-  if (!u) return [{ id: String(words).trim().toUpperCase(), label: `Table ${String(words).trim().toUpperCase()}` }];
-  return jsSearchResults(office, await getSourceJSON(u));
+  if (isCsoId(office, words)) return [{ id: String(words).trim().toUpperCase(), label: `Table ${String(words).trim().toUpperCase()}` }];
+  return jsSearch(office, words, getSourceJSON);
 }
 async function jsonstatTable(office, table) {
   needDataSource(office);
@@ -7572,7 +7621,7 @@ function openDataForm(office, f) {
   const coded = t?.vars.filter((v) => v.codes.length) ?? [], fill = t?.vars.filter((v) => v.free) ?? [];
   const fixed = t?.vars.filter((v) => !v.free && !v.codes.length) ?? [];
   return `<h3>A table of ${esc(o.name)}</h3><div class="addform"><input id="js-q" type="search" placeholder="such as ${esc(o.example)}" aria-label="Search tables" value="${esc(f.q)}"><button id="js-go">Search</button></div>
-    ${f.found.length ? `<ul class="catlist">${f.found.map((x) => `<li><button data-jst="${esc(x.id)}" aria-pressed="${x.id === t?.id}"><b>${esc(x.label)}</b><small>${esc(x.id)}${x.firstPeriod ? ` · ${esc(x.firstPeriod)}–${esc(x.lastPeriod ?? "")}` : ""}</small></button></li>`).join("")}</ul>` : ""}
+    ${foundList(f, jsRows(f))}
     ${t ? `<h4>${esc(t.title)} <span class="mono small">${esc(t.id)}</span></h4>
       ${t.about && t.about !== t.title ? `<p class="small muted">${esc(t.about.slice(0, 300))}</p>` : ""}
       ${coded.length ? `<p class="small muted">Choose codes per variable; none chosen means all. Hold Ctrl or Shift to choose more.</p><div class="cbsdims">${coded.map((v) => `<label class="small cbsdim">${esc(v.title)} <span class="muted">(${v.codes.length})</span><select multiple size="${Math.min(6, Math.max(2, v.codes.length))}" data-jsdim="${esc(v.id)}" aria-label="${esc(v.title)}: codes to keep (none = all)">${v.codes.map((x) => `<option value="${esc(x.id)}"${chosen(v).includes(x.id) ? " selected" : ""}>${esc(x.title)}</option>`).join("")}</select></label>`).join("")}</div>` : ""}
@@ -7587,11 +7636,11 @@ function wireJsonstatForm() {
   const keepSel = () => { const sel = {}; document.querySelectorAll("[data-jsdim]").forEach((s) => { const v = [...s.selectedOptions].map((x) => x.value); if (v.length) sel[s.dataset.jsdim] = v; }); document.querySelectorAll("[data-jsfree]").forEach((s) => { const v = s.value.split(";").map((x) => x.trim()).filter(Boolean); if (v.length) sel[s.dataset.jsfree] = v; }); f.sel = sel; f.name = $("js-name")?.value.trim(); return sel; };
   const open = async (id) => { try { wizMsg("Reading the table's variables…"); f.table = await jsonstatTable(f.office, id); f.sel = open_ ? undefined : {}; f.name = undefined; wizMsg(""); renderData(); } catch (e) { wizMsg(e.message, true); } };
   $("js-go").onclick = async () => {
-    f.q = $("js-q").value.trim();
-    if (!open_ && !jsCanChoose(f.office)) { await open(f.q.toUpperCase()); return; }
-    try { wizMsg("Searching…"); f.found = await jsonstatSearch(f.office, f.q); wizMsg(`${f.found.length} table(s) found.`); renderData(); } catch (e) { wizMsg(e.message, true); }
+    const q = $("js-q").value.trim();
+    if (isCsoId(f.office, q)) { f.q = q; await open(q.toUpperCase()); return; }
+    await findInForm(f, "js-go", q, "table", (w) => jsonstatSearch(f.office, w));
   };
-  document.querySelectorAll("[data-jst]").forEach((b) => (b.onclick = () => open(b.dataset.jst)));
+  wireFound(f, () => jsRows(f), open);
   document.querySelectorAll("[data-jsdim]").forEach((s) => (s.onchange = () => { keepSel(); if (open_) return; const n = f.table.vars.reduce((a, v) => a * ((f.sel[v.id]?.length) || v.codes.length), 1); $("js-count").textContent = `About ${n.toLocaleString("en")} figures.`; }));
   $("js-add")?.addEventListener("click", () => {
     keepSel();
@@ -7664,10 +7713,11 @@ async function addWbData({ name, indicator, countries, start, end, title } = {})
   if (lic.restricted || !lic.checked) log("WARN", "data", `'${name}': licence ${lic.licence}. Check it before you publish or sell anything made with these figures.`);
   return { ok: true, name, title: title || info.title, licence: lic.licence, terms: termsOfData(name) };
 }
+const wbFoundRows = (f) => f.found.map((x) => ({ id: x.indicator, title: x.title, sub: `${x.indicator}${x.database ? ` · ${x.database}` : ""}`, on: x.indicator === f.pick?.indicator }));
 function wbForm() {
   const f = S.wbForm ??= { q: "", found: [], pick: null };
   return `<h3>A World Bank indicator</h3><div class="addform"><input id="wb-q" type="search" placeholder="words in the title (English), such as life expectancy, or an id such as SP.POP.TOTL" aria-label="Search World Bank indicators" value="${esc(f.q)}"><button id="wb-find">Search</button></div>
-    ${f.found.length ? `<ul class="catlist">${f.found.map((x) => `<li><button data-wb="${esc(x.indicator)}" aria-pressed="${x.indicator === f.pick?.indicator}"><b>${esc(x.title)}</b><small>${esc(x.indicator)}${x.database ? ` · ${esc(x.database)}` : ""}</small></button></li>`).join("")}</ul>` : ""}
+    ${foundList(f, wbFoundRows(f), "indicator")}
     ${f.pick ? `<h4>${esc(f.pick.title)} <span class="mono small">${esc(f.pick.indicator)}</span></h4>
       <div class="addform"><input id="wb-countries" placeholder="countries: NLD; DEU; World (empty = all)" aria-label="Countries, separated by ;" value="${esc(f.countries ?? "")}"><input id="wb-start" placeholder="from year" aria-label="From year" size="8" value="${esc(f.start ?? "")}"><input id="wb-end" placeholder="to year" aria-label="To year" size="8" value="${esc(f.end ?? "")}">
       <input id="wb-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(f.name ?? `wb_${f.pick.indicator.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`)}"><button id="wb-preview">Preview</button><button id="wb-add">Add</button></div>
@@ -7676,15 +7726,12 @@ function wbForm() {
 function wireWbForm() {
   const f = S.wbForm;
   const keep = () => { for (const k of ["countries", "start", "end", "name"]) f[k] = $(`wb-${k}`).value.trim(); return { indicator: f.pick.indicator, countries: f.countries, start: f.start, end: f.end }; };
-  $("wb-find").onclick = async () => {
-    f.q = $("wb-q").value.trim();
-    try { wizMsg("Searching the indicators…"); f.found = await wbSearch(f.q); f.pick = null; f.preview = ""; wizMsg(`${f.found.length} indicator(s) found.`); renderData(); } catch (e) { wizMsg(e.message, true); }
-  };
-  document.querySelectorAll("[data-wb]").forEach((b) => (b.onclick = async () => {
-    f.pick = f.found.find((x) => x.indicator === b.dataset.wb); f.name = undefined; f.preview = "";
+  $("wb-find").onclick = () => findInForm(f, "wb-find", $("wb-q").value.trim(), "indicator", async (q) => { const r = await wbSearch(q); f.pick = null; f.preview = ""; return r; });
+  wireFound(f, () => wbFoundRows(f), async (id) => {
+    f.pick = f.found.find((x) => x.indicator === id); f.name = undefined; f.preview = "";
     f.licence = wbLicenceOf(await sourceIndex(), f.pick.indicator).licence;
     renderData();
-  }));
+  });
   $("wb-preview")?.addEventListener("click", async () => {
     const ref = keep();
     try {
@@ -7704,9 +7751,16 @@ function wireWbForm() {
 // The site's own search; without an answer the charts of the index.
 async function owidSearch(words) {
   const q = String(words ?? "").trim();
-  if (!q) return [];
   needDataSource("owid");
-  try { return owidSearchResults(await getSourceJSON(owidSearchUrl(q))); } catch (e) {
+  try {
+    // 100 charts per answer; without words all that the site gives (the first 1,000), else the best 100.
+    const first = await getSourceJSON(owidSearchUrl(q)), more = q ? [] : Array.from({ length: Math.max(0, (first.nbPages ?? 1) - 1) }, (_, i) => i + 1);
+    const found = [first, ...(await Promise.all(more.map((i) => getSourceJSON(owidSearchUrl(q, i)))))].flatMap(owidSearchResults);
+    const out = q ? found : byTitle(found, (x) => x.title);
+    if (first.nbHits > found.length) out.total = first.nbHits;
+    return out;
+  } catch (e) {
+    if (!q) throw e;
     const found = discover(await sourceIndex(), q, { providers: ["OWID"], perProvider: 15, limit: 15 }).candidates.map((c) => ({ chart: c.id, title: c.title }));
     if (found.length) return found;
     throw e;
@@ -7746,10 +7800,11 @@ async function addOwidData({ name, chart, countries, start, end, title } = {}) {
   if (c.lic.restricted || !c.lic.checked) log("WARN", "data", `'${name}': licence ${c.lic.licence}. Check it before you publish or sell anything made with these figures.`);
   return { ok: true, name, title: title || c.title, licence: c.lic.licence, terms: termsOfData(name), rows: t.rows.length, columns: t.columns };
 }
+const owidFoundRows = (f) => f.found.map((x) => ({ id: x.chart, title: x.title, sub: x.origin ?? x.chart, on: x.chart === f.pick?.chart }));
 function owidForm() {
   const f = S.owidForm ??= { q: "", found: [], pick: null };
   return `<h3>A chart of Our World in Data</h3><div class="addform"><input id="owid-q" type="search" placeholder="words in English, such as child mortality, or the address of a chart" aria-label="Search charts of Our World in Data" value="${esc(f.q)}"><button id="owid-find">Search</button></div>
-    ${f.found.length ? `<ul class="catlist">${f.found.map((x) => `<li><button data-owid="${esc(x.chart)}" aria-pressed="${x.chart === f.pick?.chart}"><b>${esc(x.title)}</b><small>${esc(x.origin ?? x.chart)}</small></button></li>`).join("")}</ul>` : ""}
+    ${foundList(f, owidFoundRows(f), "chart")}
     ${f.pick ? `<h4>${esc(f.pick.title)} <span class="mono small">${esc(f.pick.chart)}</span></h4>
       <div class="addform"><input id="owid-countries" placeholder="countries: Kenya; IND; World (empty = all)" aria-label="Countries, separated by ;" value="${esc(f.countries ?? "")}"><input id="owid-start" placeholder="from year" aria-label="From year" size="8" value="${esc(f.start ?? "")}"><input id="owid-end" placeholder="to year" aria-label="To year" size="8" value="${esc(f.end ?? "")}">
       <input id="owid-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(f.name ?? `owid_${f.pick.chart.split("?")[0].toLowerCase().replace(/[^a-z0-9]+/g, "_")}`)}"><button id="owid-preview">Preview</button><button id="owid-add">Add</button></div>
@@ -7758,15 +7813,12 @@ function owidForm() {
 function wireOwidForm() {
   const f = S.owidForm;
   const keep = () => { for (const k of ["countries", "start", "end", "name"]) f[k] = $(`owid-${k}`).value.trim(); return { chart: f.pick.chart, countries: f.countries, start: f.start, end: f.end }; };
-  $("owid-find").onclick = async () => {
-    f.q = $("owid-q").value.trim();
-    try {
-      wizMsg("Searching Our World in Data…");
-      if (/^https:\/\//i.test(f.q)) { const c = await owidChart(f.q); f.found = [{ chart: chartId(c.ref), title: c.title }]; } else f.found = await owidSearch(f.q);
-      f.pick = null; f.preview = ""; f.licence = ""; wizMsg(`${f.found.length} chart(s) found.`); renderData();
-    } catch (e) { wizMsg(e.message, true); }
-  };
-  document.querySelectorAll("[data-owid]").forEach((b) => (b.onclick = () => { f.pick = f.found.find((x) => x.chart === b.dataset.owid); f.name = undefined; f.preview = ""; f.licence = ""; renderData(); }));
+  $("owid-find").onclick = () => findInForm(f, "owid-find", $("owid-q").value.trim(), "chart", async (q) => {
+    const r = /^https:\/\//i.test(q) ? [await owidChart(q)].map((c) => ({ chart: chartId(c.ref), title: c.title })) : await owidSearch(q);
+    f.pick = null; f.preview = ""; f.licence = "";
+    return r;
+  });
+  wireFound(f, () => owidFoundRows(f), (id) => { f.pick = f.found.find((x) => x.chart === id); f.name = undefined; f.preview = ""; f.licence = ""; renderData(); });
   $("owid-preview")?.addEventListener("click", async () => {
     const ref = keep();
     try {
@@ -7790,7 +7842,8 @@ async function sdmxSearch(provider, words) {
   if (!(idx.items ?? []).some((r) => r[0] === p)) throw new Error(`the dataflows of ${p} are not in the search index; use find_sources_for_question for the institutes that are`);
   const ws = String(words ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const all = idx.items.filter((r) => r[0] === p && ws.every((w) => `${r[1]} ${r[2]}`.toLowerCase().includes(w))).map((r) => ({ flow: r[1], title: r[2] }));
-  if (all.length) return all.slice(0, 25);
+  if (!ws.length) return byTitle(all, (x) => x.title);
+  if (all.length) return all;
   return discover(idx, String(words ?? ""), { providers: [p], perProvider: 15, limit: 15 }).candidates.map((c) => ({ flow: c.id, title: c.title }));
 }
 // The answer as text. none: true gives null when the institute says that nothing has these codes.
@@ -7899,8 +7952,8 @@ async function addSdmxData({ name, provider, flow, key, filter, start, title } =
   return { ok: true, name, licence: entry.licence, terms: termsOfData(name) };
 }
 async function openSdmxTable(provider, flow) {
-  const t = await sdmxTable(provider, flow);
-  S.stForm = { provider, q: flow, found: S.stForm?.provider === provider ? S.stForm.found : [], table: t, sel: {} };
+  const t = await sdmxTable(provider, flow), { found = [], asked, no, shown } = S.stForm?.provider === provider ? S.stForm : {};
+  S.stForm = { provider, q: flow, found, asked, no, shown, table: t, sel: {} };
 }
 // The options of one dimension: those that hold the words typed above the list, and what is chosen.
 function stOptions(f, d) {
@@ -7909,12 +7962,13 @@ function stOptions(f, d) {
 }
 // A name to start with, from a dataflow id such as OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0.
 const flowName = (provider, flow) => { const f = String(flow).split(","); return `${provider}_${(f[1] ?? f[0]).split("@").at(-1)}`.toLowerCase().replace(/[^a-z0-9_]+/g, "_").slice(0, 40); };
+const stRows = (f) => f.found.map((x) => ({ id: x.flow, title: x.title, sub: x.flow, on: x.flow === f.table?.flow }));
 function sdmxTableForm(provider) {
   const p = PROFILES[provider], f = S.stForm?.provider === provider ? S.stForm : (S.stForm = { provider, q: "", found: [], table: null, sel: {} });
   const main = f.table ? p.main?.[f.table.flow] ?? [] : [];
   const dimSel = (d) => { const name = d.name || d.id; return `<div class="small cbsdim"><span title="${esc(d.id)}">${esc(name)} <span class="muted">(${d.codes.length})</span></span>${d.codes.length > 12 ? `<input type="search" data-stfind="${esc(d.id)}" placeholder="find in this list" aria-label="${esc(name)}: find in the list" value="${esc(f.find?.[d.id] ?? "")}">` : ""}<select multiple size="${Math.min(6, Math.max(2, d.codes.length))}" data-stdim="${esc(d.id)}" aria-label="${esc(name)}: codes to keep (none = all)">${stOptions(f, d)}</select></div>`; };
   return `<h3>A table of ${/^(OECD|European|Australian)/.test(p.name) ? "the " : ""}${esc(p.name)}</h3><div class="addform"><input id="st-q" type="search" placeholder="subject, such as ${esc(p.example)}" aria-label="Search dataflows" value="${esc(f.q)}"><button id="st-find">Search</button></div>
-    ${f.found.length ? `<ul class="catlist">${f.found.map((x) => `<li><button data-st="${esc(x.flow)}" aria-pressed="${x.flow === f.table?.flow}"><b>${esc(x.title)}</b><small>${esc(x.flow)}</small></button></li>`).join("")}</ul>` : ""}
+    ${foundList(f, stRows(f))}
     ${f.table ? `<h4>${esc(f.table.title)} <span class="mono small">${esc(f.table.flow)}</span></h4>
       ${main.length ? `<p class="small">Main series: ${main.map(([k, x]) => `<button data-stmain="${esc(k)}">${esc(x)}</button>`).join(" ")}</p>` : ""}
       ${f.table.kept ? `<div class="warnbox">${esc(keptNote(f.table))}</div>` : ""}
@@ -7933,13 +7987,10 @@ function wireSdmxTableForm() {
     f.name = $("st-name").value.trim(); f.start = $("st-start").value.trim();
     return { provider: f.provider, flow: f.table.flow, filter: f.sel };
   };
-  $("st-find").onclick = async () => {
-    f.q = $("st-q").value.trim();
-    try { wizMsg("Searching…"); f.found = await sdmxSearch(f.provider, f.q); f.table = null; wizMsg(`${f.found.length} dataflow(s) found.`); renderData(); } catch (e) { wizMsg(e.message, true); }
-  };
-  document.querySelectorAll("[data-st]").forEach((b) => (b.onclick = async () => {
-    try { wizMsg("Reading the codes of the dataflow; this can take a minute…"); await openSdmxTable(f.provider, b.dataset.st); wizMsg(""); renderData(); } catch (e) { wizMsg(e.message, true); }
-  }));
+  $("st-find").onclick = () => findInForm(f, "st-find", $("st-q").value.trim(), "table", async (q) => { const r = await sdmxSearch(f.provider, q); f.table = null; return r; });
+  wireFound(f, () => stRows(f), async (flow) => {
+    try { wizMsg("Reading the codes of the dataflow; this can take a minute…"); await openSdmxTable(f.provider, flow); wizMsg(""); renderData(); } catch (e) { wizMsg(e.message, true); }
+  });
   // Kept at once: a re-render meanwhile keeps the choices.
   document.querySelectorAll("[data-stdim], #st-start, #st-name").forEach((x) => x.addEventListener("input", keep));
   document.querySelectorAll("[data-stfind]").forEach((x) => (x.oninput = () => {

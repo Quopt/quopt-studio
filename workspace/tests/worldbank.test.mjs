@@ -68,7 +68,7 @@ const idx = JSON.parse(readFileSync(new URL("../../data/source_index.json", impo
 assert.equal(searchIndicators(idx, "population total")[0].indicator, "SP.POP.TOTL");
 assert.equal(searchIndicators(idx, "sp.pop.totl")[0].indicator, "SP.POP.TOTL");
 assert.equal(searchIndicators(idx, "life expectancy birth total")[0].indicator, "SP.DYN.LE00.IN");
-assert.deepEqual(searchIndicators(idx, " "), []);
+{ const all = searchIndicators(idx, " "), n = idx.items.filter((r) => r[0] === "WB").length; assert.equal(all.length, n, "without words every indicator"); assert.ok(all[0].title.localeCompare(all.at(-1).title, "en") < 0); }
 assert.deepEqual(licenceOf(idx, "SP.POP.TOTL"), { licence: "CC BY 4.0", checked: true });
 assert.ok(licenceOf(idx, "MS.MIL.XPND.GD.ZS").restricted, "military expenditure (SIPRI) has its own terms");
 assert.ok(!idx.items.some((r) => r[0] === "WB" && r[1].startsWith("MS.MIL.XPND")), "and is not offered");
