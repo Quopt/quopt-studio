@@ -385,7 +385,7 @@ body.notes #notes{display:block}
 .ds.ranused{box-shadow:inset 3px 0 0 var(--use)}
 .ds.ranused.hl{box-shadow:inset 3px 0 0 var(--use),0 0 0 2px var(--use)}
 .ptabs .demo2{padding:0 6px;font-size:11px;margin-left:2px}
-body.dark{--panel2:#22262d;--soft:#232a38;--chg:#3a3220;--errbg:#3a2225;--hov:#262b33;--okbg:#1e3327;--bg:#3a3f47;--panel:#1b1e23;--line:#3b414a;--line2:#2c3138;--ink:#e3e6ea;--muted:#9aa3ad;--accent-soft:#25324d;--use:#5b8cff}
+body.dark{--err:#ff8a80;--panel2:#22262d;--soft:#232a38;--chg:#3a3220;--errbg:#3a2225;--hov:#262b33;--okbg:#1e3327;--bg:#3a3f47;--panel:#1b1e23;--line:#3b414a;--line2:#2c3138;--ink:#e3e6ea;--muted:#9aa3ad;--accent-soft:#25324d;--use:#5b8cff}
 body.dark .topbar,body.dark .block,body.dark .logbar,body.dark .ds,body.dark .vstep,body.dark .cell,body.dark .ta,body.dark button,body.dark textarea,body.dark input,body.dark select,body.dark #rail,body.dark .page>.ph,body.dark .toolbar{background:var(--panel);color:var(--ink);border-color:var(--line)}
 body.dark .tq{background:var(--accent-soft)}
 body.dark .block,body.dark .logbar{border-color:#4a505a}
@@ -494,6 +494,7 @@ body.dark #toast{background:#e3e6ea;color:#1d232b} body.dark #toast button{color
 .cell .tblwrap{overflow:auto;max-height:260px}
 .cellfull .tblwrap{max-height:420px}
 .cell .errs{color:var(--err);font-size:12px;margin:0;padding-left:16px}
+.cell .errs li{min-height:24px;padding:3px 0}
 .repline{font-size:11px;color:var(--muted);margin-top:4px}
 .rbcell .in .prev{margin:2px 0}
 .gnode .lbl2{font-size:10.5px;color:var(--muted);font-family:var(--mono)}
@@ -1278,7 +1279,7 @@ body.dark .lk{color:var(--acctext)}
 .fgroup>summary::after{content:"▾";color:var(--muted)}
 .fgroup[open]>summary::after{content:"▴"}
 .fgbody{display:flex;flex-direction:column;gap:14px;padding:6px 12px 14px}
-.fhelp{margin-top:3px}.fhelp>summary{cursor:pointer;list-style:none}
+.fhelp{margin-top:3px}.fhelp>summary{cursor:pointer;list-style:none;min-height:24px;align-content:center}
 .fhelp[open]>summary .lk{display:none}
 .goals{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px}
 .goal,.ctype{border:1.5px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);text-align:left;padding:7px 10px;cursor:pointer;display:flex;flex-direction:column;gap:1px;font-size:13px}

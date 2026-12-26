@@ -4214,7 +4214,7 @@ const AGENT_HANDLERS = {
   save_model: () => { saveModel(); return { file: `${S.model.id || "model"}.qs`, text: "The model file was offered as a download." }; },
   export_notebook: async ({ format = "md" } = {}) => {
     const name = `${S.model.id}-notebook.${format}`;
-    if (format === "json") { download(name, JSON.stringify({ cells: S.cells }, null, 2) + "\n"); return { file: name, cells: S.cells.length }; }
+    if (format === "json") { download(name, JSON.stringify({ cells: S.cells.map(namedCell) }, null, 2) + "\n"); return { file: name, cells: S.cells.length }; }
     const { pictures, story } = await exportNotebook(format);
     return { file: name, cells: S.cells.length, ...(story ? { story_blocks: story.length } : {}), ...(pictures ? { charts_and_maps: Object.values(pictures).flat().filter((x) => x.svg).length } : {}) };
   },
@@ -8979,14 +8979,16 @@ function renderOutput() {
   renderSuggest();
   $("nb-dot").classList.add("hidden");
   $("nb-base").onclick = () => { S.model.notebook = { ...(S.model.notebook ?? {}), cells: S.cells.slice(0, 20) }; remember(); log("INFO", "notebook", `${Math.min(20, S.cells.length)} cell(s) stored in the model as base; save the model to keep them in the .qs`); };
-  $("nb-export").onclick = () => download(`${S.model.id}-notebook.json`, JSON.stringify({ cells: S.cells }, null, 2) + "\n");
+  $("nb-export").onclick = () => download(`${S.model.id}-notebook.json`, JSON.stringify({ cells: S.cells.map(namedCell) }, null, 2) + "\n");
   $("nb-md").onclick = () => exportNotebook("md");
   $("nb-html").onclick = () => exportNotebook("html");
   $("nb-clear").onclick = () => { S.cells = []; S.suggest = null; saveNotebook(); renderOutput(); renderNotebooks(); };
 }
+// A cell with the readable names of the columns of its charts, for the JSON export: {column: name}, as read_cell gives them.
+const namedCell = (c) => (c.charts?.length ? { ...c, charts: c.charts.map((ch) => { const names = chartNames(ch); return Object.keys(names).length ? { ...ch, readable: names } : ch; }) } : c);
 // The notebook as a Markdown or an HTML file, with the story of the model first when it has one.
 async function exportNotebook(format) {
-  const meta = { title: storyUI.has() ? S.model.title : `${S.model.title} · notebook`, model: S.model.title, version: S.model.version, at: new Date().toLocaleString(), fill: storyUI.fill };
+  const meta = { title: storyUI.has() ? S.model.title : `${S.model.title} · notebook`, model: S.model.title, version: S.model.version, at: new Date().toLocaleString(), fill: storyUI.fill, names: chartNames };
   const story = await storyUI.forExport();
   if (story) meta.story = story;
   const pictures = format === "html" ? await notebookPictures(S.cells) : null;
@@ -9605,10 +9607,15 @@ async function buildPublication(kind, s) {
   const name = `${String(s.params?.title || S.model.id || "results").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "results"}.html`;
   return { name, html: toPublication(filledTexts(s.params), parts, meta), parts, meta };
 }
+// Which run the figures of a report come from: the last run is always the base run; the scenarios are only compared with it in the notebook.
+function runText(kind) {
+  const l = kind === "model" ? Object.entries(S.model.scenarios ?? {}).map(([n, s]) => s.title || n) : [];
+  return l.length ? `The figures are from the base run, without a scenario. The model also has ${l.length === 1 ? "the scenario" : "the scenarios"} ${l.join(", ")}.` : "";
+}
 function reportMeta(kind) {
   const m = S.model, wf = wfOf(kind), res = S.results[kind];
   const used = new Set(wf.steps.map((x) => x.params?.data).filter(Boolean));
-  return { model: m.title, version: m.version, at: new Date().toLocaleString(), fingerprint: res?.fingerprint ?? res?.report?.fingerprint ?? "",
+  return { model: m.title, version: m.version, at: new Date().toLocaleString(), fingerprint: res?.fingerprint ?? res?.report?.fingerprint ?? "", run: runText(kind),
     sources: Object.entries(m.data ?? {}).filter(([n]) => used.has(n)).map(([n, d]) => ({ name: n, title: d.title, source: d.source ?? d.url ?? (d.embedded ? "embedded in the model" : ""), licence: d.licence, attribution: d.attribution, terms: d.licence || adapterOf(d) ? termsText(termsOf(d)) : "" })),
     steps: wf.steps.filter((x) => !["out.report", "out.publish"].includes(x.module)).map((x) => ({ label: stepLabel(x), title: findDef(S.defs, x.module, x.version)?.title ?? x.module })) };
 }
@@ -9705,7 +9712,13 @@ const GEO = new Map();
 const geoOf = (s) => { const level = s.params?.level ?? "municipality"; return [level, level === "country" ? (s.params?.area ?? "europe") : (s.params?.year ?? "2025")]; };
 const loadGeo = (level, year) => {
   const k = `${level}_${year}`;
-  if (!GEO.has(k)) GEO.set(k, fetch(new URL(`../geo/${k}.json`, import.meta.url)).then((r) => { if (!r.ok) throw new Error(`no boundaries for ${level} ${year}`); return r.json(); }).catch((e) => { GEO.delete(k); throw e; }));
+  const get = () => fetch(new URL(`../geo/${k}.json`, import.meta.url)).then((r) => {
+    if (!r.ok) throw Object.assign(new Error(`no boundaries for ${level} ${year}`), { gone: r.status === 404 });
+    return r.json();
+  });
+  // A connection that drops for a moment: two more tries, after 1 and 3 seconds. A file that does not exist is not asked again.
+  const again = (waits) => (e) => { if (e.gone || !waits.length) throw e; return new Promise((ok) => setTimeout(ok, waits[0])).then(get).catch(again(waits.slice(1))); };
+  if (!GEO.has(k)) GEO.set(k, get().catch(again([1000, 3000])).catch((e) => { GEO.delete(k); throw e; }));
   return GEO.get(k);
 };
 // Nine shades in ws.css (.mc0–.mc8; no inline styles under the CSP); n classes spread over them.
@@ -9808,7 +9821,7 @@ function timeLine(x, x0, x1, P, H, date) {
 function comboChart(key, title, cd, names, type, params = {}, { tools = "" } = {}) {
   const shown = Charts.columnsFor(type, cd.names, names.filter((n) => cd.names.includes(n)));
   const series = shown.map((n) => ({ name: n, title: cd.title(n), ys: cd.col(n) }));
-  const r = Charts.render(type, { xs: cd.xs, series, params, readable: cd.readable, col: (n) => cd.col(n), has: (n) => cd.names.includes(n), at: params.moment ? storyUI.chosen(params.moment) : null, mark: MARK });
+  const r = Charts.render(type, { x: cd.x, xs: cd.xs, series, params, readable: cd.readable, col: (n) => cd.col(n), has: (n) => cd.names.includes(n), at: params.moment ? storyUI.chosen(params.moment) : null, mark: MARK });
   if (r.moment) title = `${title}, ${r.moment}`;
   const head = `<div class="mt"><span>${esc(title)}</span>${tools}${r.svg ? ZOOM(key, title) : ""}</div>`;
   if (!r.svg) return `<div class="secchart wide" data-ckey="${esc(key)}">${head}<div class="small muted">${esc(r.text)}</div></div>`;

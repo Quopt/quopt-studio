@@ -64,7 +64,12 @@ export function toMarkdown(cells, meta = {}) {
   const out = [`# ${meta.title || "Quopt Studio notebook"}`, ""];
   if (meta.model) out.push(`Model: ${meta.model}${meta.version ? ` (version ${meta.version})` : ""}. Exported ${meta.at ?? new Date().toISOString().slice(0, 16).replace("T", " ")}.`, "");
   const fill = meta.fill ?? ((t) => t); // the figures of a text, filled in by the page (story.js)
-  const chartMd = (ch) => { const step = Math.max(1, Math.ceil(ch.rows.length / 20)); return mdTable([ch.x, ...ch.cols], ch.rows.filter((_, i) => i % step === 0), null); };
+  // The columns of a chart with their readable names, as the page shows them; under the table the names of the columns themselves.
+  const namesOf = (ch) => { const l = new Map((ch.labels ?? []).filter((x) => x[1]).map((x) => [x[0], x[1]])), own = meta.names?.(ch) ?? {}; return (c) => l.get(c) ?? own[c] ?? c; };
+  const chartMd = (ch) => {
+    const step = Math.max(1, Math.ceil(ch.rows.length / 20)), nm = namesOf(ch), cols = [ch.x, ...ch.cols], other = cols.filter((c) => nm(c) !== c && !nm(c).includes(`(${c})`));
+    return mdTable(cols.map(nm), ch.rows.filter((_, i) => i % step === 0), null) + (other.length ? `\n\nOriginal names: ${other.map((c) => `${nm(c)} is ${c}`).join("; ")}.` : "");
+  };
   for (const b of meta.story ?? []) { // the story of the model comes first
     if (b.md !== undefined) { out.push(b.md, ""); continue; }
     const c = b.cell ?? {};
@@ -88,9 +93,8 @@ export function toMarkdown(cells, meta = {}) {
     for (const s of c.answer?.steps ?? []) out.push(`*Step: ${stepToolName(s)} ${s.variable ?? ""}*`, "", "```", ...(s.lines ?? []), "```", "");
     if (c.errors) { out.push(...c.errors.map((e) => `- ❌ ${e}`), ""); continue; }
     for (const ch of c.charts ?? []) {
-      out.push(`*Chart${ch.title ? `: ${ch.title}` : ""}* (${ch.cols.join(", ")} against ${ch.x}; every ${Math.max(1, Math.ceil(ch.rows.length / 20))}th point)`, "");
-      const step = Math.max(1, Math.ceil(ch.rows.length / 20));
-      out.push(mdTable([ch.x, ...ch.cols], ch.rows.filter((_, i) => i % step === 0), null), "");
+      out.push(`*Chart${ch.title ? `: ${ch.title}` : ""}* (${ch.cols.map(namesOf(ch)).join(", ")} against ${namesOf(ch)(ch.x)}; every ${Math.max(1, Math.ceil(ch.rows.length / 20))}th point)`, "");
+      out.push(chartMd(ch), "");
     }
     if (c.scenarios?.length) { const t = scenarioTable(c); out.push(`*Scenarios compared with the base* (${c.scenarios.map((x) => `${x.title}: ${(x.variants ?? []).join(", ")}`).join("; ")})`, "", mdTable(t.columns, t.rows, t.num_rows), ""); }
     for (const [k, t] of Object.entries(c.tables ?? {})) out.push(`*${k}* · ${t.num_rows} rows`, "", mdTable(t.columns, t.rows, t.num_rows), "");
@@ -210,7 +214,7 @@ export function reportSections(spec = {}, meta = {}) {
     S.push({ id: "data", title: "Data", list: (meta.sources ?? []).map((d) => `${d.title || d.name}${d.source ? ` (${d.source})` : ""}${d.licence ? `. Licence: ${d.licence}` : ""}${d.attribution ? `. ${d.attribution}` : ""}${d.terms ? `. Terms: ${d.terms}` : ""}`) });
     S.push({ id: "method", title: "Method", list: (meta.steps ?? []).map((s) => `${s.label}: ${s.title}`) });
   }
-  S.push({ id: "results", title: "Results" });
+  S.push({ id: "results", title: "Results", text: meta.run || "" }); // which run the figures are from
   if (spec.conclusions) S.push({ id: "conclusions", title: "Conclusions", text: spec.conclusions });
   if (research && spec.caveats) S.push({ id: "caveats", title: "Caveats", text: spec.caveats });
   if (research) S.push({ id: "reproduce", title: "How to reproduce", text: `Made with Quopt Studio from the model ${meta.model ?? ""}${meta.version ? ` (version ${meta.version})` : ""} on ${meta.at ?? ""}.${meta.fingerprint ? ` Result fingerprint ${String(meta.fingerprint).slice(0, 24)}.` : ""} Open the model file and run the pipeline to get the same numbers.` });
@@ -224,7 +228,7 @@ export function toReport(spec = {}, parts = [], meta = {}) {
   const body = reportSections(spec, meta).map((s) => {
     if (s.id === "results") {
       const items = parts.map((p, i) => `<figure>${p.caption ? `<figcaption><b>${i + 1}.</b> ${esc(p.caption)}</figcaption>` : ""}${p.text ? `<p class="m">${esc(p.text)}</p>` : ""}${p.legend ?? ""}${p.svg ?? ""}${p.table ? htmlTable(p.table.columns, p.table.rows, p.table.num_rows) : ""}${p.error ? `<p class="e">${esc(p.error)}</p>` : ""}</figure>`).join("");
-      return `<section><h2 class="s">${esc(s.title)}</h2>${items || "<p class=\"m\">No results chosen.</p>"}</section>`;
+      return `<section><h2 class="s">${esc(s.title)}</h2>${s.text ? paras(s.text) : ""}${items || "<p class=\"m\">No results chosen.</p>"}</section>`;
     }
     return `<section><h2 class="s">${esc(s.title)}</h2>${s.text ? paras(s.text) : ""}${s.list ? (s.list.length ? `<ul>${s.list.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "<p class=\"m\">None.</p>") : ""}</section>`;
   }).join("\n");
@@ -249,6 +253,7 @@ export function toReportMarkdown(spec = {}, parts = [], meta = {}) {
   for (const s of reportSections(spec, meta)) {
     out.push(`## ${s.title}`, "");
     if (s.id === "results") {
+      if (s.text) out.push(s.text, "");
       parts.forEach((p, i) => {
         out.push(`**${i + 1}. ${p.caption ?? ""}**`, "");
         if (p.text) out.push(p.text, "");

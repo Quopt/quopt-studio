@@ -248,13 +248,13 @@ function band(o) {
   }).join("; ") + ".";
   return { svg: svgOf(f, `${A.svg}${X.svg}${body}`), text, legend: legendOf(series.flatMap((s, k) => [[`ks${kc(s.name, k)}`, s.title, "line"], ...bands[k].map(([a, b], j) => [`kf${kc(s.name, k)} b${j}`, `${nm(a)} – ${nm(b)}`])])) };
 }
-function bubble({ xs, series, col, params, nm }) {
+function bubble({ xs, series, col, params, nm, xName }) {
   const s = series[0], sz = col(params.size), f = frame(), X = xLinear(f, xs), A = yAxis(f, range(s.ys, START === "zero"));
   const max = Math.max(1e-12, ...sz.filter(ok).map(Math.abs));
   const pts = xs.map((xv, i) => [xv, s.ys[i], sz[i]]).filter((p) => ok(p[0]) && ok(p[1]) && ok(p[2])).sort((a, b) => Math.abs(b[2]) - Math.abs(a[2]));
-  const body = pts.map(([xv, yv, z]) => `<circle class="bub kf${kc(s.name, 0)}" cx="${f1(X.x(xv))}" cy="${f1(A.y(yv))}" r="${f1(Math.max(2, 16 * Math.sqrt(Math.abs(z) / max)))}"><title>${esc(`x ${lab(xv)}, ${s.title} ${num(yv)}, ${nm(params.size)} ${num(z)}`)}</title></circle>`).join("");
+  const body = pts.map(([xv, yv, z]) => `<circle class="bub kf${kc(s.name, 0)}" cx="${f1(X.x(xv))}" cy="${f1(A.y(yv))}" r="${f1(Math.max(2, 16 * Math.sqrt(Math.abs(z) / max)))}"><title>${esc(`${xName} ${lab(xv)}, ${s.title} ${num(yv)}, ${nm(params.size)} ${num(z)}`)}</title></circle>`).join("");
   const big = pts[0];
-  const text = `${pts.length} bubbles of ${s.title} against x, sized by ${nm(params.size)}${big ? `; the largest, ${num(big[2])}, at x ${lab(big[0])} (${s.title} ${num(big[1])})` : ""}.`;
+  const text = `${pts.length} bubbles of ${s.title} against ${xName}, sized by ${nm(params.size)}${big ? `; the largest, ${num(big[2])}, at ${xName} ${lab(big[0])} (${s.title} ${num(big[1])})` : ""}.`;
   return { svg: svgOf(f, `${A.svg}${X.svg}${body}`), text, legend: legendOf([[`kf${kc(s.name, 0)}`, `${s.title}, size: ${nm(params.size)}`, "dot"]]) };
 }
 // ------------------------------------------------------------ bars
@@ -462,6 +462,7 @@ export function render(type, o) {
 }
 function draw(type, o) {
   const p = { ...o, params: o.params ?? {}, has: o.has ?? (() => false), col: o.col ?? (() => []), nm: (n) => o.readable?.[n] ?? n };
+  p.xName = o.x ? p.nm(o.x) : "x"; // the name of the column on the x axis
   const none = (text) => ({ svg: "", text, legend: "" });
   if (!p.series.length && type !== "floating_bar") return none("No columns to show.");
   switch (type) {

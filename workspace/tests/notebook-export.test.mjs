@@ -36,7 +36,9 @@ assert.ok(md.includes("A\\|B"), "pipes in cells are escaped");
 assert.ok(md.includes("> ✦ Gemiddeld inkomen per provincie"));
 assert.ok(md.includes("⚠ Not in the result or the pipeline: 99."));
 assert.ok(md.includes("❌ step 'x': boom"));
-assert.ok(md.includes("*Chart: Main variables* (pop, le against time"));
+assert.ok(md.includes("*Chart: Main variables* (Population, le against time"));
+assert.ok(md.includes("| time | Population | le |") && md.includes("Original names: Population is pop."), "readable names over the columns of a chart, the own names under it");
+assert.ok(toMarkdown(cells, { ...meta, names: () => ({ time: "Year", le: "Life expectancy", pop: "People" }) }).includes("| Year | Population | Life expectancy |"), "the names of the model after the labels of the step");
 assert.ok(md.includes("*After Sector* · 10 rows"));
 
 const html = toHTML(cells, meta);
@@ -113,5 +115,9 @@ console.log("notebook export tests passed");
   const withLegend = [{ caption: "Lines", text: "Two lines.", legend: '<div class="chlegend"><span class="lg">a</span></div>', svg: "<svg></svg>" }];
   const { toPublication } = await import("../notebook-export.js");
   for (const f of [toReport, toPublication]) assert.match(f(spec, withLegend, meta), /<div class="chlegend"><span class="lg">a<\/span><\/div><svg>/);
+  // which run the figures are from (owner, 2026-12-26)
+  const ran = { ...meta, run: "The figures are from the base run, without a scenario." };
+  assert.match(toReport(spec, parts, ran), /Results<\/h2><p>The figures are from the base run/);
+  assert.match(toReportMarkdown(spec, parts, ran), /## Results\n\nThe figures are from the base run[^\n]*\n\n\*\*1\./);
   console.log("report ok");
 }
