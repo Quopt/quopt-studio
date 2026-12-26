@@ -114,6 +114,16 @@ for (const [q, ids] of [["Delete the step Same", []], ["Delete the step foo", []
   assert.deepEqual([r?.sure, r?.steps.map((s) => s.id)], [false, ids], `${q}: the app does not delete by itself`);
   assert.match(r.text, /call remove_step.*sex \(Body mass by sex\)/, q);
 }
+// What comes after the names is only told, so the app still deletes (XS did not, 2026-12-26).
+for (const q of ["Delete the step sex and tell me what is left", "Delete the step sex and then tell me which steps remain.", "Remove the sex step. What is left?", "Delete the steps flip and sex, and list the remaining steps", "Verwijder de stap sex en vertel me wat er over is", "Verwijder de stap sex en noem de overige stappen", "Verwijder stap sex. Wat blijft er over?"]) {
+  const r = removal(q, flows);
+  assert.deepEqual([r?.sure, r?.left, r?.then, r?.steps.at(-1).id], [true, true, "", "sex"], q);
+}
+{
+  const r = removal("Delete the step sex and show me the chart of flip", flows);
+  assert.deepEqual([r.sure, r.left, r.then], [true, false, "show me the chart of flip"]);
+  for (const q of ["Delete the step sex and tell", "Delete the step sex and make a step that is left"]) assert.equal(removal(q, flows).sure, false, q);
+}
 for (const q of ["Delete the sex column of the step flip", "Delete the column sex from the step flip", "Remove duplicates", "Delete cell 3", "Delete the answer about the step sex", "Delete the step sex results from the notebook", "Which step is slowest?", "Drop the rows without a sex"]) assert.equal(removal(q, flows), null, q);
 {
   const q = "Delete the step sex", r = removal(q, flows);

@@ -134,6 +134,9 @@ export function nameHints(q, model) {
 // what the tool loop is told; else null. sure: the whole text says only that, so the app deletes them itself,
 // without a language model. Size S deleted cell 6 of the notebook for "Delete the step sex" and said that the
 // step was gone (owner, 2026-12-25). at: the pipeline on screen, where a name is looked up first.
+// "…and tell me what is left" (XS did not carry that out, 2026-12-26): what comes after the names is said, not
+// done, so the app still deletes. left: it asks which steps remain; then: another question, to ask after it.
+const AFTER_DELETE = "^\\s*[.;,]?\\s*(?:{and_also}\\s+)?(?:{then_word}\\s+)?";
 export function removal(q, model, at = "model") {
   const text = String(q ?? "").trim().replace(/[\s.!?]+$/, "");
   const lead = rx("^(?:{change_lead}\\s+)*{remove_verb}\\s+(?:{article}\\s+)?").exec(text);
@@ -145,7 +148,7 @@ export function removal(q, model, at = "model") {
     const names = (wf?.steps ?? []).flatMap((s) => [...new Set([s.title, stepLabel(s), s.id].filter(Boolean))].map((n) => ({ s, n }))).sort((a, b) => b.n.length - a.n.length);
     // The names one after another, from the start of what is to go: "sex", "flip and sex", "sex step".
     const ids = new Set();
-    let left = word ? rest.slice(word[0].length) : rest, clear = true, ended = false;
+    let left = word ? rest.slice(word[0].length) : rest, clear = true, ended = false, tail = "";
     for (;;) {
       const hits = names.filter(({ n }) => new RegExp(`^${quote}${plainText(n)}(?![\\p{L}\\d_-])`, "iu").test(left)), longest = hits.filter((h) => h.n.length === hits[0].n.length);
       if (!hits.length) break;
@@ -156,16 +159,21 @@ export function removal(q, model, at = "model") {
       if (after) left = left.slice(after[0].length);
       ids.add(longest[0].s);
       if (!left.trim()) { ended = true; break; }
+      tail = left;
       const next = rx("^\\s*(?:,\\s*(?:{and_also}\\s+)?|\\s{and_also}\\s+)(?:{article}\\s+)?(?:{step_word}\\s+)?").exec(left);
       if (!next) break;
       left = left.slice(next[0].length);
     }
-    if (ids.size || !clear) { found = { pipeline, steps: [...ids], sure: clear && ended }; break; }
+    if (ids.size || !clear) { 
+      const more = !ended && clear ? { left: rx(`${AFTER_DELETE}(?:{tell_word}\\s+)?{what_left}$`).test(tail), then: rx(`${AFTER_DELETE}(?={tell_word}\\s+\\S)`).exec(tail) } : {};
+      found = { pipeline, steps: [...ids], sure: clear && (ended || !!more.left || !!more.then), left: !!more.left, then: !more.left && more.then ? tail.slice(more.then[0].length) : "" };
+      break;
+    }
   }
   if (!found?.sure && (rx("\\b{any_cell}\\b").test(rest) || (!found && !word))) return null; // "the results of the step sex in the notebook"
   const { pipeline = at, steps = [], sure = false } = found ?? {}, all = flows.find(([k]) => k === pipeline)?.[1]?.steps ?? [];
   return {
-    pipeline, sure, steps: steps.map((s) => ({ id: s.id, label: stepLabel(s) })), tools: ["remove_step"],
+    pipeline, sure, left: !!found?.left, then: found?.then ?? "", steps: steps.map((s) => ({ id: s.id, label: stepLabel(s) })), tools: ["remove_step"],
     text: `This asks to delete a step of the pipeline, not a cell of the notebook: call remove_step${pipeline === "analysis" ? ` with pipeline "analysis"` : ""}${steps.length ? ` for ${steps.map((s) => `step ${JSON.stringify(s.id)}`).join(" and for ")}` : ""}. The steps, as id (name): ${all.slice(0, 40).map((s) => `${s.id} (${stepLabel(s)})`).join(", ")}.`,
   };
 }

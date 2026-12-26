@@ -2895,11 +2895,13 @@ async function ask(q, obj = null) {
       let r = null;
       await withUndo("remove_step", () => { for (const s of doomed.steps) r = HANDLERS.remove_step({ step: s.id, pipeline: doomed.pipeline }); });
       c.text = fixedAnswer("steps_deleted", q).replace("{steps}", doomed.steps.map((s) => `“${s.label}”`).join(", "));
+      if (doomed.left) { const l = wfOf(doomed.pipeline).steps.map((s) => `“${stepLabel(s)}”`).join(", "); c.text += ` ${l ? fixedAnswer("steps_left", q).replace("{steps}", l) : fixedAnswer("no_steps_left", q)}`; }
       c.notes = r?.problems ?? [];
     }
     log("INFO", "assistant", `question: ${q} (done by the app)`);
     announce(`Answer ready: ${c.text}`);
     saveNotebook(); renderNotebooks(); showCell(c.n);
+    if (doomed.then && !S.readOnly) await ask(doomed.then); // "… and show me the chart": the rest is a question of its own
     return;
   }
   S.asking = true;
