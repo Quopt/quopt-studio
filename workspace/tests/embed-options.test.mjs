@@ -20,6 +20,8 @@ assert.deepEqual([...closedPages({ hide: ["pipeline", "notebook"], run: "off" })
 assert.ok(isBlocked("bad.example.org", ["bad.example.org"]) && isBlocked("WWW.Bad.example.org.", ["bad.example.org"]) && isBlocked("a.b.example", ["*.b.example"]));
 assert.ok(!isBlocked("notbad.example.org", ["bad.example.org"]) && !isBlocked("example.org", ["bad.example.org"]) && !isBlocked("x.example", ["", null]) && !isBlocked("x.example", undefined));
 
+assert.deepEqual(["full", "both", "x"].map((view) => readOptions({ view }).options.view), ["full", "both", "reader"]);
+
 const S = "https://studio.example/app/q-studio.js";
 assert.equal(embedCode({ qs: "m/a.qs" }, S), `<q-studio qs="m/a.qs"></q-studio>\n<script async src="${S}"></script>`, "only what differs is written");
 assert.equal(embedCode({ qs: 'a"b.qs', hide: ["log"], run: "off", height: 500, topbar: undefined }, S).split("\n")[0], '<q-studio qs="a&quot;b.qs" run="off" icon-log="off" height="500"></q-studio>');

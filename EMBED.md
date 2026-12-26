@@ -35,7 +35,8 @@ Everything is on unless you say otherwise.
 | `qs` | address of a `.qs` file | The model. Required. An address without a domain is on your own website. |
 | `start` | `default`, `home`, `model`, `all`, `data`, `scenarios`, `pipeline`, `notebook`, `log`, `run` | The page it opens with. `default` is what the model itself says: its notebook, or else Home. |
 | `sidebar` | `on`, `off` | The bar with icons at the left. With `off` a visitor can still follow a link to another page. |
-| `topbar` | `on`, `off` | The bar at the top. With `off` a narrow strip with the button *Run model* stays, unless `run` is `off` or `auto`. |
+| `topbar` | `on`, `off` | The bar at the top. With `off` a narrow strip stays when the visitor may use *Run model* or *Full view*. |
+| `view` | `reader`, `full`, `both` | For a model with a story in its notebook. `reader`: the story as a reader sees it, without what the maker chose to leave out. `full`: everything, with the buttons to change the story. `both`: it opens as `reader`, and the visitor has a button *Full view*. |
 | `run` | `on`, `off`, `auto` | `on`: the visitor may run the model, which also reads fresh data from its sources. `off`: nothing is calculated. `auto`: it runs when it opens. |
 | `theme` | `auto`, `light`, `dark` | `auto` follows the visitor's computer. |
 | `height` | 200 to 5000 | The height in pixels; 700 when you leave it out. |

@@ -27,19 +27,23 @@ export function createStoryUI(host) {
   // ------------------------------------------------------------ the reader view
   // The reader view is presentation, not protection: everyone can switch to the full view.
   const special = () => !!S.model && (St.hasStory(S.model) || St.viewOf(S.model).hide.length > 0);
-  const reader = () => { if (!special()) return false; try { return localStorage.getItem(fullKey()) !== "1"; } catch { return true; } };
+  // On another website its owner chooses the view (ADR-0043); "both" gives the visitor the button.
+  const fixed = () => (host.embed.on && host.embed.options.view !== "both" ? host.embed.options.view : null);
+  const reader = () => { if (!special()) return false; if (fixed()) return fixed() === "reader"; try { return localStorage.getItem(fullKey()) !== "1"; } catch { return true; } };
   function applyView() {
     const on = reader(), hide = S.model ? St.viewOf(S.model).hide : [];
     document.body.classList.toggle("reader", on);
     const gone = host.embed.on ? ["assistant", ...(host.embed.options.run === "off" ? ["run"] : [])] : []; // on another website
     for (const h of St.HIDEABLE) document.body.classList.toggle(`hide-${h}`, (on && hide.includes(h)) || gone.includes(h));
     const b = $("btn-view");
-    b.hidden = !special() || host.embed.on;
+    b.hidden = !special() || !!fixed();
+    document.body.classList.toggle("view-both", host.embed.on && !b.hidden);
     b.textContent = on ? "Full view" : "Reader view";
     b.title = on ? "Show everything, also to change the model" : "Show the model as a reader sees it";
   }
   function showView(view) {
     if (!["reader", "full"].includes(view)) throw new Error("view is reader or full");
+    if (fixed()) return { view: reader() ? "reader" : "full", text: "The website chose this view." };
     if (!special()) return { view: "full", text: "This model has no reader view: it has no story and hides nothing." };
     try { if (view === "full") localStorage.setItem(fullKey(), "1"); else localStorage.removeItem(fullKey()); } catch { /* private mode */ }
     applyView();

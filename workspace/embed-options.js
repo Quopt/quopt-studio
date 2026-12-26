@@ -19,8 +19,8 @@
 // The icons of the side bar by the name a site owner writes, and the page each opens (MODES in ws.js).
 export const PAGES = { home: "home", model: "model", all: "overview", data: "data", scenarios: "scenarios", pipeline: "pipeline", notebook: "output", log: "log", run: "run" };
 export const ICONS = Object.keys(PAGES);
-const CHOICES = { start: ["default", ...ICONS], sidebar: ["on", "off"], topbar: ["on", "off"], run: ["on", "off", "auto"], theme: ["auto", "light", "dark"] };
-export const DEFAULTS = { start: "default", sidebar: "on", topbar: "on", run: "on", theme: "auto" };
+const CHOICES = { start: ["default", ...ICONS], sidebar: ["on", "off"], topbar: ["on", "off"], view: ["reader", "full", "both"], run: ["on", "off", "auto"], theme: ["auto", "light", "dark"] };
+export const DEFAULTS = { start: "default", sidebar: "on", topbar: "on", view: "reader", run: "on", theme: "auto" };
 export const DEFAULT_HEIGHT = 700;
 // Attributes that q-studio.js itself reads, and those any HTML element may have.
 const ELSEWHERE = /^(qs|height|title|id|class|style|hidden|lang|dir|slot|part|role|tabindex|data-.*|aria-.*)$/;
