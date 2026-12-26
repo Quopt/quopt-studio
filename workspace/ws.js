@@ -726,6 +726,7 @@ async function checkSources() {
   for (const [name, d] of Object.entries(data)) {
     if (d.embedded) { sourceState[name] = "embedded"; continue; }
     if (/^https:/.test(d.source)) { sourceState[name] = "url"; continue; }
+    if (isUpload(d.source)) { sourceState[name] = S.cache?.entry(d.source) ? "ok" : "missing"; continue; } // only in this browser: its name is never asked of the server (ADR-0044)
     try {
       const r = await fetch(new URL(runnable({ steps: [{ id: "x", params: { data: name } }] }, S.model, S.baseDir).steps[0].params.path, WORKSPACE), { method: "HEAD", cache: "no-cache" });
       sourceState[name] = r.ok ? "ok" : "missing";
