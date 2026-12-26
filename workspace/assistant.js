@@ -17,7 +17,7 @@
 // only writes a short JSON form; the modules compute every number, and a number
 // in an explanation that is not in the result is not shown (number-check.js, ADR-0012).
 //
-// Size (XS..L) belongs to this computer, not to the model (owner, 2026-12-20).
+// Size (XS..M) belongs to this computer, not to the model (owner, 2026-12-20).
 // The model loads on the first question that needs it, not
 // when the page opens; "summary" and "first N rows" never need it.
 //
@@ -26,7 +26,7 @@
 
 import { llmConfig } from "../config.js";
 import { checkWebGPU, LanguageModel, reloaded } from "../llm/llm-client.js";
-import { GpuBudget, memoryCheck } from "../llm/gpu-budget.js";
+import { GpuBudget } from "../llm/gpu-budget.js";
 import { gpuMemoryError } from "../llm/size-gate.js";
 import { GpuTry } from "../llm/gpu-try.js";
 import { pruneWeights, firstLoad } from "../llm/weights-cache.js";
@@ -38,10 +38,10 @@ import { runAgent } from "./agent.js";
 import { LOOKUPS } from "./tool-meta.js";
 import { knownFacts, onlyKnown, onlyLinks, urlsIn, madeUp } from "./number-check.js";
 
-export const TIER = { XS: 1, S: 2, M: 3, L: 4 };
+export const TIER = { XS: 1, S: 2, M: 3 };
 // Typical seconds to prepare a size for a dataset (compile the answer format,
 // answer one test question) on a fast GPU: drives the progress bar.
-export const PREP_SECONDS = { 1: 6, 2: 15, 3: 15, 4: 20 };
+export const PREP_SECONDS = { 1: 6, 2: 15, 3: 20 };
 
 // The language model for a size (config.js tier).
 export function modelForSize(size) {
@@ -512,8 +512,6 @@ export class Assistant {
     const pick = modelForSize(size);
     const m = pick.model;
     if (this.llm.loaded && this.llm.modelId === m.id && !this.llm.broken) return pick;
-    const mem = memoryCheck(m);
-    if (!mem.ok) this.log("WARN", mem.reason); // a person may try any size (owner, 2026-12-22)
     if (this.llm.loaded || this.llm.broken) {
       await this.llm.unload();
       await this.budget.release();

@@ -16,7 +16,7 @@
 Kind `combine` with one input: the table is read whole (at most 1,000,000
 rows).
 
-Rows are grouped by the `rows` columns; every value of the `key` column
+Rows are grouped by the `rows` columns (none: one row over the whole table); every value of the `key` column
 becomes a column holding the `values` of that group and key, combined by
 `fn` when a group has the key more than once (sum by default; count counts
 rows). A combination that does not occur is missing. New columns are
@@ -157,10 +157,10 @@ def combine(params, ctx, inputs=None):
         if subtotals and prev is not None and g[0] != prev:
             lines.append(("sub", prev))
         lines.append(("row", g))
-        prev = g[0]
+        prev = g[0] if g else None
     if subtotals and prev is not None:
         lines.append(("sub", prev))
-    if col_totals:
+    if col_totals and (rows or not lines):  # without row columns the one row is the total already
         lines.append(("total", None))
     everything = np.arange(T.num_rows)
     out_rows, idx_of = [], []

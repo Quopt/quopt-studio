@@ -40,7 +40,7 @@ export function createProposeUI(host) {
   async function make(kind, id, words, { given = null, ai = false } = {}) {
     const { s, def } = need(kind, id), x = at(kind, id), mine = ++turn;
     x.words = words; x.open = null; x.say = "";
-    if (isCode(def)) { x.say = "This step holds Python code, which this field does not write. Ask the assistant for a step with Python code (size L can write it), or type the code below. Code runs only after you have approved it."; return null; }
+    if (isCode(def)) { x.say = "This step holds Python code, which this field does not write. Ask the assistant for a step with Python code (size M can write it), or type the code below. Code runs only after you have approved it."; return null; }
     const { ctx, why, names } = await context(kind, s, words), rules = proposeSettings(def, ctx);
     let p = { ...rules, dropped: [], by: "rules" };
     if (given && Object.keys(given).length) { const r = clean(def, given, ctx); p = { params: r.params, dropped: r.dropped, guessed: [], left: [], note: "", by: "assistant" }; }

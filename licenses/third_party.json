@@ -230,7 +230,7 @@
    "license": "Apache-2.0",
    "source": "https://github.com/google-ai-edge/LiteRT-LM (npm package @litert-lm/core)",
    "license_file": "licenses/Apache-2.0.txt",
-   "notes": "Runs size L. fetch_vendor.py changes the import of @litertjs/utils in two files into a path. Google ships no complete list of the parts inside its WebAssembly file: the parts below were recognised from that file and the public source (2026-12-24) and may not be complete. Their texts: licenses/litert-lm-parts.txt. Unicode-3.0, Ooura's terms, MIT-0 and Zlib are allowed for these parts only (owner, 2026-12-24, ADR-0025 addendum).",
+   "notes": "Runs every size of the assistant. fetch_vendor.py changes the import of @litertjs/utils in two files into a path. Google ships no complete list of the parts inside its WebAssembly file: the parts below were recognised from that file and the public source (2026-12-24) and may not be complete. Their texts: licenses/litert-lm-parts.txt. Unicode-3.0, Ooura's terms, MIT-0 and Zlib are allowed for these parts only (owner, 2026-12-24, ADR-0025 addendum).",
    "parts": {
     "LiteRT (with ML Drift)": "Apache-2.0",
     "TensorFlow Lite": "Apache-2.0",

@@ -36,6 +36,8 @@ def combine(params, ctx, inputs=None):
         ok = idx[~np.isnan(x[idx])]
         key = -x[ok] if big else x[ok]
         o = ok[np.argsort(key, kind="stable")]
+        if not len(o):  # a group without a value has no rows to keep
+            continue
         cut = o[:n]
         if params.get("ties", "first") == "keep_all" and len(o) > n:
             last = x[o[n - 1]]

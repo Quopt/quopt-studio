@@ -14,8 +14,7 @@
 """Copy everything the app loads from the internet into vendor/, once.
 
     python app/tools/fetch_vendor.py              # XS and S, Gemma 4 E2B and E4B (~6 GB)
-    python app/tools/fetch_vendor.py --with-8b    # also M, Qwen3 8B (~4.6 GB more)
-    python app/tools/fetch_vendor.py --with-l     # also L, Gemma 4 12B (~6.4 GB more)
+    python app/tools/fetch_vendor.py --with-m     # also M, Gemma 4 12B (~6.4 GB more)
     python app/tools/fetch_vendor.py --comparison # also the Qwen3.5 2B/4B candidates
     python app/tools/fetch_vendor.py --check      # only report what is missing
 
@@ -69,12 +68,10 @@ VENDOR = ROOT / "vendor"
 PYODIDE_VERSION = "314.0.8"
 PYODIDE_PACKAGES = ["numpy", "duckdb", "scipy", "statsmodels", "scikit-learn"]  # app/compute/pyodide-worker.js, PACKAGES and LAZY_PACKAGES; scipy and statsmodels for the Phase 1 statistics steps (A17), with their dependencies; scikit-learn for the Phase 2 machine-learning steps (A19)
 WEBLLM_VERSION = "0.2.89"
-# XS and S were Qwen3 1.7B and 4B until 2026-12-24 (owner); the other sizes are in LITERT_MODELS.
-TIERS = {
-    3: ["Qwen3-8B-q4f16_1-MLC"],
-}
+# No size runs on WebLLM since 2026-12-26 (owner: Qwen3 8B, then size M, is gone); the sizes are in
+# LITERT_MODELS. XS and S were Qwen3 1.7B and 4B until 2026-12-24.
 # LiteRT-LM and the models that run on it (config.js: LITERT_VERSION and the field litert), by tier
-# (owner, 2026-12-24: XS, S and L are Gemma 4; L was Qwen3.5 9B). Another model is one entry more.
+# (owner, 2026-12-24: XS, S and M, then called L, are Gemma 4; that L was Qwen3.5 9B). Another model is one entry more.
 LITERT_VERSION = "0.21.0"
 LITERT_PACKAGES = {  # npm package -> (version, SHA-256 of its tarball)
     "@litert-lm/core": (LITERT_VERSION, "0557df93cc1077d017378d238021fe181ec8473ce02713851518c20d00bcebd1"),
@@ -90,7 +87,7 @@ LITERT_MODELS = {
     2: [{"id": "gemma-4-E4B-it-litert-lm", "repo": "litert-community/gemma-4-E4B-it-litert-lm",
          "revision": "b36a48015f01c40eb6f973fc4dd3b7e67d1f734e", "file": "gemma-4-E4B-it-gpu.litertlm",
          "size": 3357796980, "sha256": "06ae3ca30bb4d7f98b4a34444cf67d31ce822d71af91de7ad5b3f808d4508e2a"}],
-    4: [{"id": "gemma-4-12B-it-litert-lm", "repo": "litert-community/gemma-4-12B-it-litert-lm",
+    3: [{"id": "gemma-4-12B-it-litert-lm", "repo": "litert-community/gemma-4-12B-it-litert-lm",
          "revision": "605165c0f60f56592983fdf2a4a46af608ff37a0", "file": "gemma-4-12B-it-gpu.litertlm",
          "size": 6410108448, "sha256": "c5906aebced63602be5e2681b7df34a44eee222c9143fd7d296a6aa75967cf7d"}],
 }
@@ -187,7 +184,7 @@ def fetch_pyodide(check):
 
 
 # A change to WebLLM 0.2.89 (Apache-2.0, a modified file: see THIRD_PARTY_NOTICES.md).
-# Qwen3.5 (size L) breaks on a prompt of about 1000 tokens or more with its compiled
+# Qwen3.5 (then size L) breaks on a prompt of about 1000 tokens or more with its compiled
 # prefill chunk of 1024 ("Object has already been disposed", then invalid shaders) and
 # also with chunks of 512; with chunks of 256 prompts of 3800 tokens work (measured on
 # an RTX 4060, 2026-12-20). Qwen3 4B and 8B lose the GPU the same way on a prompt of about
@@ -549,9 +546,10 @@ def fetch_own(model_id, check, verify=False, sums=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--with-8b", action="store_true", help="also size M, Qwen3 8B (about 4.6 GB)")
-    ap.add_argument("--with-l", action="store_true", help="also size L, Gemma 4 12B (about 6.4 GB)")
-    ap.add_argument("--f32", action="store_true", help="does nothing any more: every size but M runs on a GPU without 16-bit floats")
+    # --with-l: the same model had size L until 2026-12-26; installations pass it (quopt-studio-deploy).
+    ap.add_argument("--with-m", "--with-l", dest="with_m", action="store_true", help="also size M, Gemma 4 12B (about 6.4 GB)")
+    ap.add_argument("--with-8b", action="store_true", help="does nothing any more: Qwen3 8B was size M until 2026-12-26")
+    ap.add_argument("--f32", action="store_true", help="does nothing any more: every size runs on a GPU without 16-bit floats")
     ap.add_argument("--comparison", action="store_true", help="also the Qwen3.5 2B and 4B comparison models (about 3.9 GB)")
     ap.add_argument("--mistral", action="store_true", help="also the Mistral 7B and Ministral 3B candidates of the POC (about 6 GB)")
     ap.add_argument("--with-xl", action="store_true", help="also our build of Ministral 3 14B (about 6.1 GB, from the quopt-studio-deploy releases): assistant size XL until 2026-12-24, the app does not use it any more")
@@ -559,7 +557,7 @@ def main():
     ap.add_argument("--verify", action="store_true", help="also check the weight files already there against the hashes Hugging Face publishes")
     args = ap.parse_args()
 
-    models = (TIERS[3] if args.with_8b else []) + (COMPARISON if args.comparison else []) + (MISTRAL if args.mistral else [])
+    models = (COMPARISON if args.comparison else []) + (MISTRAL if args.mistral else [])
     gaps = fetch_pyodide(args.check)
     js, g = fetch_webllm(args.check)
     gaps += g
@@ -585,7 +583,7 @@ def main():
             manifest["models"][mid] = {"model_lib": lib, "files": n, "bytes": total}
     gaps += fetch_litert(args.check)
     manifest["litert_lm"] = LITERT_VERSION
-    litert = LITERT_MODELS[1] + LITERT_MODELS[2] + (LITERT_MODELS[4] if args.with_l else [])
+    litert = LITERT_MODELS[1] + LITERT_MODELS[2] + (LITERT_MODELS[3] if args.with_m else [])
     for m in litert:
         print(f"model {m['id']}", flush=True)
         gaps += fetch_litert_model(m, args.check, args.verify, sums)

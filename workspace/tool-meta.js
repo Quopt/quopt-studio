@@ -21,11 +21,11 @@
 // kind: L reads, R computes or runs (changes no model text), W changes the
 // model, data or notebook (asks the person first when the language model
 // proposes it), U changes only the screen.
-// loop: the tool loop may offer it to the language model (sizes S, M and L;
+// loop: the tool loop may offer it to the language model (sizes S and M;
 // assistant.js usesTools).
 // via: for an intent the loop does not offer, the tool that gives the model the same facts.
 
-const LOOP = ["S", "M", "L"];
+const LOOP = ["S", "M"];
 const m = (category, kind, extra = {}) => ({ category, kind, loop: false, ...extra });
 const tool = (category, kind, extra = {}) => ({ category, kind, loop: true, sizes: LOOP, ...extra });
 
@@ -152,7 +152,7 @@ export const META = {
   read_questions: tool("Notebook", "L"), add_question: tool("Notebook", "W"), edit_question: tool("Notebook", "W"), delete_question: tool("Notebook", "W"), read_calculation: tool("Notebook", "L"), show_calculation: m("Navigation", "U"), set_calculation_note: tool("Notebook", "W"),
   read_time: tool("Notebook", "L"), show_time: tool("Notebook", "U"), set_time_bar: tool("Notebook", "W"), delete_time_bar: tool("Notebook", "W"),
   read_story: tool("Notebook", "L"), add_story_block: tool("Notebook", "W"), edit_story_block: tool("Notebook", "W"), delete_story_block: tool("Notebook", "W"), set_notebook_view: tool("Notebook", "W"), show_view: m("Navigation", "U"),
-  read_report: tool("Output", "L"), write_code_step: tool("Pipeline and steps", "W", { sizes: ["L"] }),
+  read_report: tool("Output", "L"), write_code_step: tool("Pipeline and steps", "W", { sizes: ["M"] }),
   export_xmile_model: tool("Pipeline and steps", "W"), import_xmile_model: tool("Pipeline and steps", "W"),
   read_publication: tool("Output", "L"), download_publication: tool("Output", "W"),
   read_dashboard: tool("Output", "L"), set_dashboard_filter: tool("Output", "W"), download_dashboard: tool("Output", "W"), download_report: tool("Output", "W"),
@@ -195,13 +195,13 @@ export const META = {
   explain_prediction: tool("Runs and results", "R"), explain_spread: tool("Runs and results", "R"), ask_analysis: tool("Data and sources", "R"), calculate_once: tool("Data and sources", "R"), read_calculated: tool("Data and sources", "L"), check_numbers: tool("Data and sources", "L"), add_calculation: tool("Pipeline and steps", "W"), read_question_kind: tool("App and help", "R"),
   run_scenario: tool("Runs and results", "R"),
   remove_step: tool("Pipeline and steps", "W"), move_step: tool("Pipeline and steps", "W"), connect_step: tool("Pipeline and steps", "W"),
-  rename_step: tool("Pipeline and steps", "W"), build_pipeline: tool("Pipeline and steps", "W", { sizes: ["L"] }),
+  rename_step: tool("Pipeline and steps", "W"), build_pipeline: tool("Pipeline and steps", "W", { sizes: ["M"] }),
   create_variant: tool("Model", "W"), set_variant_value: tool("Model", "W"), delete_variant: tool("Model", "W"),
   create_scenario: tool("Model", "W"), edit_scenario: tool("Model", "W"), delete_scenario: tool("Model", "W"),
   save_model: tool("Model", "W"), export_notebook: tool("Notebook", "W"), undo: tool("App and help", "W"), redo: tool("App and help", "W"),
   find_recipes: tool("Pipeline and steps", "L"), open_recipe_catalogue: tool("Pipeline and steps", "U"), read_recipe: tool("Pipeline and steps", "L"), read_recipe_state: tool("Pipeline and steps", "L"),
   start_recipe: tool("Pipeline and steps", "U"), use_recipe: tool("Pipeline and steps", "W"), answer_recipe_question: tool("Pipeline and steps", "R"), build_recipe: tool("Pipeline and steps", "W"), rerun_recipe: tool("Pipeline and steps", "U"),
-  ...Object.fromEntries(["search_reference", "look_up_term", "check_fact", "check_paper", "web_search"].map((id) => [id, tool("Web search", "L", { sizes: ["XS", "S", "M", "L"] })])), set_web_search: m("Web search", "U"), set_web_source: m("Web search", "U"), list_web_sources: tool("Web search", "L"),
+  ...Object.fromEntries(["search_reference", "look_up_term", "check_fact", "check_paper", "web_search"].map((id) => [id, tool("Web search", "L", { sizes: ["XS", "S", "M"] })])), set_web_search: m("Web search", "U"), set_web_source: m("Web search", "U"), list_web_sources: tool("Web search", "L"),
 };
 
 // The loop's control steps: not intents (they have no handler), but part of the catalogue.

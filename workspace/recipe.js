@@ -29,7 +29,7 @@ export const FORMAT = "1.0";
 const ASKS = ["data", "roles", "options", "rule", "confirm", "pick"];
 const STEP_TYPES = ["ask", "build", "run"];
 const TYPES = ["any", "number", "text", "date"];
-const SIZES = ["XS", "S", "M", "L"];
+const SIZES = ["XS", "S", "M"];
 const OPTION_TYPES = ["number", "choice", "yesno", "text", "columns", "value", "date"];
 const VALUE_PICKS = ["first", "last", "positive"], DATE_PICKS = ["latest", "last_complete", "today"];
 const MAX_VALUES = 200; // values offered for a "value" option
@@ -872,7 +872,7 @@ export const record = (r, run) => ({ id: r.id, version: r.version, answers: run.
 export const AI_JOBS = {
   map_columns: "S", // check and improve the proposed columns
   pick_recipe: "S", // choose a recipe from a description
-  rule: "L", // turn a rule in words into a condition
+  rule: "M", // turn a rule in words into a condition
 };
 const TIER = Object.fromEntries(SIZES.map((s, i) => [s, i + 1]));
 export const canAI = (job, size) => !!size && TIER[size] >= TIER[AI_JOBS[job]];

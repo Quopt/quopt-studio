@@ -35,13 +35,12 @@ const defs = JSON.parse(readFileSync(new URL("app/python/manifest.json", root), 
 // sizes -> models
 assert.equal(modelForSize("XS").model.id, "gemma-4-E2B-it-litert-lm");
 assert.equal(modelForSize("S").model.id, "gemma-4-E4B-it-litert-lm");
-assert.equal(modelForSize("M").model.id, "Qwen3-8B-q4f16_1-MLC");
+assert.equal(modelForSize("M").model.id, "gemma-4-12B-it-litert-lm");
 // Looking things up and choosing recipes goes with the model.
-assert.deepEqual(["XS", "S", "M", "L"].map((z) => usesTools(z)), [false, true, true, true]);
-assert.deepEqual(["XS", "S", "M", "L"].map((z) => onlyLooksUp(z)), [true, false, false, false]);
+assert.deepEqual(["XS", "S", "M"].map((z) => usesTools(z)), [false, true, true]);
+assert.deepEqual(["XS", "S", "M"].map((z) => onlyLooksUp(z)), [true, false, false]);
 // Only M needs a GPU with 16-bit floats.
-assert.deepEqual(["XS", "S", "M", "L"].map((z) => !!modelForSize(z).model.needsF16), [false, false, true, false]);
-assert.equal(modelForSize("L").model.id, "gemma-4-12B-it-litert-lm");
+assert.ok(["XS", "S", "M"].every((z) => !modelForSize(z).model.needsF16), "every size runs without 16-bit floats");
 // datasets with the hints from cbs.qs
 const ds = promptDatasets(cbs, modelDatasets(cbs));
 assert.equal(ds.length, 3);
@@ -208,7 +207,7 @@ assert.ok(calls.includes("load gemma-4-E4B-it-litert-lm"), "size S loads Gemma 4
     JSON.stringify({ step: "answer", text: "De gezinsgrootte-lus remt de groei af: haar aandeel is 15%. Iets met 77.7. De bevolking piekt rond 2027. Daarna daalt ze.", loop_names: [{ loop, name: "gezinsgrootte" }, { loop: "x -> y -> x", name: "verzonnen" }] }),
   ];
   answers.push(answers.at(-1)); // told of 77.7, it writes the same again
-  const fake = { loaded: true, modelId: "Qwen3-8B-q4f16_1-MLC", isWarm: () => true, async load() {}, async unload() {},
+  const fake = { loaded: true, modelId: "gemma-4-12B-it-litert-lm", isWarm: () => true, async load() {}, async unload() {},
     async complete() { return { text: answers.shift(), seconds: 0.1, finishReason: "stop" }; } };
   const a = new Assistant({ engine: fake, gpuCheck: async () => ({ ok: true, f16: true }) });
   const asked = [];
@@ -264,11 +263,11 @@ assert.ok(calls.includes("load gemma-4-E4B-it-litert-lm"), "size S loads Gemma 4
   const a1 = new Assistant({ engine: oom, gpuCheck: async () => ({ ok: true, f16: true }) });
   const room = { reserve: async () => ({ ok: true }), release: async () => {} }; // other assistants of this test hold the shared budget
   a1.budget = room;
-  await assert.rejects(a1.ensure("L"), (e) => e.cause === "gpu_memory" && /does not fit in this computer's GPU memory/.test(e.message));
+  await assert.rejects(a1.ensure("M"), (e) => e.cause === "gpu_memory" && /does not fit in this computer's GPU memory/.test(e.message));
   a1.failLoad = "M";
   await assert.rejects(a1.ensure("M"), (e) => e.cause === "gpu_memory" && /simulated/.test(e.message));
   let loads = 0;
-  const lost = { loaded: true, modelId: "Qwen3-8B-q4f16_1-MLC", broken: false, isWarm: () => true, async unload() { this.loaded = false; }, async load() { loads++; },
+  const lost = { loaded: true, modelId: "gemma-4-12B-it-litert-lm", broken: false, isWarm: () => true, async unload() { this.loaded = false; }, async load() { loads++; },
     async complete() { throw new Error("Device was lost. This can happen due to insufficient memory or other GPU constraints."); } };
   const a2 = new Assistant({ engine: lost, gpuCheck: async () => ({ ok: true, f16: true }) });
   a2.budget = room;
@@ -279,7 +278,7 @@ assert.ok(calls.includes("load gemma-4-E4B-it-litert-lm"), "size S loads Gemma 4
 // model loads again by itself, once, and the same request is asked again (regression test, 2026-12-24).
 {
   let loads = 0, asked = 0, dead = true;
-  const full = { loaded: true, modelId: "Qwen3-8B-q4f16_1-MLC", broken: false, isWarm: () => true, async unload() { this.loaded = false; }, async load(id) { loads++; dead = false; this.loaded = true; this.modelId = id; },
+  const full = { loaded: true, modelId: "gemma-4-12B-it-litert-lm", broken: false, isWarm: () => true, async unload() { this.loaded = false; }, async load(id) { loads++; dead = false; this.loaded = true; this.modelId = id; },
     async complete() { asked++; if (dead) throw new Error("GrammarMatcherInitError: Failed to initialize the grammar matcher for response format `json_object`: Aborted(). Build with -sASSERTIONS for more info."); return { text: '{"recipe":"rfm","why":"x"}', seconds: 1 }; } };
   const a3 = new Assistant({ engine: full, gpuCheck: async () => ({ ok: true, f16: true }) }), why = [];
   a3.budget = { reserve: async () => ({ ok: true }), release: async () => {} };
@@ -290,7 +289,7 @@ assert.ok(calls.includes("load gemma-4-E4B-it-litert-lm"), "size S loads Gemma 4
   await assert.rejects(a3.json([{ role: "user", content: "q" }], { type: "object" }, { size: "M" }), (e) => e.cause === "grammar");
   assert.equal(loads, 2);
 }
-// A conversation starts afresh at the same share of every context: of the 4096 tokens of XS to M
+// A conversation starts afresh at the same share of every context: of the 4096 tokens of XS and S
 // as before (3200 * 0.6), of the 3072 of L sooner. And L counts its schema as part of the prompt.
 {
   const sent = [], llm = { ...fake, loaded: false, modelId: null, warm: new Set(), contextTokens: 4096, async complete(msgs) { sent.push(msgs); return { text: JSON.stringify(inc.form.simple.examples[0].simple), seconds: 0.1, finishReason: "stop" }; } };
