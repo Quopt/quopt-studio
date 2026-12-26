@@ -34,3 +34,5 @@ Without a server of your own, GitHub Pages can serve Quopt Studio and GitHub you
 First publish the site with the workflow *Publish on GitHub Pages*, and tag a version. [GITHUB_PAGES.md](GITHUB_PAGES.md) explains how, with the limits and what to say about privacy.
 
 Dual licensed: AGPL-3.0 or a commercial licence from Quopt IT Services B.V. (see LICENSE and LICENSING.md).
+
+For AI agents that make `.qs` files: see [quopt-studio-agent-kit](https://github.com/Quopt/quopt-studio-agent-kit).
