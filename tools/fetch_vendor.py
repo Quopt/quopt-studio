@@ -548,6 +548,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     # --with-l: the same model had size L until 2026-12-26; installations pass it (quopt-studio-deploy).
     ap.add_argument("--with-m", "--with-l", dest="with_m", action="store_true", help="also size M, Gemma 4 12B (about 6.4 GB)")
+    ap.add_argument("--no-models", action="store_true", help="no language models: for a site that gets them from Hugging Face (tools/build_pages.py)")
     ap.add_argument("--with-8b", action="store_true", help="does nothing any more: Qwen3 8B was size M until 2026-12-26")
     ap.add_argument("--f32", action="store_true", help="does nothing any more: every size runs on a GPU without 16-bit floats")
     ap.add_argument("--comparison", action="store_true", help="also the Qwen3.5 2B and 4B comparison models (about 3.9 GB)")
@@ -583,7 +584,7 @@ def main():
             manifest["models"][mid] = {"model_lib": lib, "files": n, "bytes": total}
     gaps += fetch_litert(args.check)
     manifest["litert_lm"] = LITERT_VERSION
-    litert = LITERT_MODELS[1] + LITERT_MODELS[2] + (LITERT_MODELS[3] if args.with_m else [])
+    litert = [] if args.no_models else LITERT_MODELS[1] + LITERT_MODELS[2] + (LITERT_MODELS[3] if args.with_m else [])
     for m in litert:
         print(f"model {m['id']}", flush=True)
         gaps += fetch_litert_model(m, args.check, args.verify, sums)

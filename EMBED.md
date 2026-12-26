@@ -33,6 +33,7 @@ Everything is on unless you say otherwise.
 | Attribute | Values | What it does |
 |---|---|---|
 | `qs` | address of a `.qs` file | The model. Required. An address without a domain is on your own website. |
+| `version` | a release, such as `1.0.0`, or `latest` | A fixed version of Quopt Studio. Only with a script from a site on GitHub Pages, see [GITHUB_PAGES.md](GITHUB_PAGES.md). |
 | `start` | `default`, `home`, `model`, `all`, `data`, `scenarios`, `pipeline`, `notebook`, `log`, `run` | The page it opens with. `default` is what the model itself says: its notebook, or else Home. |
 | `sidebar` | `on`, `off` | The bar with icons at the left. With `off` a visitor can still follow a link to another page. |
 | `topbar` | `on`, `off` | The bar at the top. With `off` a narrow strip stays when the visitor may use *Run model* or *Full view*. |

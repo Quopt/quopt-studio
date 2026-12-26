@@ -1,8 +1,20 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// This file is part of Quopt Studio. It is dual licensed. You may use it
+// under the terms of:
+//   - the GNU Affero General Public License, version 3, as published by the
+//     Free Software Foundation (see the LICENSE file), or
+//   - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
 // The options of a model on another website (embed-options.js, ADR-0043; owner, 2026-12-26).
 // Run: node app/workspace/tests/embed-options.test.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { closedPages, DEFAULTS, embedCode, ICONS, isBlocked, readOptions } from "../embed-options.js";
+import { closedPages, DEFAULTS, embedCode, ICONS, isBlocked, readOptions, VERSION } from "../embed-options.js";
 
 assert.deepEqual(readOptions({ qs: "a.qs" }), { options: { ...DEFAULTS, hide: [] }, problems: [] }, "everything is on by default");
 const r = readOptions({ start: "Pipeline", topbar: "off", "icon-log": "off", "icon-data": "on", "data-x": "1", class: "c" });
@@ -25,7 +37,10 @@ assert.deepEqual(["full", "both", "x"].map((view) => readOptions({ view }).optio
 const S = "https://studio.example/app/q-studio.js";
 assert.equal(embedCode({ qs: "m/a.qs" }, S), `<q-studio qs="m/a.qs"></q-studio>\n<script async src="${S}"></script>`, "only what differs is written");
 assert.equal(embedCode({ qs: 'a"b.qs', hide: ["log"], run: "off", height: 500, topbar: undefined }, S).split("\n")[0], '<q-studio qs="a&quot;b.qs" run="off" icon-log="off" height="500"></q-studio>');
-for (const bad of [{}, { qs: "a", height: 10 }, { qs: "a", start: "x" }, { qs: "a", hide: ["x"] }]) assert.throws(() => embedCode(bad, S));
+assert.equal(embedCode({ qs: "a", version: "1.0.0" }, S).split("\n")[0], '<q-studio qs="a" version="1.0.0"></q-studio>');
+assert.ok(!embedCode({ qs: "a", version: "latest" }, S).includes("version") && !readOptions({ version: "1.0.0" }).problems.length);
+assert.ok(readFileSync(new URL("../../q-studio.js", import.meta.url), "utf8").includes(String(VERSION)), "the same rule in q-studio.js");
+for (const bad of [{ qs: "a", version: "../x" }, {}, { qs: "a", height: 10 }, { qs: "a", start: "x" }, { qs: "a", hide: ["x"] }]) assert.throws(() => embedCode(bad, S));
 
 // The guide for site owners names every icon and every option.
 const guide = readFileSync(new URL("../../EMBED.md", import.meta.url), "utf8");

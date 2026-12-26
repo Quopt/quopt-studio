@@ -1,0 +1,36 @@
+# Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.
+# Quopt Studio on GitHub Pages (ADR-0045), see GITHUB_PAGES.md. It runs only when you start it on
+# the Actions page; a push or a new tag publishes nothing.
+name: Publish on GitHub Pages
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - run: python3 tools/build_pages.py --out "$RUNNER_TEMP/site"
+        env:
+          OPERATOR: ${{ vars.OPERATOR }}
+          SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+          COMPANY_ADDRESS: ${{ vars.COMPANY_ADDRESS }}
+          KVK: ${{ vars.KVK }}
+          VAT: ${{ vars.VAT }}
+          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+          EMBED_BLOCKED: ${{ vars.EMBED_BLOCKED }}
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: "${{ runner.temp }}/site" }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.deployment.outputs.page_url }}" }
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

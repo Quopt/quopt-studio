@@ -20,14 +20,16 @@
 (() => {
   if (customElements.get("q-studio")) return; // the script tag stands on the page twice
   const page = new URL("embed.html", document.currentScript?.src ?? "https://studio.quopt.com/app/q-studio.js");
+  const VERSION = /^(latest|v?\d+(\.\d+){0,3}([-.][0-9a-z]+)*)$/i;
   const HEIGHT = 700;
   const CSS = ":host{display:block;height:700px}:host([hidden]){display:none}iframe{display:block;width:100%;height:100%;border:0}p{font:14px/1.5 system-ui,sans-serif;margin:0;padding:12px}";
 
   class QStudio extends HTMLElement {
-    static observedAttributes = ["qs", "start", "sidebar", "topbar", "view", "run", "theme", "height", "icon-home", "icon-model", "icon-all", "icon-data", "icon-scenarios", "icon-pipeline", "icon-notebook", "icon-log", "icon-run"];
+    static observedAttributes = ["qs", "version", "start", "sidebar", "topbar", "view", "run", "theme", "height", "icon-home", "icon-model", "icon-all", "icon-data", "icon-scenarios", "icon-pipeline", "icon-notebook", "icon-log", "icon-run"];
     #frame = null;
     #look = null;
     #planned = false;
+    #turn = 0;
     #hear = (e) => this.#message(e);
 
     constructor() {
@@ -47,6 +49,7 @@
     }
     // Quopt Studio is loaded when the element comes near the screen: a page may hold many.
     #wait() {
+      this.#turn++;
       const h = Number(this.getAttribute("height"));
       if (h >= 200 && h <= 5000) this.style.height = `${h}px`;
       else if (!this.shadowRoot.adoptedStyleSheets?.length) Object.assign(this.style, { display: "block", height: `${HEIGHT}px` });
@@ -56,14 +59,33 @@
       this.#look = new IntersectionObserver((seen) => { if (seen.some((x) => x.isIntersecting)) { this.#look.disconnect(); this.#show(); } }, { rootMargin: "300px" });
       this.#look.observe(this);
     }
-    #show() {
+    // version="1.0.0": that release, when this site keeps more than one (tools/build_pages.py writes
+    // versions.json next to app/). Without it, or with "latest": the one this file belongs to.
+    async #page() {
+      const v = (this.getAttribute("version") ?? "").trim().toLowerCase();
+      if (!v || v === "latest") return page;
+      if (!VERSION.test(v)) throw new Error(`version="${v}" is not a version, such as 1.0.0`);
+      const at = new URL("../versions.json", page);
+      const known = (await fetch(at).then((r) => (r.ok ? r.json() : null)).catch(() => null))?.versions;
+      if (!known) throw new Error(`version="${v}": ${page.host} has one version only; leave version out`);
+      const path = known[v.replace(/^v/, "")];
+      if (!path) throw new Error(`version ${v} is not there; ${page.host} has ${Object.keys(known).join(", ") || "none"}`);
+      const to = new URL(`${path}app/embed.html`, at);
+      if (to.origin !== page.origin) throw new Error("versions.json names another website");
+      return to;
+    }
+    async #show() {
       if (!this.getAttribute("qs")) { this.#fail("no qs attribute: give the address of a .qs file"); return; }
+      const turn = this.#turn;
+      let from;
+      try { from = await this.#page(); } catch (err) { if (turn === this.#turn) this.#fail(err.message); return; }
+      if (turn !== this.#turn || !this.isConnected) return; // started again in the meantime
       const f = document.createElement("iframe");
       f.title = this.getAttribute("title") || "Model in Quopt Studio";
       f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-downloads allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox"); // it cannot send the visitor to another page
       f.allow = "fullscreen; clipboard-write";
       Object.assign(f.style, { display: "block", width: "100%", height: "100%", border: "0" });
-      f.src = page.href;
+      f.src = from.href;
       this.#frame = f;
       this.shadowRoot.replaceChildren(f);
     }

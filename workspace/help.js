@@ -122,7 +122,7 @@ You can also type it: "make it bigger", "make this chart smaller", "make the cha
 
 **Or ask the assistant** for the lines, such as "give me the HTML to show this model on my website, without the pipeline".
 
-There is no assistant on another website, and nothing is kept on the visitor's computer. The website needs https, and it must allow the script and the frame. Hiding a page is not protection: anyone can download the file. [Everything about it](EMBED.md) is in EMBED.md.` },
+There is no assistant on another website, and nothing is kept on the visitor's computer. The website needs https, and it must allow the script and the frame. Hiding a page is not protection: anyone can download the file. [Everything about it](EMBED.md) is in EMBED.md. Without a server of your own, Quopt Studio can also run on [GitHub Pages](GITHUB_PAGES.md), where \`version="1.0.0"\` keeps a website on one version.` },
   { id: "keys", title: "Keyboard shortcuts", words: ["keyboard", "shortcut", "hotkey", "screen reader"],
     md: () => `| Keys | What it does |
 |---|---|
@@ -179,7 +179,7 @@ When the app starts, it checks this browser and says what is missing; ask "read 
 
 **What is stored on your computer.** Settings, unsaved work, the last results and downloaded public data are kept in your browser's storage (localStorage and the origin private file system) so you can continue later. You can remove them with your browser's *Clear site data*.
 
-**What leaves your computer.** Requests for the app itself go to this website. The language model's files come from this website too (they are not fetched from Hugging Face or anyone else), are kept in your browser and then run on your GPU, so the model reads your questions on your own computer. Search words can leave it, and they can be words from your question:
+**What leaves your computer.** Requests for the app itself go to this website. ${s.weights === "huggingface" ? "The language model's files come from Hugging Face (huggingface.co), which sees your IP address; its own privacy statement applies. They" : "The language model's files come from this website too (they are not fetched from Hugging Face or anyone else),"} are kept in your browser and then run on your GPU, so the model reads your questions on your own computer. Search words can leave it, and they can be words from your question:
 
 - **Web search** is off until you turn it on in Settings. When it is on, the assistant may send search words to the web search services in the list below. In Settings you can switch each of them off.
 - **Searching for a table** at some statistical offices sends the search words to that office, also when web search is off.
@@ -192,7 +192,7 @@ ${outsideServices(s).map((x) => `| ${x.name} | ${x.host} | ${x.sent} |`).join("\
 
 A model, or you, can also name a data source at another web address. Your browser fetches it only if you added that host under *Settings › Data hosts*; that host then sees the address asked for and your IP address.
 
-**Server logs.** The web server that serves the app keeps access logs (the IP address without its last part, the time and the requested file) for security and to keep the site running, for ${s.logDays} days, after which they are deleted. They are not shared or used for profiles.
+**Server logs.** ${s.host === "github" ? "This site is on GitHub Pages. GitHub serves the app, sees your IP address and keeps its own logs; its privacy statement applies." : `The web server that serves the app keeps access logs (the IP address without its last part, the time and the requested file) for security and to keep the site running, for ${s.logDays} days, after which they are deleted. They are not shared or used for profiles.`}
 
 **Controller.** ${missing(s.owner, "operator")}${s.address ? `, ${s.address}` : ""}. Questions or a request to see or remove data: ${missing(s.support, "support address")}. You may complain to the Dutch Data Protection Authority (Autoriteit Persoonsgegevens).` },
   { id: "terms", title: "Terms of use", words: ["terms of use", "conditions of use", "warranty", "liability", "disclaimer", "data processing", "processor", "controller", "dpa"],

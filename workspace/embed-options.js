@@ -22,8 +22,9 @@ export const ICONS = Object.keys(PAGES);
 const CHOICES = { start: ["default", ...ICONS], sidebar: ["on", "off"], topbar: ["on", "off"], view: ["reader", "full", "both"], run: ["on", "off", "auto"], theme: ["auto", "light", "dark"] };
 export const DEFAULTS = { start: "default", sidebar: "on", topbar: "on", view: "reader", run: "on", theme: "auto" };
 export const DEFAULT_HEIGHT = 700;
+export const VERSION = /^(latest|v?\d+(\.\d+){0,3}([-.][0-9a-z]+)*)$/i; // the same as in q-studio.js
 // Attributes that q-studio.js itself reads, and those any HTML element may have.
-const ELSEWHERE = /^(qs|height|title|id|class|style|hidden|lang|dir|slot|part|role|tabindex|data-.*|aria-.*)$/;
+const ELSEWHERE = /^(qs|version|height|title|id|class|style|hidden|lang|dir|slot|part|role|tabindex|data-.*|aria-.*)$/;
 
 /** Attributes as written -> { options, problems }. A wrong value keeps the default and is named. */
 export function readOptions(raw = {}) {
@@ -61,13 +62,14 @@ export function isBlocked(host, blocked = []) {
 
 const attr = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 /** The HTML to paste: only what differs from the default is written. */
-export function embedCode({ qs, height, hide = [], ...rest } = {}, script) {
+export function embedCode({ qs, version, height, hide = [], ...rest } = {}, script) {
   if (!String(qs ?? "").trim()) throw new Error("qs is needed: the address of the .qs file on the website");
   const raw = { ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined && v !== null)), ...Object.fromEntries(hide.map((i) => [`icon-${i}`, "off"])) };
   const { options, problems } = readOptions(raw);
   if (problems.length) throw new Error(problems.join("; "));
   const h = height === undefined || height === null ? DEFAULT_HEIGHT : Number(height);
   if (!(h >= 200 && h <= 5000)) throw new Error("height is a number of pixels from 200 to 5000");
-  const out = [["qs", String(qs).trim()], ...Object.keys(DEFAULTS).filter((k) => options[k] !== DEFAULTS[k]).map((k) => [k, options[k]]), ...options.hide.map((i) => [`icon-${i}`, "off"]), ...(h !== DEFAULT_HEIGHT ? [["height", h]] : [])];
+  if (version && !VERSION.test(version)) throw new Error("version is a release, such as 1.0.0, or latest");
+  const out = [["qs", String(qs).trim()], ...(version && version !== "latest" ? [["version", version]] : []), ...Object.keys(DEFAULTS).filter((k) => options[k] !== DEFAULTS[k]).map((k) => [k, options[k]]), ...options.hide.map((i) => [`icon-${i}`, "off"]), ...(h !== DEFAULT_HEIGHT ? [["height", h]] : [])];
   return `<q-studio ${out.map(([k, v]) => `${k}="${attr(v)}"`).join(" ")}></q-studio>\n<script async src="${attr(script)}"></script>`;
 }

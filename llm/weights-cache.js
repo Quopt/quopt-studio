@@ -27,7 +27,8 @@
 const LITERT_CACHE = "litertlm-models";
 const MANIFEST = "https://litertlm-model-cache.invalid/model/";
 const urlOf = (r) => (typeof r === "string" ? r : r.url);
-const modelOf = (url) => decodeURIComponent(/\/vendor\/models\/([^/]+)\//.exec(url ?? "")?.[1] ?? "");
+// The id of a model is the name of its repository on Hugging Face (config.js weightsURL).
+const modelOf = (url) => decodeURIComponent(/(?:\/vendor\/models|^https:\/\/huggingface\.co\/[^/]+)\/([^/]+)\//.exec(url ?? "")?.[1] ?? "");
 const pageBuckets = () => globalThis.navigator?.storageBuckets;
 
 // What the library keeps: {cache, bucket, models: [{url, size, sections, request}], keys}, or null.

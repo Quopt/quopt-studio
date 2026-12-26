@@ -103,6 +103,11 @@ import { calcRefusal } from "./story.js";
 import { embed } from "./embed-mode.js";
 import { embedCode, ICONS, PAGES } from "./embed-options.js";
 
+// Only embed.html may stand in a frame (ADR-0043). A server says so with a header; GitHub Pages sends none (ADR-0045).
+if (!embed.on && window.parent !== window) {
+  document.body.textContent = "Quopt Studio does not run inside another page. Open it in a window of its own.";
+  throw new Error("Quopt Studio does not run inside another page");
+}
 const WORKSPACE = new URL("../../", import.meta.url);
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -3500,7 +3505,7 @@ const HANDLERS = {
     const refused = calcRefusal(S.model), local = Object.values(S.model.data ?? {}).filter((d) => d.source && !/^https:/.test(d.source)).length;
     const code = embedCode({ ...rest, hide: (Array.isArray(hide) ? hide : String(hide ?? "").split(",")).map((x) => String(x).trim().toLowerCase()).filter((x) => x && x !== "assistant"), qs: address || `${S.model.id || "model"}.qs` }, new URL("../q-studio.js", import.meta.url).href);
     return { code, put: "Save the model as .qs, put that file on your website and set qs to its address; paste the code where the model should stand. Several models may stand on one page.", icons: ICONS,
-      notes: [...(rest.run === "auto" && refused ? [`run="auto" does not work for this model: ${refused}; the visitor clicks Run`] : []), ...(rest.run === "off" ? ["with run=\"off\" nothing is calculated, so figures that need a run stay empty"] : []), ...(local ? [`${local} data source(s) are files of this server, not of your website; store them in the model first (embed_data)`] : []), "Anyone can download the .qs file and all that is in it; hiding is not protection", "There is no assistant on another website"] };
+      notes: [...(rest.run === "auto" && refused ? [`run="auto" does not work for this model: ${refused}; the visitor clicks Run`] : []), ...(rest.run === "off" ? ["with run=\"off\" nothing is calculated, so figures that need a run stay empty"] : []), ...(local ? [`${local} data source(s) are files of this server, not of your website; store them in the model first (embed_data)`] : []), ...(rest.version && rest.version !== "latest" ? ["version works only when the site of the script keeps that version (a site on GitHub Pages, versions.json)"] : []), "Anyone can download the .qs file and all that is in it; hiding is not protection", "There is no assistant on another website"] };
   },
   read_support: () => ({ ...(S.support ?? supportReport(detectEnv(window))), start: start.report(), requirements: "Help › System requirements (read_help with topic requirements)" }),
   storage_status: async () => {

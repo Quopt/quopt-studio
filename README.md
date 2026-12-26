@@ -22,4 +22,15 @@ Put a `.qs` file on your website and paste two lines in the page. Every website 
 
 With attributes you choose the start page, the top bar, the side bar and each of its icons, the reader view or the full view, the height, and whether the model runs. [EMBED.md](EMBED.md) explains them all, and what your website needs.
 
+### Everything from GitHub
+
+Without a server of your own, GitHub Pages can serve Quopt Studio and GitHub your models. The assistant then gets its language models from Hugging Face. You can also keep a website on one version:
+
+```html
+<q-studio qs="https://raw.githubusercontent.com/<account>/<repository>/main/my-model.qs" version="1.0.0"></q-studio>
+<script async src="https://<account>.github.io/quopt-studio/app/q-studio.js"></script>
+```
+
+First publish the site with the workflow *Publish on GitHub Pages*, and tag a version. [GITHUB_PAGES.md](GITHUB_PAGES.md) explains how, with the limits and what to say about privacy.
+
 Dual licensed: AGPL-3.0 or a commercial licence from Quopt IT Services B.V. (see LICENSE and LICENSING.md).

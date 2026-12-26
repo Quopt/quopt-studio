@@ -76,4 +76,8 @@ assert.equal(await storageRoom({ estimate: async () => ({}) }, null), null);
   assert.deepEqual(await pruneWeights(plain, [New], undefined), { removed: [lm("old-lm")], kept: 1 });
   assert.equal(await weightsCached(plain, "old-lm", undefined), false);
   assert.ok((await pruneWeights(plain, models, undefined)).removed.length === 1 && !b.all.size, "and all of it goes when no model needs it"); }
+// A site that gets its models from Hugging Face (config.js weightsURL): found, and removed, by the same id.
+{ const hf = (id) => `https://huggingface.co/litert-community/${id}/resolve/0123/x.litertlm`, b = fakeBuckets([{ url: hf("old-lm"), sections: ["a"] }, { url: hf("new-lm"), sections: ["b"] }]);
+  assert.equal(await weightsCached(undefined, "new-lm", b), true);
+  assert.deepEqual(await pruneWeights(undefined, [New], b), { removed: [hf("old-lm")], kept: 1 }); }
 console.log("weights-cache tests passed");

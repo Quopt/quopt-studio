@@ -15,7 +15,7 @@
 // in its own Worker (llm-worker.js), and asking it for a workflow under a JSON
 // Schema, so it can only produce JSON of the right shape (ADR-0012, ADR-0015).
 
-import { llmConfig, VENDOR_URL } from "../config.js";
+import { llmConfig, siteFacts, VENDOR_URL, weightsURL } from "../config.js";
 import { createLiteRTEngine } from "./litert-engine.js";
 import { schemaTools } from "./litert-schema.js";
 import { weightsCached, storageRoom, firstLoad } from "./weights-cache.js";
@@ -124,8 +124,8 @@ export class LanguageModel {
     // 2026-12-16 switching 1.7B -> 4B: the engine dropped at its first request).
     await this.settle();
     this.endedAt = null;
-    const litert = llmConfig.models.find((m) => m.id === modelId)?.litert;
-    if (litert) return this.#loadLiteRT(modelId, litert, { aborts, onProgress, contextTokens });
+    const known = llmConfig.models.find((m) => m.id === modelId);
+    if (known?.litert) return this.#loadLiteRT(known, { aborts, onProgress, contextTokens });
     const ready = await fetch(`${VENDOR_URL}models/${modelId}/resolve/main/mlc-chat-config.json`, { method: "HEAD" }).catch(() => null);
     if (!ready?.ok) throw new Error(`${modelId} is not in vendor/ on this server. Run python app/tools/fetch_vendor.py${modelId.startsWith("Ministral-3-14B") ? " --with-xl" : modelId.startsWith("Qwen3.5-") ? " --comparison" : ""} once, then reload.`);
     const webllm = await import(llmConfig.webllmURL);
@@ -172,14 +172,15 @@ export class LanguageModel {
 
   // A model on LiteRT-LM (config.js litert): another engine in another Worker, with the same watch,
   // stop, reload and errors. The Worker is a classic one, see litert-worker.js.
-  async #loadLiteRT(modelId, { file }, { aborts, onProgress, contextTokens }) {
-    const model = `${VENDOR_URL}models/${modelId}/${file}`;
+  async #loadLiteRT(known, { aborts, onProgress, contextTokens }) {
+    const modelId = known.id, { weights } = await siteFacts(), model = weightsURL(known, weights), outside = !model.startsWith(VENDOR_URL);
     const ready = await fetch(model, { method: "HEAD" }).catch(() => null);
+    if (!ready?.ok && outside) throw new Error(`${modelId} could not be read from Hugging Face (${ready ? `HTTP ${ready.status}` : "no answer"}). Check the connection and try again later.`);
     if (!ready?.ok) throw new Error(`${modelId} is not in vendor/ on this server. Run python app/tools/fetch_vendor.py${modelId.includes("12B") ? " --with-m" : ""} once, then reload.`);
     // Too little storage: said before gigabytes are downloaded. The library would go on without
     // keeping the model. assistant.js makes room and tries again ("quota"). The temporary file of the
     // first load is outside that quota (firstLoad in weights-cache.js), so only the message names it.
-    const bytes = Number(ready.headers.get("Content-Length")) || 0;
+    const bytes = Number(ready.headers.get("Content-Length")) || known.downloadGB * 1e9;
     if (!(await weightsCached(globalThis.caches, modelId))) {
       const room = await storageRoom();
       if (room !== null && room < bytes * 1.05) throw new Error(`the browser's storage quota leaves ${(room / 1e9).toFixed(1)} GB for this site; ${modelId} needs ${(bytes / 1e9).toFixed(1)} GB, and ${((bytes * firstLoad({ litert: true })) / 1e9).toFixed(1)} GB of free disk space while it downloads`);
