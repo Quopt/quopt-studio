@@ -36,8 +36,8 @@ for (const [gb, names] of Object.entries(RADEON)) for (const n of names) assert.
 for (const [n, gb] of [["Intel(R) Arc(TM) A370M Graphics", 4], ["Intel(R) Arc(TM) A750 Graphics", 8], ["Intel(R) Arc(TM) B580 Graphics", 12], ["Intel(R) Arc(TM) Graphics", null], ["Intel(R) Arc(TM) 140V GPU (16GB)", null], ["NVIDIA GeForce GTX 750 Ti", null],
   ["AMD Radeon(TM) Graphics", null], ["AMD Radeon 780M Graphics", null], ["", null], [null, null]]) assert.equal(cardMemoryGB(n), gb, String(n));
 
-// The first size (owner, 2026-12-23): XS with 2 GB, S with 4 and 6, M with 8, L with more; 1 GB: no model by itself.
-for (const [n, size] of [["GeForce MX450", "XS"], ["GeForce GTX 1650 Ti", "S"], ["GeForce RTX 3060 Laptop GPU", "S"], ["GeForce RTX 4060 Laptop GPU", "M"], ["GeForce RTX 4070", "L"], ["GeForce RTX 5090", "L"]]) {
+// The first size (owner, 2026-12-26: S is the default): XS with 2 GB, S with 4 GB or more; 1 GB: no model by itself.
+for (const [n, size] of [["GeForce MX450", "XS"], ["GeForce GTX 1650 Ti", "S"], ["GeForce RTX 3060 Laptop GPU", "S"], ["GeForce RTX 4060 Laptop GPU", "S"], ["GeForce RTX 4070", "S"], ["GeForce RTX 5090", "S"]]) {
   for (const on of [W, L8]) assert.equal(estimateSize(nv(`NVIDIA ${n}`), on).size, size, n);
 }
 const one = estimateSize({ ...nv("NVIDIA GeForce GT 710"), f16: false }, W);
@@ -60,7 +60,8 @@ assert.equal(estimateSize(nv(""), W).size, "XS", "the browser hides the name");
 assert.equal(estimateSize({ ok: true, f16: true, gpu: "unknown GPU" }, {}).size, "XS");
 // Apple silicon by its memory, as before.
 assert.equal(estimateSize(apple, M8).size, "S");
-assert.equal(estimateSize({ ...apple, maxBufferMB: 8192 }, M8).size, "L");
+const mac16 = estimateSize({ ...apple, maxBufferMB: 8192 }, M8);
+assert.ok(mac16.size === "S" && mac16.holds === "M");
 assert.equal(estimateSize(apple, { platform: "ios" }).size, "XS");
 assert.equal(estimateSize({ ok: true, f16: true, gpu: "qualcomm adreno" }, { platform: "android", deviceMemory: 8 }).size, "XS");
 assert.equal(estimateSize({ ok: true, f16: false, gpu: "x" }).size, "XS");
@@ -75,16 +76,16 @@ assert.equal(platformOf({ uaPlatform: "Linux" }), "linux");
 const est = { size: "S", why: "test" };
 let g = sizeGate({ est });
 assert.equal(g.estimate, "S");
-assert.equal(g.max, "L");
+assert.equal(g.max, "M");
 assert.ok(Object.values(g.sizes).every((x) => x.allowed));
 assert.ok(!g.sizes.XS.warn && !g.sizes.S.warn && /larger than recommended/.test(g.sizes.M.warn) && g.sizes.M.above);
 // Without WebGPU there is no other size; the estimate says whether the browser or the card is the cause.
 g = sizeGate({ est: estimateSize({ ok: false, cause: "browser" }) });
 assert.ok(g.max === "XS" && !g.sizes.S.allowed && /no WebGPU in this browser/.test(g.sizes.S.reason));
 assert.match(estimateSize({ ok: false, cause: "gpu" }).why, /this graphics card cannot run/);
-// A GPU without 16-bit floats runs every size but M: one lower than M is recommended.
-g = sizeGate({ est: estimateSize({ ...nv("NVIDIA GeForce RTX 4060"), f16: false }), off: { M: "no 16-bit floats" } });
-assert.ok(g.estimate === "S" && !g.sizes.M.allowed && g.sizes.S.allowed && g.sizes.L.allowed && g.max === "L", JSON.stringify(g));
+// A size whose language model this graphics card cannot run (off): it says why, and one lower is recommended.
+g = sizeGate({ est: { size: "M" }, off: { M: "no 16-bit floats" } });
+assert.ok(g.estimate === "S" && g.max === "S" && !g.sizes.M.allowed && g.sizes.M.reason === "no 16-bit floats" && !g.sizes.M.warn && g.sizes.S.allowed && /M cannot run here/.test(g.why), JSON.stringify(g));
 
 // Slow lowers the recommendation; fast never raises it, but offers the next size.
 g = sizeGate({ est, speeds: { S: 3 } });
@@ -96,27 +97,28 @@ assert.equal(sizeGate({ est: { size: "XS" }, speeds: { XS: 7 }, size: "XS" }).of
 assert.equal(sizeGate({ est: { size: "XS" }, speeds: { XS: 25, S: 4 }, size: "XS" }).offer, null, "S is known here already");
 assert.equal(sizeGate({ est: { size: "XS" }, speeds: { XS: 25 }, noRoom: "S", size: "XS" }).offer, null, "S failed here");
 assert.equal(sizeGate({ est, speeds: { M: 12 }, size: "M" }).estimate, "S", "measured fast: still not raised by itself");
-assert.equal(sizeGate({ est, speeds: { M: 12 }, size: "M" }).offer, "L");
-assert.equal(sizeGate({ est: { size: "L" }, speeds: { L: 30 }, size: "L" }).offer, null, "nothing is larger than L");
-// Size XL is gone (owner, 2026-12-24): what a browser still keeps about it changes nothing.
-g = sizeGate({ est, speeds: { XL: 9.8 }, size: "S" });
-assert.ok(!("XL" in g.sizes) && g.estimate === "S" && g.offer === null);
+assert.equal(sizeGate({ est, speeds: { M: 12 }, size: "M" }).offer, null, "nothing is larger than M");
+// Sizes XL (owner, 2026-12-24) and L (2026-12-26) are gone: what a browser still keeps about it changes nothing.
+g = sizeGate({ est, speeds: { XL: 9.8, L: 20 }, size: "S" });
+assert.ok(!("XL" in g.sizes) && !("L" in g.sizes) && g.estimate === "S" && g.offer === null);
 assert.deepEqual(keepSpeed({ S: 20 }, "XL", 9), { S: 20 });
 
-// L runs on another library, which not every browser can run (owner, 2026-12-24).
-const off = { L: "It needs Chrome or Edge, version 137 or later" };
-g = sizeGate({ est: estimateSize(nv("NVIDIA GeForce RTX 4070"), W), off });
-assert.ok(g.estimate === "M" && g.max === "M" && !g.sizes.L.allowed && g.sizes.L.reason === off.L && !g.sizes.L.warn && /L cannot run here/.test(g.why));
-assert.equal(sizeGate({ est: { size: "M" }, speeds: { M: 25 }, size: "M", off }).offer, null, "L is not offered where it cannot run");
-g = sizeGate({ est: estimateSize(nv("NVIDIA GeForce RTX 4060 Laptop GPU"), W) });
-assert.ok(g.estimate === "M" && g.sizes.L.allowed && /about 5 GB of free memory/.test(g.sizes.L.warn), "8 GB: M, and L with what it needs");
-assert.ok(!sizeGate({ est: estimateSize(nv("NVIDIA GeForce RTX 4070"), W) }).sizes.L.warn, "12 GB: L without a warning");
+// What a card holds: 8 GB has no room to spare for M, 12 GB has. M is offered after S only there.
+const gb12 = estimateSize(nv("NVIDIA GeForce RTX 4070"), W), gb8 = estimateSize(nv("NVIDIA GeForce RTX 4060 Laptop GPU"), W);
+g = sizeGate({ est: gb8 });
+assert.ok(g.estimate === "S" && g.sizes.M.allowed && /larger than recommended/.test(g.sizes.M.warn) && !/free memory/.test(g.sizes.M.warn), "8 GB: S, and M with a warning that asks no free memory");
+g = sizeGate({ est: gb12 });
+assert.ok(g.estimate === "S" && !g.sizes.M.warn, "12 GB: S, and M without a warning");
+assert.equal(sizeGate({ est: gb12, speeds: { S: 60 }, size: "S" }).offer, "M");
+assert.equal(sizeGate({ est: gb8, speeds: { S: 60 }, size: "S" }).offer, null);
+assert.equal(sizeGate({ est: gb12, speeds: { S: 60 }, noRoom: "M", size: "S" }).offer, null, "M failed here");
+assert.match(sizeGate({ est: gb12, speeds: { S: 3 } }).sizes.M.warn, /larger than recommended/, "S is slow here: M is not without a warning");
 
 // A size that failed: one lower is recommended, and it may still be tried.
-g = sizeGate({ est: { size: "L" }, noRoom: "L" });
-assert.ok(g.estimate === "M" && g.sizes.L.allowed && /did not fit/.test(g.sizes.L.warn));
-g = sizeGate({ est: { size: "L" }, noRoom: "M", crashed: true });
-assert.ok(g.estimate === "S" && /M made this computer's GPU stop/.test(g.sizes.M.warn) && /larger than M, which failed/.test(g.sizes.L.warn));
+g = sizeGate({ est: { size: "M" }, noRoom: "M" });
+assert.ok(g.estimate === "S" && g.sizes.M.allowed && /did not fit/.test(g.sizes.M.warn));
+g = sizeGate({ est: { size: "M" }, noRoom: "S", crashed: true });
+assert.ok(g.estimate === "XS" && /S made this computer's GPU stop/.test(g.sizes.S.warn) && /larger than S, which failed/.test(g.sizes.M.warn));
 assert.ok(gpuMemoryError("A valid external Instance reference no longer exists."));
 assert.ok(gpuMemoryError("GPU device was lost (unknown): "));
 

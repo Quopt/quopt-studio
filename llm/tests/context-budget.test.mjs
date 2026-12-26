@@ -45,7 +45,7 @@ assert.ok(promptLimit("choose") > promptLimit("form"), "a tool choice leaves mor
 assert.equal(promptLimit("tool", 4096), Math.floor((4096 - ANSWER_RESERVE.tool) * 0.95));
 assert.ok(promptLimit("tool", 8192) > promptLimit("tool", 4096));
 
-// A fresh conversation at the same share of every context: 3200 of 4096 (XS, S, M), 2400 of 3072 (L).
+// A fresh conversation at the same share of every context: 3200 of 4096 (XS, S), 2400 of 3072 (M).
 assert.equal(historyLimit(3200, 4096), 3200);
 assert.equal(historyLimit(3200), 3200);
 assert.equal(historyLimit(3200, 3072), 2400);

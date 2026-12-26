@@ -14,7 +14,7 @@
 // Tests for app/llm/gpu-budget.js (ADR-0017). Run: node --test app/llm/tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { budgetCheck, memoryCheck, STALE_MS, GpuBudget } from "../gpu-budget.js";
+import { budgetCheck, STALE_MS, GpuBudget } from "../gpu-budget.js";
 import { llmConfig } from "../../config.js";
 
 const model = (tier) => llmConfig.models.find((m) => m.tier === tier);
@@ -29,25 +29,15 @@ test("five tabs with XS (1.3 GB) fit, a sixth does not", () => {
   assert.ok(!check(tabs(xs, xs, xs, xs, xs), 1).ok);
 });
 
-test("M not next to S, L only alone", () => {
+test("M only alone", () => {
   assert.ok(check(tabs(), 3).ok);
   assert.ok(!check(tabs(2), 3).ok);
-  assert.ok(!check(tabs(model(3).gpuGB), 2).ok);
-  assert.ok(!check(tabs(model(4).gpuGB), 1).ok);
+  assert.ok(!check(tabs(model(3).gpuGB), 1).ok);
 });
 
 test("this tab's own entry and stale entries do not count", () => {
   const e = { me: { gb: 5.7, model: "x", t: now }, old: { gb: 5.7, model: "y", t: now - STALE_MS - 1 } };
   assert.ok(check(e, 3).ok);
-});
-
-test("little main memory: Medium and Large are refused", () => {
-  assert.ok(!memoryCheck(model(3), 4).ok);
-  assert.ok(!memoryCheck(model(2), 4).ok);
-  assert.match(memoryCheck(model(2), 4).reason, /about 5 GB of free memory/, "S takes little of the card, and much of the computer's memory");
-  assert.ok(memoryCheck(model(1), 4).ok);
-  assert.ok(memoryCheck(model(3), 8).ok);
-  assert.ok(memoryCheck(model(3), undefined).ok);
 });
 
 test("one tab holds the assistant (exclusive): any other tab's model refuses, the budget does not matter", () => {

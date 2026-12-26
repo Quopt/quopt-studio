@@ -32,7 +32,7 @@ import { checkColumnNames } from "./column-names.js";
 // when they are opened; a file of a newer format gives a clear message.
 export const FORMAT = "1.0";
 export const PIPELINE_VERSION = "1.0"; // a pipeline's schema_version (SPEC-002)
-export const SIZES = ["XS", "S", "M", "L"];
+export const SIZES = ["XS", "S", "M"];
 const TOP = ["_copyright", "qs_model", "id", "title", "version", "assistant", "data", "catalogues", "variants", "scenarios", "mappings", "pipeline", "analyses", "recipe", "notebook", "provenance"];
 
 export function newModel(pipeline, { id, title } = {}) {

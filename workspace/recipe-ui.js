@@ -403,7 +403,7 @@ export function createRecipeUI(host) {
       const ai = R.canAI("rule", host.size());
       return `${list ? `<div class="rc-rules"><div class="rc-rule head"><span>Name</span><span>Condition</span><span>Reason</span><span></span></div>${list}</div>` : `<p class="small muted">No rules of your own: that is fine, the recipe has its own rules.</p>`}
         <p><button type="button" class="rc-newrule">＋ Add a rule</button></p>
-        ${ai ? `<label class="rc-wide">Describe a rule <input name="words" placeholder="for example: a card payment above 500 from another country"></label><p><button type="button" class="rc-ai-rule">✦ Turn it into a condition</button></p>` : `<p class="small muted">A condition is a formula over the columns, such as <span class="mono">amount &gt; 500 and card_country != shipping_country</span>. With assistant size L you can describe the rule in words.</p>`}
+        ${ai ? `<label class="rc-wide">Describe a rule <input name="words" placeholder="for example: a card payment above 500 from another country"></label><p><button type="button" class="rc-ai-rule">✦ Turn it into a condition</button></p>` : `<p class="small muted">A condition is a formula over the columns, such as <span class="mono">amount &gt; 500 and card_country != shipping_country</span>. With assistant size M you can describe the rule in words.</p>`}
         ${cols.length ? `<p class="small muted">Columns: <span class="mono">${esc(cols.map(R.exprName).join(", "))}</span></p>` : ""}${nav("Next ▸")}`;
     }
     if (s.type === "ask" && s.ask === "confirm") return `<div class="rc-buttons"><button type="button" class="rc-no">No, stop</button><span class="grow"></span><button type="submit" class="primary">Yes</button></div>`;

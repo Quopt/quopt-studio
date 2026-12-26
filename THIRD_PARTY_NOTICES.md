@@ -45,7 +45,7 @@ NumPy bundles some parts under other permissive licences (BSD-3-Clause, MIT, 0BS
 |---|---|---|
 | Qwen3 1.7B (q4f16 and q4f32) | Apache-2.0 | Qwen team, Alibaba Cloud; MLC conversion by mlc-ai. Size XS until 2026-12-24; earlier installations may still hold it |
 | Qwen3 4B | Apache-2.0 | idem. Size S until 2026-12-24; earlier installations may still hold it |
-| Qwen3 8B | Apache-2.0 | idem |
+| Qwen3 8B | Apache-2.0 | idem. Size M until 2026-12-26; earlier installations may still hold it |
 | Qwen3.5 2B, 4B and 9B | Apache-2.0 | idem. 9B was size L until 2026-12-24; earlier installations may still hold it |
 | Gemma 4 E2B | Apache-2.0 | Google DeepMind; conversion for LiteRT-LM by litert-community. Google does not endorse Quopt Studio |
 | Gemma 4 E4B | Apache-2.0 | idem |

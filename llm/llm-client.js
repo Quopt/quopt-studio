@@ -127,7 +127,7 @@ export class LanguageModel {
     const litert = llmConfig.models.find((m) => m.id === modelId)?.litert;
     if (litert) return this.#loadLiteRT(modelId, litert, { aborts, onProgress, contextTokens });
     const ready = await fetch(`${VENDOR_URL}models/${modelId}/resolve/main/mlc-chat-config.json`, { method: "HEAD" }).catch(() => null);
-    if (!ready?.ok) throw new Error(`${modelId} is not in vendor/ on this server. Run python app/tools/fetch_vendor.py${modelId.startsWith("Ministral-3-14B") ? " --with-xl" : modelId.includes("8B") ? " --with-8b" : modelId.startsWith("Qwen3.5-") ? " --comparison" : ""} once, then reload.`);
+    if (!ready?.ok) throw new Error(`${modelId} is not in vendor/ on this server. Run python app/tools/fetch_vendor.py${modelId.startsWith("Ministral-3-14B") ? " --with-xl" : modelId.startsWith("Qwen3.5-") ? " --comparison" : ""} once, then reload.`);
     const webllm = await import(llmConfig.webllmURL);
     // WebLLM's own record for this model (context size, GPU memory, ...), with
     // weights and compiled code taken from this server instead of the internet.
@@ -175,7 +175,7 @@ export class LanguageModel {
   async #loadLiteRT(modelId, { file }, { aborts, onProgress, contextTokens }) {
     const model = `${VENDOR_URL}models/${modelId}/${file}`;
     const ready = await fetch(model, { method: "HEAD" }).catch(() => null);
-    if (!ready?.ok) throw new Error(`${modelId} is not in vendor/ on this server. Run python app/tools/fetch_vendor.py${modelId.includes("12B") ? " --with-l" : ""} once, then reload.`);
+    if (!ready?.ok) throw new Error(`${modelId} is not in vendor/ on this server. Run python app/tools/fetch_vendor.py${modelId.includes("12B") ? " --with-m" : ""} once, then reload.`);
     // Too little storage: said before gigabytes are downloaded. The library would go on without
     // keeping the model. assistant.js makes room and tries again ("quota"). The temporary file of the
     // first load is outside that quota (firstLoad in weights-cache.js), so only the message names it.

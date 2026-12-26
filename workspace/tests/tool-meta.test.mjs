@@ -32,9 +32,9 @@ for (const it of INTENTS) {
 }
 for (const id of Object.keys(META)) assert.ok(INTENTS.some((it) => it.id === id), `${id}: META without intent`);
 // XS and S get no tool loop except the workspace card; M and L get the loop tools.
-assert.ok(["S", "M", "L"].every((z) => loopAllows("read_variable", z)) && !loopAllows("read_variable", "XS"));
-assert.ok(["S", "M"].every((z) => !loopAllows("write_code_step", z) && !loopAllows("build_pipeline", z)), "what only L has stays with L");
-assert.ok(!loopAllows("theme_dark", "L"), "screen-only commands stay out of the loop");
+assert.ok(["S", "M"].every((z) => loopAllows("read_variable", z)) && !loopAllows("read_variable", "XS"));
+assert.ok(["write_code_step", "build_pipeline"].every((t) => loopAllows(t, "M") && !loopAllows(t, "S")), "what only M has stays with M");
+assert.ok(!loopAllows("theme_dark", "M"), "screen-only commands stay out of the loop");
 // A language model that may only look things up on the internet (XS): those tools, and every other is refused where it runs.
 assert.deepEqual(INTENTS.map((it) => it.id).filter((id) => loopAllows(id, "XS")).sort(), [...LOOKUPS].sort());
 for (const it of INTENTS) {

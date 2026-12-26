@@ -415,7 +415,7 @@ function keepResults() {
 // real check happens when a model loads. No language model is loaded here.
 function hardwareMaxSize() {
   const mem = navigator.deviceMemory || 8;
-  return !("gpu" in navigator) ? "XS" : mem >= 16 ? "L" : mem >= 8 ? "S" : "XS";
+  return !("gpu" in navigator) ? "XS" : mem >= 16 ? "M" : mem >= 8 ? "S" : "XS";
 }
 
 // ------------------------------------------------------------ model: open / save (7b)
@@ -1080,11 +1080,11 @@ const personChose = (size) => (S.sizeChosen && S.size === size) || keptSize() ==
 function keptSize() {
   try { const v = localStorage.getItem("qs.size"); return SIZES.includes(v) ? v : null; } catch { return null; }
 }
-// Size XL is gone (owner, 2026-12-24): in the tests it answered no better than L and took twice as
+// Size XL is gone (owner, 2026-12-24): in the tests it answered no better than the size below it and took twice as
 // long. A browser that kept it (or its speed) uses the recommended size without a notice, and
 // removes the 6 GB of weights. The other notes about a size (qs.gpuFail, qs.gpuTry, qs.gpuTries)
 // skip a size that does not exist.
-const XL_GONE = "XL no longer exists; L is the largest size";
+const GONE = { L: "L no longer exists; the language model it had is now size M", XL: "XL no longer exists; M is the largest size" };
 function dropXL() {
   try {
     const kept = localStorage.getItem("qs.size") === "XL";
@@ -1098,15 +1098,43 @@ function dropXL() {
     .catch((e) => log("WARN", "assistant", `Old language model files could not be removed: ${e.message}`));
 }
 const modelAt = (z) => modelForSize(z).model;
-// Its name ("Qwen3 8B"), from the labels in config.js.
+// Its name ("Gemma 4 E4B"), from the labels in config.js.
 const modelName = (m) => /· (.+?)(?: \(|:)/.exec(m?.label ?? "")?.[1] ?? "";
-// Since 2026-12-24 (owner) XS, S and L are other language models: Gemma 4 E2B, E4B and 12B. A browser
+// Since 2026-12-26 (owner) Gemma 4 12B is size M; it was L. Qwen3 8B, the old M, is gone: S answers better and
+// faster. A browser that kept L goes on with M and its measured speed. One that kept the old M forgets
+// that choice and starts with the recommended size, because the new M takes 1.7 GB more of the graphics
+// card. qs.sizeM holds the model M was here last, so this happens once, also when there is a new L later.
+function renameSizes() {
+  try {
+    const id = modelAt("M").id;
+    if (localStorage.getItem("qs.sizeM") === id) return false;
+    const sameL = localStorage.getItem("qs.sizeL") === id; // until 2026-12-24 L was Qwen3.5 9B
+    const size = localStorage.getItem("qs.size"), speeds = JSON.parse(localStorage.getItem("qs.speed") ?? "{}") ?? {};
+    if (size === "L") localStorage.setItem("qs.size", "M");
+    else if (size === "M") localStorage.removeItem("qs.size");
+    if (speeds.L !== undefined || speeds.M !== undefined) {
+      const { L, M, ...rest } = speeds; // eslint-disable-line no-unused-vars
+      localStorage.setItem("qs.speed", JSON.stringify(sameL && L !== undefined ? { ...rest, M: L } : rest));
+    }
+    // What failed or stopped the GPU: a note on L is one on M now. One on the old M goes, but where that
+    // did not fit (qs.gpuFail) the new M does not either.
+    for (const k of ["qs.gpuFail", "qs.gpuTry", "qs.gpuTries", "qs.gpuCrash"]) {
+      const x = JSON.parse(localStorage.getItem(k) ?? "null");
+      if (x?.size === "L") localStorage.setItem(k, JSON.stringify({ ...x, size: "M" }));
+      else if (x?.size === "M" && k !== "qs.gpuFail") localStorage.removeItem(k);
+    }
+    localStorage.removeItem("qs.sizeL");
+    localStorage.setItem("qs.sizeM", id);
+    return true;
+  } catch { return false; } // private mode
+}
+// Since 2026-12-24 (owner) XS, S and M (then L) are other language models: Gemma 4 E2B, E4B and 12B. A browser
 // that used such a size forgets the speed of the old model and removes its files, without a notice
 // (owner, 2026-12-24). Where a download does not fit in the browser's storage, the
 // recommended size is used.
-// qs.sizeXS, qs.sizeS and qs.sizeL hold the model a size was here last.
-const BEFORE = { XS: "Qwen3 1.7B", S: "Qwen3 4B", L: "Qwen3.5 9B" };
-const changedText = () => `Since 24 December 2026: ${Object.keys(BEFORE).map((z) => `${z} is ${modelName(modelAt(z))}, before that ${BEFORE[z]}`).join("; ")}`;
+// qs.sizeXS and qs.sizeS hold the model a size was here last.
+const BEFORE = { XS: "Qwen3 1.7B", S: "Qwen3 4B" };
+const changedText = () => `Since 26 December 2026: S is the default size; M is ${modelName(modelAt("M"))}, which was size L; Qwen3 8B, the old M, is gone, and so is size L. Since 24 December 2026: ${Object.keys(BEFORE).map((z) => `${z} is ${modelName(modelAt(z))}, before that ${BEFORE[z]}`).join("; ")}`;
 function sizesWereOther() {
   const out = [];
   for (const z of Object.keys(BEFORE)) {
@@ -1146,7 +1174,7 @@ function clearTries() {
   try { localStorage.removeItem("qs.gpuTries"); } catch { /* private mode */ }
 }
 // The size the app itself would use: never above what is recommended or fits in the storage.
-const recommended = () => SIZES[Math.min(SIZES.indexOf(S.gate?.estimate ?? "XS"), SIZES.indexOf(S.sizeFit ?? "L"))];
+const recommended = () => SIZES[Math.min(SIZES.indexOf(S.gate?.estimate ?? "XS"), SIZES.indexOf(S.sizeFit ?? "M"))];
 // A graphics card with 1 GB: no language model by itself, only the default prompts and commands
 // (owner, 2026-12-23). A size a person picks is tried as on any computer. The reason, or "".
 const modelOff = () => (S.sizeEst?.noModel && !S.sizeChosen && !keptSize() ? "No language model in this browser: this computer's graphics card has 1 GB of memory, too little to load one by itself. The fixed questions and commands work without it. To try one anyway, choose a size in the assistant's size menu." : "");
@@ -1258,7 +1286,7 @@ function onSpeed(modelId, tps) {
 }
 // The reason a size cannot be picked here, or "".
 function sizeOff(z) {
-  return S.gate?.sizes?.[z]?.reason ?? (SIZES.indexOf(z) > SIZES.indexOf(S.hwMax ?? "L") ? "This computer cannot run this size" : "");
+  return S.gate?.sizes?.[z]?.reason ?? (SIZES.indexOf(z) > SIZES.indexOf(S.hwMax ?? "M") ? "This computer cannot run this size" : "");
 }
 // Is the size that answers now slow here (under 5 tokens/s)? Then its speed.
 function slowSpeed() {
@@ -1272,7 +1300,7 @@ async function refineHardware() {
   // and the load itself are the real checks (ADR-0017).
   const mem = navigator.deviceMemory || 8;
   // Size gate (owner, 2026-12-22, size-gate.js): a careful first size; a person may pick any.
-  // ?sizeEst=S and ?speeds=M:3,L:0.5 set them for a test.
+  // ?sizeEst=S and ?speeds=M:3,S:20 set them for a test.
   const q = new URLSearchParams(location.search);
   const platform = platformOf({ uaPlatform: navigator.userAgentData?.platform ?? "", userAgent: navigator.userAgent, touchPoints: navigator.maxTouchPoints ?? 0 });
   // The sizes whose language model this graphics card cannot run. ?f16=0: as on such a card, for a test.
@@ -1286,7 +1314,9 @@ async function refineHardware() {
     : { ...estimateSize(card ? { ok: true, f16: true, gpu: cardMaker, card } : g, { deviceMemory: Number(q.get("ram")) || navigator.deviceMemory, platform, gpuGB }), platform };
   if (SIZES.includes(q.get("failLoad"))) assistant.failLoad = q.get("failLoad");
   S.speedOverride = q.get("speeds") ? Object.fromEntries(q.get("speeds").split(",").map((x) => x.split(":")).filter(([z, v]) => SIZES.includes(z) && Number.isFinite(Number(v))).map(([z, v]) => [z, Number(v)])) : null;
-  const wasOther = g.ok ? sizesWereOther() : []; // without a GPU nothing is known yet
+  const renamed = g.ok && renameSizes(); // without a GPU nothing is known yet
+  const wasOther = g.ok ? sizesWereOther() : [];
+  if (renamed) wasOther.push({ z: "M", kept: keptSize() === "M" });
   applyGate();
   // The largest size up to the estimate whose weights also fit in the storage the browser
   // gives this site (other sizes' weights are cleared first when a size loads; a margin of 10 %).
@@ -1618,7 +1648,7 @@ function runFacts() {
 // computed tables (and the step's sample), never computes itself (ADR-0027).
 // A size whose weights do not fit in the browser's storage for this site: the question
 // is answered by the next smaller size, and the size chip shows it (Bart, 2026-12-19:
-// questions got no answer when L could not be stored). The chosen size is kept.
+// questions got no answer when the largest size could not be stored). The chosen size is kept.
 async function smallerOnNoRoom(c, fn) {
   let keep = S.size;
   for (let i = SIZES.indexOf(S.size); ; i--) {
@@ -1653,7 +1683,7 @@ async function smallerOnNoRoom(c, fn) {
   }
 }
 // The tool loop (ADR-0035 layer 3): on for the language models that may use tools (config.js tools:
-// S with Gemma 4 E4B, M and L) with a GPU; ?agent=0 turns it off.
+// S and M) with a GPU; ?agent=0 turns it off.
 const AGENT_PARAM = new URLSearchParams(location.search).get("agent");
 function agentOn() {
   if (AGENT_PARAM === "0" || !modelHere()) return false;
@@ -2961,7 +2991,7 @@ async function ask(q, obj = null) {
       if (c.chain || plan.none || obj?.type !== "chart") return;
       Object.assign(c, { errors: null, text: null }); // no causes computed (the log says why): the chart still answers from its own figures
     }
-    // S, M and L: a free question goes to the tool loop over the whole registry (ADR-0035
+    // S and M: a free question goes to the tool loop over the whole registry (ADR-0035
     // layer 3); the routes below stay for XS, and when the loop gives nothing.
     // XS only looks things up on the internet, when the question asks for it.
     if (!obj && web && lookupOnly(S.size)) { if (await askWeb(c, q, web)) return; }
@@ -3290,7 +3320,7 @@ const HANDLERS = {
     return openChartZoom(hit.key);
   },
   set_chart_size: ({ size, step = null, pipeline = null } = {}) => setChartSize(size, step, pipeline),
-  read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, removed: XL_GONE, changed: changedText(), no_language_model: assistant.gpuInfo?.ok === false ? { cause: assistant.gpuInfo.cause === "gpu" ? "graphics card" : "browser", why: assistant.gpuInfo.reason } : modelOff() ? { cause: "graphics card", why: modelOff() } : null, recommended: recommendedText(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: assistant.gpuInfo?.ok === false ? null : S.gate?.why ?? null, // no_language_model says why; the text for the language model is short
+  read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, removed: Object.values(GONE).join("; "), changed: changedText(), no_language_model: assistant.gpuInfo?.ok === false ? { cause: assistant.gpuInfo.cause === "gpu" ? "graphics card" : "browser", why: assistant.gpuInfo.reason } : modelOff() ? { cause: "graphics card", why: modelOff() } : null, recommended: recommendedText(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: assistant.gpuInfo?.ok === false ? null : S.gate?.why ?? null, // no_language_model says why; the text for the language model is short
     // Per size one line: the language model behind it; may it be chosen here, and if not why; a warning; measured speed.
     sizes: Object.fromEntries(SIZES.map((z) => { const x = S.gate?.sizes?.[z] ?? {}, off = sizeOff(z);
       return [z, [modelName(modelAt(z)), `${modelAt(z).downloadGB} GB to download`, off ? (assistant.gpuInfo?.ok === false && !S.sizesOff?.[z] ? "disabled" : `disabled: ${off}`) : z === recommendedText() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, gpu_blocked_by_browser: !!S.gpuBlocked, context_tokens: assistant.contextTokens ?? null }),
@@ -3301,7 +3331,7 @@ const HANDLERS = {
     return { load_at_start: !!on, text: on ? "The assistant loads at start when its weights are in this browser and no other tab uses the GPU." : "The assistant loads at the first question that needs it." };
   },
   set_assistant_size: ({ size }) => {
-    if (!SIZES.includes(size)) return { error: `${size === "XL" ? XL_GONE : `unknown size ${size}`}: choose XS, S, M or L` };
+    if (!SIZES.includes(size)) return { error: `${GONE[size] ?? `unknown size ${size}`}: choose XS, S or M` };
     if (sizeOff(size)) return { error: `${size} cannot be chosen here: ${sizeOff(size)}; this computer can use up to ${S.hwMax}` };
     chooseSize(size);
     return { size: S.size, loading: true };
@@ -5050,7 +5080,7 @@ function openSizeMenu() {
       if (b.dataset.size) chooseSize(b.dataset.size); else if (modelOff()) chooseSize(S.size); else preload(S.size);
     });
   }
-  const label = { XS: "short questions about one dataset", S: "free questions", M: "free questions (dedicated GPU)", L: "free questions (GPU with more than 8 GB)" };
+  const label = { XS: "short questions about one dataset", S: "free questions", M: "free questions, slower and slightly better than S (GPU with more than 8 GB)" };
   const canLoad = S.llm.state === "idle" || (S.llm.state === "error" && assistant.gpuInfo?.ok);
   m.innerHTML = SIZES.map((z) => {
     const off = sizeOff(z), gz = S.gate?.sizes?.[z];
@@ -8895,7 +8925,7 @@ function loopsCard(m) {
   if (!names.length && !canExplain()) return "";
   return `<div class="card"><h4>Feedback loops <span class="muted small">· named by the assistant when it first uses a loop; rename or remove them here</span></h4>
     ${names.length ? `<div class="looplist">${names.map(([loop, name]) => `<div class="looprow"><input data-loopname="${esc(loop)}" value="${esc(name)}" aria-label="Name of the loop ${esc(loop)}"><span class="mono small muted">${esc(loop)}</span><button class="mk" data-loopdel="${esc(loop)}" title="Remove this name">🗑</button></div>`).join("")}</div>`
-      : `<p class="small muted">No loops named yet. Ask a why-question at size M or L (for example with ✦ on a chart); the loops the assistant uses get a name here.</p>`}</div>`;
+      : `<p class="small muted">No loops named yet. Ask a why-question at size M (for example with ✦ on a chart); the loops the assistant uses get a name here.</p>`}</div>`;
 }
 function setLoopName(loop, name) {
   const ln = { ...(S.model.assistant?.loop_names ?? {}) };
@@ -9169,7 +9199,7 @@ function renderPrompt() {
       <p class="small">Size ${esc(S.size)} (recommended for this computer: ${esc(recommendedText())})</p>
       <p class="small">${assistant.modelId ? `Loaded: <span class="mono">${esc(assistant.modelId)}</span>` : "Not loaded; it loads at the first question that needs it."}</p>
       <p class="small muted">${g ? (g.ok ? `WebGPU: ${esc(g.gpu)} · 16-bit floats ${g.f16 ? "yes" : "no"}` : esc(g.reason)) : "checking WebGPU…"}</p>
-      <p class="small muted">XS builds the pipeline; S and up also explain the result in words; M and up look into causes and feedback loops themselves. Summaries and “first N rows” need no language model.</p>
+      <p class="small muted">XS builds the pipeline; S and M also explain the result in words; M looks into causes and feedback loops themselves. Summaries and “first N rows” need no language model.</p>
       ${assistant.modelId ? `<button id="pr-free">Free GPU memory</button>` : ""}</div></div></div></div>`;
   $("pr-free")?.addEventListener("click", async () => { await assistant.unload(); S.llm = { state: "idle", text: "" }; paintLlm(); log("INFO", "assistant", "language model unloaded"); renderPrompt(); });
 }
@@ -10056,7 +10086,7 @@ const QS_API = window.QuoptStudio = {
     const out = await (isChange ? withUndo(id, () => HANDLERS[id](params)) : HANDLERS[id](params));
     return out === undefined ? true : out;
   },
-  // The tools the language model's loop offers to a size (S, M and L), and what
+  // The tools the language model's loop offers to a size (S and M), and what
   // the model reads back from a tool: the bounded text (llm/context-budget.js).
   loopTools: (size = S.size) => loopTools(size),
   toolText: (out, maxTokens = 300) => toolText(out, maxTokens),

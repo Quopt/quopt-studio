@@ -35,10 +35,10 @@ for (const it of INTENTS) {
 }
 for (const id of Object.keys(META)) assert.ok(INTENTS.some((x) => x.id === id), `META ${id}: no such intent`);
 assert.equal(AGENT_INTENTS.length, 77); // the three of Help me choose + the two of What next + check_numbers + read_calculated + read_question_kind + calculate_once + add_calculation + explain_series + 43 + the eight web search tools + the two switches of data sources + read_data_terms + explain_contribution, explain_prediction, explain_spread + nine build recipe tools (SPEC-006)
-assert.ok(loopAllows("read_variable", "M") && loopAllows("read_variable", "S") && !loopAllows("read_variable", "XS") && !loopAllows("go_log", "L") && !loopAllows("confirm_relation", "L"));
+assert.ok(loopAllows("read_variable", "M") && loopAllows("read_variable", "S") && !loopAllows("read_variable", "XS") && !loopAllows("go_log", "M") && !loopAllows("confirm_relation", "M"));
 assert.deepEqual(LOOP_CONTROLS.map((x) => x.id), ["answer", "ask_user"]);
 
-const tools = toolList().filter((t) => loopAllows(t.name, "L")).map((t) => ({ ...t, changes: !!t.confirm }));
+const tools = toolList().filter((t) => loopAllows(t.name, "M")).map((t) => ({ ...t, changes: !!t.confirm }));
 assert.ok(tools.length > 80, `the loop offers ${tools.length} tools`);
 const top = (q, n = 5) => rankTools(q, tools).slice(0, n).map((t) => t.name);
 assert.ok(top("Why does the population fall after 2030?").includes("why_chain"));

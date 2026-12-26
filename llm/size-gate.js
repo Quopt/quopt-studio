@@ -13,21 +13,22 @@
 //
 // Which assistant size this computer gets (owner, 2026-12-20; careful since 2026-12-22).
 // The app starts with a size it is sure of: a black screen (GPU memory full while loading) is
-// worse than a small model. It never goes up by itself; when a size runs smoothly it offers the
-// next one. A person may pick any size: it is tried, up to TRIES times (ws.js), and after that
+// worse than a small model. S is the default (owner, 2026-12-26) and XS is for a computer that may not
+// hold S. It never goes up by itself; when a size runs smoothly it may offer a larger one. A person may pick any size: it is tried, up to TRIES times (ws.js), and after that
 // the app goes back to the size it recommends. A size the app picked itself goes one lower at the
 // first failure. Under SLOW_TPS tokens per second the app shows progress.
 // Pure functions: ws.js feeds them the GPU check, the browser's memory hint and the
 // speeds kept on this computer (localStorage qs.speed).
 
-export const SIZES = ["XS", "S", "M", "L"];
+export const SIZES = ["XS", "S", "M"];
 export const SLOW_TPS = 5; // under this: visible progress, "slow on this computer"
 export const FLOOR_TPS = 1; // under this: "very slow"
 export const SMOOTH_TPS = 10; // from this: the next size is offered (it writes at about half the speed)
 export const TRIES = 3; // failed attempts of a size a person picked, before the app goes back
-export const AUTO_MAX = "L"; // the largest size the app picks or offers itself
+export const AUTO_MAX = "S"; // the largest size the app picks itself: the default (owner, 2026-12-26)
 
 const at = (i) => SIZES[Math.max(0, Math.min(SIZES.length - 1, i))];
+const atMost = (z, max) => at(Math.min(SIZES.indexOf(z), SIZES.indexOf(max)));
 
 // The platform, for its memory rules: windows, mac, ios, android, linux or other.
 // iPadOS presents itself as a Mac; a Mac with a touch screen is an iPad.
@@ -41,8 +42,8 @@ export function platformOf({ uaPlatform = "", userAgent = "", touchPoints = 0 } 
   return "other";
 }
 
-// GPU memory each size needs (config.js gpuGB of the 16-bit models).
-export const GPU_GB = { XS: 1.3, S: 2.9, M: 5.7, L: 7.4 };
+// GPU memory each size needs (config.js gpuGB).
+export const GPU_GB = { XS: 1.3, S: 2.9, M: 7.4 };
 // A web page cannot read a card's memory, but the browser gives the card's name (llm-client.js).
 // The memory each card comes with; where one name covers several, the smallest (nvidia.com,
 // amd.com, Intel and Wikipedia tables, 2026-12-23). The first line that fits counts. Null: not known.
@@ -81,21 +82,23 @@ const CARDS = [
 // ("AMD Radeon(TM) Graphics") do not count.
 const MODERN = /\biris\S* xe\b|\barc\S* (graphics|1[34]0[tv]|b3[79]0)\b|\bradeon\S* (680m|7[68]0m|8[689]0m|80[456]0s)\b/;
 export const modernBuiltIn = (name) => MODERN.test(String(name ?? "").toLowerCase());
-// The first size by the card's memory (owner, 2026-12-23): 8 GB gets M, not L, for room to spare.
-const cardSize = (gb) => (gb > 8 ? "L" : gb >= 8 ? "M" : gb >= 4 ? "S" : "XS");
+// The largest size a card holds with room to spare for Windows and other programs (owner, 2026-12-23).
+const cardSize = (gb) => (gb > 8 ? "M" : gb >= 4 ? "S" : "XS");
 export function cardMemoryGB(name) {
   const n = String(name ?? "").toLowerCase();
   return CARDS.find(([re]) => re.test(n))?.[1] ?? null;
 }
 
-// The size the app starts with, before any speed is measured (owner, 2026-12-22 and 23; the
+// The size the app starts with, before any speed is measured (owner, 2026-12-22, 23 and 26; the
 // table with the reasons: Docs/01-architecture/AI_TOOLS.md):
 //   a graphics card known by name: no model with 1 GB (noModel: the default prompts, until a
-//     person picks a size), XS with 2 GB, S with 4 or 6 GB, M with 8 GB, L with more;
+//     person picks a size), XS with 2 GB, S with 4 GB or more;
 //   a modern built-in GPU in a computer that reports 16 GB of memory or more: S;
 //   any other built-in GPU, or a GPU that is not recognised: XS;
-//   Apple silicon: by its shared memory (its GPU is fast enough);
-//   iPhone, iPad and Android: XS, or what a third of the memory holds.
+//   Apple silicon: XS or S, by its shared memory (its GPU is fast enough);
+//   iPhone and iPad: XS; Android: XS or S, by a third of the memory.
+// holds: the largest size that fits with room to spare, which may be larger than the first size: M
+// answers slightly better than S and takes longer, so a person chooses it (comparison of 2026-12-26).
 // deviceMemory: Chrome and Edge report up to 32 GB from version 147; before that at most 8,
 // and Firefox and Safari report nothing. Then "16 GB or more" is not known: XS.
 export function estimateSize(g, { deviceMemory = 8, platform = "other", gpuGB = GPU_GB } = {}) {
@@ -108,7 +111,7 @@ export function estimateSize(g, { deviceMemory = 8, platform = "other", gpuGB = 
   const cardGB = same ? cardMemoryGB(name) : null;
   if (cardGB === 1) return { size: "XS", why: "a graphics card with 1 GB, too little for a language model", budgetGB: 1, cardGB, noModel: true };
   let ram = deviceMemory || 8;
-  if (cardGB) return { size: cardSize(cardGB), why: `a graphics card with ${cardGB} GB`, budgetGB: cardGB, cardGB };
+  if (cardGB) return { size: atMost(cardSize(cardGB), AUTO_MAX), holds: cardSize(cardGB), why: `a graphics card with ${cardGB} GB`, budgetGB: cardGB, cardGB };
   let budgetGB, why;
   if (platform === "ios") return { size: "XS", why: "iPhone or iPad: a strict memory limit per tab", budgetGB: 3.5 };
   if (platform === "android") { budgetGB = ram * 0.35; why = `Android: about a third of ${ram} GB, Android closes background work`; }
@@ -121,12 +124,13 @@ export function estimateSize(g, { deviceMemory = 8, platform = "other", gpuGB = 
   } else if (same && modernBuiltIn(name)) return ram >= 16 ? { size: "S", why: `a modern built-in GPU, and ${ram} GB of memory or more`, budgetGB: null }
     : { size: "XS", why: "a modern built-in GPU, but the browser does not report 16 GB of memory or more", budgetGB: null };
   else return { size: "XS", why: maker === "intel" ? "a small or older built-in GPU" : "a built-in GPU, or a graphics card this app does not know", budgetGB: null };
-  const fit = SIZES.filter((z) => SIZES.indexOf(z) <= SIZES.indexOf(AUTO_MAX) && gpuGB[z] <= budgetGB);
-  return { size: fit.length ? fit[fit.length - 1] : "XS", why, budgetGB: Math.round(budgetGB * 10) / 10 };
+  const holds = SIZES.filter((z) => gpuGB[z] <= budgetGB).at(-1) ?? "XS";
+  return { size: atMost(holds, AUTO_MAX), holds, why, budgetGB: Math.round(budgetGB * 10) / 10 };
 }
 
 // The gate: the recommended size (the estimate, lowered by measured speeds and failures, never
-// raised), per size what a person should know before picking it, and the size to offer next.
+// raised), per size what a person should know before picking it, and the size to offer next: S after
+// XS, and a larger one only where the computer holds it.
 //   est     estimateSize() result
 //   speeds  { size: tokens per second } measured on this computer
 //   noRoom  the smallest size that failed here, or null
@@ -134,10 +138,11 @@ export function estimateSize(g, { deviceMemory = 8, platform = "other", gpuGB = 
 //   size    the size in use now, for the offer
 //   off     { size: why its language model cannot run here } (ws.js, a GPU without 16-bit floats)
 export function sizeGate({ est, speeds = {}, noRoom = null, crashed = false, size = null, off = {} }) {
-  let e = SIZES.indexOf(est?.size ?? "XS");
+  let e = SIZES.indexOf(est?.size ?? "XS"), room = SIZES.indexOf(est?.holds ?? est?.size ?? "XS"); // room: up to here without a warning
   let why = est?.why ?? "";
   const xsOnly = !!est?.xsOnly, failed = noRoom ? SIZES.indexOf(noRoom) : SIZES.length;
   for (const z of [...SIZES].reverse()) {
+    if (Number.isFinite(speeds[z]) && speeds[z] < SLOW_TPS) room = Math.min(room, Math.max(0, SIZES.indexOf(z) - 1));
     if (Number.isFinite(speeds[z]) && speeds[z] < SLOW_TPS && SIZES.indexOf(z) <= e) { e = Math.max(0, SIZES.indexOf(z) - 1); why = `${z} measured ${fmt(speeds[z])} tokens/s here`; }
   }
   if (failed <= e) { e = Math.max(0, failed - 1); why = crashed ? `${noRoom} made the GPU stop here` : `${noRoom} did not fit in the GPU memory`; }
@@ -151,13 +156,12 @@ export function sizeGate({ est, speeds = {}, noRoom = null, crashed = false, siz
       : known && tps < FLOOR_TPS ? "very slow here"
       : known && tps < SLOW_TPS ? "slow here"
       : est?.noModel && !known ? "more than this graphics card holds: it may be slow or make the screen go black for a moment"
-      : z === "L" && i > e && !known && est?.cardGB === 8 ? "larger than recommended: on a graphics card with 8 GB it needs about 5 GB of free memory in the computer, so close other programs first; it may be slow or make the screen go black for a moment"
-      : i > e && !known ? "larger than recommended: it may be slow or make the screen go black for a moment" : "";
+      : i > room && !known ? "larger than recommended: it may be slow or make the screen go black for a moment" : "";
     sizes[z] = { allowed: !reason, reason, warn, tps: known ? round(tps) : null, slow: known && tps < SLOW_TPS, above: i > e && !reason };
   }
-  // Smooth with the size in use: offer the next one, if it is not known here yet.
+  // Smooth with the size in use: offer a larger one, if it is not known here yet.
   const i = SIZES.indexOf(size ?? at(e)), next = SIZES[i + 1];
-  const offer = !xsOnly && next && i + 1 <= SIZES.indexOf(AUTO_MAX) && i + 1 < failed && !off[next] && speeds[SIZES[i]] >= SMOOTH_TPS && !Number.isFinite(speeds[next]) ? next : null;
+  const offer = !xsOnly && next && (next === AUTO_MAX || i + 1 <= room) && i + 1 < failed && !off[next] && speeds[SIZES[i]] >= SMOOTH_TPS && !Number.isFinite(speeds[next]) ? next : null;
   return { estimate: at(e), why, max: xsOnly ? "XS" : [...SIZES].reverse().find((z) => !off[z]) ?? "XS", sizes, offer };
 }
 
