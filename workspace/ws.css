@@ -1380,7 +1380,8 @@ body.hide-assistant .cmdbar{border-color:transparent;background:none;box-shadow:
 .chartorig{margin-top:4px;overflow-wrap:anywhere}
 .colname{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
 .colname input{min-width:14em;flex:1 1 14em;font-size:12px}
-.colprop{flex:1 0 100%}
+.colname{max-width:30em}
+.colprop{flex:1 1 100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
 .namesbar{margin:12px 0 6px}
 
 /* Help me choose, in every step (A46) */

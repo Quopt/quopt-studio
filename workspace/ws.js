@@ -8291,7 +8291,7 @@ const nameTools = {
     for (const [c, n] of Object.entries(got)) { if (nameIn(e, c) === n || (nameIn(e, c) && !mayPropose(e, c))) delete got[c]; else prop[c] = n; } // the person may have typed one meanwhile
     renderMode(current());
     const list = Object.entries(got).map(([c, n]) => `${c}: ${n}${sourced(c) ? ` (now the source's name “${sourced(c)}”)` : ""}`), more = later ? ` ${later} more column${later === 1 ? "" : "s"}: ask again.` : "";
-    return { data, proposals: got, text: list.length ? `Proposed, not in use yet: ${list.join("; ")}. The person accepts or refuses them on the Data page under Definition; set_column_name does it too.${keptText}${more}` : `No proposal for ${asked.slice(0, 8).join(", ")}${asked.length > 8 ? " and others" : ""}: the name is plain already, or the meaning does not show from the data.${keptText}${more}` };
+    return { data, proposals: got, ...(list.length ? { note: `${list.length} proposal${list.length === 1 ? "" : "s"} in the table below. Accept or refuse each one; until then nothing changes.${more}` } : {}), text: list.length ? `Proposed, not in use yet: ${list.join("; ")}. The person accepts or refuses them on the Data page under Definition; set_column_name does it too.${keptText}${more}` : `No proposal for ${asked.slice(0, 8).join(", ")}${asked.length > 8 ? " and others" : ""}: the name is plain already, or the meaning does not show from the data.${keptText}${more}` };
   },
 };
 Object.assign(HANDLERS, nameTools);
@@ -8319,7 +8319,7 @@ function columnsForNames(d) {
 function wireNames(d) {
   const box = $("data-main"), msg = (t, bad = false) => { const m = $("cn-msg"); if (m) { m.textContent = t; m.className = `small ${bad ? "status-bad" : "muted"}`; } };
   // The page is drawn again after a change: the message goes to the new page.
-  const act = (id, p, wait = "") => { if (wait) msg(wait); return QS_API.do(id, { data: d.name, ...p }, { origin: "user" }).then((r) => msg(r.text), (err) => msg(err.message, true)); };
+  const act = (id, p, wait = "") => { if (wait) msg(wait); return QS_API.do(id, { data: d.name, ...p }, { origin: "user" }).then((r) => msg(r.note ?? r.text), (err) => msg(err.message, true)); };
   box.querySelectorAll("[data-colname]").forEach((i) => (i.onchange = () => {
     const c = i.dataset.col, v = i.value.trim(), to = document.activeElement?.id;
     act(v ? "set_column_name" : "remove_column_name", { column: c, ...(v ? { name: v } : {}) }).then(() => { if (to && document.activeElement === document.body) $(to)?.focus(); });
