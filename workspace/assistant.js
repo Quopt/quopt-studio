@@ -36,7 +36,7 @@ import { asksFigure } from "./calc-order.js";
 import { digitsIn, TokenCounter, fitMessages, promptLimit, historyLimit, ANSWER_RESERVE, digest } from "../llm/context-budget.js";
 import { runAgent } from "./agent.js";
 import { LOOKUPS } from "./tool-meta.js";
-import { knownFacts, onlyKnown, onlyLinks, urlsIn, madeUp } from "./number-check.js";
+import { knownFacts, tablesIn, onlyKnown, onlyLinks, urlsIn, madeUp } from "./number-check.js";
 
 export const TIER = { XS: 1, S: 2, M: 3 };
 // Typical seconds to prepare a size for a dataset (compile the answer format,
@@ -816,7 +816,10 @@ export class Assistant {
   // not shown; the model hears of it once and may look it up. urls: the pages the web tools gave.
   async agent(question, { size, tools, card = "", recent = "", prefer = [], asksChange = false, asksLookup = false, hasChanged, runTool, onStatus = () => {}, onStep = () => {}, onText = () => {} } = {}) {
     await this.ensure(size);
-    const lang = P.answerLanguage(question), facts = (seen) => knownFacts({ texts: [...seen, card, recent], question });
+    const lang = P.answerLanguage(question), facts = (seen) => {
+      const read = seen.map(tablesIn);
+      return knownFacts({ texts: [...read.map((x) => x.rest), card, recent], question, tables: Object.assign({}, ...read.map((x, i) => Object.fromEntries(Object.entries(x.tables).map(([k, t]) => [k + "·".repeat(i), t] /* the same result read twice */)))) });
+    };
     const r = await runAgent({
       question, lang, card, recent, prefer, asksChange, asksLookup, lookups: LOOKUPS, hasChanged, tools, runTool, onStatus, onStep,
       unknown: (text, seen) => onlyKnown(text, facts(seen)).bad, madeUp: (name, args, changes, seen) => madeUp(name, args, { changes, facts: facts(seen) }),

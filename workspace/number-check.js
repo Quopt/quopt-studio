@@ -110,6 +110,24 @@ export function numbersIn(text) {
 const colNames = (t) => (t.schema ?? t.columns ?? []).map((c) => (typeof c === "string" ? c : c.name));
 // tables: {key: {schema or columns, rows, num_rows}} the language model could read; texts: what the app or
 // a tool said; question: the person's words; numbers: loose ones (a filter of the pipeline).
+// The tables in what a tool said, as toolText (context-budget.js) writes them: a number in one belongs to its row,
+// also when the language model asked for it itself (S gave the 123 of Gentoo to the island Torgersen, 2026-12-25).
+// -> {rest: the text without them, tables}
+export function tablesIn(text) {
+  const lines = String(text ?? "").split("\n"), rest = [], tables = {};
+  for (let i = 0; i < lines.length; i++) {
+    const head = /^Table (.+) \((\d+) rows(?:; [^)]*)?\):$/.exec(lines[i]), columns = lines[i + 1]?.split(" | ") ?? [];
+    if (!head || columns.length < 2) { rest.push(lines[i]); continue; }
+    const rows = [];
+    let j = i + 2;
+    for (; j < lines.length; j++) { const r = lines[j].split(" | "); if (r.length !== columns.length) break; rows.push(r.map((v) => (v === "" ? null : /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(v) ? Number(v) : v))); }
+    if (!rows.length) { rest.push(lines[i]); continue; }
+    tables[head[1]] = { columns, rows, num_rows: Number(head[2]), told: true };
+    rest.push(head[0].replace(/^Table (.+) \(/, "$1 ("));
+    i = j - 1;
+  }
+  return { rest: rest.join("\n"), tables };
+}
 export function knownFacts({ tables = {}, texts = [], question = "", numbers = [] } = {}) {
   const values = [], dates = new Set(), times = new Set(), names = new Set();
   const date = (d) => { dates.add(d); const [y, m, x] = d.split("-"); if (y) { values.push({ v: Number(y), from: "date" }); if (m) dates.add(`${y}-${m}`); } if (m && x) dates.add(`-${m}-${x}`); };
@@ -120,7 +138,7 @@ export function knownFacts({ tables = {}, texts = [], question = "", numbers = [
     }
     for (const m of String(text).matchAll(/[\p{L}_]*\d[\p{L}\d_]*/gu)) if (/\p{L}/u.test(m[0])) names.add(fold(m[0]));
   };
-  const list = Object.entries(tables).map(([key, t]) => ({ key, cols: colNames(t), rows: t.rows ?? [], n: t.num_rows ?? t.rows?.length ?? 0 }));
+  const list = Object.entries(tables).map(([key, t]) => ({ key, cols: colNames(t), rows: t.rows ?? [], n: t.num_rows ?? t.rows?.length ?? 0, told: !!t.told }));
   for (const [k, t] of list.entries()) {
     say([t.key, ...t.cols].join(" ; "), "text");
     values.push({ v: t.n, from: "count" }, { v: t.rows.length, from: "count" }, { v: t.cols.length, from: "count" });
@@ -135,7 +153,7 @@ export function knownFacts({ tables = {}, texts = [], question = "", numbers = [
   for (const v of numbers) if (Number.isFinite(v)) values.push({ v, from: "text" });
   // numbers that stand in thousands or millions, by the words around them
   const all = [question, ...texts, ...list.flatMap((t) => [t.key, ...t.cols])].join(" "), inUnits = [/(?<!\d)1[.,\s]?000(?!\d)/.test(all) || has("num_thousand", all) ? 1e3 : 0, has("num_million", all) ? 1e6 : 0].filter(Boolean);
-  return { values, dates, times, names, tables: list, inUnits, urls: urlsIn([question, ...texts]) };
+  return { values, dates, times, names, tables: list, inUnits, urls: urlsIn([question, ...texts]), question };
 }
 
 // ------------------------------------------------------------ one number
@@ -208,6 +226,33 @@ function rowsNamed(sentence, nums, t) {
   return out;
 }
 
+// "Torgersen has the most penguins, 123": the sentence names a row of one table, and the number stands in another table,
+// at a row with a name (Gentoo) that neither the sentence nor the question has.
+function elsewhere(f, sentence, facts) {
+  const t = facts.tables[f.table], says = ` ${wordsOf(`${sentence} ${facts.question}`).join(" ")} `, isName = (v) => typeof v === "string" && /\p{L}/u.test(v);
+  const key = t.cols.findIndex((_, j) => j !== f.col && t.rows.length > 1 && t.rows.every((r) => isName(r[j])) && new Set(t.rows.map((r) => r[j])).size === t.rows.length);
+  if (key < 0 || says.includes(` ${wordsOf(t.rows[f.row][key]).join(" ")} `)) return null;
+  for (const o of facts.tables) if (o !== t) { const r = rowsNamed(sentence, [], o).find((x) => isName(x.value) && !t.rows.some((y) => y.includes(x.value))); if (r) return r; }
+  return null;
+}
+// "Which island has the most penguins?" and "Dream has the most, 124": a sentence that says so of one row of a whole
+// table, while no number it gives of that row is the highest (or lowest) of its column.
+function notTheMost(sentence, nums, seen, facts) {
+  if (!rx("^(?:{ask_lead}[ ,]*)*{calc_which}(?![\\p{L}\\d])", "iu").test(facts.question.trim()) || !has("calc_most", facts.question) || !has("calc_most", sentence) || has("calc_than", sentence)) return null;
+  const up = has("stat_max", sentence) || has("rank_high", sentence), down = has("stat_min", sentence) || has("rank_low", sentence);
+  let hit = null;
+  for (const x of seen) for (const f of x.found) {
+    if (f.from !== "cell") return null;
+    const t = facts.tables[f.table], named = rowsNamed(sentence, nums, t).filter((r) => typeof r.value === "string" && t.rows.filter((y) => y[r.col] === r.value).length === 1), col = t.rows.map((r) => r[f.col]);
+    if (t.rows.length < 2 || t.rows.length !== t.n || !col.every((v) => typeof v === "number") || !named.some((r) => t.rows[f.row][r.col] === r.value)) continue;
+    const max = Math.max(...col), min = Math.min(...col);
+    if ((!down || up) && f.v === max) return null;
+    if ((!up || down) && f.v === min) return null;
+    hit ??= { raw: x.n.raw, row: String(named[0].value) };
+  }
+  return hit;
+}
+
 // -> {numbers, bad: [as written], misplaced: [{raw, row}], sentences: [{text, bad: [..]}]}
 export function traceNumbers(text, facts) {
   const sentences = sentencesOf(text).map((s) => ({ text: s, bad: [] })), misplaced = [];
@@ -230,10 +275,12 @@ export function traceNumbers(text, facts) {
       if (!x.ok) { s.bad.push(x.n.raw); continue; }
       if (!x.found.length || x.found.some((f) => f.from !== "cell") || has("num_compare", s.text)) continue;
       // it stands in tables only: in the row the sentence speaks of?
-      const wrong = (f) => rowsNamed(s.text, nums, facts.tables[f.table]).find((r) => r.col !== f.col && facts.tables[f.table].rows[f.row][r.col] !== r.value);
-      const off = x.found.map(wrong);
+      const wrong = (f) => rowsNamed(s.text, nums, facts.tables[f.table]).find((r) => r.col !== f.col && facts.tables[f.table].rows[f.row][r.col] !== r.value && !(facts.tables[f.table].told && typeof r.value === "number")); // a tool gives a few moments of a run: "since 2000 it grew to 7.9"
+      const off = x.found.map((f) => wrong(f) ?? elsewhere(f, s.text, facts));
       if (off.every(Boolean)) { s.bad.push(x.n.raw); misplaced.push({ raw: x.n.raw, row: String(off[0].value) }); }
     }
+    const not = notTheMost(s.text, nums, seen, facts);
+    if (not) { s.bad.push(not.raw); misplaced.push(not); }
     before = seen.filter((x) => x.ok).slice(-4);
   }
   return { numbers: total, bad: [...new Set(sentences.flatMap((s) => s.bad))], misplaced, sentences };

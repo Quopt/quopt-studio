@@ -13,7 +13,7 @@
 //
 // The number check (number-check.js): right answers pass as people write them, wrong ones do not.
 import assert from "node:assert/strict";
-import { knownFacts, traceNumbers, onlyKnown, onlyLinks, urlsIn, madeUp, numbersIn, sentencesOf } from "../number-check.js";
+import { knownFacts, traceNumbers, onlyKnown, onlyLinks, urlsIn, madeUp, tablesIn, numbersIn, sentencesOf } from "../number-check.js";
 
 const tables = { "result.data": { schema: [{ name: "country" }, { name: "year" }, { name: "share" }, { name: "people" }, { name: "change" }], num_rows: 6, rows: [
   ["Norway", 2023, 0.488, 17012345, -12.5], ["Norway", 2024, 0.531, 17100200, 4.25], ["Spain", 2023, 0.117, 48085361, 3.1],
@@ -57,6 +57,21 @@ assert.equal(onlyLinks("See https://en.wikipedia.org/wiki/Gravity.", urls).text,
 assert.deepEqual(onlyLinks("See https://en.wikipedia.org/wiki/Gravitation (nice).", urls), { text: "See (nice).", removed: ["https://en.wikipedia.org/wiki/Gravitation"] });
 assert.equal(onlyLinks("See [the page](https://made.up/x).", urls).text, "See the page.");
 assert.equal(onlyLinks("See [the page](https://en.wikipedia.org/wiki/Gravity).", urls).removed.length, 0);
+
+// Figures of a tool (toolText): S gave the island Torgersen the 123 of the species Gentoo, and another island than the one with the most (2026-12-25).
+{
+  const said = ["Two tables.\nTable calculated (3 rows):\nisland | rows\nBiscoe | 168\nDream | 124\nTorgersen | 52", "Table by_species (3 rows):\nspecies | rows | mean\nAdelie | 152 | 3700.66\nChinstrap | 68 | 3733.09\nGentoo | 123 | 5076.02\nThe run is done."].map(tablesIn);
+  assert.deepEqual(Object.keys(said[0].tables), ["calculated"]); assert.deepEqual(said[0].tables.calculated.rows[0], ["Biscoe", 168]); assert.match(said[1].rest, /The run is done\.$/); assert.ok(!/5076/.test(said[1].rest));
+  const see = (question) => knownFacts({ question, texts: said.map((x) => x.rest), tables: Object.assign({}, ...said.map((x) => x.tables)) }), q = "Which island has the most penguins?", f = see(q), bad = (s, of = f) => traceNumbers(s, of).bad;
+  for (const s of ["Torgersen has the most penguins, with 123.", "Torgersen is the island with the most penguins (52).", "Dream has the most penguins, 124.", "Dream has 168 penguins."]) assert.equal(bad(s).length, 1, s);
+  for (const s of ["Biscoe has the most penguins, with 168.", "Biscoe has 168 penguins.", "Dream has 124 penguins and Torgersen has 52.", "Biscoe has the most, 168, and Torgersen the fewest, 52.", "There are 123 Gentoo penguins on Biscoe.", "Torgersen has the fewest penguins, 52.", "Most penguins live on Biscoe: 168 of 344.".replace(" of 344", "")]) assert.deepEqual(bad(s), [], s);
+  assert.deepEqual(bad("Dream has 124 penguins, the most after Biscoe."), [], "two rows are named");
+  assert.deepEqual(bad("Gentoo are the heaviest, with a mean of 5,076.", see("Which species is the heaviest?")), []);
+  assert.deepEqual(bad("Chinstrap are the heaviest, with a mean of 3,733.", see("Which species is the heaviest?")), ["3,733"]);
+  assert.deepEqual(bad("Dream heeft de meeste pinguïns, 124.", see("Welk eiland heeft de meeste pinguïns?")), ["124"]);
+  const years = tablesIn("Table water (2 rows):\ntime | value\n2000 | 6.1\n2024 | 7.9");
+  assert.deepEqual(bad("Since 2000 it has grown to 7.9.", knownFacts({ texts: [years.rest], tables: years.tables, question: "How large is it?" })), [], "a moment that a tool gave names no other row");
+}
 
 // What a language model may not make up for a tool.
 assert.deepEqual(madeUp("compute", { op: "ratio", a: 0.488, b: 3000 }, { facts }), ["3000"]);
