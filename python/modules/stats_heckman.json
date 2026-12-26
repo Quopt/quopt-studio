@@ -4,6 +4,7 @@
   "id": "stats.heckman",
   "version": "1.0.0",
   "title": "Correct for selection (Heckman)",
+  "summary": "Correct when the outcome is only known for a selected group.",
   "description": "Heckman's two-step correction when the outcome is seen only for a selected group (wages only for people who work): a probit for being selected, then the outcome regression with the inverse Mills ratio and corrected standard errors.",
   "aliases": [
     "Heckman",

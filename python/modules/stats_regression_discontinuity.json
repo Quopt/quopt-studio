@@ -4,6 +4,7 @@
   "id": "stats.regression_discontinuity",
   "version": "1.0.0",
   "title": "Regression discontinuity",
+  "summary": "Measure the effect of crossing a threshold.",
   "description": "The effect of crossing a threshold (an age limit, an income limit, a test score cut-off), sharp or fuzzy: local polynomial regression on both sides, automatic bandwidth, estimates at other bandwidths, binned means for the picture and the McCrary density test.",
   "aliases": [
     "regression discontinuity",

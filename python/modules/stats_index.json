@@ -4,6 +4,7 @@
   "id": "stats.index",
   "version": "1.0.0",
   "title": "Index and growth",
+  "summary": "Set a base period to 100 and compute growth.",
   "description": "Index numbers with a base period at 100, growth against the previous period, a chain index, and the compound annual growth rate (CAGR) between the first and last period, per group. Optional deflating: divide by a price index first to get real values.",
   "aliases": [
     "index number",

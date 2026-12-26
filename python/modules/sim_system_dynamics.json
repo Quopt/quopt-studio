@@ -4,6 +4,7 @@
   "id": "sim.system_dynamics",
   "version": "1.1.0",
   "title": "Simulate system dynamics",
+  "summary": "Stocks and flows that change over time.",
   "description": "A generic stock-and-flow simulation. The model is data: an equations table (name, kind, equation, inflows, outflows, table, group, units, doc), constants (name, value) and graphical functions (table, x, y). Integrates with Euler at a fixed dt. Built-ins: SMOOTH, SMOOTH3, DLINF3, DELAY1, DELAY3; functions MIN, MAX, ABS, EXP, LN, SQRT, LOOKUP, IF THEN ELSE. A variant of the constants or tables is a scenario (ADR-0023, ADR-0024). Optionally computes loop dominance (which feedback loops drive the behaviour when, ROADMAP 7l).",
   "kind": "simulation",
   "mergeable": false,

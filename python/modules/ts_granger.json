@@ -4,6 +4,7 @@
   "id": "ts.granger",
   "version": "1.0.0",
   "title": "Test causal direction",
+  "summary": "Does one series help to predict another?",
   "description": "Lead and lag between series: cross-correlations and Granger causality tests (does the past of one series help predict another?). Granger causality is about prediction, not real causation.",
   "aliases": [
     "Granger causality",

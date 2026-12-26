@@ -4,6 +4,7 @@
   "id": "stats.frequencies",
   "version": "1.0.0",
   "title": "Count frequencies",
+  "summary": "Count how often each value occurs, with percentages.",
   "description": "Frequency table of one column, as SPSS shows it: count, percent, valid percent (without the missing values) and cumulative percent per value, missing values last, and a total. Optionally weighted.",
   "kind": "combine",
   "mergeable": false,

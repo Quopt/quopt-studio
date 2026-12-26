@@ -4,6 +4,7 @@
   "id": "stats.anova",
   "version": "1.0.0",
   "title": "Compare groups (ANOVA)",
+  "summary": "Does the mean differ between two or more groups?",
   "description": "One-way or two-way analysis of variance: does the mean of value differ between groups? Gives the ANOVA table (sums of squares, F, p and partial eta squared, Type III as SPSS for two factors), the means per group and post-hoc comparisons of every pair (Tukey or Bonferroni).",
   "aliases": [
     "anova",

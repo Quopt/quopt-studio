@@ -4,6 +4,7 @@
   "id": "out.publish",
   "version": "1.0.0",
   "title": "Publish model page",
+  "summary": "Make a page with the results for others.",
   "description": "A page with the model's results, charts and guided tour for others, with sources and licences, written for the public, colleagues or experts; downloaded as one HTML file to put on a website.",
   "aliases": [
     "publish",

@@ -4,6 +4,7 @@
   "id": "data.join",
   "version": "1.0.0",
   "title": "Join two tables",
+  "summary": "Combine the columns of two tables on a key.",
   "description": "Combines the rows of two tables on key columns: inner, left, right or full (outer) join, semi (left rows with a match), anti (left rows without a match) or cross (every pair). A missing key value never matches. Both inputs are read whole, up to 1,000,000 rows each.",
   "kind": "combine",
   "mergeable": false,

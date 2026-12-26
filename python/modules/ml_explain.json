@@ -4,6 +4,7 @@
   "id": "ml.explain",
   "version": "1.0.0",
   "title": "Explain model",
+  "summary": "See which columns drive the predictions.",
   "description": "Shows which features drive a trained model (permutation importance: how much worse it gets when a feature is shuffled) and how the prediction changes with each feature (partial dependence).",
   "aliases": [
     "feature importance",

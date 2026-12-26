@@ -4,6 +4,7 @@
   "id": "stats.small_area",
   "version": "1.0.0",
   "title": "Small-area estimate",
+  "summary": "Estimate figures for regions with few observations.",
   "description": "Model-based estimates for regions with few observations (Fay–Herriot): each region's survey estimate is combined with a prediction from register figures, weighted by how precise the survey estimate is.",
   "aliases": [
     "small area estimation",

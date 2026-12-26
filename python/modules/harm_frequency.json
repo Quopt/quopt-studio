@@ -4,6 +4,7 @@
   "id": "harm.frequency",
   "version": "1.0.0",
   "title": "Change frequency for comparison",
+  "summary": "Bring months, quarters and years to the same frequency.",
   "description": "A visible frequency correction for comparing sources, both ways: months or quarters to quarters or years (sum, mean, last, first; only complete periods), or years or quarters to quarters or months by the Denton method, following an indicator series and keeping the coarse figures exactly.",
   "aliases": [
     "frequency conversion",

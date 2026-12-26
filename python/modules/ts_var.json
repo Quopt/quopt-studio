@@ -4,6 +4,7 @@
   "id": "ts.var",
   "version": "1.0.0",
   "title": "Model series together (VAR)",
+  "summary": "Model several series that affect each other.",
   "description": "Vector autoregression for series that affect each other: lag choice by information criterion, impulse responses, forecast error variance decomposition and forecasts; cointegration tests (Engle–Granger, Johansen) and an error-correction model.",
   "aliases": [
     "VAR",

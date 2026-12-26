@@ -4,6 +4,7 @@
   "id": "stats.coalitions",
   "version": "1.0.0",
   "title": "Analyse coalitions and power",
+  "summary": "List possible coalitions and each party’s power.",
   "description": "Lists winning and minimal winning coalitions with their seats, surplus and left–right range (minimal connected too), and computes each party's voting power with the Shapley–Shubik and Banzhaf indices.",
   "aliases": [
     "coalition",

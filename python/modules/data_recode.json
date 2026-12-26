@@ -4,6 +4,7 @@
   "id": "data.recode",
   "version": "1.0.0",
   "title": "Recode values",
+  "summary": "Replace values with others, such as “M” with “man”.",
   "description": "Maps values to new values (\"M\" to \"man\"), or number ranges to classes (0 to 18 becomes \"child\"). Rules are tried in order; a value no rule fits keeps its value, becomes missing or gets one fixed value. The result replaces the column or goes into a new one.",
   "kind": "transform",
   "mergeable": false,

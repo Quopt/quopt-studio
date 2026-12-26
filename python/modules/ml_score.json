@@ -4,6 +4,7 @@
   "id": "ml.score",
   "version": "1.0.0",
   "title": "Score new data",
+  "summary": "Use a trained model to predict new rows.",
   "description": "Applies a trained model to new rows: adds the prediction and, for classification, the probability of each class. Works from the model table alone.",
   "aliases": [
     "apply model",

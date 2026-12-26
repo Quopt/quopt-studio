@@ -73,7 +73,7 @@ export function searchSteps(defs, q, { limit = 50 } = {}) {
   const out = [];
   for (const d of defs) {
     const cat = categoryOf(d.id);
-    const fields = [[norm(d.title), 5], [norm((d.aliases ?? []).join(" ")), 4], [norm(d.id).replace(/[._]/g, " "), 4], [norm(`${cat.title} ${cat.text}`), 2], [norm(d.description), 1]];
+    const fields = [[norm(d.title), 5], [norm((d.aliases ?? []).join(" ")), 4], [norm(d.id).replace(/[._]/g, " "), 4], [norm(`${cat.title} ${cat.text}`), 2], [norm(`${d.summary ?? ""} ${d.description}`), 1]];
     let score = 0, all = true;
     for (const w of words) {
       const s = stem(w);

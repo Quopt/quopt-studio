@@ -4,6 +4,7 @@
   "id": "stats.iv_regression",
   "version": "1.0.0",
   "title": "Use instrumental variables",
+  "summary": "Estimate an effect when a predictor is itself influenced.",
   "description": "Two-stage least squares for a predictor that is correlated with the error (endogenous), using instruments; with the first-stage F for weak instruments, Sargan's overidentification test and the Wu–Hausman endogeneity test.",
   "aliases": [
     "instrumental variables",

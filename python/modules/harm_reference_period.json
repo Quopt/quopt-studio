@@ -4,6 +4,7 @@
   "id": "harm.reference_period",
   "version": "1.0.0",
   "title": "Change reference period",
+  "summary": "Give an index another base period, or shift periods.",
   "description": "A visible reference-period correction for comparing sources: rebase an index to another base period (one period or a range = 100), turn figures on a moment (1 January) into period averages, or shift period labels.",
   "aliases": [
     "rebase index",

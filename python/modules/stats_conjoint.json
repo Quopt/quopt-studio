@@ -4,6 +4,7 @@
   "id": "stats.conjoint",
   "version": "1.0.0",
   "title": "Analyse conjoint experiment",
+  "summary": "See which features of an option people prefer.",
   "description": "Average marginal component effects (AMCE) and marginal means from a choice-based conjoint survey, with standard errors clustered by respondent, and marginal means compared between two subgroups.",
   "aliases": [
     "conjoint",

@@ -4,6 +4,7 @@
   "id": "out.report",
   "version": "1.0.0",
   "title": "Build report",
+  "summary": "Write the analysis up as a report.",
   "description": "Writes up an analysis as one HTML file (print it for a PDF) or Markdown: the question, the data with licences and attribution, the method (the pipeline's steps), the chosen results (tables and charts with their text lines), conclusions, caveats and how to reproduce it. The file is made in the browser and offered as a download.",
   "kind": "combine",
   "mergeable": false,

@@ -4,6 +4,7 @@
   "id": "ml.train",
   "version": "1.0.0",
   "title": "Train prediction model",
+  "summary": "Learn to predict a column from other columns.",
   "description": "Trains a model that predicts a target column from feature columns: linear or logistic regression, a decision tree, a random forest or gradient boosting. Part of the rows is kept apart to test it, so the test metrics show how it does on rows it has not seen.",
   "aliases": [
     "machine learning",

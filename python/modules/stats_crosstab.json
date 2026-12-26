@@ -4,6 +4,7 @@
   "id": "stats.crosstab",
   "version": "1.0.0",
   "title": "Crosstab",
+  "summary": "Count two columns against each other.",
   "description": "Two-way table of counts of two columns, with a Total row and column; or row, column or total percentages. Rows with a missing value in either column are left out and counted. Optionally weighted. With test on: the chi-square test of independence (Pearson and likelihood ratio, Fisher's exact test for a 2×2 table) and Cramér's V, as SPSS shows them.",
   "aliases": [
     "crosstab",

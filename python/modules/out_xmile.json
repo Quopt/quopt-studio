@@ -4,6 +4,7 @@
   "id": "out.xmile",
   "version": "1.0.0",
   "title": "Export SD model",
+  "summary": "Save the model for Stella, iThink or Vensim.",
   "description": "Writes the tables of the System dynamics step (equations, constants, graphical functions) as an XMILE file that Stella, iThink, Vensim and others open, with start, stop and dt, and a report of what XMILE cannot hold.",
   "aliases": [
     "XMILE export",

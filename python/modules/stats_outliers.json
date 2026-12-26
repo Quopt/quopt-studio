@@ -4,6 +4,7 @@
   "id": "stats.outliers",
   "version": "1.0.0",
   "title": "Find outliers",
+  "summary": "Flag values far from the rest.",
   "description": "Flags values far from the rest, per group if you like, by the IQR rule (beyond 1.5 × the interquartile range from the quartiles), z-scores or the robust MAD rule. Then flag them in a new column, drop the rows, or cap them at the limit (winsorise).",
   "aliases": [
     "outliers",

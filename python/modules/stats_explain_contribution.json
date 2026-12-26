@@ -4,6 +4,7 @@
   "id": "stats.explain_contribution",
   "version": "1.0.0",
   "title": "Explain a total or a change by its parts",
+  "summary": "See which parts make up a total or a change.",
   "description": "Which parts make a total, or a change, what it is? Splits the total of a column over the groups of another (region, product), or the change between two rows or periods (by, from, to) into the change of every group, so the parts add up to the change. For a mean or a rate with a weight (a death rate with the population) the change is split per group into a rate effect and a mix effect (shift-share, exact). For a computed column (expr, as in data.compute) every input is set back to its earlier value, one at a time, and the expression evaluated again: the difference is that input's part of the change, as the link scores of Loops That Matter do for one equation. The assistant's tool explain_contribution runs it on a step result (ADR-0026).",
   "kind": "combine",
   "mergeable": false,

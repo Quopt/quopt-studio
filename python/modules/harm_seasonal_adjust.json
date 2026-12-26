@@ -4,6 +4,7 @@
   "id": "harm.seasonal_adjust",
   "version": "1.0.0",
   "title": "Adjust for season (approximation)",
+  "summary": "Take the season out of a series, as an approximation.",
   "description": "A visible seasonal-adjustment correction for comparing sources: STL per group, additive or multiplicative, labelled as an approximation of the offices' X-13ARIMA-SEATS adjustment, with an optional comparison against the office's own adjusted series.",
   "aliases": [
     "seasonal adjustment",

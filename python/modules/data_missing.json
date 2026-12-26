@@ -4,6 +4,7 @@
   "id": "data.missing",
   "version": "1.0.0",
   "title": "Handle missing values",
+  "summary": "Drop rows with a gap, or fill the gaps.",
   "description": "Drops the rows with a gap, or fills the gaps with a fixed value, the mean or median of the column, or the value before or after, optionally per group. Reads the table whole, up to 1,000,000 rows.",
   "kind": "combine",
   "mergeable": false,

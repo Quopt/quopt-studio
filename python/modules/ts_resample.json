@@ -4,6 +4,7 @@
   "id": "ts.resample",
   "version": "1.0.0",
   "title": "Change time frequency",
+  "summary": "Turn days into weeks, months, quarters or years.",
   "description": "Turns days into weeks, months, quarters or years, months into quarters or years, or quarters into years, per group: sum for flows, last for stocks, mean for rates. Empty periods can be filled with zero, the previous value or a straight line.",
   "aliases": [
     "aggregate per month",

@@ -4,6 +4,7 @@
   "id": "data.validate",
   "version": "1.0.0",
   "title": "Check data quality",
+  "summary": "Check that values are filled in, unique or within a range.",
   "description": "Checks rules per column: not empty, in a range, unique, one of a list, matching a pattern, a number. Gives the table unchanged and an issues table with every row that breaks a rule. With on failure stop, the pipeline stops with a red ! that names the first broken rule.",
   "aliases": [
     "validate",

@@ -4,6 +4,7 @@
   "id": "viz.dashboard",
   "version": "1.0.0",
   "title": "Make dashboard",
+  "summary": "Charts and tables on one page, with filters.",
   "description": "A page of charts and tables from the pipeline's results on a grid, with filters a reader can set; shown in the step pane and downloadable as one HTML file.",
   "aliases": [
     "dashboard",

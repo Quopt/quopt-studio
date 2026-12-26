@@ -4,6 +4,7 @@
   "id": "psy.irt",
   "version": "1.0.0",
   "title": "Fit item response model",
+  "summary": "Rasch and other models for the items of a test.",
   "description": "Item response theory for test items: Rasch, two-parameter logistic or graded response model by marginal maximum likelihood. Gives discrimination and difficulty per item with standard errors, item fit, test information, each person's ability with its standard error, and optionally differential item functioning between two groups.",
   "aliases": [
     "item response theory",

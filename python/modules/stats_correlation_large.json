@@ -4,6 +4,7 @@
   "id": "stats.correlation_large",
   "version": "1.0.0",
   "title": "Correlate columns (large data)",
+  "summary": "The same for very large tables.",
   "description": "Pearson correlations between number columns of any size, in one streaming pass that never holds the table in memory: n, r, a confidence interval (Fisher z) and p per pair, and the matrix. For Spearman or Kendall on smaller tables use Correlate columns.",
   "aliases": [
     "correlation on big data",

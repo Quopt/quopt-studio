@@ -4,6 +4,7 @@
   "id": "sim.des_explain",
   "version": "1.0.0",
   "title": "Explain an outcome of a discrete event model",
+  "summary": "Why is the wait or the queue what it is?",
   "description": "Why is the waiting time, a queue, the throughput or the utilisation of a Discrete event model what it is? The step runs the model a few times (replications) and then once more for every change, one at a time: one more unit of each resource, arrivals 10% more and 10% less often, every service time 10% longer and shorter (step_pct sets another size). Every arrival stream and service step draws from its own random stream, so each change meets the same random numbers (common random numbers) and the difference is the change, not chance. It returns the busiest resource (the bottleneck), the utilisation, queue and wait of every resource, and each change's effect on the outcome and its share of all effects. The assistant turns the lines into words; from size M it can ask the tools causes and compare itself (ADR-0026). A discrete event model has no feedback loops computed: the tools loops, loop_score and dominance say so.",
   "kind": "simulation",
   "mergeable": false,

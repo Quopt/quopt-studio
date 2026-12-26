@@ -4,6 +4,7 @@
   "id": "sim.discrete_event",
   "version": "1.0.0",
   "title": "Simulate discrete events",
+  "summary": "Queues and processes, one event at a time.",
   "description": "Processes and events on a simulated clock, in the style of Simula (ROADMAP 7j, ADR-0034). Entities arrive from sources and follow the script of their process: seize a resource (first come, first served), hold for a duration, release, branch with a probability, go to a step, leave. Durations: a number, exp(mean), uniform(a, b), normal(mean, sd), lognormal(mean, sd), tri(low, mode, high). One seeded random generator makes every run reproducible; a set of seeds is a set of replications.",
   "kind": "simulation",
   "mergeable": false,

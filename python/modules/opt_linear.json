@@ -4,6 +4,7 @@
   "id": "opt.linear",
   "version": "1.0.0",
   "title": "Solve planning problem",
+  "summary": "Find the best plan within limits, such as a roster.",
   "description": "Linear and integer programming with HiGHS: allocation, capacity, rosters, transport and blending. Gives the optimal values, the binding constraints and their shadow prices, and explains an infeasible or unbounded problem.",
   "aliases": [
     "linear programming",

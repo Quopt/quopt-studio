@@ -4,6 +4,7 @@
   "id": "stats.composite_index",
   "version": "1.0.0",
   "title": "Build composite indicator",
+  "summary": "Combine several indicators into one index.",
   "description": "Normalise, weight and aggregate indicators into one index (a well-being monitor, a liveability score), following the OECD/JRC handbook, with ranks, each indicator's contribution and how the ranking moves under other weights.",
   "aliases": [
     "composite indicator",

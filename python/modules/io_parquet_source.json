@@ -4,6 +4,7 @@
   "id": "io.parquet_source",
   "version": "1.0.0",
   "title": "Read Parquet (DuckDB)",
+  "summary": "Read a Parquet file, also a very large one.",
   "description": "Reads a Parquet dataset in batches through DuckDB. Only the listed columns are read, and conditions in where are applied by DuckDB, which skips row groups whose statistics rule them out. Number columns become numbers, text and dates become text; null is missing.",
   "kind": "source",
   "mergeable": false,

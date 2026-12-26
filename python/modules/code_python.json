@@ -4,6 +4,7 @@
   "id": "code.python",
   "version": "1.0.0",
   "title": "Run Python code",
+  "summary": "Write your own Python over the tables.",
   "description": "A step of your own in Python: the connected tables come in as dicts of NumPy columns, and the table you put in `result` goes out. It runs only after you approved the code on this computer.",
   "aliases": [
     "python code",

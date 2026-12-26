@@ -4,6 +4,7 @@
   "id": "data.compute",
   "version": "1.0.0",
   "title": "Compute column",
+  "summary": "Add a column with a formula over other columns.",
   "description": "Adds a column, or replaces one with the same name, from an expression over the other columns: arithmetic, comparisons, conditions (a if c else b) and functions such as round, min, max, upper and concat. A calculation with a missing value gives a missing value.",
   "kind": "transform",
   "mergeable": false,

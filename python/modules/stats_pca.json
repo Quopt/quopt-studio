@@ -4,6 +4,7 @@
   "id": "stats.pca",
   "version": "1.0.0",
   "title": "Reduce dimensions",
+  "summary": "Replace many related columns by a few components.",
   "description": "Principal component analysis: replaces many correlated number columns by a few components, with their explained variance, loadings (optionally varimax-rotated) and a score per row.",
   "aliases": [
     "PCA",

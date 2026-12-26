@@ -4,6 +4,7 @@
   "id": "net.analyse",
   "version": "1.0.0",
   "title": "Analyse network",
+  "summary": "Find the central points and groups in a network.",
   "description": "Centrality, communities, shortest paths and feedback loops of a network given as an edge list (from, to, weight): degree, betweenness, closeness, PageRank and greedy-modularity communities.",
   "aliases": [
     "network analysis",

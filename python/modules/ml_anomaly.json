@@ -4,6 +4,7 @@
   "id": "ml.anomaly",
   "version": "1.0.0",
   "title": "Detect anomalies",
+  "summary": "Find rows that are unusual over several columns.",
   "description": "Flags unusual rows over several number columns with an isolation forest or a robust z-score (median and MAD), and lists the most unusual ones.",
   "aliases": [
     "anomaly detection",

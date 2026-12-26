@@ -4,6 +4,7 @@
   "id": "stats.survival",
   "version": "1.0.0",
   "title": "Model survival times",
+  "summary": "How long until an event, also when some are still waiting.",
   "description": "Time until an event (death, leaving a job, a machine failing, a customer leaving) with censored cases: Kaplan–Meier curves with 95 % intervals, the median, the log-rank test between groups and Cox regression with hazard ratios.",
   "aliases": [
     "survival analysis",

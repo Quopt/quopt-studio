@@ -41,4 +41,6 @@ assert.equal(tries["m/data_sort.json"], 3);
 // the one file the page reads holds exactly the definition files (run tools/bundle_step_types.py after a change)
 const read = (f) => JSON.parse(readFileSync(new URL(f, dir), "utf8"));
 assert.deepEqual(read("../step-types.json").files, Object.fromEntries(files.map((f) => [f, read(f)])), "python/step-types.json is behind: run python app/tools/bundle_step_types.py");
+// every step type has one short sentence for the lists (owner, 2026-12-26)
+for (const f of files) { const t = read(f).summary; assert.ok(t && t.length <= 70 && /[.?]$/.test(t), `${f}: summary, one sentence of at most 70 characters: ${t}`); }
 console.log("step type tests passed");

@@ -4,6 +4,7 @@
   "id": "ml.cluster",
   "version": "1.0.0",
   "title": "Group similar rows",
+  "summary": "Find groups of rows that are alike.",
   "description": "Groups rows that are alike over several number columns, with k-means or hierarchical clustering (Ward), and describes each group. The number of groups can be chosen automatically by the silhouette.",
   "aliases": [
     "clustering",

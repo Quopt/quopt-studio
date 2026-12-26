@@ -4,6 +4,7 @@
   "id": "ml.evaluate",
   "version": "1.0.0",
   "title": "Evaluate model",
+  "summary": "Measure how well a trained model predicts.",
   "description": "Measures a trained model on rows that hold the true target: R², MAE, RMSE and MAPE for regression; accuracy, precision, recall, F1, AUC and log loss for classification, with the confusion matrix, the ROC curve and a calibration table.",
   "aliases": [
     "model accuracy",

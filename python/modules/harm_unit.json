@@ -4,6 +4,7 @@
   "id": "harm.unit",
   "version": "1.0.0",
   "title": "Convert units",
+  "summary": "Thousands to persons, percent to share, per capita or a currency.",
   "description": "A visible unit correction for comparing sources: thousands to persons, percent to share, per capita, a rate from a count and its base (or the base from a rate), a currency, or any factor. Lists what it did.",
   "aliases": [
     "unit conversion",

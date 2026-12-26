@@ -4,6 +4,7 @@
   "id": "data.weight",
   "version": "1.0.0",
   "title": "Weight cases",
+  "summary": "Let some rows count more than others in later statistics.",
   "description": "Marks a column as the case weight: it becomes the column case_weight, and every later statistics step (frequencies, crosstabs, means, regressions, weighted estimates) uses it unless that step names another weight. The weights can be rescaled so they add up to the number of rows or to a population total. A second output gives the effective sample size (Kish) and the design effect of the weighting.",
   "aliases": [
     "weight cases",

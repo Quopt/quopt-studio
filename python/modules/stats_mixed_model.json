@@ -4,6 +4,7 @@
   "id": "stats.mixed_model",
   "version": "1.0.0",
   "title": "Run multilevel model",
+  "summary": "For nested data, such as pupils in schools.",
   "description": "Mixed effects regression for nested data (pupils in schools, years in regions): a random intercept per group and optional random slopes. Gives the fixed effects, the variance components, the intraclass correlation and each group's estimated deviation.",
   "aliases": [
     "multilevel model",

@@ -4,6 +4,7 @@
   "id": "sim.world3_solve",
   "version": "1.0.0",
   "title": "Solve World3",
+  "summary": "Compute the five World3 sectors together.",
   "description": "Integrates the five World3 sectors together (they are coupled in every time step) from the parts their sector steps pass on: constants and lookup tables. Returns one table per sector and one table with all variables, one row per time step, time first. Runs that share their past start from a stored checkpoint (ADR-0014). Same numbers as sim.world3 1.0.0 (ADR-0020).",
   "kind": "simulation",
   "mergeable": false,

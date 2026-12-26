@@ -4,6 +4,7 @@
   "id": "data.head",
   "version": "1.0.0",
   "title": "Take first rows",
+  "summary": "Take the first rows of the data.",
   "description": "The first n rows of the data, in file order, as a table (at most 1000). Also counts all rows.",
   "kind": "streaming",
   "passes": 1,

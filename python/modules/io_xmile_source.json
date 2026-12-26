@@ -4,6 +4,7 @@
   "id": "io.xmile_source",
   "version": "1.0.0",
   "title": "Import SD model",
+  "summary": "Open a system dynamics model from Stella, iThink or Vensim.",
   "description": "Reads a system dynamics model in XMILE (Stella, iThink, Vensim export) into the tables of the System dynamics step: equations, constants and graphical functions, with the simulation settings and a report of what was and was not translated.",
   "aliases": [
     "XMILE",

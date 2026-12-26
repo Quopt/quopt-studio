@@ -4,6 +4,7 @@
   "id": "sim.sd_structures",
   "version": "1.0.0",
   "title": "Add delay or standard structure",
+  "summary": "Add a tested building block, such as a delay.",
   "description": "Adds a tested building block to a stock-and-flow model's equations table, written out as plain stocks and flows: a material delay or an information delay of any order, a trend, an aging chain, goal seeking or S-shaped growth.",
   "aliases": ["delay", "smooth", "trend", "aging chain", "goal seeking", "logistic growth", "molecule"],
   "kind": "combine",

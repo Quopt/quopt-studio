@@ -4,6 +4,7 @@
   "id": "viz.table",
   "version": "1.0.0",
   "title": "Show table",
+  "summary": "A formatted table for the notebook and reports.",
   "description": "A formatted table for the notebook and reports: chosen columns, decimals, thousands separators, percentages and units in the headers, a totals row, and highlighted cells with the reason, listed for a screen reader too.",
   "kind": "combine",
   "mergeable": false,

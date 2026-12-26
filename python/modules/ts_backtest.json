@@ -4,6 +4,7 @@
   "id": "ts.backtest",
   "version": "1.0.0",
   "title": "Compare forecasts",
+  "summary": "Test which forecast method did best on the past.",
   "description": "Compares forecast methods on the series' own past by rolling-origin evaluation: each method forecasts from several cut-off points and is scored against what happened (MAE, RMSE, MAPE, MASE and interval coverage).",
   "aliases": [
     "backtest",

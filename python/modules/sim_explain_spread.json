@@ -4,6 +4,7 @@
   "id": "sim.explain_spread",
   "version": "1.0.0",
   "title": "Explain the spread of an outcome over many runs",
+  "summary": "See which inputs make the outcome vary.",
   "description": "Which varied inputs make an outcome spread over the runs of a Monte Carlo, sensitivity or experiment step? Over a table of runs (one row per run with the inputs and the outcome) it ranks the inputs by their standardised regression coefficient (SRC; SRC² is an input's share of the variance when the inputs are independent), with R², Spearman's rank correlation and a tornado table: the outcome with each input at its 5th and 95th percentile. From the sensitivity output of sim.monte_carlo (Spearman correlations) it ranks by |ρ|. The assistant's tool explain_spread runs it on a step; for scenarios it ranks the scenarios' differences from the base (ADR-0026).",
   "kind": "combine",
   "mergeable": false,

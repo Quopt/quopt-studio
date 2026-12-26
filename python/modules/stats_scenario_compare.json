@@ -4,6 +4,7 @@
   "id": "stats.scenario_compare",
   "version": "1.0.0",
   "title": "Compare scenarios",
+  "summary": "Put the outcomes of scenarios next to the base run.",
   "description": "Runs a model once per scenario and compares indicators with the base run: value, difference, ratio, rank and the first time the scenario crosses the base. Random models run with the same seeds in every scenario (common random numbers), averaged over replications.",
   "aliases": ["scenario comparison", "what if", "compare policies", "compare scenarios"],
   "kind": "combine",

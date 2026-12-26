@@ -4,6 +4,7 @@
   "id": "io.json_source",
   "version": "1.0.0",
   "title": "Read JSON or web API",
+  "summary": "Read a JSON file or the answer of a web API.",
   "description": "Reads JSON into a table: a file, or the answer of a web API (an address ending in #json-pages is followed page by page). The records are found by themselves or at a record path; nested objects become columns such as address.city.",
   "aliases": [
     "JSON",

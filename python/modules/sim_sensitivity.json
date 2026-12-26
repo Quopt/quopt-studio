@@ -4,6 +4,7 @@
   "id": "sim.sensitivity",
   "version": "1.0.0",
   "title": "Analyse sensitivity",
+  "summary": "See which constants matter most for an outcome.",
   "description": "Which constants of a model matter for an outcome: one at a time (a tornado chart), Morris screening (many constants, few runs) or Sobol indices (the share of the outcome's variance due to each constant, alone and with interactions). Runs the model step again for every point.",
   "aliases": [
     "sensitivity analysis",

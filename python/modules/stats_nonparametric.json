@@ -4,6 +4,7 @@
   "id": "stats.nonparametric",
   "version": "1.0.0",
   "title": "Test without assumptions",
+  "summary": "Compare groups when values are not normal or only ordered.",
   "description": "Rank tests for when the values are not normal or only ordinal: Mann-Whitney U (two groups), Wilcoxon signed-rank (paired), Kruskal-Wallis H (more groups) and the sign test (paired). Gives the statistic, Z, the p-value (two-sided, as SPSS asymptotic) and the effect size r.",
   "aliases": [
     "mann-whitney",

@@ -4,6 +4,7 @@
   "id": "stats.seat_allocation",
   "version": "1.0.0",
   "title": "Allocate seats",
+  "summary": "Turn votes into seats.",
   "description": "Turns votes into seats with D'Hondt, Sainte-Laguë, largest remainder (Hare or Droop quota) or the Dutch Tweede Kamer rules, with an optional threshold and list combinations; gives the Gallagher index of disproportionality and the effective number of parties.",
   "kind": "combine",
   "mergeable": false,

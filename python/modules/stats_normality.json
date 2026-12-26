@@ -4,6 +4,7 @@
   "id": "stats.normality",
   "version": "1.0.0",
   "title": "Test normality",
+  "summary": "Check whether a column follows the normal distribution.",
   "description": "Is a column normally distributed? Per column (and group): skewness and kurtosis with their standard errors, the Shapiro-Wilk test and the Kolmogorov-Smirnov test with Lilliefors correction (as SPSS Explore), and the points of a normal Q-Q plot.",
   "aliases": [
     "normality",

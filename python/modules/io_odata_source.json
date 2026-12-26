@@ -4,6 +4,7 @@
   "id": "io.odata_source",
   "version": "1.0.0",
   "title": "Read OData source",
+  "summary": "Read from an OData service, as CBS and many governments offer.",
   "description": "Reads the answer of an OData service (v4, also v2 and v3): municipalities, provinces, CBS and many governments publish this way. The page follows the next links and stores all pages; this step makes one table and leaves out OData's own annotations.",
   "aliases": [
     "OData",

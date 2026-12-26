@@ -4,6 +4,7 @@
   "id": "stats.t_test",
   "version": "1.0.0",
   "title": "Test difference in means",
+  "summary": "Does the mean differ between two groups? The t-test.",
   "description": "One-sample, independent-samples or paired t-test, as SPSS shows it: the means, the difference with its confidence interval, t, degrees of freedom, the p-value and Cohen's d. Independent samples give both rows, equal variances assumed and not assumed (Welch), with Levene's test to choose.",
   "aliases": [
     "t-test",

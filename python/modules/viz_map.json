@@ -4,6 +4,7 @@
   "id": "viz.map",
   "version": "1.0.0",
   "title": "Map by region",
+  "summary": "Colour countries, provinces or municipalities by a value.",
   "description": "A choropleth map of a value per country (Europe or the world, Natural Earth boundaries, public domain) or per municipality, province or COROP area of the Netherlands (CBS boundaries of the chosen year), with classes by quantiles, equal intervals or natural breaks. Region codes such as NL, NLD, EL (Eurostat for Greece), GM0363, 0363 or the region's name are recognised.",
   "kind": "combine",
   "mergeable": false,

@@ -4,6 +4,7 @@
   "id": "data.bin",
   "version": "1.0.0",
   "title": "Group into bins",
+  "summary": "Turn a number column into classes, such as age groups.",
   "description": "Turns a number column into classes: equal-width bins, quantile bins (each about as many rows), or your own break points, with labels such as [20, 30). Open-ended first and last classes when you give breaks.",
   "aliases": [
     "bin",

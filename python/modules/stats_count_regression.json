@@ -4,6 +4,7 @@
   "id": "stats.count_regression",
   "version": "1.0.0",
   "title": "Run count regression",
+  "summary": "Explain counts, such as accidents or visits.",
   "description": "Counts explained by predictors (accidents, visits, claims): Poisson, negative binomial or zero-inflated Poisson regression, with an optional exposure (population, years at risk), so the coefficients read as rate ratios.",
   "aliases": [
     "poisson",

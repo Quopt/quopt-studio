@@ -4,6 +4,7 @@
   "id": "stats.ideal_points",
   "version": "1.0.0",
   "title": "Estimate ideal points",
+  "summary": "Place parties or members on a line by their votes.",
   "description": "Places legislators, parties or judges on one or two dimensions from their votes with an item response model of voting, with each motion's cutting point and discrimination, correct classification and APRE.",
   "aliases": [
     "ideal points",

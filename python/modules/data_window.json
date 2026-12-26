@@ -4,6 +4,7 @@
   "id": "data.window",
   "version": "1.0.0",
   "title": "Calculate over time",
+  "summary": "Running total, moving average, or change against the previous row.",
   "description": "Running total, moving average, lag or lead, change and percentage change against the previous row, or the share of the group total, per group in the order of a column (usually time). The result is a new column next to the others.",
   "aliases": [
     "moving average",

@@ -92,6 +92,7 @@ import { byTitle, pageOf as foundPage } from "./table-list.js";
 import { isOwid, chartOf, chartId, refOf as owidRefOf, fileUrl as owidFileUrl, metadataUrl as owidMetadataUrl, indicatorUrl as owidIndicatorUrl, searchUrl as owidSearchUrl, searchResults as owidSearchResults, metaOf as owidMetaOf, licenceOf as owidLicenceOf, tableOf as owidTableOf, fetchCsv as owidFetchCsv, owidEntry } from "./owid.js";
 import { PROFILES, sdmxEntry, catalogueUrl, structureUrl, dimensionsOf, definitionDiffs, hasCodes, codesUrl as sdmxCodesUrl, tableOf as sdmxTableOf, previewUrl as sdmxPreviewUrl, seriesOf as sdmxSeriesOf, describeSeries, keepOf, dimTitles, buildKey, profileOf } from "./sdmx.js";
 import { createRecipeUI } from "./recipe-ui.js";
+import { createExamplesUI, fieldId, filterExamples } from "./examples-ui.js";
 import { createStoryUI } from "./story-ui.js";
 import { createRefresh } from "./refresh-ui.js";
 import { createProposeUI } from "./propose-ui.js";
@@ -3376,10 +3377,13 @@ const HANDLERS = {
   read_term: async ({ term }) => { const e = await termFacts(term); if (!e) throw new Error(`no explanation for '${term}'; list_terms gives the terms`); return e; },
   open_term: async ({ term }) => { const e = await termFacts(term); if (!e) throw new Error(`no explanation for '${term}'`); await openTerm(e.id, term); return { opened: e.id }; },
   list_concepts: () => Object.entries(CONCEPTS).map(([id, c]) => ({ id, title: c.title, bases: Object.keys(c.bases) })).concat([{ relations: RELATIONS.map((r) => ({ relation: r, means: RELATION_TEXT[r] })) }]),
-  list_examples: async ({ words: w = "" } = {}) => {
-    const idx = S.modelIndex ?? await loadModelIndex(), q = String(w).toLowerCase().split(/\s+/).filter(Boolean);
-    const list = idx.models.filter((x) => q.every((t) => `${x.title} ${x.file} ${x.field}`.toLowerCase().includes(t)));
-    return { fields: idx.fields.map((f) => ({ ...f, models: list.filter((x) => x.field === f.id).length })).filter((f) => f.models), models: list, open_with: "open_model with the file" };
+  list_examples: async ({ words = "", field = "", kind = "", show = false } = {}) => {
+    const idx = S.modelIndex ?? await loadModelIndex(), one = fieldId(idx, field), asked = words || one || kind;
+    const list = filterExamples(idx, { words, field: one, kind });
+    if (show) await examples.open({ words, field: one, kind });
+    return { fields: idx.fields.map((f) => ({ ...f, models: list.filter((x) => x.field === f.id).length })).filter((f) => f.models),
+      models: asked ? list : list.map(({ about, ...x }) => x), // all of them: without the sentences, so the list stays short
+      open_with: "open_model with the file", ...(show ? { window: "“Open an example” is open with these examples" } : {}), ...(asked ? {} : { note: "With words, a field or a kind each example has a sentence about it." }) };
   },
   read_model_texts: () => ({ texts: editableTexts(S.model), notebook: S.cells.filter((c) => (c.kind === "run" && !c.errors) || c.kind === "ask").slice(0, 40).map((c) => ({ path: `cell.${c.n}.${c.kind === "ask" ? "question" : "title"}`, value: (c.kind === "ask" ? c.question : c.title) ?? "" })),
     note: "Change a text with edit_model_text; locked texts are refused. Changes are a draft in this browser until the model is saved as a file." }),
@@ -3510,7 +3514,7 @@ const HANDLERS = {
     const pool = cat ? S.latest.filter((d) => categoryOf(d.id) === cat) : S.latest;
     const list = String(query ?? "").trim() ? searchSteps(pool, query).map((h) => h.def) : pool;
     // the steps first: the language model reads the start of a long answer
-    return { steps: list.map((d) => ({ id: d.id, title: d.title, category: categoryOf(d.id).title, description: d.description, page: !!S.pageFile?.[d.id] })),
+    return { steps: list.map((d) => ({ id: d.id, title: d.title, category: categoryOf(d.id).title, summary: stepSummary(d), description: d.description, page: !!S.pageFile?.[d.id] })),
       categories: CATEGORIES.filter((c) => c.id !== "other").map((c) => ({ id: c.id, title: c.title, contains: c.text })) };
   },
   list_modules: () => S.latest.map((d) => ({ id: d.id, version: d.version, title: d.title, aliases: d.aliases ?? [], description: d.description, kind: d.kind, params: d.params, page: S.pageFile[d.id] ?? null })),
@@ -4238,6 +4242,12 @@ const repairs = createRepairs({
   aiJson: (msgs, schema) => assistant.json(msgs, schema, { size: S.size }),
 });
 Object.assign(HANDLERS, repairs.handlers);
+// The window "Open an example" (examples-ui.js, owner, 2026-12-26); list_examples is its tool.
+const examples = createExamplesUI({
+  esc,
+  index: async () => S.modelIndex ?? loadModelIndex(),
+  openModel: (file) => openFromURL(file).then(() => (location.hash = "#")).catch((e) => { log("ERROR", "model", e.message); toast(e.message); }),
+});
 // Build recipes, "Start your own pipeline" (owner, 2026-12-21; SPEC-006): the
 // window and the assistant's recipe tools share one session (recipe-ui.js).
 const recipes = createRecipeUI({
@@ -6917,18 +6927,27 @@ function inputTables(kind, s) {
   }).join("")}</div></details>`;
 }
 // One step in the catalogue: its name and what it does, an ✦ to ask the assistant, an ⓘ for the theory.
-function paletteItem(d) {
-  const desc = String(d.description ?? "").split(/(?<=\.)\s/)[0];
-  return `<div class="palitem"><a data-mod="${esc(d.id)}" title="Add this step">${esc(d.title || d.id)}<small>${esc(desc)}</small></a>
-    <button class="palai" data-palai="${esc(d.id)}" title="Ask the assistant about this step" aria-label="Ask the assistant about ${esc(d.title || d.id)}">✦</button>${S.pageFile?.[d.id] ? `<button class="infobtn" data-explain="${esc(d.id)}" title="What this step does and the theory behind it" aria-label="Explanation of ${esc(d.title || d.id)}">ⓘ</button>` : ""}</div>`;
+// One sentence about a step for the lists; the whole description is its tooltip and is on the ⓘ page.
+const stepSummary = (d) => d.summary || String(d.description ?? "").split(/(?<=\.)\s/)[0];
+function paletteItem(d, category = "") {
+  const name = esc(d.title || d.id);
+  return `<article class="rowitem palitem"><div class="rowtext"><button type="button" class="rowname" data-mod="${esc(d.id)}" title="${esc(d.description ?? "")}">${name}</button><p>${category ? `<span class="palcat">${esc(category)}</span> · ` : ""}${esc(stepSummary(d))}</p></div>
+    <button type="button" class="palai" data-palai="${esc(d.id)}" title="Ask the assistant about this step" aria-label="Ask the assistant about ${name}">✦</button>${S.pageFile?.[d.id] ? `<button type="button" class="infobtn" data-explain="${esc(d.id)}" title="What this step does and the theory behind it" aria-label="Explanation of ${name}">ⓘ</button>` : ""}</article>`;
 }
+const PAL_ICONS = { get: "M12 3v11m-4-4 4 4 4-4M4 17v3h16v-3", prepare: "M4 5h16l-6 8v6l-4-2v-4z", combine: "M4 5h6v6H4zM14 13h6v6h-6zM10 8h7v5", harmonise: "M12 4v16M5 8h14M5 8l-2 6h5zM19 8l-3 6h5z", describe: "M5 20V11M12 20V4M19 20v-6",
+  test: "M3 19c4 0 4-13 7-13s3 13 7 13M12 19c3 0 3-9 5-9s2 9 4 9", regression: "M4 20 20 5M6 13h.01M10 17h.01M12 9h.01M17 12h.01", time: "M3 16l5-5 4 3 8-9M16 5h4v4", ml: "M12 4v4M12 8 6 13M12 8l6 5M6 13v6M18 13v6M4 19h4M16 19h4",
+  psy: "M5 4h14v16H5zM8 9l1.5 1.5L12 8M14 9h2M8 15l1.5 1.5L12 14M14 15h2", politics: "M4 11h16v9H4zM8 11l2-7h6l-2 7M9 15h6", simulate: "M20 12a8 8 0 1 1-3-6.2M20 3v5h-5", places: "M12 21s7-6.5 7-12a7 7 0 0 0-14 0c0 5.500 7 12 7 12zM12 7v4",
+  show: "M4 4v16h16M8 16v-4M12 16V8M16 16v-6", code: "M8 7l-5 5 5 5M16 7l5 5-5 5", other: "M6 12h.01M12 12h.01M18 12h.01" };
+// Without a search: the categories, or the steps of the open one (S.pending.cat). Every step is in the page, the closed categories hidden.
 function paletteHtml(q) {
   if (String(q ?? "").trim()) {
     const hits = searchSteps(S.latest, q);
-    return hits.length ? `<p class="small muted" role="status">${hits.length} step${hits.length === 1 ? "" : "s"} fit. Enter adds the only one; a question goes to the assistant.</p><div class="selectlist">${hits.map((h) => paletteItem(h.def).replace("<small>", `<small><span class="palcat">${esc(h.category.title)}</span> · `)).join("")}</div>`
+    return hits.length ? `<p class="small muted" role="status">${hits.length} step${hits.length === 1 ? "" : "s"} fit. Enter adds the only one; a question goes to the assistant.</p><div class="rowlist">${hits.map((h) => paletteItem(h.def, h.category.title)).join("")}</div>`
       : `<p class="small muted" role="status">No step has these words. Press ✦ Ask to put the question to the assistant.</p>`;
   }
-  return grouped(S.latest).map((g) => `<details class="palgroup"><summary><b>${esc(g.category.title)}</b> <span class="small muted">${g.defs.length} · ${esc(g.category.text)}</span></summary><div class="selectlist">${g.defs.map(paletteItem).join("")}</div></details>`).join("");
+  const groups = grouped(S.latest), open = groups.find((g) => g.category.id === S.pending?.cat);
+  return `<div class="rowlist palcats"${open ? " hidden" : ""}>${groups.map(({ category: c, defs }) => `<article class="rowitem palrow"><span class="palicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PAL_ICONS[c.id] ?? PAL_ICONS.other}"/></svg></span><div class="rowtext"><button type="button" class="rowname" data-palopen="${esc(c.id)}"><b>${esc(c.title)}</b> <span class="muted">${defs.length}</span></button><p>${esc(c.text)}</p></div></article>`).join("")}</div>`
+    + groups.map((g) => `<section class="palgroup" data-cat="${esc(g.category.id)}"${g === open ? "" : " hidden"}><button type="button" class="palback" data-palopen="">‹ All categories</button><h4>${esc(g.category.title)} <span class="muted">${g.defs.length}</span></h4><div class="rowlist">${g.defs.map((d) => paletteItem(d)).join("")}</div></section>`).join("");
 }
 function askCatalogue(q, module) {
   if (!String(q ?? "").trim()) return;
@@ -6951,7 +6970,7 @@ function catalogueFacts(q, module) {
     return { text: `No step matches those words. The steps come in these categories: ${cats.map((g) => `${g.category.title} (${g.defs.length})`).join(", ")}. New step in the pipeline shows them all, with a search.`,
       tables: { categories: { columns: ["category", "steps", "what is in it"], rows: cats.map((g) => [g.category.title, g.defs.length, g.category.text]), num_rows: cats.length } } };
   }
-  const rows = hits.map((h) => [h.def.title, h.def.id, h.category.title, String(h.def.description ?? "").split(/(?<=\.)\s/)[0]]);
+  const rows = hits.map((h) => [h.def.title, h.def.id, h.category.title, stepSummary(h.def)]);
   return { text: `Steps that fit: ${hits.slice(0, 8).map((h) => `${h.def.title} (${h.def.id})`).join("; ")}${hits.length > 8 ? `, and ${hits.length - 8} more` : ""}. Each has an ⓘ page with the theory; add one with + in the pipeline (New step) or ask me to add it.`,
     tables: { steps: { columns: ["step", "id", "category", "what it does"], rows, num_rows: rows.length } } };
 }
@@ -6983,6 +7002,15 @@ function drawInspector(kind) {
     box.onclick = (e) => {
       const ai = e.target.closest("[data-palai]");
       if (ai) { const d = S.latest.find((x) => x.id === ai.dataset.palai); askCatalogue(`What does the step “${d?.title ?? ai.dataset.palai}” do, and when do I use it?`, ai.dataset.palai); return; }
+      const cat = e.target.closest("[data-palopen]");
+      if (cat) {
+        const was = S.pending.cat;
+        S.pending.cat = cat.dataset.palopen;
+        $b("pal-list").innerHTML = paletteHtml("");
+        $b("pal-list").querySelector(S.pending.cat ? `[data-cat="${S.pending.cat}"] .palback` : `[data-palopen="${was}"]`)?.focus({ preventScroll: !!S.pending.cat });
+        if (S.pending.cat) box.querySelector(".palsearch")?.scrollIntoView({ block: "nearest" });
+        return;
+      }
       if (e.target.closest("[data-palask]")) { askCatalogue(input.value.trim() || "Which steps are there, by category?"); return; }
       const a = e.target.closest("[data-mod]"); if (a) addChosen(kind, a.dataset.mod);
       if (e.target.closest("[data-cancel]")) { S.pending = null; drawGraph(kind); drawInspector(kind); }
@@ -9032,7 +9060,7 @@ function renderModel() {
     ${aboutCard(m)}
    </div>
    <aside class="pane w320 right" tabindex="0" aria-label="Open an example"><h3>Build my own</h3><div class="pad"><button class="primary" id="m-recipe">✦ Start your own pipeline</button> <button id="m-recipes">Browse all recipes</button><div class="small muted">Choose your data; the app looks at it, proposes what to do with it and builds the pipeline with you.${m.recipe?.id ? `<br>Built with “${esc(recipes.recipeTitle(m.recipe.id))}”. <button id="m-rerun">Run that recipe again</button>` : ""}</div></div>
-   <h3>Open an example</h3><div id="m-examples">${examplesHTML(m)}</div>
+   <h3>Open an example</h3><div class="pad" id="m-examples"><button id="m-exopen">Browse all examples</button><div class="small muted">Models to look at and change, by subject, each with a sentence about it.</div>${EXAMPLES.map(([f, t]) => `<div class="tree"><a data-ex="${esc(f)}">${esc(t)}<small>workflows/examples/${esc(f)}</small></a></div>`).join("")}</div>
    <h3>Start link</h3><div class="pad small muted">Open the workspace with a model: <span class="mono">workspace.html?model=models/…qs</span>. Everyone who opens that link sees the same model.</div>
    <h3>Before it runs</h3><div class="pad small muted">Opening a model reads only the file and the statistics at rest. Nothing runs until you press Run.</div></aside></div></div>`;
   wireRelations($("v-model") ?? document);
@@ -9052,31 +9080,14 @@ function renderModel() {
   v.querySelectorAll("[data-loopname]").forEach((i) => (i.onchange = () => setLoopName(i.dataset.loopname, i.value.trim())));
   v.querySelectorAll("[data-loopdel]").forEach((b) => (b.onclick = () => setLoopName(b.dataset.loopdel, "")));
   v.querySelectorAll("[data-ex]").forEach((a) => (a.onclick = () => openExample(a.dataset.ex).then(() => (location.hash = "#"))));
-  wireExamples(v);
-  if (!S.modelIndex) loadModelIndex().then(() => { const box = $("m-examples"); if (box && S.modelIndex) { box.innerHTML = examplesHTML(S.model); wireExamples(box); } });
+  $("m-exopen").onclick = () => examples.open().catch((e) => toast(e.message));
 }
 // The example models by field (models/index.json, written by
-// python/tools/make_teaching_models.py), with a search; the field of the open
-// model is unfolded. Without the index: the short list below.
+// python/tools/make_teaching_models.py), for examples-ui.js. Without the
+// index: the short list below.
 async function loadModelIndex() {
   try { S.modelIndex = JSON.parse(await fetchText("models/index.json")); } catch { S.modelIndex = { fields: [], models: MODELS.map(([file, title]) => ({ file, title, field: "" })) }; }
   return S.modelIndex;
-}
-function examplesHTML(m) {
-  const idx = S.modelIndex ?? { fields: [], models: MODELS.map(([file, title]) => ({ file, title, field: "" })) };
-  const q = (S.exampleQuery ?? "").trim().toLowerCase();
-  const hit = (x) => !q || `${x.title} ${x.file} ${x.field}`.toLowerCase().includes(q);
-  const link = (x) => `<a data-url="${esc(x.file)}">${esc(x.title)}<small>${esc(x.file.replace(/^models\//, ""))}</small></a>`;
-  const groups = [...idx.fields, { id: "", title: "Other models" }].map((f) => ({ f, list: idx.models.filter((x) => (x.field || "") === f.id && hit(x)) })).filter((g) => g.list.length);
-  const mine = m?.field ?? idx.models.find((x) => S.source?.includes(x.file))?.field;
-  return `<input id="m-exq" type="search" placeholder="search ${idx.models.length} examples" aria-label="Search the example models" value="${esc(S.exampleQuery ?? "")}">
-    ${EXAMPLES.map(([f, t]) => `<div class="tree"><a data-ex="${esc(f)}">${esc(t)}<small>workflows/examples/${esc(f)}</small></a></div>`).join("")}
-    ${groups.length ? groups.map((g) => `<details class="exgroup"${q || g.f.id === mine || groups.length === 1 ? " open" : ""}><summary><b>${esc(g.f.title)}</b> <span class="small muted">${g.list.length}</span></summary><div class="tree">${g.list.map(link).join("")}</div></details>`).join("") : `<p class="small muted pad">No example matches “${esc(q)}”.</p>`}`;
-}
-function wireExamples(root) {
-  root.querySelectorAll("[data-url]").forEach((a) => (a.onclick = () => openFromURL(a.dataset.url).then(() => (location.hash = "#")).catch((e) => log("ERROR", "model", e.message))));
-  const qi = root.querySelector("#m-exq");
-  if (qi) qi.oninput = () => { S.exampleQuery = qi.value; const box = $("m-examples"); const pos = qi.selectionStart; box.innerHTML = examplesHTML(S.model); wireExamples(box); const n = $("m-exq"); n.focus(); n.setSelectionRange(pos, pos); };
 }
 // The feedback loops of the model with their names (assistant.loop_names). The
 // language model names a loop the first time it uses one; you rename or remove

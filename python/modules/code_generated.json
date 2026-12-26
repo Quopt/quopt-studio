@@ -4,6 +4,7 @@
   "id": "code.generated",
   "version": "1.0.0",
   "title": "Build step with assistant",
+  "summary": "Describe what you need; the assistant writes the Python.",
   "description": "A Python step the assistant wrote for a need no form covers, with a sentence that says what it does. It runs only after you have read the code and approved it on this computer, inside the same fence as Run Python code.",
   "aliases": [
     "generated step",

@@ -4,6 +4,7 @@
   "id": "stats.causal_effect",
   "version": "1.0.0",
   "title": "Estimate causal effect",
+  "summary": "Estimate what a policy or treatment did.",
   "description": "The effect of a policy or treatment from observational data: difference-in-differences (treated against others, before against after, with clustered errors and a parallel trends check) or propensity score matching (with balance before and after).",
   "aliases": [
     "difference in differences",

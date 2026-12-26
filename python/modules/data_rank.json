@@ -4,6 +4,7 @@
   "id": "data.rank",
   "version": "1.0.0",
   "title": "Rank values",
+  "summary": "Give each row its rank, per group if you like.",
   "description": "Ranks the rows by a column, per group if you like: rank (ties share the mean, lowest or highest rank, or the order they come in), dense rank, percentile rank or n-tiles (quartiles, quintiles, deciles).",
   "aliases": [
     "rank",

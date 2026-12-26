@@ -4,6 +4,7 @@
   "id": "data.sample",
   "version": "1.0.0",
   "title": "Sample rows",
+  "summary": "Take a random part of the rows.",
   "description": "Takes the first n rows, n rows at random, or a random share of the rows, optionally per group (stratified). The same seed gives the same rows every run. Reads the table whole, up to 1,000,000 rows.",
   "kind": "combine",
   "mergeable": false,

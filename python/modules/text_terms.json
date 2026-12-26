@@ -4,6 +4,7 @@
   "id": "text.terms",
   "version": "1.0.0",
   "title": "Analyse text",
+  "summary": "Count words and find the keywords of each group.",
   "description": "Counts words and phrases in a text column, leaving out stop words, and finds the keywords of each group by TF-IDF: the terms frequent in one group and rare in the others.",
   "aliases": [
     "word frequency",

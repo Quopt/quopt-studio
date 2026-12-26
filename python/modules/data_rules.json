@@ -4,6 +4,7 @@
   "id": "data.rules",
   "version": "1.0.0",
   "title": "Flag rows by rules",
+  "summary": "Flag rows with your own rules, with a score and a reason.",
   "description": "Flags rows by named rules, each a condition like amount > order_amount * 1.1 with a weight and a reason, adds a score and the reasons per row, and lists the flagged rows highest score first. For screening payments, claims or records. Reads the table whole, up to 1,000,000 rows.",
   "aliases": [
     "rules",

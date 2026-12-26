@@ -4,6 +4,7 @@
   "id": "data.fuzzy_join",
   "version": "1.0.0",
   "title": "Join on similar text",
+  "summary": "Join on names that are spelled differently.",
   "description": "Joins two tables on names that are spelled differently ('s-Gravenhage and Den Haag aside): each left row gets its most similar right row at or above a threshold, by Levenshtein, Jaro-Winkler or token set similarity, after removing case, accents and punctuation.",
   "aliases": [
     "fuzzy matching",

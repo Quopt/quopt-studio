@@ -4,6 +4,7 @@
   "id": "data.split",
   "version": "1.0.0",
   "title": "Split data",
+  "summary": "Divide the rows into training and test data.",
   "description": "Marks each row as train or test, or numbers the rows into folds: at random, stratified so a column keeps its shares, by time so the test set is the last periods, or by group so a person or school is never on both sides.",
   "aliases": [
     "train test split",

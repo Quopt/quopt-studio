@@ -4,6 +4,7 @@
   "id": "sim.replications",
   "version": "1.0.0",
   "title": "Summarise replications",
+  "summary": "Repeat a random model and summarise the runs.",
   "description": "Runs a random model (queues, agents) with many seeds and gives the mean, a confidence interval and percentiles of every output, the value of every replication, and how many replications a wanted precision needs.",
   "aliases": ["replications", "confidence interval of a simulation", "many seeds", "how many runs"],
   "kind": "combine",

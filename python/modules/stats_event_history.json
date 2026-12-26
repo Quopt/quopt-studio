@@ -4,6 +4,7 @@
   "id": "stats.event_history",
   "version": "1.0.0",
   "title": "Model event histories",
+  "summary": "Explain when an event happens, period by period.",
   "description": "Discrete-time event history analysis: expands one row per unit to person-period data and fits a logit for the event (or a multinomial logit for competing risks) on a baseline and predictors; with a life table.",
   "aliases": [
     "event history analysis",

@@ -4,6 +4,7 @@
   "id": "viz.distribution",
   "version": "1.0.0",
   "title": "Show distribution",
+  "summary": "Histogram, box plot or density of a column.",
   "description": "Shows how the values of one number column are spread: a histogram, box plot, density curve or normal Q-Q plot, optionally one per group. The tables behind the chart are outputs too.",
   "kind": "combine",
   "mergeable": false,

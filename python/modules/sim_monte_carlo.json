@@ -4,6 +4,7 @@
   "id": "sim.monte_carlo",
   "version": "1.0.0",
   "title": "Run Monte Carlo",
+  "summary": "Run a model many times with uncertain inputs.",
   "description": "Runs a model many times with constants drawn from distributions (uniform, triangular, normal, lognormal; random or Latin hypercube) and gives percentile bands over time, a summary per output, the draws and which constant matters most (rank correlation with the final values).",
   "aliases": ["monte carlo", "uncertainty", "sensitivity analysis", "fan chart", "latin hypercube"],
   "kind": "combine",

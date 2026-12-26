@@ -4,6 +4,7 @@
   "id": "stats.correlation",
   "version": "1.0.0",
   "title": "Correlate columns",
+  "summary": "See how strongly columns move together.",
   "description": "Correlation between every pair of columns, with its p-value and the number of rows used: Pearson for straight-line relations, Spearman or Kendall for ranks. Missing values pairwise (every pair uses all rows it can) or listwise (only rows complete in all columns).",
   "aliases": [
     "correlation",

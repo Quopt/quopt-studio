@@ -4,6 +4,7 @@
   "id": "ml.features",
   "version": "1.0.0",
   "title": "Prepare features",
+  "summary": "Scale numbers and encode categories for a model.",
   "description": "Prepares columns for a model: one-hot encoding of categories, standardising, min-max scaling, log or square-root transforms, ranks, and products of pairs (interactions). Scaling learns from the train rows only when a split column is given.",
   "aliases": [
     "feature engineering",

@@ -4,6 +4,7 @@
   "id": "sim.world3",
   "version": "1.0.0",
   "title": "World3 (rebuilt, five sectors)",
+  "summary": "The World3 model in one step.",
   "description": "World3 as in Dynamics of Growth in a Finite World (Meadows et al. 1974), rebuilt in Quopt Studio from the published equations (ADR-0020). Reads the constants and the lookup tables as data and returns one table per sector (population, capital, agriculture, pollution, resource): one row per time step, time first. Constants ending in 2 act only after the policy year pyear; runs that share their past start from a stored checkpoint (ADR-0014).",
   "kind": "simulation",
   "mergeable": false,

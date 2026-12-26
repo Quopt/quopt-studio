@@ -4,6 +4,7 @@
   "id": "data.filter",
   "version": "1.0.1",
   "title": "Filter rows and columns",
+  "summary": "Keep only the rows that meet your conditions.",
   "description": "Keeps the rows that meet all conditions (AND) and, optionally, only the listed columns. A missing value never satisfies a comparison.",
   "kind": "transform",
   "mergeable": false,

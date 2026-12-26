@@ -4,6 +4,7 @@
   "id": "stats.reliability",
   "version": "1.0.0",
   "title": "Check scale reliability",
+  "summary": "Cronbach’s alpha of a set of questions.",
   "description": "Cronbach's alpha of a scale of items (Likert questions), with the standardised alpha, and per item the mean, the corrected item-total correlation and alpha if the item were deleted, as SPSS Reliability. Rows with a missing item are left out (listwise).",
   "aliases": [
     "cronbach",

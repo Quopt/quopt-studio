@@ -4,6 +4,7 @@
   "id": "data.unpivot",
   "version": "1.0.0",
   "title": "Unpivot to rows",
+  "summary": "Turn many columns into rows: from wide to long.",
   "description": "Wide to long: many columns become key–value rows, such as one column per year becoming a year column and a value column. Streams through tables of any size.",
   "kind": "transform",
   "mergeable": false,

@@ -4,6 +4,7 @@
   "id": "stats.quantile_regression",
   "version": "1.0.0",
   "title": "Run quantile regression",
+  "summary": "Explain the median or another quantile, not the mean.",
   "description": "Effects on the median or other quantiles of the outcome instead of its mean (wages, house prices, waiting times), with ordinary regression alongside and a test whether a slope differs between the lowest and highest quantile.",
   "aliases": [
     "quantile regression",

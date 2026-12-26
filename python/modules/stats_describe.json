@@ -4,6 +4,7 @@
   "id": "stats.describe",
   "version": "1.0.0",
   "title": "Describe (statistics)",
+  "summary": "Mean, spread, minimum and maximum per column.",
   "description": "Count, missing, mean, standard deviation, min, max and sum per numeric column, in one pass, optionally per group. Missing values are left out and counted.",
   "kind": "streaming",
   "passes": 1,

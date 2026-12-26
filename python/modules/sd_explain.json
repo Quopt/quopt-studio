@@ -4,6 +4,7 @@
   "id": "sim.sd_explain",
   "version": "1.0.0",
   "title": "Explain why a variable changes (system dynamics)",
+  "summary": "Why does a variable rise, fall or peak?",
   "description": "Runs the equations of a System dynamics step again and explains the change of one variable: where it peaks or bottoms out (nearest to the time asked, else the first turn), which flows change it, and which inputs caused that change, a few levels back. Every equation is evaluated again with one input set back to its earlier value (link scores, as in Loops That Matter), so each cause has a share of the change. Feedback loops met on the way are listed with their polarity (reinforcing or balancing), and the loop dominance through the variable over the run. The assistant turns the result into words; from size M it can also ask the step's tools (causes, loops, loop_score, compare, dominance) itself (ADR-0026, ADR-0033). Works for every model of the System dynamics step.",
   "kind": "simulation",
   "mergeable": false,

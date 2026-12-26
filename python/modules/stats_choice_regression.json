@@ -4,6 +4,7 @@
   "id": "stats.choice_regression",
   "version": "1.0.0",
   "title": "Run ordinal or multinomial logit",
+  "summary": "Explain an outcome with more than two answers.",
   "description": "An outcome with more than two answers: ordinal logit or probit when the answers have an order (disagree ... agree), multinomial logit when they do not (which party). Gives the coefficients, the thresholds (ordinal), the fit and the predicted probability of each answer at the means of the predictors.",
   "aliases": [
     "ordinal logit",

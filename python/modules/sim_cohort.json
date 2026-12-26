@@ -4,6 +4,7 @@
   "id": "sim.cohort",
   "version": "1.0.0",
   "title": "Project population by cohort",
+  "summary": "Let a population age, give birth, die and migrate.",
   "description": "Cohort-component population projection in single years of age: every year people age, are born, die and migrate. Gives the population by year, age and sex, the yearly totals (births, deaths, migration, ageing) and the age pyramid at the end.",
   "aliases": ["population projection", "cohort component", "demographic projection", "age pyramid"],
   "kind": "combine",

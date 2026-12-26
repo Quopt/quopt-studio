@@ -4,6 +4,7 @@
   "id": "data.dates",
   "version": "1.0.0",
   "title": "Work with dates",
+  "summary": "Take the year, quarter, month, week or weekday from a date.",
   "description": "Takes a column of dates or periods apart: year, quarter, month, ISO week, day, weekday, and the start date of the period. Reads ISO dates (2024-03-15), day-month-year, Excel serial numbers and the period codes of CBS (2024KW01, 2024MM03, 2024JJ00) and SDMX (2024-Q1, 2024-03, 2024-W05). Optional: the number of days to another date column.",
   "aliases": [
     "dates",

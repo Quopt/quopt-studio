@@ -4,6 +4,7 @@
   "id": "io.stat_file_source",
   "version": "1.0.0",
   "title": "Read SPSS or Stata",
+  "summary": "Read an SPSS or Stata file with its labels.",
   "description": "Reads an SPSS (.sav, .zsav) or Stata (.dta) file with its variable labels, value labels and missing values. SPSS files are read by Quopt Studio's own reader; Stata files by pandas. Dates become ISO text.",
   "kind": "source",
   "mergeable": false,

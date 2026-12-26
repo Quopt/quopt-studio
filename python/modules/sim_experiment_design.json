@@ -4,6 +4,7 @@
   "id": "sim.experiment_design",
   "version": "1.0.0",
   "title": "Design simulation experiment",
+  "summary": "Plan a set of runs over chosen constants.",
   "description": "Builds a set of runs over chosen constants: full or fractional factorial, one at a time, Latin hypercube or Sobol sequence, with replications; runs the model at every point and estimates the main effects and two-way interactions.",
   "aliases": [
     "design of experiments",

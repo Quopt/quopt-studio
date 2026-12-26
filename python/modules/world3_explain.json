@@ -4,6 +4,7 @@
   "id": "sim.world3_explain",
   "version": "1.1.0",
   "title": "Explain why a variable turns",
+  "summary": "Why does a World3 variable turn?",
   "description": "Runs World3 from the same sector parts as the solver and explains the turn of one variable: where it peaks or bottoms out (nearest to the year asked), which flows change it (for population: births against deaths), and which inputs caused that change, a few levels back. Every equation is evaluated again with one input set back to its value at the turn (link scores, as in Loops That Matter), so each cause has a share of the change. Feedback loops met on the way are listed with their polarity. The assistant turns the result into words; from size M it can also ask the step's tools (causes, loops, loop_score, compare) itself (ROADMAP 7k). It also computes loop dominance through the target (ROADMAP 7l): the loops that matter are found as strongest paths per time step, and for every step the dominant loop and the share of reinforcing loops are given.",
   "kind": "simulation",
   "mergeable": false,

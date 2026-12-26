@@ -4,6 +4,7 @@
   "id": "data.select",
   "version": "1.0.0",
   "title": "Select and rename columns",
+  "summary": "Keep, drop, rename and reorder columns.",
   "description": "Keeps, drops, renames and reorders columns. Listed columns come first, in the order given; the other columns follow unchanged, or are dropped when 'others' is 'drop'.",
   "kind": "transform",
   "mergeable": false,

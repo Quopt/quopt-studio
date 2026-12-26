@@ -4,6 +4,7 @@
   "id": "data.compare",
   "version": "1.0.0",
   "title": "Compare two tables",
+  "summary": "See which rows were added, removed or changed.",
   "description": "Compares two versions of a table by a key: which rows were added, which removed, and which values changed (beyond a tolerance for numbers). Use it to audit a change, or to set a scenario against the base.",
   "aliases": [
     "compare tables",

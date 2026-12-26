@@ -4,6 +4,7 @@
   "id": "psy.cfa",
   "version": "1.0.0",
   "title": "Run confirmatory factor analysis",
+  "summary": "Test whether items measure the factors you expect.",
   "description": "Tests whether items measure the factors you say they measure: maximum likelihood confirmatory factor analysis with loadings, standard errors, standardised loadings, fit indices (χ², CFI, TLI, RMSEA, SRMR), reliability per factor and modification indices.",
   "aliases": [
     "confirmatory factor analysis",

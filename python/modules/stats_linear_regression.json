@@ -4,6 +4,7 @@
   "id": "stats.linear_regression",
   "version": "1.0.0",
   "title": "Run linear regression",
+  "summary": "Explain a number from one or more other columns.",
   "description": "Ordinary least squares: how does a number column depend on one or more predictors? Gives the coefficients with standard errors, t, p, confidence intervals, standardised betas and VIF, the model fit (R², adjusted R², F, standard error of the estimate) and the residuals, as SPSS Regression. Optional weights, and robust, clustered or HAC standard errors.",
   "aliases": [
     "linear regression",

@@ -4,6 +4,7 @@
   "id": "geo.distance",
   "version": "1.0.0",
   "title": "Measure distance",
+  "summary": "Measure the distance between points, or to the nearest one.",
   "description": "Distances between points: per row between two coordinate pairs, to the nearest facility (school, station, GP), or the number of facilities within a radius; great-circle (haversine) or straight-line.",
   "aliases": [
     "distance",

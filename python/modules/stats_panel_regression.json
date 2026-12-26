@@ -4,6 +4,7 @@
   "id": "stats.panel_regression",
   "version": "1.0.0",
   "title": "Regression with time effects",
+  "summary": "Regression for regions or people followed over years.",
   "description": "Regression on panel data (regions or people over years): pooled, fixed effects per entity, per period or both, or random effects, with standard errors clustered by entity. Random effects come with the Hausman test against fixed effects.",
   "aliases": [
     "panel data",

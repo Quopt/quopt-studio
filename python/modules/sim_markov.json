@@ -4,6 +4,7 @@
   "id": "sim.markov",
   "version": "1.0.0",
   "title": "Simulate states over time",
+  "summary": "Move people or things between states every period.",
   "description": "A Markov chain: shares or numbers of people (or things) in states, moved by a transition matrix every period. Gives the states per period, the steady state, the mean time in a state and, for absorbing states, the expected time until absorption.",
   "aliases": ["markov", "markov chain", "transition matrix", "multi-state model", "labour market flows"],
   "kind": "combine",

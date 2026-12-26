@@ -4,6 +4,7 @@
   "id": "ts.decompose",
   "version": "1.0.0",
   "title": "Decompose time series",
+  "summary": "Split a series into trend, season and remainder.",
   "description": "Splits a series into trend, season and remainder with STL (seasonal-trend decomposition by Loess), per group, and measures how strong the trend and the season are (0 to 1).",
   "aliases": [
     "STL",

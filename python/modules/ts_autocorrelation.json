@@ -4,6 +4,7 @@
   "id": "ts.autocorrelation",
   "version": "1.0.0",
   "title": "Test autocorrelation",
+  "summary": "See whether a series depends on its own past.",
   "description": "Autocorrelation and partial autocorrelation per lag with their bounds, the Ljung–Box test for remaining autocorrelation, and the stationarity tests ADF and KPSS, per group.",
   "aliases": [
     "ACF",

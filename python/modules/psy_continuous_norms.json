@@ -4,6 +4,7 @@
   "id": "psy.continuous_norms",
   "version": "1.0.0",
   "title": "Build continuous norms",
+  "summary": "Norms that change smoothly with age.",
   "description": "Norms that change smoothly with age instead of jumping between age bands: ranks the raw scores within age groups, models the raw score as a polynomial in the norm score and age (Lenhard and colleagues' continuous norming) and inverts it into a norm table per age, with a check that the model stays monotonic.",
   "aliases": [
     "continuous norming",

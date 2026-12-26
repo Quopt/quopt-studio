@@ -4,6 +4,7 @@
   "id": "io.embedded_source",
   "version": "1.0.0",
   "title": "Read data from the model file",
+  "summary": "Use a small table that is stored in the model.",
   "description": "Reads a small table that is stored inside the model file (SPEC-004 embedded data), such as constants or lookup tables. In the model the step names the data (params.data); the page puts the table in params.table before the run.",
   "kind": "source",
   "mergeable": false,

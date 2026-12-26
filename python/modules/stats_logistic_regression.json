@@ -4,6 +4,7 @@
   "id": "stats.logistic_regression",
   "version": "1.0.0",
   "title": "Run logistic regression",
+  "summary": "Explain a yes/no outcome.",
   "description": "A yes/no outcome explained by predictors: binary logistic regression (or probit). Gives the coefficients with odds ratios and their confidence intervals, the model fit (-2 log likelihood, chi-square against the empty model, Cox & Snell and Nagelkerke R², McFadden R²), the classification table and optionally marginal effects, as SPSS Logistic Regression.",
   "aliases": [
     "logistic regression",

@@ -4,6 +4,7 @@
   "id": "ts.forecast",
   "version": "1.0.0",
   "title": "Forecast time series",
+  "summary": "Continue a series into the future, with a margin.",
   "description": "Forecasts a series with prediction intervals, per group: exponential smoothing (ETS, chosen automatically by AICc), Holt, Holt-Winters, ARIMA, or the benchmarks naive, seasonal naive, drift and mean. The past values and the forecast come out in one table, ready for a chart.",
   "aliases": [
     "forecast",

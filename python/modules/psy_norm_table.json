@@ -4,6 +4,7 @@
   "id": "psy.norm_table",
   "version": "1.0.0",
   "title": "Build norm table",
+  "summary": "Turn raw scores into norm scores per group.",
   "description": "Turns raw scores into norm scores per norm group: percentile rank (mid-point), z, T, stanine, sten and IQ scale, normalised (from the percentile, the area transformation) or linear, from a weighted norm sample. Every person also gets their norm scores.",
   "kind": "combine",
   "mergeable": false,

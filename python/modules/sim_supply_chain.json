@@ -4,6 +4,7 @@
   "id": "sim.supply_chain",
   "version": "1.0.0",
   "title": "Simulate supply chain",
+  "summary": "Suppliers, warehouses and shops with stock and orders.",
   "description": "A network of suppliers, factories, warehouses and shops with lead times; each node holds stock and orders by a policy (base stock, (s, S) or order-up-to with a moving-average forecast). Gives stock, backlog and orders per node and period, service levels and the bullwhip effect.",
   "aliases": [
     "supply chain",

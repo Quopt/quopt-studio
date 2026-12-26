@@ -4,6 +4,7 @@
   "id": "data.cast",
   "version": "1.0.0",
   "title": "Change column types",
+  "summary": "Turn text into numbers or dates, and back.",
   "description": "Converts text to numbers (\"1.234,5\" with a decimal comma) or to dates (ISO 8601, 2024-01-31), and numbers or dates back to text. A value that cannot be converted becomes missing, or stops the run with the row it is on.",
   "kind": "transform",
   "mergeable": false,

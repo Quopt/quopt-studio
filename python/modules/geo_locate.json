@@ -4,6 +4,7 @@
   "id": "geo.locate",
   "version": "1.0.0",
   "title": "Find region for location",
+  "summary": "Find the municipality or province of a point or postcode.",
   "description": "Finds the municipality, province or COROP region of each point (WGS84 or RD New coordinates) from the CBS boundaries, or of each postcode from a postcode table.",
   "aliases": [
     "point in polygon",

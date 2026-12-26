@@ -4,6 +4,7 @@
   "id": "psy.thurstonian_irt",
   "version": "1.0.0",
   "title": "Score forced-choice test",
+  "summary": "Fair scores when people choose between statements.",
   "description": "Normative trait scores from forced-choice answers (pick one of two statements, as in the EPPS) with the Thurstonian IRT model, instead of ipsative counts that cannot compare people. Gives scores with standard errors, reliability per trait, item loadings, pair thresholds and trait correlations.",
   "aliases": [
     "Thurstonian IRT",

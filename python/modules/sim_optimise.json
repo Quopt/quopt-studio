@@ -4,6 +4,7 @@
   "id": "sim.optimise",
   "version": "1.0.0",
   "title": "Optimise policy",
+  "summary": "Find the decision that gives the best outcome.",
   "description": "Searches the values of decision constants that give the best outcome of a model under constraints, by running it; with scenarios also finds the best policy per scenario and the robust policy with the smallest largest regret.",
   "aliases": [
     "optimisation",

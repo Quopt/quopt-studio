@@ -4,6 +4,7 @@
   "id": "stats.explain_prediction",
   "version": "1.0.0",
   "title": "Explain a prediction of a regression or a forecast",
+  "summary": "See why a model predicts this value.",
   "description": "Why does a model predict this value? For a regression (a coefficients table with a term and a coefficient per row, as linear, logistic, count, panel, quantile and IV regression give, and the data it was fitted on) the prediction for a row, or the difference between the means of two groups, is split per term into coefficient × (value − reference value); the parts add up exactly on the model's scale (the value, the log-odds of a logistic model with the probabilities too, the log of the rate of a count model). For a forecast (the forecast output of ts.forecast) the series is split into a straight trend fitted on the past, a season and the rest, so a forecast period reads as trend + season + rest. The assistant's tool explain_prediction runs it on a step (ADR-0026); for a machine learning model it runs ml.explain instead.",
   "kind": "combine",
   "mergeable": false,

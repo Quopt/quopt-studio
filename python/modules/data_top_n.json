@@ -4,6 +4,7 @@
   "id": "data.top_n",
   "version": "1.0.0",
   "title": "Keep top rows per group",
+  "summary": "Keep the largest or smallest rows of every group.",
   "description": "Keeps the n rows with the largest (or smallest) value of a column, per group if you like: the three largest municipalities per province. Ties at the edge can all be kept.",
   "aliases": [
     "top n",

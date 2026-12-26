@@ -4,6 +4,7 @@
   "id": "sim.agent_based",
   "version": "1.0.0",
   "title": "Simulate agents",
+  "summary": "Let many agents follow simple rules.",
   "description": "Agents with simple rules on a grid, a network or in a well-mixed population: each step an agent changes state with a probability, which can depend on its neighbours (as in an epidemic); on a grid agents can move when too few neighbours are like them (Schelling). Gives the count per state over time.",
   "aliases": [
     "agent-based model",

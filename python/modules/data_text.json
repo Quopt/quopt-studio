@@ -4,6 +4,7 @@
   "id": "data.text",
   "version": "1.0.0",
   "title": "Clean text",
+  "summary": "Trim, replace, split or extract text.",
   "description": "Cleans or changes a text column: trim spaces, upper, lower or title case, remove accents, replace text (or a pattern), extract with a pattern, split into several columns, or normalise Dutch postcodes (1234 AB).",
   "aliases": [
     "clean text",

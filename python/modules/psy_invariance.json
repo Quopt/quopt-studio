@@ -4,6 +4,7 @@
   "id": "psy.invariance",
   "version": "1.0.0",
   "title": "Test measurement invariance",
+  "summary": "Does a test measure the same in every group?",
   "description": "Whether a test measures the same thing in different groups: multi-group confirmatory factor analysis at configural, metric (equal loadings), scalar (equal intercepts) and strict (equal residuals) level, compared by Δχ², ΔCFI and ΔRMSEA, with partial invariance by freeing items.",
   "aliases": [
     "measurement invariance",
