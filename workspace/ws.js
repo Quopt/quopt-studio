@@ -98,6 +98,9 @@ import { createProposeUI } from "./propose-ui.js";
 import { createNextUI } from "./next-ui.js";
 import { refreshFrom } from "./refresh.js";
 import { createRepairs } from "./repair-ui.js";
+import { calcRefusal } from "./story.js";
+import { embed } from "./embed-mode.js";
+import { embedCode, ICONS, PAGES } from "./embed-options.js";
 
 const WORKSPACE = new URL("../../", import.meta.url);
 const $ = (id) => document.getElementById(id);
@@ -324,7 +327,7 @@ async function boot() {
   // A9b: the browser fetches sources itself, from trusted hosts and hosts the person added.
   // No server in between (owner, 2026-12-20): the old serve.py relay is gone.
   try { S.sources = await fetchJSON("app/data/sources.json"); } catch { S.sources = { sources: [], themes: [], provider_types: [], excluded: [] }; } // A9c
-  S.hosts = createHosts({ trusted: trusted.hosts, problem: trusted.problem });
+  S.hosts = createHosts({ trusted: trusted.hosts, problem: trusted.problem, ...(embed.on ? { doc: null } : {}) }); // on another website the visitor's cookie stays as it is
   if (trusted.problem) log("WARN", "data", listMissingText(trusted.problem));
   S.hostsAtLoad = S.hosts.all(); // what this page's Content-Security-Policy lets the browser reach
   if (S.hosts.added().includes("api.gdeltproject.org")) S.hosts.remove("api.gdeltproject.org"); // left by the news search, which is gone (owner, 2026-12-22)
@@ -334,6 +337,7 @@ async function boot() {
   S.hwMax = hardwareMaxSize();
   S.drafts = createDrafts((await opfsStore()) ?? localStore()); // A30: unsaved work kept per model
   start.stage("model");
+  if (embed.on) { bootEmbed(); return; }
   S.booting = true; // opening at start-up keeps the stored results; opening a file later resets them
   const q = new URLSearchParams(location.search);
   try {
@@ -368,11 +372,45 @@ async function boot() {
   refineHardware();
   loadPages();
 }
+// A model on another website (embed-page.js, ADR-0043): the file comes from that website, nothing
+// is kept, there is no assistant, and the site owner chose what shows.
+function bootEmbed() {
+  const o = embed.options;
+  let failed = "";
+  if (o.theme !== "auto") applyTheme(o.theme);
+  S.booting = true;
+  try { openModelText(embed.text, embed.name); }
+  catch (e) {
+    failed = `the .qs file could not be opened: ${e.message}`;
+    log("ERROR", "model", `Could not open the model: ${e.message}`);
+    openEmpty(true);
+    toast("This model could not be opened.");
+  }
+  S.booting = false;
+  S.started = true;
+  history.replaceState(null, "", embedStart());
+  endStart();
+  route();
+  const why = o.run === "auto" ? calcRefusal(S.model) : null;
+  if (why) log("INFO", "run", `Not calculated by itself: ${why}. The visitor starts it.`);
+  document.body.classList.toggle("no-run", o.run === "off");
+  document.body.classList.toggle("run-by-hand", o.run === "on" || !!why);
+  if (o.run === "auto" && !why) S.auto = runPipeline("model", { auto: true }).finally(() => { S.auto = null; });
+  else storyUI.calcAlone();
+  if (S.auto && current() === "output") storyUI.draw(); // it says that it is calculating
+  embed.opened(failed ? null : S.model.title, failed);
+  loadPages();
+}
+// The page it opens with: the owner's choice, else the model's own (Home, or the notebook).
+const embedStart = () => (embed.options.start === "default" ? storyUI.startPage() : embed.options.start === "all" ? "#" : `#${PAGES[embed.options.start]}`);
+// A page without its icon on another website: the page it opened with stands there instead.
+const embedPage = (m) => { const first = embedStart().slice(1) || "overview"; return embed.closed.has(m) ? first : m; };
 // ------------------------------------------------------------ browser support (A32)
 async function showSupport() {
   S.support = supportReport(await detectEnvAsync(window));
   const r = S.support, line = supportLine(r);
   log(r.level === "full" ? "INFO" : r.level === "limited" ? "WARN" : "ERROR", "browser", line || `${r.browser.label}: everything Quopt Studio needs is there`);
+  if (embed.on && r.level === "limited") return; // the limits are about the assistant and kept work, which are not there
   const sig = `${r.browser.label}|${r.missing.map((m) => m.feature).join(",")}`;
   if (!line || (r.level === "limited" && localStorage.getItem("qs.support.seen") === sig)) return;
   const box = document.createElement("div");
@@ -468,7 +506,7 @@ function openModelText(text, source, baseDir = "", quiet = false, edited = false
 // first run of a small model spent most of its time starting Python and importing the
 // statistics libraries). Only the step modules and code matter, not the data.
 function warmUp(model) {
-  if (S.noWarm || document.visibilityState === "hidden") return;
+  if (S.noWarm || embed.on || document.visibilityState === "hidden") return;
   const steps = [model.pipeline, ...(model.analyses ?? []).map((a) => a.pipeline)].flatMap((w) => w.steps ?? []).map((x) => ({ module: x.module, code: x.params?.code }));
   const text = JSON.stringify({ steps });
   const go = () => ensurePool().then((pool) => pool.warm?.(text)).catch((e) => log("INFO", "workers", `warm-up skipped: ${e.message}`));
@@ -646,6 +684,7 @@ async function discardDraft(source) {
 // Warn before the tab closes only when changes are not kept yet (a write
 // under way, or storage that failed): kept drafts come back on Home.
 window.addEventListener("beforeunload", (e) => {
+  if (embed.on) return; // the visitor leaves another website
   if (S.dirty && (!S.drafts || S.drafts.kind === "none" || S.drafts.pending > 0 || S.drafts.lastError)) { e.preventDefault(); e.returnValue = ""; }
 });
 async function openExample(file) {
@@ -719,7 +758,7 @@ function loadNotebook() {
 function saveNotebook() { try { localStorage.setItem(nbKey(), JSON.stringify(S.cells.slice(0, 40))); } catch { /* */ } }
 
 // ------------------------------------------------------------ routing
-const current = () => { const m = (location.hash || "#").slice(1) || "overview"; return MODES.includes(m) ? m : "overview"; };
+const current = () => { const m = (location.hash || "#").slice(1) || "overview"; const p = MODES.includes(m) ? m : "overview"; return embed.on ? embedPage(p) : p; };
 function route() {
   const m = current();
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === `v-${m}`));
@@ -2818,6 +2857,7 @@ async function choicesFacts({ kind, id, label }) {
   return { text, notes: ["Click the step on the Model page to change its settings."], tables: { settings: { columns: ["setting", "now", "choices", "what it does"], rows, num_rows: rows.length } } };
 }
 async function ask(q, obj = null) {
+  if (embed.on) { toast("There is no assistant on this website."); return; }
   const sparked = obj, clicked = !!obj && (!String(q ?? "").trim() || obj.type === "catalogue"); // ✦ itself, not a question typed about the object
   q = String(q ?? "").trim() || (obj ? ASK_DEFAULT[obj.type]?.(obj) ?? "What is this?" : "");
   if (S.pagesBusy && !clicked) await pagesHere(); // ✦ itself answers at once
@@ -3451,6 +3491,13 @@ const HANDLERS = {
   list_help: () => ({ topics: TOPICS.map((x) => ({ id: x.id, title: x.title })), experimental: true, version: S.site.version }),
   read_help: ({ topic } = {}) => { const x = topicOf(topic ?? ""); if (!x) throw new Error(`No Help topic '${topic}'. Topics: ${TOPICS.map((y) => y.id).join(", ")}`); return { id: x.id, title: x.title, text: helpMd(x.id) }; },
   open_help: ({ topic } = {}) => { const x = openHelp(topic ?? "start"); return { opened: x.id, title: x.title }; },
+  // The HTML that shows a model on another website (ADR-0043).
+  make_embed_code: ({ address, hide, ...rest } = {}) => {
+    const refused = calcRefusal(S.model), local = Object.values(S.model.data ?? {}).filter((d) => d.source && !/^https:/.test(d.source)).length;
+    const code = embedCode({ ...rest, hide: (Array.isArray(hide) ? hide : String(hide ?? "").split(",")).map((x) => String(x).trim().toLowerCase()).filter((x) => x && x !== "assistant"), qs: address || `${S.model.id || "model"}.qs` }, new URL("../q-studio.js", import.meta.url).href);
+    return { code, put: "Save the model as .qs, put that file on your website and set qs to its address; paste the code where the model should stand. Several models may stand on one page.", icons: ICONS,
+      notes: [...(rest.run === "auto" && refused ? [`run="auto" does not work for this model: ${refused}; the visitor clicks Run`] : []), ...(rest.run === "off" ? ["with run=\"off\" nothing is calculated, so figures that need a run stay empty"] : []), ...(local ? [`${local} data source(s) are files of this server, not of your website; store them in the model first (embed_data)`] : []), "Anyone can download the .qs file and all that is in it; hiding is not protection", "There is no assistant on another website"] };
+  },
   read_support: () => ({ ...(S.support ?? supportReport(detectEnv(window))), start: start.report(), requirements: "Help › System requirements (read_help with topic requirements)" }),
   storage_status: async () => {
     const est = await navigator.storage?.estimate?.().catch(() => null);
@@ -4858,7 +4905,7 @@ function sparkObject(el) {
 function askSpark(el) {
   const o = sparkObject(el);
   $("spark").hidden = true; sparkEl = sparkObj = null;
-  if (current() !== "overview" && current() !== "output" && !S.nbOpen) { S.nbOpen = true; route(); }
+  if (current() !== "overview" && current() !== "output" && !S.nbOpen && !embed.closed.has("output")) { S.nbOpen = true; route(); }
   S.cmdCtx = o; paintCmd();
   ask("", o);
 }
@@ -5830,9 +5877,11 @@ function hoverData(d, on) {
 }
 
 // ------------------------------------------------------------ running
+const NO_RUN = "This website shows the model without calculating.";
 async function ensurePool() {
   if (S.pool) return S.pool;
-  const size = workerCount({ cores: navigator.hardwareConcurrency, deviceMemoryGB: navigator.deviceMemory });
+  if (embed.options?.run === "off") throw new Error(NO_RUN);
+  const most = workerCount({ cores: navigator.hardwareConcurrency, deviceMemoryGB: navigator.deviceMemory }), size = embed.on ? Math.min(2, most) : most; // a website may show several models
   const made = await createPool({ indexURL: config.indexURL, size, onLog: (t) => log("INFO", "workers", t) });
   S.pool = made.pool;
   log("INFO", "pool", `${size} Worker(s): cores − 1 = ${Math.max(1, (navigator.hardwareConcurrency || 2) - 1)}, memory budget ${navigator.deviceMemory ? `${navigator.deviceMemory} GB reported` : "unknown"}, ${MB_PER_WORKER} MB per Worker (${made.kind})`);
@@ -5869,6 +5918,7 @@ async function splitRuns(wf, pool, prep) {
 async function runPipeline(kind, { into = null, auto = false } = {}) {
   if (S.auto && !auto && kind === "model") return S.auto; // the story is calculating as it opened: that is this run
   if (S.running) return;
+  if (embed.options?.run === "off") { log("INFO", "run", NO_RUN); return; }
   if (!wfOf(kind)?.steps.length) { log("INFO", "run", "Nothing to run yet: add data and steps first."); return; }
   const probs = problemsOf(kind);
   if (Object.keys(probs).length) {
@@ -5879,7 +5929,7 @@ async function runPipeline(kind, { into = null, auto = false } = {}) {
   }
   // A run shows its progress in the notebook: in a work mode without the notebook in view,
   // the notebook sidebar opens (owner, 2026-12-20). Closing it again is remembered as before.
-  if (current() !== "overview" && current() !== "output" && !S.nbOpen) { S.nbOpen = true; route(); }
+  if (current() !== "overview" && current() !== "output" && !S.nbOpen && !embed.closed.has("output")) { S.nbOpen = true; route(); }
   await refreshCodeApprovals();
   const srcWf = JSON.stringify(stripPriv(wfOf(kind))); // kept with the run, for ↶ restore (owner, 2026-12-20)
   const wf = runnable(wfOf(kind), S.model, S.baseDir);
@@ -8890,7 +8940,7 @@ const storyUI = createStoryUI({
   S, $, esc, md: mdToHTML, stepLabel, log, announce,
   startEdit: (el) => el && startEdit(el),
   render: () => { route(); },
-  run: (o) => runPipeline("model", o),
+  run: (o) => runPipeline("model", o), embed,
   toast, compute: computeChoices, series: scenarioSeries,
   page: () => current(), rows: (steps) => pipelineRows(steps), table: (t, n) => tableHTML(t, n), does: stepDoes,
   change: (id, params) => QS_API.do(id, params).catch((e) => { toast(e.message); }),

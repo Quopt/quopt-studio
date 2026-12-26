@@ -11,4 +11,15 @@ The browser app of Quopt Studio: an AI-first workspace for statistics and simula
 
 To run it on a server, or on your own computer in a container, see [quopt-studio-deploy](https://github.com/Quopt/quopt-studio-deploy). The example models are in [quopt-studio-examples](https://github.com/Quopt/quopt-studio-examples).
 
+## Show a model on your own website
+
+Put a `.qs` file on your website and paste two lines in the page. Every website may do this, and one page can hold several models.
+
+```html
+<q-studio qs="models/my-model.qs" start="notebook" topbar="off" icon-log="off"></q-studio>
+<script async src="https://studio.quopt.com/app/q-studio.js"></script>
+```
+
+With attributes you choose the start page, the top bar, the side bar and each of its icons, the height, and whether the model runs. [EMBED.md](EMBED.md) explains them all, and what your website needs.
+
 Dual licensed: AGPL-3.0 or a commercial licence from Quopt IT Services B.V. (see LICENSE and LICENSING.md).
