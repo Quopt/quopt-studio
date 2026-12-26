@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<!--
+  Copyright (C) 2026 Quopt IT Services B.V.
+  SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+
+  This file is part of Quopt Studio. It is dual licensed. You may use it
+  under the terms of:
+    - the GNU Affero General Public License, version 3, as published by the
+      Free Software Foundation (see the LICENSE file), or
+    - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+
+  This program is distributed in the hope that it will be useful, but WITHOUT
+  ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+  FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quopt Studio — Model on another website</title>
+<!-- The page in the frame of <q-studio> (q-studio.js, ADR-0043): the only page that another
+     website may show in a frame. embed-page.js puts the page of workspace.html in it. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https:; img-src 'self' data: blob:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="workspace/ws.css">
+</head>
+<body>
+<script type="module" src="workspace/embed-page.js"></script>
+</body>
+</html>

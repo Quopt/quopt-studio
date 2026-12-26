@@ -108,6 +108,21 @@ You can also type it: "make it bigger", "make this chart smaller", "make the cha
 **Why some charts are big and others small.** Without a chosen size, the types line, step, area, bar and scatter draw one small chart per column, side by side. The types that put all columns in one chart (lines, column, stacked bar, pie, heatmap, combo and so on) use the full width.
 
 **On a dashboard** the *Make dashboard* step sets the number of columns, and how many columns an item spans.` },
+  { id: "website", title: "A model on your own website", words: ["on my website", "on a website", "on my own website", "another website", "embed", "q-studio tag", "iframe"],
+    md: () => `Put the \`.qs\` file on your website and paste two lines in the page:
+
+\`\`\`html
+<q-studio qs="models/my-model.qs"></q-studio>
+<script async src="https://studio.quopt.com/app/q-studio.js"></script>
+\`\`\`
+
+**Several models on one page:** one \`<q-studio>\` for each, with its own options. The script line is needed once.
+
+**Choose what a visitor sees** with attributes: \`start="notebook"\`, \`sidebar="off"\`, \`topbar="off"\`, \`icon-log="off"\` (one for every icon), \`run="off"\` or \`run="auto"\`, \`theme="dark"\`, \`height="500"\`. Everything is on unless you say otherwise.
+
+**Or ask the assistant** for the lines, such as "give me the HTML to show this model on my website, without the pipeline".
+
+There is no assistant on another website, and nothing is kept on the visitor's computer. The website needs https, and it must allow the script and the frame. Hiding a page is not protection: anyone can download the file. [Everything about it](EMBED.md) is in EMBED.md.` },
   { id: "keys", title: "Keyboard shortcuts", words: ["keyboard", "shortcut", "hotkey", "screen reader"],
     md: () => `| Keys | What it does |
 |---|---|

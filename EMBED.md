@@ -1,0 +1,106 @@
+<!-- Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md. -->
+# A model on your own website
+
+You can show a Quopt Studio model on any website. Put the `.qs` file on your website and paste two lines in the page:
+
+```html
+<q-studio qs="models/my-model.qs"></q-studio>
+<script async src="https://studio.quopt.com/app/q-studio.js"></script>
+```
+
+The visitor sees the model in Quopt Studio, inside your page. It is calculated in the visitor's own browser: your website only serves the file, and nothing is sent to Quopt.
+
+In Quopt Studio you can also ask the assistant for these lines: *give me the HTML to show this model on my website, without the pipeline*.
+
+## Several models on one page
+
+Use one `<q-studio>` for each model. Each has its own options. The script line is needed once:
+
+```html
+<q-studio qs="models/work.qs" start="notebook" sidebar="off" topbar="off" run="auto"></q-studio>
+
+<q-studio qs="models/bathtub.qs" start="pipeline" icon-log="off" icon-data="off" height="500"></q-studio>
+
+<script async src="https://studio.quopt.com/app/q-studio.js"></script>
+```
+
+A model is loaded when the visitor scrolls near it, so a long page still opens quickly. Every model that runs has its own Python in memory. With many models on one page, prefer `run="on"` to `run="auto"`.
+
+## The options
+
+Everything is on unless you say otherwise.
+
+| Attribute | Values | What it does |
+|---|---|---|
+| `qs` | address of a `.qs` file | The model. Required. An address without a domain is on your own website. |
+| `start` | `default`, `home`, `model`, `all`, `data`, `scenarios`, `pipeline`, `notebook`, `log`, `run` | The page it opens with. `default` is what the model itself says: its notebook, or else Home. |
+| `sidebar` | `on`, `off` | The bar with icons at the left. With `off` a visitor can still follow a link to another page. |
+| `topbar` | `on`, `off` | The bar at the top. With `off` a narrow strip with the button *Run model* stays, unless `run` is `off` or `auto`. |
+| `run` | `on`, `off`, `auto` | `on`: the visitor may run the model, which also reads fresh data from its sources. `off`: nothing is calculated. `auto`: it runs when it opens. |
+| `theme` | `auto`, `light`, `dark` | `auto` follows the visitor's computer. |
+| `height` | 200 to 5000 | The height in pixels; 700 when you leave it out. |
+| `title` | text | The name that a screen reader says. Without it: the title of the model. |
+
+One attribute for each icon of the side bar, `on` or `off`:
+
+| Attribute | Icon |
+|---|---|
+| `icon-home` | Home |
+| `icon-model` | Model |
+| `icon-all` | All (the overview) |
+| `icon-data` | Data |
+| `icon-scenarios` | Scenarios |
+| `icon-pipeline` | Pipeline |
+| `icon-notebook` | Notebook |
+| `icon-log` | Log |
+| `icon-run` | Run |
+
+An icon that is off also closes its page: a visitor cannot open it by another way in Quopt Studio. This is presentation, not protection. Anyone can download the `.qs` file from your website and read all that is in it.
+
+There is no assistant in a model on another website.
+
+### About `run`
+
+- With `run="off"`, texts and charts that need a run stay empty: a `.qs` file does not hold the results of the last run.
+- `run="auto"` works when every step is one of the standard types and all data are stored in the model file. A model with Python, SQL or a live source waits for the visitor, who clicks *Run model*.
+- Data from an address on the internet are read by the visitor's browser. The source must allow that, and its host must be one that Quopt Studio trusts.
+- A file from your computer or from Quopt Studio's own server is not found on your website. Use *Store in the model file* on the Data page first.
+
+## What your website needs
+
+- **https.** A page on plain http shows no model (`localhost` works, to try it).
+- **The `.qs` file on the same website.** On another server it works only when that server allows your website (the header `Access-Control-Allow-Origin`).
+- **A Content-Security-Policy, if you have one**, must allow Quopt Studio: `script-src https://studio.quopt.com; frame-src https://studio.quopt.com`.
+- **Your own HTML.** Some website builders remove scripts and unknown tags. There it cannot be used.
+
+It does not work everywhere. The model is in a frame that the tag makes for you, and a website or a company network with strict security can refuse that.
+
+## When you see no model
+
+The visitor sees *This model could not be shown.* The browser's console (F12) says why, after `q-studio:`. A wrong option is named there too; the model then opens with the default.
+
+Your page can listen as well:
+
+```js
+const el = document.querySelector("q-studio");
+el.addEventListener("q-studio-open", (e) => console.log("open:", e.detail.title));
+el.addEventListener("q-studio-error", (e) => console.log("not shown:", e.detail.why));
+```
+
+When your page changes an attribute, the model starts again with the new value.
+
+## Privacy and safety
+
+- The model runs in a frame from Quopt Studio's own address. It cannot read your page, and your page cannot read the frame.
+- Nothing is kept on the visitor's computer: no cookies, no drafts, no results. What a visitor changes is gone when the page closes, unless they save the file. If the visitor also uses Quopt Studio, that work is not read or changed.
+- A line under the model names your website as the origin of the model, and links to the source code of Quopt Studio.
+
+## For who runs Quopt Studio on a server
+
+Replace `https://studio.quopt.com` by your own address. Every website may show models with your installation, except those you name in `EMBED_BLOCKED` in `deployments/.env`:
+
+```
+EMBED_BLOCKED='bad.example.org, other.example.com'
+```
+
+Then run `deployments/scripts/server.sh up`. A name also covers its parts: `example.com` blocks `www.example.com`. A blocked website sees a short message instead of the model.
