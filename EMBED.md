@@ -8,7 +8,7 @@ You can show a Quopt Studio model on any website. Put the `.qs` file on your web
 <script async src="https://studio.quopt.com/app/q-studio.js"></script>
 ```
 
-The visitor sees the model in Quopt Studio, inside your page. It is calculated in the visitor's own browser: your website only serves the file, and nothing is sent to Quopt.
+The visitor sees the model in Quopt Studio, inside your page. It is calculated in the visitor's own browser: your website only serves the file, and the model and its data are not sent to Quopt.
 
 In Quopt Studio you can also ask the assistant for these lines: *give me the HTML to show this model on my website, without the pipeline*.
 
@@ -96,6 +96,7 @@ When your page changes an attribute, the model starts again with the new value.
 - The model runs in a frame from Quopt Studio's own address. It cannot read your page, and your page cannot read the frame.
 - Nothing is kept on the visitor's computer: no cookies, no drafts, no results. What a visitor changes is gone when the page closes, unless they save the file. If the visitor also uses Quopt Studio, that work is not read or changed.
 - A line under the model names your website as the origin of the model, and links to the source code of Quopt Studio.
+- To load Quopt Studio, the visitor's browser does contact studio.quopt.com, which sees the visitor's IP address, as with any website. Mention this in your own privacy statement, or run Quopt Studio on your own server.
 
 ## For who runs Quopt Studio on a server
 
