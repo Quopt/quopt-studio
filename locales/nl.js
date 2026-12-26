@@ -41,6 +41,7 @@ export default {
     // One statistic of a column, calculated once (calc-once.js, owner 2026-12-24).
     stat_mean: ["gemiddeldes?", "gemiddelden", "gem\\.?", "gemiddeld"], stat_median: ["mediaan", "medianen", "mediane"], stat_std: ["standaardafwijking(?:en)?", "standaarddeviaties?", "standaard ?deviaties?", "stdev", "std"], stat_variance: ["varianties?"],
     stat_sum: ["totaal", "totale", "totalen", "som", "opgeteld"], stat_min: ["minimum", "minimale", "minima", "laagste", "kleinste"], stat_max: ["maximum", "maximale", "maxima", "hoogste", "grootste"], stat_range: ["spreidingsbreedte"],
+    give_each: ["geef\\s+(?:elke?|iedere?|alle|de|het)\\s+\\S+\\s+(?:een|hun|zijn|haar)\\s"],
     figure_lead: ["en", "dus", "maar", "nou", "oke", "nu", "dan"],
     figure_ask: ["wat", "hoeveel", "hoe (?!(?:kan|kun|moet|werkt|kom|maak|doe|zit|krijg|zet|voeg|gaat)\\b)\\S+", "welke?", "wie", "wiens", "wanneer", "(?:op|in|bij|voor|van|met|tot|uit) (?:welke?|hoeveel)", "tot hoe", "geef", "toon", "laat", "noem", "vertel", "tel", "bereken", "reken"],
     pick_lead: ["de", "het", "ik bedoel(?:de)?", "ik bedoel(?:de)? de", "neem", "neem de", "gebruik", "doe", "doe maar", "nummer", "optie", "kies", "graag"], pick_tail: ["kolom", "optie", "graag", "maar"],

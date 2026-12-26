@@ -50,6 +50,7 @@ export default {
     num_falls: ["fall(?:s|en|ing)?", "fell", "drop(?:s|ped|ping)?", "decreas(?:e|es|ed|ing)", "declin(?:e|es|ed|ing)", "lower", "less", "fewer", "loss(?:es)?", "lost", "loses?", "below", "minus", "negative", "down", "shr[aiu]nks?", "reduc(?:es?|ed|tion)", "under"],
     num_compare: ["than", "compared", "versus", "vs", "average", "mean", "median", "overall", "total", "difference", "both", "others?", "all"],
     num_rank: ["top", "first", "last", "next", "previous"], num_example: ["examples?", "made[- ]up", "dummy", "test data", "fictional"],
+    give_each: ["give\\s+(?:every|each|all(?:\\s+the)?|the)\\s+\\S+\\s+(?:an?|their|its|his|her)\\s"], // "give every customer an RFM score" asks to make something, not for a figure
     figure_lead: ["and", "so", "then", "but", "ok", "okay", "now"],
     figure_ask: ["what", "what's", "whats", "how (?!(?:do|does|did|can|could|should|would|to|come|about)\\b)\\S+", "which", "who", "whose", "when", "(?:at|in|for|on|from|to|by|with) (?:which|what)", "by how much", "give", "show", "tell", "find", "count", "calculate", "compute", "work out"],
     pick_lead: ["the", "i mean", "i meant", "take", "use", "number", "option", "choose", "please"], pick_tail: ["one", "column", "option", "please"],

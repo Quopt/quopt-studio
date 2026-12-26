@@ -15,8 +15,8 @@ const order = (o) => ({ do: "mean", table: 1, column: "price", per: "", limits: 
 const read = (o, q, s = [cars]) => readOrder(orderList(q, s), order(o), q);
 
 test("which questions ask for a figure", () => {
-  for (const q of ["What do these cars cost on average?", "how expensive is the Fiat", "Which car is the cheapest?", "And how many are electric?", "wat kosten deze auto's gemiddeld", "Hoe duur is de Fiat?", "In welke straat is de huur het hoogst?", "average rent please"]) assert.ok(asksFigure(q), q);
-  for (const q of ["Make a chart of the price", "How do I add a column?", "how can I save this", "Hoe kan ik dit opslaan?", "Explain this model"]) assert.ok(!asksFigure(q), q);
+  for (const q of ["What do these cars cost on average?", "how expensive is the Fiat", "Which car is the cheapest?", "And how many are electric?", "wat kosten deze auto's gemiddeld", "Hoe duur is de Fiat?", "In welke straat is de huur het hoogst?", "average rent please", "Give me the price of the Fiat", "Give every region its total price", "Geef de prijs van de Fiat"]) assert.ok(asksFigure(q), q);
+  for (const q of ["Make a chart of the price", "How do I add a column?", "how can I save this", "Hoe kan ik dit opslaan?", "Explain this model", "Give every customer an RFM score", "Please give each product a class", "Geef elke klant een RFM-score"]) assert.ok(!asksFigure(q), q);
 });
 test("the list holds the names, the kinds and the range, and stays short", () => {
   const list = orderList("What does a Volvo cost?", [cars, flats]), text = orderMessages(list, "What does a Volvo cost?")[1].content;

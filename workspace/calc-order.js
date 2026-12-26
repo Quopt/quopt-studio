@@ -49,7 +49,8 @@ export const ORDER_SCHEMA = { type: "object", properties: {
 }, required: ["do", "table", "column", "per", "limits", "where", "pick", "n", "or"] };
 
 // Does the question ask for a figure, or for what has one? The words stand in locales/.
-export const asksFigure = (q) => rx("^(?:{ask_lead}[ ,]*)*(?:{figure_lead}[ ,]+)*{figure_ask}(?![\\p{L}\\d])", "iu").test(String(q ?? "").trim())
+const LEAD = "^(?:{ask_lead}[ ,]*)*(?:{figure_lead}[ ,]+)*";
+export const asksFigure = (q) => !rx(`${LEAD}{give_each}`, "iu").test(String(q ?? "").trim()) && rx("^(?:{ask_lead}[ ,]*)*(?:{figure_lead}[ ,]+)*{figure_ask}(?![\\p{L}\\d])", "iu").test(String(q ?? "").trim())
   || [...STATS, "range"].some((k) => rx(`(?<![\\p{L}\\p{N}]){stat_${k}}(?![\\p{L}\\p{N}])`, "iu").test(String(q ?? "")));
 
 // sources: [{id, title, rows (number of rows), columns: [{name, label, number, values: the different values that are known, all: are those all of them}]}]
