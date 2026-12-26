@@ -144,6 +144,8 @@ export default {
     scenarios_q: ["scenarios?", "variants?"],
     pipeline_q: ["steps?", "pipeline", "stages?", "slow(?:est)?", "cache[ds]?", "workers?", "bottleneck", "execution", "run took"],
     total_row: ["totals?", "all", "overall", "sum", "altogether", "together"],
+    this_model: ["(?:this|the|my|our)\\s+(?:model|pipeline)"], page_control: ["time\\s?bar", "sliders?"], // parts of the notebook to move, no figures to calculate
+    time_put: ["(?:show|put|set|display)\\s+(?:me\\s+)?(?:the\\s+)?(?:(?:year|month|date|day)\\s+)?\\d[\\d-]*\\s+(?:on|in|at|with)\\s+the\\s+time\\s?bar", "(?:put|set|move|slide|drag)\\s+the\\s+time\\s?bar\\s+(?:on|to|at)\\s+(?:the\\s+)?(?:(?:year|month|date|day)\\s+)?\\d[\\d-]*"],
     own_parts: ["pipeline", "steps?", "scenarios?", "variants?", "data ?sets?", "data ?sources?", "charts?"], // what a model is made of, no rows of a table
     whole_pipeline: ["pipeline", "steps"],
     runbook_q: ["runbook"],
@@ -456,6 +458,7 @@ export default {
     restore_cells: ["restore", "undo delete"],
     export_result: ["export", "export the result to csv", "download as an excel file"],
     chart_type: ["show as bar chart", "line", "make it a scatter plot", "show as stacked bars", "make it a pie chart", "draw it as a heatmap", "waterfall chart"],
+    show_time: ["show the year 2040 on the time bar", "set the time bar to 2040"],
     set_chart_size: ["make it bigger", "make this chart smaller", "make the charts full width", "enlarge the chart", "can you make it a bit larger?", "make the charts medium"],
     show_chart_full_size: ["show this chart full size", "full screen", "zoom in"],
     chart_size_help: ["how do I make this chart bigger?", "why are the charts so small?", "can I change the size of a chart?"],

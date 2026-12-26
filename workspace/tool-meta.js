@@ -150,7 +150,7 @@ export const META = {
   read_tour: tool("Tour", "L"), add_tour_step: tool("Tour", "W"), edit_tour_step: tool("Tour", "W"), delete_tour_step: tool("Tour", "W"), tour_step: m("Tour", "U"), end_tour: m("Tour", "U"),
   read_sliders: tool("Notebook", "L"), set_slider: tool("Notebook", "U"), keep_choices: tool("Notebook", "W"), add_slider: tool("Notebook", "W"), edit_slider: tool("Notebook", "W"), delete_slider: tool("Notebook", "W"),
   read_questions: tool("Notebook", "L"), add_question: tool("Notebook", "W"), edit_question: tool("Notebook", "W"), delete_question: tool("Notebook", "W"), read_calculation: tool("Notebook", "L"), show_calculation: m("Navigation", "U"), set_calculation_note: tool("Notebook", "W"),
-  read_time: tool("Notebook", "L"), show_time: tool("Notebook", "U"), set_time_bar: tool("Notebook", "W"), delete_time_bar: tool("Notebook", "W"),
+  read_time: tool("Notebook", "L"), show_time: tool("Notebook", "U", { fixed: ALL }), set_time_bar: tool("Notebook", "W"), delete_time_bar: tool("Notebook", "W"),
   read_story: tool("Notebook", "L"), add_story_block: tool("Notebook", "W"), edit_story_block: tool("Notebook", "W"), delete_story_block: tool("Notebook", "W"), set_notebook_view: tool("Notebook", "W"), show_view: m("Navigation", "U"),
   read_report: tool("Output", "L"), make_embed_code: tool("Output", "L"), write_code_step: tool("Pipeline and steps", "W", { sizes: ["M"] }),
   export_xmile_model: tool("Pipeline and steps", "W"), import_xmile_model: tool("Pipeline and steps", "W"),

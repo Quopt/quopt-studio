@@ -2031,6 +2031,7 @@ async function unplaced(list, calc, loose, q, size) {
 const notFound = (q, words) => fixedAnswer("not_in_data", q).replace("{words}", words.map((x) => `“${x}”`).join(", "));
 async function askOrder(c, q) {
   if (!modelHere() || new URLSearchParams(location.search).get("order") === "0" || !asksFigure(q)) return false;
+  if (pattern("explain_model").test(q) || rx("\\b{page_control}\\b").test(q)) return false; // "What does this model do?" and "set the slider to 38" ask for no figure
   for (const d of S.datasets.filter((x) => !x.columns?.length)) await profileSource(d).catch((e) => log("WARN", "data", `Could not read the columns of '${d.name}': ${e.message}`));
   const list = orderList(q, orderSources());
   if (!list.tables.length) return false;
@@ -3080,6 +3081,9 @@ async function ask(q, obj = null) {
     // S and M: a free question goes to the tool loop over the whole registry (ADR-0035
     // layer 3); the routes below stay for XS, and when the loop gives nothing.
     // XS only looks things up on the internet, when the question asks for it.
+    // "How many data sources does this model have?": what the app itself knows of the model. The tool loop counted
+    // every source that the app can reach (S, 33 instead of 2).
+    if (!obj && rx("(?:^|\\s){how_many}\\s+(?:\\p{L}+\\s+)?{own_parts}\\b.*\\b{this_model}\\b", "iu").test(q)) { await askTables(c, q, "What this model has", modelFacts()); return; }
     if (!obj && web && lookupOnly(S.size)) { if (await askWeb(c, q, web)) return; }
     else if (!obj && agentOn() && await askAgent(c, q, webOn() ? web : null)) return;
     // A chart of a model without a why-analysis (a discrete event model, say):
@@ -3109,7 +3113,7 @@ async function ask(q, obj = null) {
     }
     let datasets = promptDatasets(S.model, S.datasets, sourceStep);
     if (obj?.type === "dataset") datasets = datasets.filter((d) => d.id === obj.id || d.name === obj.name);
-    if (!obj && rx("\\b{own_parts}\\b").test(q) && asksFigure(q)) { await askTables(c, q, "What this model has", modelFacts()); return; } // how many scenarios, data sources
+    if (!obj && (pattern("explain_model").test(q) || (rx("\\b{own_parts}\\b").test(q) && asksFigure(q)))) { await askTables(c, q, "What this model has", modelFacts()); return; } // how many scenarios, data sources
     // No source the assistant can read (embedded tables), but the model ran: a
     // free question is about its result, so answer from that (A6b benchmark).
     if (!obj && !datasets.length && S.results.model && !S.results.model.errors) { await askTables(c, q, "The main result of the model", resultFacts(), { simulation: isSimulation() }); return; }
@@ -3687,6 +3691,7 @@ function workspaceCard() {
     `Model: “${m.title || m.id}” (${isSimulation() ? "simulation" : "statistics"}), version ${m.version ?? 1}${S.dirty ? ", unsaved changes" : ""}.`,
     `Page: ${current()}; selected: ${sel}.`,
     `Pipeline: ${steps.length} step(s): ${steps.slice(0, 12).map((s) => s.id).join(", ")}${steps.length > 12 ? ", …" : ""}.`,
+    ...((l) => (l.length ? [`Chart steps, with the chart they draw: ${l.slice(0, 6).map((s) => `${s.id} (${s.params?.type ?? "line"})`).join(", ")}${l.length > 6 ? ", …" : ""}.`] : []))(steps.filter((s) => s.module === "viz.chart")),
     `Data: ${data.slice(0, 8).join(", ") || "none"}${data.length > 8 ? ", …" : ""}.`,
     `Variants: ${Object.keys(m.variants ?? {}).join(", ") || "none"}; scenarios: ${Object.keys(m.scenarios ?? {}).join(", ") || "none"}.`,
     last ? `Last run: cell [${last.n}] at ${last.at}${last.errors ? ", failed" : `, ${Number(last.seconds ?? 0).toFixed(1)} s`}${last.scenarios?.length ? `, with ${last.scenarios.length} scenario(s)` : ""}.` : "The model has not run in this session.",
