@@ -48,7 +48,7 @@ import { stepProblems, paramFields, readParams } from "./step-check.js";
 import { layout, GOALS, goalOf, chartSlots, chartGroups, chartStart, human, nameOf, needed, isEmpty, INPUT_NAMES } from "./step-options.js";
 import { traceHTML, traceFacts, startAt } from "./code-steps.js";
 import { formHTML, readForm, valueText, firstLine, keepUntouched } from "./step-form.js";
-import { readableNames, datasetNames, originsOf, nameOfOrigins, tellApart, nameIn, setName, keepSourceNames, columnNamed, isDifficult, proposalMessages, readProposals, PROPOSAL_SCHEMA, MAX_NAME } from "./column-names.js";
+import { readableNames, datasetNames, originsOf, nameOfOrigins, tellApart, nameIn, setName, keepSourceNames, columnNamed, mayPropose, toPropose, proposalMessages, readProposals, PROPOSAL_SCHEMA, MAX_NAME } from "./column-names.js";
 import { rememberColumns, columnsOfRef, inputsOf, choicesFor, upstream, columnType, signature as stepSignature } from "./step-columns.js";
 import { loadStepTypes, retrying, notLoadedText, ALL_TYPES } from "./step-types.js";
 import { mdToHTML, mdSections } from "./markdown.js";
@@ -5403,7 +5403,8 @@ function noteNames(d, titles, opt = {}) {
   return true;
 }
 // The whole answer of a source as one file: {file, rows, version}.
-async function makeFile(d, onTitles = (titles) => noteNames(d, titles)) {
+const TITLES = new Map(); // address -> what the source said about its columns, until its copy is stored
+async function makeFile(d, onTitles = (titles) => { if (titles) TITLES.set(d.url, titles); noteNames(d, titles); }) {
   const url = d.url;
   if (!isMade(url)) {
     const once = async () => { const r = await fetchSource(url); if (!r.ok) throw Object.assign(new Error(explainFetch(null, { url, status: r.status }).message), { kind: "http" }); return r.blob(); };
@@ -5476,6 +5477,7 @@ async function newerFile(d, patient = false) { // patient: a person asked for ne
 async function putFile(d, file, fingerprint, keep) {
   const put = await S.cache.put(d.url, file, { fingerprint, keep, linger: true });
   if (!put.ok) throw new Error(`data '${d.name}': ${put.reason}`);
+  await S.cache.noteTitles(d.url, TITLES.get(d.url));
   return put;
 }
 // A source that states no version: its answer is fetched again when the local copy is
@@ -5618,6 +5620,7 @@ async function prepareRun(wf, { quiet = false, own = null } = {}) {
       const got = await quietLimit(makeFile(d), d).catch((err) => { throw Object.assign(new Error(`data '${d.name}': ${err.message}`), { blocked: err.kind === "blocked" ? d.name : undefined }); });
       const put = await S.cache.put(d.url, got.file, { fingerprint: e.fingerprint || got.version || "", keep });
       if (!put.ok) throw new Error(`data '${d.name}': ${put.reason}`);
+      await S.cache.noteTitles(d.url, TITLES.get(d.url));
       if (!e.fingerprint && put.fingerprint) { e.fingerprint = put.fingerprint; changed = true; }
       log("INFO", "data", `'${d.name}': ${got.rows.toLocaleString("en")} ${isPaged(d.url) ? "records" : isOpenData(d.url) ? "rows" : "figures"} from ${who}, kept on this computer.`);
       f = await S.cache.file(d.url);
@@ -7183,7 +7186,7 @@ function renderData() {
   v.querySelectorAll(".tree a[data-ds]").forEach((a) => (a.onclick = () => { S.dataView = viewOf(a.dataset.ds); renderData(); }));
   $("btn-def")?.addEventListener("click", () => { S.dataView.def = !S.dataView.def; renderData(); });
   if (cur && !S.dataView.def && !S.dataView.add) wireRows(cur);
-  if (cur && S.dataView.def && !S.dataView.add && S.model.data?.[cur.name]) wireNames(cur);
+  if (cur && S.dataView.def && !S.dataView.add && S.model.data?.[cur.name]) { wireNames(cur); columnsForNames(cur); }
   if (cur && !S.dataView.add && nextFor(cur)) nextUI.wire(nextFor(cur), v);
   $("btn-adddata").onclick = () => { S.dataView.add = !S.dataView.add; renderData(); if (S.dataView.add) $("wiz-h")?.focus(); };
   if (S.dataView.add || !cur) { wireAddWizard(); backToPlace(v, place); }
@@ -8124,12 +8127,15 @@ async function addData(name, src, entry = null, { lenient = false } = {}) {
   log("INFO", "data", `data '${name}' added to the model${entry.source !== undefined ? ` (${entry.source})` : ""}`);
   if (entry.licence) log("INFO", "data", `'${name}', terms for you: ${termsOfData(name)}`);
   checkSources();
+  { const x = S.datasets.find((y) => y.name === name), known = x?.url && S.cache?.entry(x.url)?.titles; if (known) noteNames(x, known); } // a copy that is here already is not fetched again
   renderData(); renderDataBlock();
   if (/\.(sav|zsav|dta)$/i.test(String(entry.source ?? "")) || (entry.sdmx && S.sdmxTables?.[`${entry.sdmx.provider}:${entry.sdmx.flow}`])) namesFromSource(name).catch((e) => log("INFO", "data", `The names of the columns of '${name}' could not be read from its source: ${e.message}`));
 }
 // ---- readable names of columns (A49, column-names.js): on the Data page and for the assistant
 const PROPOSED = new WeakMap(); // model -> {data: {column: name}}: proposals of the language model, never in the model file
 const proposedNames = (name) => { if (!PROPOSED.has(S.model)) PROPOSED.set(S.model, {}); return (PROPOSED.get(S.model)[name] ??= Object.create(null)); };
+const ASKED = new WeakMap(); // data entry -> the columns the language model was asked about in this session
+const askedNames = (e) => { if (!ASKED.has(e)) ASKED.set(e, new Set()); return ASKED.get(e); };
 const columnsOfData = (name) => { const e = S.model.data?.[name]; return e?.embedded ? embCols(e.embedded) : (S.datasets.find((x) => x.name === name)?.columns ?? e?.columns ?? []).map((c) => c.name); };
 // Can the source of this data tell what its columns mean?
 const describesColumns = (e) => { const s = String(e?.source ?? ""); return !!e?.sdmx || (isMade(s) && !isPaged(s)) || /\.(sav|zsav|dta)$/i.test(s); };
@@ -8211,21 +8217,31 @@ const nameTools = {
     const e = dataForNames(data), prop = proposedNames(data);
     let cols = columnsOfData(data);
     if (!cols.length) { const d = S.datasets.find((x) => x.name === data); if (d) await profileSource(d); cols = columnsOfData(data); }
-    const asked = columns?.length ? columns.map((c) => columnForNames(data, c)) : cols.filter((c) => isDifficult(c) && !Object.hasOwn(e.column_names ?? {}, c));
-    let got = {};
-    if (names && typeof names === "object") got = readProposals({ names: Object.entries(names).map(([column, name]) => ({ column: columnForNames(data, column), name })) }, cols);
+    // Where the name comes from the source, the proposal is a simpler one; the source's name stays in use until the person accepts.
+    const sourced = (c) => (e.column_names && Object.hasOwn(e.column_names, c) && e.column_names[c].from === "source" ? nameIn(e, c) ?? "" : "");
+    const wanted = names && typeof names === "object" ? Object.keys(names) : columns?.length ? columns : null, own = wanted?.map((c) => columnForNames(data, c));
+    const kept = own?.filter((c) => nameIn(e, c) && !mayPropose(e, c)) ?? [], keptText = kept.length ? ` ${kept.join(", ")} ${kept.length === 1 ? "keeps the name" : "keep the names"} the person chose.` : "";
+    let asked = own ? own.filter((c) => !kept.includes(c)) : toPropose(e, cols);
+    let got = {}, later = 0;
+    if (own && !asked.length) return { data, text: `No proposal.${keptText}` };
+    if (names && typeof names === "object") got = readProposals({ names: Object.entries(names).map(([column, name]) => ({ column: columnForNames(data, column), name })) }, asked.map((c) => ({ name: c, source: sourced(c) })));
     else {
       if (!asked.length) return { data, text: `The columns of '${data}' have a readable name or speak for themselves. Name a column to get a proposal for it anyway.` };
       if (!modelHere()) throw new Error("a proposal needs a language model, and there is none in this browser; type a name instead");
       const known = S.datasets.find((x) => x.name === data)?.columns ?? e.columns ?? [], rows = e.embedded?.rows ?? [], all = columnsOfData(data);
-      const facts = asked.slice(0, 24).map((c) => { const k = known.find((x) => x.name === c), i = all.indexOf(c); return { name: c, type: k?.type, examples: rows.length ? [...new Set(rows.slice(0, 50).map((r) => r[i]))].filter((v) => v !== null && v !== "").slice(0, 3) : Array.isArray(k?.values) ? k.values.slice(0, 3) : typeof k?.min === "number" ? [k.min, k.max] : [] }; });
+      // At most 24 columns a time; the next time those that were not asked yet come first.
+      const seen = askedNames(e), fresh = asked.filter((c) => !seen.has(c));
+      if (!own && fresh.length) asked = fresh; else if (!own) seen.clear();
+      later = Math.max(0, asked.length - 24);
+      const facts = asked.slice(0, 24).map((c) => { const k = known.find((x) => x.name === c), i = all.indexOf(c); return { name: c, type: k?.type, source: sourced(c), examples: rows.length ? [...new Set(rows.slice(0, 50).map((r) => r[i]))].filter((v) => v !== null && v !== "").slice(0, 3) : Array.isArray(k?.values) ? k.values.slice(0, 3) : typeof k?.min === "number" ? [k.min, k.max] : [] }; });
       for (let i = 0; i < facts.length; i += 8) Object.assign(got, readProposals(await assistant.json(proposalMessages({ title: e.title ?? data, about: e.description }, facts.slice(i, i + 8)), PROPOSAL_SCHEMA, { size: S.size }), facts.slice(i, i + 8)));
+      for (const f of facts) seen.add(f.name);
     }
     if (S.model.data?.[data] !== e) return { data, text: "Another model was opened meanwhile." };
-    for (const [c, n] of Object.entries(got)) if (nameIn(e, c) !== n) prop[c] = n;
+    for (const [c, n] of Object.entries(got)) { if (nameIn(e, c) === n || (nameIn(e, c) && !mayPropose(e, c))) delete got[c]; else prop[c] = n; } // the person may have typed one meanwhile
     renderMode(current());
-    const list = Object.entries(got).map(([c, n]) => `${c}: ${n}`);
-    return { data, proposals: got, text: list.length ? `Proposed, not in use yet: ${list.join("; ")}. The person accepts or refuses them on the Data page under Definition; set_column_name does it too.` : `No proposal for ${asked.slice(0, 8).join(", ")}: their meaning does not show from the data.` };
+    const list = Object.entries(got).map(([c, n]) => `${c}: ${n}${sourced(c) ? ` (now the source's name “${sourced(c)}”)` : ""}`), more = later ? ` ${later} more column${later === 1 ? "" : "s"}: ask again.` : "";
+    return { data, proposals: got, text: list.length ? `Proposed, not in use yet: ${list.join("; ")}. The person accepts or refuses them on the Data page under Definition; set_column_name does it too.${keptText}${more}` : `No proposal for ${asked.slice(0, 8).join(", ")}${asked.length > 8 ? " and others" : ""}: the name is plain already, or the meaning does not show from the data.${keptText}${more}` };
   },
 };
 Object.assign(HANDLERS, nameTools);
@@ -8234,12 +8250,21 @@ function nameCell(d, c, i) {
   const e = S.model.data[d.name], x = nameIn(e, c) ? e.column_names[c] : null, p = proposedNames(d.name)[c], a = `data-col="${esc(c)}"`;
   const by = { source: "from the source", user: "yours", model: "proposed, accepted by you" }[x?.from];
   return `<div class="colname"><input ${a} data-colname maxlength="${MAX_NAME}" id="cn-${i}" value="${esc(x?.name ?? "")}" placeholder="${esc(c)}" aria-label="Readable name of ${esc(c)}">${x ? `<button ${a} data-colunname title="Show ${esc(c)} again" aria-label="Remove the readable name of ${esc(c)}">✕</button><span class="small muted">${by}</span>` : ""}
-    ${p ? `<div class="small colprop"><span class="ctag">Proposal</span> ${esc(p)} <button ${a} data-colyes>Use this name</button> <button ${a} data-colno>Refuse</button></div>` : ""}</div>`;
+    ${p ? `<div class="small colprop"><span class="ctag">Proposal</span> ${esc(p)}${x?.from === "source" ? ` <span class="muted">instead of the source's “${esc(x.name)}”</span>` : ""} <button ${a} data-colyes>Use this name</button> <button ${a} data-colno>Refuse</button></div>` : ""}</div>`;
 }
 function namesBar(d) {
   const e = S.model.data?.[d.name], gone = d.columns?.length ? Object.keys(e?.column_names ?? {}).filter((c) => nameIn(e, c) && !d.columns.some((x) => x.name === c)) : [];
-  return `<div class="toolbar namesbar">${describesColumns(e) ? `<button id="cn-source" title="Ask the source again what its columns mean; your own names stay">Names from the source</button>` : ""}<button id="cn-propose"${modelHere() ? "" : " disabled"} title="The language model proposes names for difficult columns; you accept or refuse each one">✦ Propose names</button><span class="small muted" id="cn-msg" role="status">${modelHere() ? "A proposal is only used after you accept it." : "Proposals need a language model; you can always type a name."}</span></div>
+  return `<div class="toolbar namesbar">${describesColumns(e) ? `<button id="cn-source" title="Ask the source again what its columns mean; names you typed stay, accepted proposals make way">Names from the source</button>` : ""}<button id="cn-propose"${modelHere() ? "" : " disabled"} title="The language model proposes names for difficult columns, and simpler ones where the source's name is technical; you accept or refuse each one">✦ Propose names</button><span class="small muted" id="cn-msg" role="status">${modelHere() ? "A proposal is only used after you accept it." : "Proposals need a language model; you can always type a name."}</span></div>
     ${gone.length ? `<p class="small">Names of columns that are no longer in the data: ${gone.map((c) => `${bothNames(c, nameIn(e, c))} <button data-col="${esc(c)}" data-colunname aria-label="Remove the readable name of ${esc(c)}">✕</button>`).join(", ")}</p>` : ""}`;
+}
+// The definition of data just fetched has no columns yet, so there would be nothing to name: they are read
+// from the copy on this computer. Without a copy nothing is fetched; the page says to show the rows first.
+const columnsTried = new WeakSet(); // data entries, so a file that cannot be read is tried once
+function columnsForNames(d) {
+  const e = S.model.data[d.name];
+  if (d.columns?.length || d.embedded || !d.url || !S.cache?.entry(d.url) || columnsTried.has(e)) return;
+  columnsTried.add(e);
+  profileSource(d).then(() => { if (S.model.data?.[d.name] === e && current() === "data" && S.dataView.def) renderData(); }, (err) => log("WARN", "data", `Could not read the columns of '${d.name}': ${err.message}`));
 }
 function wireNames(d) {
   const box = $("data-main"), msg = (t, bad = false) => { const m = $("cn-msg"); if (m) { m.textContent = t; m.className = `small ${bad ? "status-bad" : "muted"}`; } };

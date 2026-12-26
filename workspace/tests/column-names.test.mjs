@@ -94,4 +94,16 @@ for (const c of ["date", "year", "home_country", "Population", "income"]) assert
 assert.deepEqual(N.readProposals({ names: [{ column: COL, name: SUN }, { column: "x", name: "Not asked" }, { column: "T2M", name: "" }] }, [COL, "T2M"]), { [COL]: SUN });
 assert.deepEqual(N.readProposals(null, [COL]), {});
 assert.ok(N.proposalMessages({ title: "Weather" }, [{ name: COL, type: "number", examples: [1, 2] }])[1].content.includes(COL));
+// a simpler name where the source's own name is technical: never over a name of the person, and the unit stays
+const NASA = "All Sky Surface Shortwave Downward Irradiance (kW-hr/m^2/day)";
+const tech = { source: "https://x", column_names: { [COL]: { name: NASA, from: "source" }, A: { name: "Mine", from: "user" }, B: { name: "Chosen", from: "model" }, GONE: { name: "", from: "user" } } };
+assert.deepEqual(N.toPropose(tech, [COL, "A", "B", "GONE", "T2M", "year"]), [COL, "T2M"]);
+const ask = [{ name: COL, source: NASA }];
+assert.ok(N.proposalMessages({ title: "Weather" }, ask)[1].content.includes(`the source describes it as: ${NASA}`));
+const said = (name, list = ask) => N.readProposals({ names: [{ column: COL, name }] }, list)[COL];
+assert.equal(said(SUN), `${SUN} (kW-hr/m^2/day)`); assert.equal(said(`${SUN} (kW-hr/m^2/day)`), `${SUN} (kW-hr/m^2/day)`); assert.equal(said(`${SUN} (kWh)`), `${SUN} (kW-hr/m^2/day)`);
+assert.equal(said(NASA), undefined); assert.equal(said("All sky surface shortwave downward irradiance"), undefined); assert.equal(said(""), undefined);
+// asking for the names of the source again: also in the place of an accepted proposal, not of a typed name
+N.setName(tech, COL, SUN, "model"); assert.equal(N.keepSourceNames(tech, { [COL]: NASA, A: "Theirs" }), false);
+assert.equal(N.keepSourceNames(tech, { [COL]: NASA, A: "Theirs" }, { again: true }), true); assert.equal(N.nameIn(tech, COL), NASA); assert.equal(N.nameIn(tech, "A"), "Mine");
 console.log("column-names: all passed");

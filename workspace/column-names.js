@@ -57,14 +57,14 @@ export function setName(entry, column, name, from = "user") {
   return text || null;
 }
 // What a source says about its columns: {column: title}. Kept as names, except where the title says
-// no more than the column itself; a name that a person gave or accepted is never replaced, one they
-// removed only when they ask for the names of the source (again). True when something changed.
+// no more than the column itself; a name that a person typed is never replaced, one they removed or
+// a proposal they accepted only when they ask for the names of the source (again). True when something changed.
 export function keepSourceNames(entry, titles, { again = false } = {}) {
   if (!entry) return false;
   const was = JSON.stringify(entry.column_names ?? null);
   for (const [column, title] of Object.entries(titles ?? {})) {
     const text = cleanName(title), old = Object.hasOwn(entryNames(entry), column) ? entryNames(entry)[column] : null;
-    if (old && old.from !== "source" && !(again && !old.name)) continue;
+    if (old && old.from !== "source" && !(again && (!old.name || old.from === "model"))) continue;
     if (text && bare(text) !== bare(column)) setName(entry, column, text, "source");
   }
   return JSON.stringify(entry.column_names ?? null) !== was;
@@ -212,18 +212,29 @@ export function isDifficult(column) {
   const parts = c.split(/[\s_.-]+/).filter(Boolean);
   return parts.length > 1 && parts.some((x) => /^[a-z]{2,}$/i.test(x) && !/[aeiouy]/i.test(x)); // unempl_rt
 }
+// The columns to propose a name for: difficult ones without a name, and those with a name from the source,
+// which can be as technical as the column (the language model leaves plain ones alone). Never one that a person typed, accepted or removed.
+export const mayPropose = (entry, column) => !Object.hasOwn(entryNames(entry), column) || entryNames(entry)[column].from === "source";
+export const toPropose = (entry, columns) => columns.filter((c) => mayPropose(entry, c) && (nameIn(entry, c) || isDifficult(c)));
+// What stands in brackets at the end of a source's name, mostly the unit: a simpler name keeps it.
+const tail = (name) => /\s*(\([^()]*\))$/.exec(cleanName(name))?.[1] ?? "";
+const untailed = (name) => cleanName(name).replace(/\s*\([^()]*\)$/, "");
 export const PROPOSAL_SCHEMA = { type: "object", properties: { names: { type: "array", maxItems: 8, items: { type: "object", properties: { column: { type: "string" }, name: { type: "string" } }, required: ["column", "name"] } } }, required: ["names"] };
-// facts: {title, about}; columns: [{name, type?, examples?}], at most 8 per question.
+// facts: {title, about}; columns: [{name, type?, examples?, source?}], at most 8 per question; source: the source's own name for it.
 export function proposalMessages(facts, columns) {
-  return [{ role: "system", content: "You give table columns a short readable name in plain English, two to six words. Use only what the title, the description, the column name and the example values tell. Do not guess a unit. When you cannot tell what a column means, leave its name empty. Answer with JSON." },
-    { role: "user", content: `Table: ${cleanName(facts.title)}${facts.about ? `\nAbout: ${String(facts.about).replace(/\s+/g, " ").slice(0, 400)}` : ""}\nColumns:\n${columns.map((c) => `- ${c.name}${c.type ? ` (${c.type})` : ""}${c.examples?.length ? `: ${c.examples.map(String).join(", ").slice(0, 80)}` : ""}`).join("\n")}\n\nGive {"names": [{"column", "name"}]} with the column names exactly as written above.` }];
+  return [{ role: "system", content: "You give table columns a short readable name in plain English, two to six words. Use only what the title, the description, the column name and the example values tell. Do not guess a unit. When you cannot tell what a column means, leave its name empty. Where the source describes a column, give a simpler name with the same meaning in everyday words, and leave out nothing that makes it a different figure; leave the name empty when the description is plain already. Answer with JSON." },
+    { role: "user", content: `Table: ${cleanName(facts.title)}${facts.about ? `\nAbout: ${String(facts.about).replace(/\s+/g, " ").slice(0, 400)}` : ""}\nColumns:\n${columns.map((c) => `- ${c.name}${c.type ? ` (${c.type})` : ""}${c.examples?.length ? `: ${c.examples.map(String).join(", ").slice(0, 80)}` : ""}${c.source ? `; the source describes it as: ${cleanName(c.source)}` : ""}`).join("\n")}\n\nGive {"names": [{"column", "name"}]} with the column names exactly as written above.` }];
 }
-// The usable proposals of an answer: {column: name}; a column that was not asked, an empty name or the name itself is left out.
+// The usable proposals of an answer: {column: name}; a column that was not asked, an empty name, the name
+// itself or the source's name again is left out. What stands in brackets in the source's name (the unit) comes along.
 export function readProposals(answer, columns) {
-  const asked = new Set(columns.map((c) => c?.name ?? c)), out = {};
+  const asked = new Map(columns.map((c) => [c?.name ?? c, c?.source ?? ""])), out = {};
   for (const x of Array.isArray(answer?.names) ? answer.names : []) {
-    const t = cleanName(x?.name);
-    if (asked.has(x?.column) && t && bare(t) !== bare(x.column) && t.length <= 80 && !Object.hasOwn(out, x.column)) out[x.column] = t;
+    const t = cleanName(x?.name), src = asked.get(x?.column);
+    if (!asked.has(x?.column) || !t || t.length > 80 || bare(t) === bare(x.column) || Object.hasOwn(out, x.column)) continue;
+    if (src && [bare(src), bare(untailed(src))].includes(bare(t))) continue;
+    const unit = src ? tail(src) : "", name = unit && !t.toLowerCase().includes(unit.toLowerCase()) ? `${tail(t) ? untailed(t) : t} ${unit}` : t;
+    if (name.length <= MAX_NAME) out[x.column] = name;
   }
   return out;
 }

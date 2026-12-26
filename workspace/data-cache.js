@@ -177,7 +177,7 @@ export class DataCache {
       if (need && done !== need) throw new Error(`got ${done} bytes, expected ${need}`);
       const got = stated ? "" : versionOf(r.headers); // the source stated its version elsewhere (source-version.js)
       await this.#removeFile(old);
-      this.index[url] = { key: url, file, bytes: done, fingerprint: got || fingerprint, stored: true, evicted: false,
+      this.index[url] = { ...(old?.titles ? { titles: old.titles } : {}), key: url, file, bytes: done, fingerprint: got || fingerprint, stored: true, evicted: false,
         pinned: old?.pinned ?? false, lastUsed: Date.now(), storedAt: Date.now() };
       await this.#save();
       return { ok: true, evicted: plan.evict, fingerprint: got || fingerprint, bytes: done };
@@ -192,6 +192,13 @@ export class DataCache {
   // without CORS): kept as the local copy of url, as if it had been fetched.
   // linger: a run may still be reading the old copy, so its file stays until the
   // copy is replaced again, dropped, or the app is opened again.
+  // What the source says its columns mean goes with the copy, for the next model that uses it (column-names.js).
+  async noteTitles(url, titles) {
+    if (!this.index[url]?.stored || !Object.keys(titles ?? {}).length) return;
+    this.index[url].titles = titles;
+    await this.#save();
+  }
+
   async put(url, blob, { fingerprint = "", keep = new Set(), linger = false } = {}) {
     const { usage, quota } = await this.usage();
     const plan = planEviction(this.entries(), blob.size, quota ? quota - usage : Infinity, new Set([...keep, url]));
@@ -204,7 +211,7 @@ export class DataCache {
     const before = linger && old?.stored ? old.file : null;
     await this.#removeFile(before ? { file: old.before } : old?.file === file ? null : old);
     const fp = fingerprint || `dropped:${blob.size}:${blob.lastModified ?? ""}`;
-    this.index[url] = { key: url, file, bytes: blob.size, fingerprint: fp, stored: true, evicted: false, pinned: old?.pinned ?? false,
+    this.index[url] = { ...(old?.titles ? { titles: old.titles } : {}), key: url, file, bytes: blob.size, fingerprint: fp, stored: true, evicted: false, pinned: old?.pinned ?? false,
       lastUsed: Date.now(), storedAt: Date.now(), dropped: true, ...(before ? { before } : {}) };
     await this.#save();
     return { ok: true, evicted: plan.evict, fingerprint: fp, bytes: blob.size };
