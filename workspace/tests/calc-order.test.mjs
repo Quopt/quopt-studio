@@ -259,9 +259,9 @@ test("which cell a number of a written answer comes from (owner, 2026-12-25)", (
   assert.equal(cellsWith(orderList("q", [t]), numbersIn("It is 3.457.")[0], "").length, 2, "3.457 is not only 3457"); assert.equal(cellsWith(orderList("q", [t]), numbersIn("346%")[0], "").length, 2);
   assert.deepEqual(cellsWith(orderList("q", [t]), numbersIn("99")[0], ""), []);
 });
-test("can a word mean a value: asked with the question and the other values (owner, 2026-12-25)", () => {
+test("can a word mean a value: asked with the other values (owner, 2026-12-25)", () => {
   const many = { id: "m", title: "Many", rows: 30, columns: [col("town", Array.from({ length: 30 }, (_, i) => `Town ${i}`))] }, l = orderList("q", [cars, many]);
-  const ask = (source, word, column, value, q) => sameMessages(l, { source }, word, { column, value }, q)[1].content;
-  assert.match(ask("cars", "petrol-driven", "fuel", "petrol", "How many are petrol-driven?"), /^The person asks: How many are petrol-driven\?\nA table has a column “fuel” with: .*petrol.*\.\nWith “petrol-driven”, can the person mean the rows with “petrol”\?/);
-  const long = ask("m", "x", "town", "Town 25", "q"); assert.match(long, /Town 0, .*Town 25, …\./); assert.equal(long.match(/with: (.*), …/)[1].split(", ").length, 12, "a long column is cut, the value itself stays");
+  const ask = (source, word, column, value) => sameMessages(l, { source }, word, { column, value })[1].content;
+  assert.match(ask("cars", "petrol-driven", "fuel", "petrol"), /^A table has a column “fuel” with: .*petrol.*\.\nCan a person who says “petrol-driven” mean “petrol” in that column,/);
+  const long = ask("m", "x", "town", "Town 25"); assert.match(long, /Town 0, .*Town 25, …\./); assert.equal(long.match(/with: (.*), …/)[1].split(", ").length, 12, "a long column is cut, the value itself stays");
 });

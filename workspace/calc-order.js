@@ -471,15 +471,16 @@ export function readWords(calc, words, choices, out, question = "") {
 // A word that stands for a value: asked once more by itself, because a condition the table does not
 // hold ("furnished", "online") is easily taken for a kind it does hold ("apartment", "card").
 export const SAME_SCHEMA = { type: "object", properties: { same: { type: "string", enum: ["yes", "no"] } }, required: ["same"] };
-// With the question and the other values of the column: "women" with sex female, "zomer" with maand juli. Measured
-// 2026-12-25 on 40 pairs, 22 of them not the same: XS 17 of the 18 right ones (7 without them), S 18 (5), none wrong.
-export function sameMessages(list, calc, word, filter, question) {
+// With the other values of the column: "women" with sex female, "e-bike" with elektrisch. Measured 2026-12-26 on 55
+// pairs, 32 of them not the same: all 32 stopped, XS 14 of the 23 right ones, S 18 (without the values 7 and 5 of 18).
+// With the question as well both took nearly all right ones, but S also took "name" for "estimate": a wrong figure.
+export function sameMessages(list, calc, word, filter) {
   const c = list.tables.find((t) => t.id === calc.source)?.source.columns.find((x) => x.name === filter.column), value = cut(filter.value);
   const some = [...new Set((c?.values ?? []).filter((v) => typeof v === "string" && v.trim()).map((v) => cut(v)))], shown = some.slice(0, 12);
   if (!shown.includes(value)) shown.splice(-1, shown.length === 12 ? 1 : 0, value);
   return [
     { role: "system", content: "You compare the meaning of two words. They may be in two languages. Write JSON only." },
-    { role: "user", content: `The person asks: ${String(question).trim()}\nA table has a column “${filter.column}” with: ${shown.join(", ")}${some.length > shown.length ? ", …" : ""}.\nWith “${word}”, can the person mean the rows with “${value}”?\nWrite {"same": "yes"} or {"same": "no"}.` },
+    { role: "user", content: `A table has a column “${filter.column}” with: ${shown.join(", ")}${some.length > shown.length ? ", …" : ""}.\nCan a person who says “${word}” mean “${value}” in that column, as a synonym, a translation, a code, or the people or things of it?\nWrite {"same": "yes"} or {"same": "no"}.` },
   ];
 }
 // What the figure of an order is about: the column, or the row of a table with a name, a value and a text per row.
