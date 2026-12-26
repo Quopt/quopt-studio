@@ -34,7 +34,7 @@ import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
 import { questionKind } from "./question-kind.js";
 import { STATS, calculation, asksStatistic, asksToCalculate, aggregateParams, figuresOf, figureColumn } from "./calc-once.js";
 import { numbersIn, LEFT_OUT, saysLeftOut, cellToKeep, logWithoutRefused, knownFacts, traceNumbers } from "./number-check.js";
-import { aboutMessages, namesFigure, strangeWords, cellsWith, figureName, OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
+import { aboutMessages, wordMessage, otherNamed, namesFigure, strangeWords, cellsWith, figureName, OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
 import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
@@ -1898,10 +1898,20 @@ async function meansSame(list, calc, word, filter, size) {
   log("INFO", "assistant", `calculation words: “${word}” can mean “${value}”: ${says?.same ?? "no answer"}`);
   return says?.same === "yes";
 }
-async function isAbout(list, calc, words, q, size) {
+async function isAbout(list, calc, words, q, size, twice = false) {
   const says = await assistant.json(aboutMessages(list, calc, words, q), SAME_SCHEMA, { size }).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; return null; });
   log("INFO", "assistant", `calculation words: ${words.map((x) => `“${x}”`).join(", ")} can be about “${figureName(list, calc) || "the rows"}”: ${says?.same ?? "no answer"}`);
-  return says?.same !== "no"; // without an answer it goes as before
+  if (says?.same !== "no") return true; // without an answer it goes as before
+  if (!twice) return false;
+  // A right word is a close call: whether it is a yes depends on how it is asked. A thing the model does not have gets
+  // a no both ways. So a no is asked once more, word by word, and only two times no stops the figure. Only for a
+  // calculation: for an answer that the language model wrote itself this was not measured (2026-12-26).
+  for (const word of words) {
+    const again = await assistant.json(wordMessage(list, calc, word, q), SAME_SCHEMA, { size }).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; return null; });
+    log("INFO", "assistant", `calculation words, once more: “${word}” can be about it: ${again?.same ?? "no answer"}`);
+    if (again?.same !== "yes") return false;
+  }
+  return true;
 }
 // No figure, but which one is nearest, with the rows it is about; the reply “1” gives it.
 function offerNearest(c, q, words, list, calc) {
@@ -1915,7 +1925,7 @@ async function checkWritten(c, q) {
   const a = c.answer;
   if (!a?.before || a.asked || a.changed || c.calc || c.sources?.length || !asksFigure(q) || WHY_RE.test(q) || asksChange(q)) return;
   const list = orderList(q, orderSources(), 1000), own = numbersIn(q).map((n) => n.raw);
-  list.about = [S.model.title, S.model.description].filter((x) => typeof x === "string").join(" ");
+  list.about = [S.model.title, S.model.description].filter((x) => typeof x === "string").join(" "); list.title = S.model.title;
   if (!strangeWords(list, null, q).length) return;
   const found = numbersIn(a.before).filter((n) => n.reads?.length && !own.includes(n.raw)).flatMap((n) => cellsWith(list, n, a.before)).sort((x, y) => y.score - x.score), top = found[0];
   if (!top || (!top.score && new Set(found.map((x) => x.calc.columns[0])).size > 1)) return; // which column it is cannot be said
@@ -1950,7 +1960,7 @@ async function askOrder(c, q) {
   if (!list.tables.length) return false;
   // The steps, scenarios and data sources of the model are no rows of a table, unless a table has them by that word.
   if (rx("\\b{own_parts}\\b").test(q) && !list.tables.some((t) => rx("\\b{own_parts}\\b").test([t.title, ...t.cols.map((x) => `${x.name} ${x.label ?? ""}`)].join(" ").replace(/_/g, " ")))) return false;
-  list.about = [S.model.title, S.model.description].filter((x) => typeof x === "string").join(" ");
+  list.about = [S.model.title, S.model.description].filter((x) => typeof x === "string").join(" "); list.title = S.model.title;
   const msgs = orderMessages(list, q), size = S.size;
   const askRows = (calc, words, maybe = []) => {
     words = [...new Set(words)];
@@ -1993,7 +2003,9 @@ async function askOrder(c, q) {
     let fault = r.fault;
     if (r.calc && vague(q, list) && (r.calc.by !== "count" || list.tables.length > 1) && whichFigure()) return true;
     if (r.calc) {
-      const choices = doubles(list, r.calc, r.or, q);
+      // Another number column that the question names, and not this one: the person says which (2026-12-26).
+      const other = otherNamed(list, r.calc, q), choices = other.length ? [...other, ...r.calc.columns].slice(0, 6) : doubles(list, r.calc, r.or, q);
+      if (other.length) log("INFO", "assistant", `calculation order: the question names ${other.join(", ")}, the order has ${r.calc.columns[0]}: asked back`);
       if (choices.length) {
         c.text = `${fixedAnswer("calc_mean_which", q)}\n\n${choices.map((x, i) => `${i + 1}. ${x}`).join("\n")}`;
         c.calcAsk = { calc: r.calc, choices, q };
@@ -2042,7 +2054,7 @@ async function askOrder(c, q) {
       // names the figure, the words are shown as not used: "loaves" in "how many loaves were sold", with units_sold.
       const strange = strangeWords(list, r.calc, q, leftOver(list, r.calc, q), meant).slice(0, 5);
       if (strange.length && namesFigure(list, r.calc, q)) rest.unclear.push(...strange.filter((w) => !rest.unclear.includes(w)));
-      else if (strange.length && !await isAbout(list, r.calc, strange, q, size)) { offerNearest(c, q, strange, list, r.calc); return true; }
+      else if (strange.length && !await isAbout(list, r.calc, strange, q, size, true)) { offerNearest(c, q, strange, list, r.calc); return true; }
       const did = await runOrder(c, r.calc, q).catch((e) => ({ fault: String(e?.message ?? e).split("\n")[0] }));
       if (did.ok) {
         if (r.also) { // the second moment of the question

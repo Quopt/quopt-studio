@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { numbersIn } from "../number-check.js";
-import { asksFigure, orderList, orderMessages, readOrder, doubles, chosen, findValue, filterWhere, filterText, leftOver, wordChoices, readWords, rowChoices, guessed, baseless, notInData, sameMessages, namesFigure, strangeWords, cellsWith, figureName, aboutMessages, totalRow, vague, amounts, amountMessages, amountOf, ORDER_SCHEMA } from "../calc-order.js";
+import { asksFigure, orderList, orderMessages, readOrder, doubles, chosen, findValue, filterWhere, filterText, leftOver, wordChoices, readWords, rowChoices, guessed, baseless, notInData, sameMessages, wordMessage, otherNamed, namesFigure, strangeWords, cellsWith, figureName, aboutMessages, totalRow, vague, amounts, amountMessages, amountOf, ORDER_SCHEMA } from "../calc-order.js";
 import { aggregateParams, figuresOf } from "../calc-once.js";
 
 const col = (name, values, extra = {}) => ({ name, label: "", number: values.every((v) => typeof v === "number"), values: [...new Set(values)], all: true, ...extra });
@@ -264,4 +264,24 @@ test("can a word mean a value: asked with the other values (owner, 2026-12-25)",
   const ask = (source, word, column, value) => sameMessages(l, { source }, word, { column, value })[1].content;
   assert.match(ask("cars", "petrol-driven", "fuel", "petrol"), /^A table has a column “fuel” with: .*petrol.*\.\nCan a person who says “petrol-driven” mean “petrol” in that column,/);
   const long = ask("m", "x", "town", "Town 25"); assert.match(long, /Town 0, .*Town 25, …\./); assert.equal(long.match(/with: (.*), …/)[1].split(", ").length, 12, "a long column is cut, the value itself stays");
+});
+test("the question names another number column than the order (2026-12-26)", () => {
+  const t = { id: "gardens", title: "Gardens", rows: 2, columns: [col("crop", ["potatoes", "beans"]), col("yield_kg", [84, 22]), col("water_litre", [410, 260]), col("rent", [95, 60], { label: "Rent [€/year]" }), col("year", [2024, 2025])] };
+  const go = (q, column, more = {}) => { const list = orderList(q, [t]); list.title = more.title; return otherNamed(list, { source: "gardens", columns: [column], stats: ["sum"], by: "sum", where: more.where ?? [], group: more.group ?? null }, q); };
+  assert.deepEqual(go("How much water did the spuds get in total?", "yield_kg"), ["water_litre"]);
+  assert.deepEqual(go("How many litres did the potatoes get?", "yield_kg"), ["water_litre"], "by its unit");
+  assert.deepEqual(go("How many euros is it?", "yield_kg"), ["rent"], "by the unit in its readable name");
+  assert.deepEqual(go("How much water did the potatoes get?", "water_litre"), []);
+  assert.deepEqual(go("What was the yield per litre of water?", "yield_kg"), [], "the column of the order is named as well");
+  assert.deepEqual(go("How many potatoes were harvested in total?", "yield_kg"), []);
+  assert.deepEqual(go("How many were harvested with more than 300 litres of water?", "yield_kg", { where: [{ column: "water_litre", is: ">", value: 300 }] }), [], "it is a condition");
+  assert.deepEqual(go("How high is the water?", "yield_kg", { title: "Water in the garden" }), [], "what the whole model is about");
+  assert.deepEqual(go("How many rent?", "yield_kg", { title: "Rent and yield" }), ["rent"], "a name in full counts also when the title has it");
+  assert.deepEqual(go("What was the yield in total after 60 litres?", "yield_kg"), []);
+  assert.deepEqual(go("How much came off after 60 litres?", "yield_kg"), [], "a unit behind a number is a limit");
+  assert.deepEqual(go("How much was it in the last year?", "yield_kg"), [], "a moment is no figure");
+});
+test("a no about a word is asked once more in other words (2026-12-26)", () => {
+  const list = orderList("q", [cars]), calc = { source: "cars", columns: ["price"], stats: ["mean"], where: [] };
+  assert.match(wordMessage(list, calc, "wage", "q")[1].content, /\nThe word “wage” stands nowhere in the data\. Can “wage” be/);
 });

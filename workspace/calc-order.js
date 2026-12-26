@@ -488,14 +488,17 @@ const whatOf = (list, calc) => {
   const t = list.tables.find((x) => x.id === calc.source), c = t.source.columns.find((x) => x.name === calc.columns[0]), named = c ? describes(t, calc.where) : []; // a count of rows has no row that describes it
   return { t, c, named, text: c && !(plainName(c.name) && named.length) ? `${c.name}${c.label && c.label !== c.name ? ` (${cut(c.label, 80)})` : ""}` : named.length ? named.map((x) => cut(x, 80)).join(": ") : null };
 };
+// The unit that a column shortens, in full: "gigawatts" for capacity_gw, "grams" for mean_mass_g.
+function unitsOf(col) {
+  const s = `${col.name} ${col.label ?? ""}`, signs = [...parts(s.replace(/²|³/g, "")), ...(s.match(/[€$£%]/g) ?? [])];
+  return phrases("unit_names").map((u) => u.split("=")).filter(([, ...short]) => short.some((x) => signs.includes(x))).map(([name]) => new RegExp(`^(?:${name})$`, "iu"));
+}
 // The words of a question that stand nowhere in the model: what the figure may not be about. Not a slip in the
 // word for a statistic ("aveerage"), and not the unit of the figure.
 export function strangeWords(list, calc, question, some = parts(question), meant = []) { // meant: words that a condition stands for
   const placed = meant.flatMap(parts);
   const stats = STATS.flatMap((k) => phrases(`stat_${k}`)).map((w) => w.replace(/s\?$/, "")).filter((w) => /^\p{L}{5,}$/u.test(w));
-  // a unit that the figure is in: "gigawatts" for capacity_gw, "grams" for mean_mass_g
-  const c = calc && list.tables.find((t) => t.id === calc.source)?.source.columns.find((x) => x.name === calc.columns[0]), signs = c ? parts(`${c.name} ${c.label ?? ""}`.replace(/²|³/g, "")) : [];
-  const unit = (w) => phrases("unit_names").some((u) => { const [name, ...short] = u.split("="); return new RegExp(`^(?:${name})$`, "iu").test(w) && short.some((x) => signs.includes(x)); });
+  const c = calc && list.tables.find((t) => t.id === calc.source)?.source.columns.find((x) => x.name === calc.columns[0]), units = c ? unitsOf(c) : [], unit = (w) => units.some((re) => re.test(w));
   const asked = STATS.reduce((s, k) => s.replace(rx(`(?<![\\p{L}\\p{N}]){stat_${k}}(?![\\p{L}\\p{N}])`, "giu"), " "), question); // "standard deviation" is two words
   return notInData(list, asked, some).filter((w) => !placed.includes(w) && !stats.some((k) => slip(k, w)) && !SMALL().some((k) => slip(k, w)) && !unit(w));
 }
@@ -524,7 +527,7 @@ export function namesFigure(list, calc, question) {
 // figures and stops 53; a question per word, examples, or the reason first kept fewer or let more through.
 // Words that occur nowhere in the model, next to a figure: can the figure be about them? Asked for the words and
 // what the app is about to answer with, in the words of the table.
-export const aboutMessages = (list, calc, words, question) => {
+export const aboutMessages = (list, calc, words, question, alone = false) => {
   const { t, named, text: fig } = whatOf(list, calc), of = (n) => t.source.columns.find((x) => x.name === n) ?? { name: n }, show = (x) => `${x.name} ${cut(String(x.values?.[0] ?? ""), 40)}`.trim();
   const those = words.map((w) => `“${w}”`).join(", ");
   // which rows it is about, but not the moment of a run: without it the model said no to "how many people live in Leeds"
@@ -532,9 +535,10 @@ export const aboutMessages = (list, calc, words, question) => {
   const what = fig ? (only ? `${fig} in the table “${title}”, only where ${only}` : fig) : `how many rows the table “${title}” has${only ? ` where ${only}` : ""}. A row is, for example: ${t.source.columns.slice(0, 5).map(show).join(", ")}`;
   return [
     { role: "system", content: "You check whether a figure of an app is about what a person asks for. The words may be synonyms, everyday words, or in two languages. Write JSON only." },
-    { role: "user", content: `The person asks: ${String(question).trim()}\nThe app has a figure of: ${what}${calc.group ? `, per ${calc.group}` : ""}.\nThe question has ${those}, which stands nowhere in the data. Can ${those} be another word for what this figure is about, or for a part of how the question is asked? Or does the person ask for another thing, which the app does not have?\nWrite {"same": "yes"} when the figure is about what is asked, or {"same": "no"} when it is about another thing.` },
+    { role: "user", content: `The person asks: ${String(question).trim()}\nThe app has a figure of: ${what}${calc.group ? `, per ${calc.group}` : ""}.\n${alone ? `The word ${those} stands` : `The question has ${those}, which stands`} nowhere in the data. Can ${those} be another word for what this figure is about, or for a part of how the question is asked? Or does the person ask for another thing, which the app does not have?\nWrite {"same": "yes"} when the figure is about what is asked, or {"same": "no"} when it is about another thing.` },
   ];
 };
+export const wordMessage = (list, calc, word, question) => aboutMessages(list, calc, [word], question, true); // the second time
 // The figure in short, for the choice that the person gets.
 export const figureName = (list, calc) => whatOf(list, calc).text ?? "";
 // Text values of the order that do not stand in the question, with the words of the question they may come from.
@@ -607,6 +611,26 @@ export function doubles(list, calc, or, question) {
   const own = (n) => STATS.filter((k) => parts(n).some((x) => rx(`^{stat_${k}}$`, "iu").test(x))), mine = calc.by === "row" ? (calc.top?.rank === "lowest" ? "min" : "max") : calc.by;
   if (["max", "min"].includes(mine) && own(me.name).includes(mine) && out.every((n) => own(n).length && !own(n).includes(mine))) return [];
   return out.length ? t.source.columns.map((c) => c.name).filter((n) => n === me.name || out.includes(n)).slice(0, 6) : [];
+}
+// The number columns of the same table that the question names while it does not name the one of the order: "how much
+// water did the potatoes get" with yield_kg next to water_litre gave the harvest (2026-12-26). By its name, its unit or
+// its readable name, which is its description when it has one.
+export function otherNamed(list, calc, question) {
+  const t = calc.columns.length === 1 && list.tables.find((x) => x.id === calc.source), me = t && t.source.columns.find((c) => c.name === calc.columns[0]);
+  if (!me?.number || isWhen(me)) return [];
+  // words that another part of the order stands for say nothing about the column: a condition, a group, the table; and
+  // what the whole model is about: "how high is the rocket" does not ask for "Rocket mass". A name in full does count:
+  // "how many rabbits" in "Rabbits and foxes".
+  const about = [list.title, t.title, t.id].filter((x) => typeof x === "string").flatMap(parts), taken = [calc.group, ...calc.where.flatMap((f) => [f.column, f.value])].filter((x) => typeof x === "string").flatMap(parts);
+  const free = parts(question).filter((w) => !taken.some((x) => same(x, w))), full = (c) => parts(c.name).some((w) => w.length > 2 && !plainWord(w) && !statWords(w)) && inside(free, parts(c.name));
+  // a word behind a number is a limit or a moment: "at 60 minutes"
+  const alike = bent(question), asked = parts(question).filter((w, i, all) => ![...about, ...taken].some((x) => alike(x, w)) && !/^\d/.test(all[i - 1] ?? "")), q = asked.filter((w) => w.length > 2 && !plainWord(w) && !statWords(w));
+  const words = (c) => [...new Set([c.name, c.label].flatMap((x) => parts(x ?? "")))].filter((w) => w.length > 2 && !statWords(w));
+  const says = (w) => q.some((x) => alike(w, x)), unit = (c) => unitsOf(c).some((re) => asked.some((x) => re.test(x)));
+  if (words(me).some(says) || unit(me) || full(me)) return [];
+  const mine = words(me);
+  return t.source.columns.filter((c) => c !== me && c.number && !isWhen(c) && c.name !== calc.group && !calc.where.some((f) => f.column === c.name)
+    && (words(c).some((w) => says(w) && !mine.some((x) => same(x, w))) || unit(c) || full(c))).map((c) => c.name);
 }
 const PLACE = ["one", "two", "three", "four", "five", "six"];
 // "The first", "2", "de tweede", or a name: which of the choices an answer means; -1 when it says something else.
