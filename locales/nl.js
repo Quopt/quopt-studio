@@ -63,6 +63,8 @@ export default {
     calc_not: ["niet", "geen", "nooit", "behalve", "zonder"],
     at_end: ["eind", "einde", "laatste", "slot", "uiteindelijk"], at_start: ["begin", "start", "eerste", "beginwaarde"],
     calc_typical: ["typische?", "meestal", "doorgaans", "normaal", "gewoonlijk", "gebruikelijke?", "ongeveer"],
+    sum_most: ["(?!(?:is|zijn|was|waren|heeft|hebben|had|hadden)\\s)\\p{L}+(?:\\s+(?:we|wij|ze|zij|er|jullie|ik|je))?\\s+het\\s+(?:meeste?|minste?)(?:\\s+(?:ge|ver|be)\\p{L}+)?(?=[\\s?.!]*$)"],
+    count_word: ["stuks?", "dingen", "artikel(?:en|s)?", "producten?", "goederen", "eenheden"],
     calc_most: ["\\p{L}+ste", "meest", "minst", "top"], // the highest or lowest of something
     // units in full, and how a column shortens them
     unit_names: ["uur|uren=h=hr=hrs", "seconden?=s=sec", "minuten=min=mins", "kilo's=kg", "gram(?:men)?=g", "ton(?:nen)?=t", "graden=c", "procent=pct=perc=%", "meters?=m", "jaren=yr=yrs"],

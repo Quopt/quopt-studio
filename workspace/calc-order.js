@@ -299,7 +299,10 @@ export function readOrder(list, out, question, again = false) {
   const asked = STATS.filter((k) => rx(`(?<![\\p{L}\\p{N}]){stat_${k}}(?![\\p{L}\\p{N}])`, "iu").test(question));
   if (asked.length === 1 && ["mean", "median", "std", "variance"].includes(asked[0]) && STATS.includes(act) && act !== asked[0] && !(c && inside(parts(c.column.name), [asked[0]]))) return { fault: `the question asks for the ${asked[0]}, not the ${act}` };
   // "the highest price" with the row that has it is what "row" gives; one value of the group column is no group.
-  const rank = rankOf(out), n = Math.min(50, Math.max(1, Number.isInteger(out.n) ? out.n : 1));
+  const rank = rankOf(out);
+  // "On which day do we sell the most?" is about what each day adds up to: its highest single row is another figure (S, 2026-12-26).
+  if (["max", "min"].includes(act) && per && rank && !namesStatistic(question) && rx("(?<![\\p{L}\\p{N}]){sum_most}", "iu").test(String(question).trim()) && addsUp(table, c.column, per.column)) act = "sum";
+  const n = Math.min(50, Math.max(1, Number.isInteger(out.n) ? out.n : 1));
   if (["max", "min"].includes(act) && !per && rank === (act === "max" ? "highest" : "lowest")) act = "row";
   if (!per && ["sum", "mean", "median"].includes(act) && rank && rx("^(?:{ask_lead}[ ,]*)*{calc_which}(?![\\p{L}\\d])", "iu").test(String(question).trim())) return { fault: `the question asks which one: write do “row” with pick ${rank}, or name in per the column to group by` };
   if (act === "row" && !rank) return { fault: "row needs pick: highest or lowest" };
@@ -312,6 +315,12 @@ export function readOrder(list, out, question, again = false) {
   const also = twice ? { ...calc, where: filters.map((f) => (f.column === clock.name ? { ...f, value: moment } : f)) } : null;
   return { calc, loose, ...(also ? { also } : {}), or: or && c && or.table === table && or.column !== c.column && or.column.number === c.column.number && !conds.some((w) => w.at === or) && or !== per ? or.column.name : null };
 }
+// Amounts that can be added up per group: whole numbers from 0, more than one row per group, and no moments under the groups.
+const addsUp = (t, col, by) => { const v = (col.values ?? []).filter((x) => x !== null); return v.length > 1 && v.every((x) => Number.isInteger(x) && x >= 0) && (by.values ?? []).length < (t.rows ?? 0) && !t.source.columns.some((x) => x.number && x !== by && isWhen(x)); };
+// Two columns with the same figure in every row ("living" and "survivors" of a life table): it does not matter which is meant.
+const twins = (t, a, b) => { const { names, rows } = t.source.records ?? {}, i = names?.indexOf(a.name) ?? -1, j = names?.indexOf(b.name) ?? -1; return i >= 0 && j >= 0 && rows.length > 1 && rows.every((r) => r[i] === r[j]); };
+// "How many loaves were sold", and no loaves in the table: the word that is counted, when it is one of these words.
+export const countedWord = (question, words) => { const m = rx("(?<![\\p{L}\\p{N}]){how_many}\\s+([\\p{L}-]+)", "iu").exec(String(question)), w = m ? text(m[1]).trim() : ""; return w && words.includes(w) && !rx("^{count_word}$", "iu").test(w) ? w : null; };
 const asksWhich = (question) => rx("^(?:{ask_lead}[ ,]*)*{calc_which}(?![\\p{L}\\d])", "iu").test(String(question).trim());
 // A table with a name, a value and a text per row: the one row whose texts hold every word of the question that names something.
 function rowTold(t, col, question) {
@@ -602,7 +611,7 @@ export function doubles(list, calc, or, question) {
   if ([me.name, me.label].some((x) => x && parts(x).length > 1 && inside(q, parts(x)))) return []; // named in full
   const shared = w(me).filter(asked), full = parts(me.name).every((x) => asked(x) || x.length < 3 || (x.length > 3 && q.some((y) => y.startsWith(x)))), out = [];
   for (const c of t.source.columns) {
-    if (c === me || c.number !== me.number || calc.group === c.name || calc.where?.some((f) => f.column === c.name)) continue;
+    if (c === me || c.number !== me.number || twins(t, c, me) || calc.group === c.name || calc.where?.some((f) => f.column === c.name)) continue;
     const both = shared.filter((x) => parts(c.name).some((y) => same(x, y)));
     const told = w(me).some((x) => asked(x) && !w(c).some((y) => same(x, y))) || w(c).some((x) => asked(x) && !w(me).some((y) => same(x, y)));
     if ((both.length && !told && !full) || (c.name === or && !told && !shared.length)) out.push(c.name);
@@ -629,7 +638,7 @@ export function otherNamed(list, calc, question) {
   const says = (w) => q.some((x) => alike(w, x)), unit = (c) => unitsOf(c).some((re) => asked.some((x) => re.test(x)));
   if (words(me).some(says) || unit(me) || full(me)) return [];
   const mine = words(me);
-  return t.source.columns.filter((c) => c !== me && c.number && !isWhen(c) && c.name !== calc.group && !calc.where.some((f) => f.column === c.name)
+  return t.source.columns.filter((c) => c !== me && c.number && !isWhen(c) && !twins(t, c, me) && c.name !== calc.group && !calc.where.some((f) => f.column === c.name)
     && (words(c).some((w) => says(w) && !mine.some((x) => same(x, w))) || unit(c) || full(c))).map((c) => c.name);
 }
 const PLACE = ["one", "two", "three", "four", "five", "six"];

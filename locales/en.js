@@ -64,6 +64,9 @@ export default {
     calc_not: ["not", "no", "never", "except", "without"],
     at_end: ["end", "ending", "last", "latest", "final(?:ly)?", "finish"], at_start: ["start", "starting", "beginning", "begin", "first", "initial(?:ly)?"], // a moment of a run or a series
     calc_typical: ["typical(?:ly)?", "usual(?:ly)?", "normal(?:ly)?", "generally", "expect(?:ed)?", "roughly", "mostly"], // asks for an average without the word
+    // "On which day do we sell the most?": what a group adds up to, not its highest single value (readOrder).
+    sum_most: ["(?!(?:is|are|was|were|be|has|have|had)\\s)\\p{L}+\\s+the\\s+(?:most|least)(?=[\\s?.!]*$)", "the\\s+(?:most|least)\\s+(?:(?:is|was|gets?|got)\\s+)?(?:sold|bought|spent|earned|made|used)(?=[\\s?.!]*$)"],
+    count_word: ["items?", "things?", "pieces?", "units?", "goods", "articles?", "products?"], // "how many items were sold": the counted things in general, no kind of them
     calc_most: ["\\p{L}+est", "most", "least", "top", "best", "worst"], // the highest or lowest of something
     // units in full, and how a column shortens them
     unit_names: ["gigawatts?=gw", "megawatts?=mw", "kilowatts?=kw", "watts?=w", "gigawatt-?hours?=gwh", "kilowatt-?hours?=kwh", "kilograms?|kilos?=kg", "milligrams?=mg", "grams?=g", "tonnes?|tons?=t=ton=tons=tonnes", "kilomet(?:er|re)s?=km", "centimet(?:er|re)s?=cm", "millimet(?:er|re)s?=mm", "met(?:er|re)s?=m", "millilit(?:er|re)s?=ml", "lit(?:er|re)s?=l", "hectares?=ha", "minutes?=min=mins", "seconds?=s=sec", "milliseconds?=ms", "hours?=h=hr=hrs", "degrees?|celsius=c", "euros?=eur=k€=€", "dollars?=usd=$", "pounds?=gbp=lb=lbs=£", "percent(?:age)?|per cent=pct=perc=%"],

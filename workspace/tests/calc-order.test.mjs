@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { numbersIn } from "../number-check.js";
-import { asksFigure, orderList, orderMessages, readOrder, doubles, chosen, findValue, filterWhere, filterText, leftOver, wordChoices, readWords, rowChoices, guessed, baseless, notInData, sameMessages, wordMessage, otherNamed, namesFigure, strangeWords, cellsWith, figureName, aboutMessages, totalRow, vague, amounts, amountMessages, amountOf, ORDER_SCHEMA } from "../calc-order.js";
+import { asksFigure, orderList, orderMessages, readOrder, doubles, chosen, findValue, filterWhere, filterText, leftOver, wordChoices, readWords, rowChoices, guessed, baseless, notInData, sameMessages, wordMessage, otherNamed, namesFigure, countedWord, strangeWords, cellsWith, figureName, aboutMessages, totalRow, vague, amounts, amountMessages, amountOf, ORDER_SCHEMA } from "../calc-order.js";
 import { aggregateParams, figuresOf } from "../calc-once.js";
 
 const col = (name, values, extra = {}) => ({ name, label: "", number: values.every((v) => typeof v === "number"), values: [...new Set(values)], all: true, ...extra });
@@ -54,6 +54,26 @@ test("two columns that fit: ask; one that is named: do not", () => {
   assert.deepEqual(doubles(l2, c("current_salary"), null, "What is the average current salary?"), []);
   assert.deepEqual(doubles(list, c("price"), "mileage", "What is typical?"), ["price", "mileage"], "the model says another fits as well");
   assert.deepEqual(doubles(list, c("price"), null, "What is the average price?"), [], "the full name is said");
+});
+test("the most of a group is what it adds up to, not its highest single row (S, 2026-12-26)", () => {
+  const sales = { id: "sales", title: "Sales", rows: 6, columns: [col("weekday", ["Mon", "Tue"]), col("units_sold", [10, 20, 90]), col("unit_price", [1.5, 2.5])] };
+  const by = (q, o = {}, s = sales) => read({ do: "max", column: "units_sold", per: "weekday", pick: "highest", ...o }, q, [s]).calc;
+  for (const q of ["On which day do we sell the most?", "On which weekday is the most sold?", "Op welke dag verkopen we het meest?", "Op welke dag wordt er het meest verkocht?"]) { const c = by(q); assert.deepEqual([c.by, c.stats, c.top.rank], ["sum", ["sum"], "highest"], q); }
+  assert.equal(by("On which day do we sell the least?", { do: "min", pick: "lowest" }).by, "sum");
+  for (const q of ["Which day has the highest units sold?", "On which day is the largest sale?", "Which day has the most?"]) assert.equal(by(q).by, "max", q);
+  assert.equal(by("At which price do we earn the most?", { column: "unit_price" }).by, "max", "prices do not add up");
+  assert.equal(by("On which day do we sell the most?", {}, { ...sales, columns: [...sales.columns, col("year", [2020, 2021])] }).by, "max", "one row per year: a stock may not add up");
+});
+test("two columns with the same figures need no question back", () => {
+  const rows = [[0, 100, 100, 5], [1, 90, 90, 6]], names = ["time", "survivors", "living", "deaths"];
+  const life = { id: "life", title: "Life table", rows: 2, records: { names, rows }, columns: [col("time", [0, 1]), { ...col("survivors", [100, 90]), label: "survivors at age x" }, { ...col("living", [100, 90]), label: "Everyone alive adds a year" }, { ...col("deaths", [5, 6]), label: "people alive who die" }] };
+  const q = "How many are still alive at 1?", l = orderList(q, [life]), calc = { source: "life", columns: ["survivors"], stats: [], group: null, by: "value", where: [{ column: "time", is: "=", value: 1 }] };
+  assert.deepEqual(otherNamed(l, calc, q), ["deaths"], "living has the same figures; deaths has not");
+  assert.deepEqual(doubles(l, calc, "living", "How many are there?"), []); assert.deepEqual(doubles(l, calc, "deaths", "How many are there?"), ["survivors", "deaths"]);
+});
+test("the counted word that the table does not have", () => {
+  assert.equal(countedWord("How many loaves were sold on Monday?", ["loaves"]), "loaves"); assert.equal(countedWord("Hoeveel broden zijn er verkocht?", ["broden"]), "broden");
+  for (const q of ["How many items were sold?", "How many units did the loaves sell?", "What did the loaves cost?"]) assert.equal(countedWord(q, ["items", "loaves"]), null, q);
 });
 test("the answer to: which one do you mean", () => {
   const x = ["starting_salary", "current_salary"];

@@ -34,7 +34,7 @@ import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
 import { questionKind } from "./question-kind.js";
 import { STATS, calculation, asksStatistic, asksToCalculate, aggregateParams, figuresOf, figureColumn } from "./calc-once.js";
 import { numbersIn, LEFT_OUT, saysLeftOut, cellToKeep, logWithoutRefused, knownFacts, traceNumbers } from "./number-check.js";
-import { aboutMessages, wordMessage, otherNamed, namesFigure, strangeWords, cellsWith, figureName, OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
+import { aboutMessages, wordMessage, otherNamed, namesFigure, countedWord, strangeWords, cellsWith, figureName, OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
 import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
@@ -2129,6 +2129,9 @@ async function askOrder(c, q) {
       // figure can be about them, all in one question; if not, the person does (owner, 2026-12-25). When the question
       // names the figure, the words are shown as not used: "loaves" in "how many loaves were sold", with units_sold.
       const strange = strangeWords(list, r.calc, q, leftOver(list, r.calc, q), meant).slice(0, 5);
+      // Not when it is the counted thing itself and the table has kinds of rows: "loaves" may be one of them, and all rows give another figure.
+      const counted = strange.length && r.calc.by === "sum" && namesFigure(list, r.calc, q) ? countedWord(q, strange) : null;
+      if (counted && rowChoices(list, r.calc).length) return askRows(r.calc, [counted]);
       if (strange.length && namesFigure(list, r.calc, q)) rest.unclear.push(...strange.filter((w) => !rest.unclear.includes(w)));
       else if (strange.length && !await isAbout(list, r.calc, strange, q, size, true)) { offerNearest(c, q, strange, list, r.calc); return true; }
       const did = await runOrder(c, r.calc, q).catch((e) => ({ fault: String(e?.message ?? e).split("\n")[0] }));
