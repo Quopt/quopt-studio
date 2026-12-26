@@ -222,7 +222,7 @@ const STORED = ["read_stored_data", "check_new_data"]; // only where a table is 
 const hasData = (m) => Object.keys(m?.data ?? {}).length > 0, hasSteps = (m) => !!m?.pipeline?.steps?.length;
 const hasNames = (m) => Object.values(m?.data ?? {}).some((d) => d?.column_names);
 const NEEDS = { read_column_names: hasData, set_column_name: hasData, propose_column_names: hasData, remove_column_name: hasNames, refresh_column_names: (m) => Object.values(m?.data ?? {}).some((d) => /^https:|\.(sav|zsav|dta)$/i.test(d?.source ?? "")),
-  read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), check_numbers: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated, read_calculated: (m, now) => !!now?.calculated,
+  read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), check_numbers: (m) => hasData(m) || hasSteps(m), make_embed_code: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated, read_calculated: (m, now) => !!now?.calculated,
   suggest_next_steps: hasData, add_next_step: hasData, propose_step_settings: hasSteps, read_step_proposal: (m, now) => !!now?.proposal, apply_step_proposal: (m, now) => !!now?.proposal,
   find_repairs: (m, now) => !!now?.mistakes, apply_repair: (m, now) => !!now?.mistakes, propose_code_repair: (m, now) => !!now?.codeStopped };
 export const loopFits = (id, model, now = {}) => (!NEEDS[id] || NEEDS[id](model, now)) && (!STORED.includes(id) || Object.values(model?.data ?? {}).some((d) => d?.refresh)) && Object.entries(PART).every(([k, ids]) => !ids.includes(id) || (k === "time" ? !!model?.notebook?.time : Array.isArray(model?.notebook?.[k]) && model.notebook[k].length > 0));

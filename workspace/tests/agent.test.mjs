@@ -72,6 +72,7 @@ assert.ok(top("does the publication with doi 10.1038/171737a0 exist?", 3).includ
 const plainTools = tools.filter((t) => loopFits(t.name, {})); // a model without a story, questions or sliders
 assert.ok(!plainTools.some((t) => t.name === "set_slider") && plainTools.some((t) => t.name === "add_slider") && loopFits("set_slider", { notebook: { sliders: [{}] } }));
 assert.ok(!loopFits("calculate_once", {}) && loopFits("calculate_once", { data: { a: {} } }) && !loopFits("add_calculation", { data: { a: {} } }) && loopFits("add_calculation", {}, { calculated: true }));
+assert.ok(!loopFits("make_embed_code", {}) && loopFits("make_embed_code", { pipeline: { steps: [{}] } }), "an empty model has nothing to put on a website");
 assert.ok(loopFits("read_question_kind", { data: { a: {} } }) && !loopFits("read_question_kind", { data: { a: {} }, pipeline: { steps: [{}] } }));
 const cat = catalogueText(rankTools("why does water rise", plainTools));
 assert.equal(cat.split("\n").length, 13, "twelve with one line, then the other names");
