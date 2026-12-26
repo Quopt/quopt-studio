@@ -14,9 +14,10 @@
 // Sliders in the notebook (ADR-0040; owner, 2026-12-24): each is bound to one number of the
 // model, and moving it is a temporary choice of the person who reads. In the model file (all optional):
 //   notebook.sliders  [{id, label, cell: {data, row: {column: value}, column} | param: {step, name},
-//                       min, max, step, unit?, note?}]
+//                       min, max, step, unit?, note?, note_moved?, min_text?, start_text?, max_text?}]
 // The start is the number in the model itself, so there is one place for it. `note` is a text
-// with figures (story.js); a figure with `choices` is the one with the choices of now.
+// with figures (story.js); a figure with `choices` is the one with the choices of now. `note_moved`
+// follows it once this slider is moved. The three words stand below the ends and the start.
 // This module is pure (no DOM).
 
 import { refsIn } from "./story.js";
@@ -26,6 +27,7 @@ const num = (v) => typeof v === "number" && Number.isFinite(v);
 const colName = (c) => (typeof c === "string" ? c : c.name);
 const eq = (a, b) => a === b || (a !== null && a !== undefined && String(a) === String(b));
 export const MAX_SLIDERS = 12;
+const TEXTS = ["unit", "note", "note_moved", "min_text", "start_text", "max_text"]; // the texts a slider may leave out
 
 const rowOf = (t, row) => { const cols = t.columns.map(colName), hits = t.rows.map((r, i) => i).filter((i) => Object.entries(row ?? {}).every(([k, v]) => eq(t.rows[i][cols.indexOf(k)], v))); return hits.length === 1 ? hits[0] : -1; };
 // The number in the model a slider starts from, or null.
@@ -44,8 +46,8 @@ export function sliderProblem(s, model) {
   const v = startOf(model, s);
   if (v === null) return s.param ? `names '${s.param.step}.${s.param.name}', which is not a number in the pipeline` : "names a cell that is not one number of a table stored in the model";
   if (v < s.min || v > s.max) return `runs from ${s.min} to ${s.max}, but the model has ${v}`;
-  for (const k of ["unit", "note"]) if (s[k] !== undefined && typeof s[k] !== "string") return `has a ${k} that is not a text`;
-  const bad = refsIn(s.note).find((x) => x.error);
+  for (const k of TEXTS) if (s[k] !== undefined && typeof s[k] !== "string") return `has a ${k} that is not a text`;
+  const bad = [...refsIn(s.note), ...refsIn(s.note_moved)].find((x) => x.error);
   return bad ? `has a note with ${bad.raw}: ${bad.error}` : "";
 }
 const raw = (model) => (Array.isArray(model?.notebook?.sliders) ? model.notebook.sliders : []);
@@ -91,6 +93,11 @@ export function shown(s, v) {
   return `${v < 0 ? "−" : v > 0 && s.start === 0 && s.min < 0 ? "+" : ""}${t}${s.unit ? `${/^[%°]/.test(s.unit) ? "" : " "}${s.unit}` : ""}`;
 }
 
+// The text of a slider at value v: what it is about, and once it is moved also what it becomes.
+export const noteAt = (s, v) => [s.note, v !== s.start && s.note_moved].filter(Boolean).join(" ");
+// The value as said to a screen reader: with the word that stands at that place.
+export const said = (s, v) => [shown(s, v), v === s.start ? s.start_text : "", v === s.min ? s.min_text : "", v === s.max ? s.max_text : ""].filter(Boolean).join(", ");
+
 // ------------------------------------------------------------ keeping a choice
 // The choices as a variant per table and one scenario, as if made on the Data page (ADR-0032).
 export function keepChoices(model, values, title) {
@@ -112,7 +119,7 @@ export function keepChoices(model, values, title) {
 }
 
 // ------------------------------------------------------------ changing the sliders
-const FIELDS = ["id", "label", "cell", "param", "min", "max", "step", "unit", "note"];
+const FIELDS = ["id", "label", "cell", "param", "min", "max", "step", ...TEXTS];
 const clean = (p) => Object.fromEntries(FIELDS.filter((k) => p[k] !== undefined && p[k] !== null && p[k] !== "").map((k) => [k, ["min", "max", "step"].includes(k) ? Number(p[k]) : ["cell", "param"].includes(k) ? p[k] : String(p[k]).trim()]));
 export function addSlider(model, p = {}) {
   const list = raw(model), s = clean(p);
@@ -128,7 +135,7 @@ const at = (model, id) => { const i = raw(model).findIndex((s) => s?.id === id);
 export function editSlider(model, id, { to, ...p } = {}) {
   const list = raw(model), i = at(model, id), given = Object.fromEntries(Object.entries(p).filter(([k, v]) => FIELDS.includes(k) && k !== "id" && v !== undefined));
   const s = { ...list[i], ...clean(given) };
-  for (const k of ["unit", "note"]) if (given[k] === "") delete s[k];
+  for (const k of TEXTS) if (given[k] === "") delete s[k];
   if (given.cell) delete s.param; else if (given.param) delete s.cell;
   const bad = sliderProblem(s, model);
   if (bad) throw new Error(`this slider ${bad}`);

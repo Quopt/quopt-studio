@@ -75,16 +75,22 @@ export function createChoices(host) {
   }
 
   // ------------------------------------------------------------ the block in the story
-  const noteHTML = (s) => fillHTML(s.note ?? "", host.figures(), host.md);
-  function html(full) {
+  const noteHTML = (s) => fillHTML(Sl.noteAt(s, valueOf(s)), host.figures(), host.md);
+  const part = (s, v) => Number(((v - s.min) / (s.max - s.min)).toFixed(5)); // the place on the bar, 0 to 1
+  // The result with the choices (the text of the block), in sight while a slider moves.
+  const resultHTML = (b) => (typeof b?.text === "string" ? fillHTML(b.text, host.figures(), host.md) : "");
+  function html(full, block = null) {
     const list = sliders();
     if (!list.length && !full) return "";
     return `<div class="slbox" role="group" aria-label="Your choices">${list.map((s, i) => { const v = valueOf(s); return `<div class="slrow${v !== s.start ? " moved" : ""}" data-sl="${esc(s.id)}">
       <div class="slhead"><label for="sl-${esc(s.id)}">${esc(s.label)}</label><output for="sl-${esc(s.id)}">${esc(Sl.shown(s, v))}</output><button data-slreset="${esc(s.id)}" title="Back to the start (${esc(Sl.shown(s, s.start))})" aria-label="${esc(s.label)}: back to the start"${v === s.start ? " disabled" : ""}>↺</button></div>
-      <input type="range" id="sl-${esc(s.id)}" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-valuetext="${esc(Sl.shown(s, v))}"${s.note ? ` aria-describedby="sln-${esc(s.id)}"` : ""}>
-      <div class="slends" aria-hidden="true"><span>${esc(Sl.shown(s, s.min))}</span><span>${esc(Sl.shown(s, s.max))}</span></div>
-      ${s.note ? `<div class="slnote" id="sln-${esc(s.id)}">${noteHTML(s)}</div>` : ""}${full ? formHTML(s, i, list.length) : ""}</div>`; }).join("") || `<p class="small muted">No sliders yet.</p>`}
+      <div class="slbar"><input type="range" id="sl-${esc(s.id)}" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-valuetext="${esc(Sl.said(s, v))}"${s.note || s.note_moved ? ` aria-describedby="sln-${esc(s.id)}"` : ""}></div>
+      ${s.start_text ? `<div class="slstart" aria-hidden="true"><span>${esc(s.start_text)}</span></div>` : ""}
+      <div class="slends" aria-hidden="true"><span>${esc(Sl.shown(s, s.min))}${s.min_text ? `<br>${esc(s.min_text)}` : ""}</span><span>${esc(Sl.shown(s, s.max))}${s.max_text ? `<br>${esc(s.max_text)}` : ""}</span></div>
+      ${s.note || s.note_moved ? `<div class="slnote" id="sln-${esc(s.id)}">${noteHTML(s)}</div>` : ""}${full ? formHTML(s, i, list.length) : ""}</div>`; }).join("") || `<p class="small muted">No sliders yet.</p>`}
+      ${list.length && resultHTML(block) ? `<div class="slresult">${resultHTML(block)}</div>` : ""}
       <div class="slfoot"><button data-slreset="" ${active() ? "" : "disabled"}>Back to the start</button>${full && list.length ? `<button data-slkeep ${active() ? "" : "disabled"}>Keep as a scenario…</button>` : ""}<span class="small muted" data-slstate></span></div>
+      ${full && list.length && block ? `<details class="slform small"><summary>Change the result</summary><div class="slfields"><label>Text below the sliders, with figures<textarea data-slresult rows="3" placeholder="{{step.column}} → {{step.column | choices}}">${esc(typeof block.text === "string" ? block.text : "")}</textarea></label><div><button data-slresultsave="${block.n}">Save</button></div></div></details>` : ""}
       ${full ? formHTML(null) : ""}</div>`;
   }
   // The form of the maker: a new slider, or the fields of one.
@@ -94,12 +100,20 @@ export function createChoices(host) {
     if (!s && !t.length) return "";
     return `<details class="slform small"><summary>${s ? "Change this slider" : "＋ Slider"}</summary><div class="slfields" data-slform="${esc(s?.id ?? "")}">
       ${s ? "" : `<label>Which number<select data-slf="target">${t.map((x, k) => `<option value="${k}">${esc(`${x.label} (now ${x.value})`)}</option>`).join("")}</select></label>`}
-      ${f("label", "Label", s?.label)}${f("min", "From", s?.min, "number")}${f("max", "To", s?.max, "number")}${f("step", "Step", s?.step, "number")}${f("unit", "Unit", s?.unit)}
+      ${f("label", "Label", s?.label)}${f("min", "From", s?.min, "number")}${f("max", "To", s?.max, "number")}${f("step", "Step", s?.step, "number")}${f("unit", "Unit", s?.unit)}${f("min_text", "Words at the low end", s?.min_text)}${f("start_text", "Words at the start", s?.start_text)}${f("max_text", "Words at the high end", s?.max_text)}
       <label>Text below it, with figures<textarea data-slf="note" rows="2" placeholder="{{step.column}} → {{step.column | choices}}">${esc(s?.note ?? "")}</textarea></label>
+      <label>Added once it is moved<textarea data-slf="note_moved" rows="2" placeholder="With your choice: {{step.column | choices}}">${esc(s?.note_moved ?? "")}</textarea></label>
       <div><button data-slsave>${s ? "Save" : "Add"}</button>${s ? ` <button data-slmove="${i}" aria-label="Move up"${i ? "" : " disabled"}>↑</button> <button data-slmove="${i + 2}" aria-label="Move down"${i < n - 1 ? "" : " disabled"}>↓</button> <button data-sldelete>Delete</button>` : ""}</div></div></details>`;
   }
+  // Where the start and the handle are, for the bar; set here because the page allows no style in its HTML.
+  function place(root) {
+    for (const s of sliders()) {
+      const row = root.querySelector(`[data-sl="${CSS.escape(s.id)}"]`);
+      row?.style.setProperty("--s", part(s, s.start)); row?.style.setProperty("--v", part(s, valueOf(s)));
+    }
+  }
   // After a calculation: values, texts and buttons in place, so that a slider keeps the focus and the drag.
-  function refresh(root) {
+  function refresh(root, block = null) {
     for (const s of sliders()) {
       const row = root.querySelector(`[data-sl="${CSS.escape(s.id)}"]`), v = valueOf(s);
       if (!row) continue;
@@ -109,13 +123,16 @@ export function createChoices(host) {
       const note = row.querySelector(".slnote");
       if (note) { const h = noteHTML(s); if (note.innerHTML !== h) note.innerHTML = h; }
     }
+    const res = root.querySelector(".slresult");
+    if (res) { const h = resultHTML(block); if (res.dataset.was !== h) { res.innerHTML = h; res.dataset.was = h; } }
     root.querySelectorAll('.slfoot [data-slreset], [data-slkeep]').forEach((b) => { b.disabled = !active(); });
     root.querySelectorAll("[data-slstate]").forEach((x) => { x.textContent = error ? `This choice could not be calculated: ${error}` : ""; });
   }
   function label(row, s, v) {
     row.classList.toggle("moved", v !== s.start);
     row.querySelector("output").textContent = Sl.shown(s, v);
-    row.querySelector("input[type=range]").setAttribute("aria-valuetext", Sl.shown(s, v));
+    row.querySelector("input[type=range]").setAttribute("aria-valuetext", Sl.said(s, v));
+    row.style.setProperty("--v", part(s, v));
     row.querySelector("[data-slreset]").disabled = v === s.start;
   }
   const clash = (e) => { host.toast(e.message); };
@@ -137,6 +154,7 @@ export function createChoices(host) {
         reset(one);
         (one ? root.querySelector(`#sl-${CSS.escape(one)}`) : root.querySelector("[data-sl] input"))?.focus();
       }
+      if (b.dataset.slresultsave !== undefined) host.change("edit_story_block", { n: Number(b.dataset.slresultsave), text: b.closest(".slform").querySelector("[data-slresult]").value });
       if (b.dataset.slkeep !== undefined) keepForm(b);
       if (b.dataset.slkeepgo !== undefined) host.change("keep_choices", { title: b.parentElement.querySelector("input").value });
       if (b.dataset.slsave !== undefined) {
@@ -156,7 +174,7 @@ export function createChoices(host) {
   }
 
   // ------------------------------------------------------------ tools (AI-first)
-  const one = (s) => ({ slider: s.id, label: s.label, value: valueOf(s), start: s.start, from: s.min, to: s.max, step: s.step, ...(s.unit ? { unit: s.unit } : {}), ...(s.note ? { effect: fillText(s.note, host.figures()) } : {}) });
+  const one = (s) => ({ slider: s.id, label: s.label, value: valueOf(s), start: s.start, from: s.min, to: s.max, step: s.step, ...(s.unit ? { unit: s.unit } : {}), ...(s.note || s.note_moved ? { effect: fillText(Sl.noteAt(s, valueOf(s)), host.figures()) } : {}) });
   const state = () => ({ choices: active() ? "moved from the start; temporary, the model is unchanged" : "all at the start", ...(error ? { error } : {}), ...(host.outcome() ? { outcome: host.outcome() } : {}) });
   const handlers = {
     read_sliders: () => (sliders().length ? { ...state(), sliders: sliders().map(one) } : { sliders: [], text: "This notebook has no sliders; add_slider makes one for a number in a stored table or in a step." }),
@@ -171,6 +189,6 @@ export function createChoices(host) {
     delete_slider: ({ slider } = {}) => { const r = Sl.deleteSlider(S.model, slider), { [slider]: _, ...rest } = values; values = rest; return host.changed(r); },
   };
   // For a file: the choices as they are now, as a list.
-  const lines = () => sliders().map((s) => ({ label: s.label, value: Sl.shown(s, valueOf(s)), note: s.note ?? "" }));
-  return { sliders, active, tables, cell, set, reset, forget, follow, html, refresh, wire, handlers, lines, busy: () => busy, error: () => error };
+  const lines = () => sliders().map((s) => ({ label: s.label, value: Sl.shown(s, valueOf(s)), note: Sl.noteAt(s, valueOf(s)) }));
+  return { sliders, active, tables, cell, set, reset, forget, follow, html, place, refresh, wire, handlers, lines, busy: () => busy, error: () => error };
 }

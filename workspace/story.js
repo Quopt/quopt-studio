@@ -185,10 +185,10 @@ export function calcRefusal(model) {
 }
 // Every text of the model that may hold references: [{where, text}].
 export function storyTexts(model) {
-  return [...storyBlocks(model).flatMap((b) => (b.type === "text" ? [{ where: `notebook.story ${b.n}`, text: b.text }]
+  return [...storyBlocks(model).flatMap((b) => (b.type === "text" || (b.type === "sliders" && typeof b.text === "string") ? [{ where: `notebook.story ${b.n}`, text: b.text }]
     : b.type === "calculation" ? Object.entries(b.notes ?? {}).filter(([, t]) => typeof t === "string").map(([id, t]) => ({ where: `notebook.story ${b.n}, step ${id}`, text: t })) : [])),
   ...questionsOf(model).map((q) => ({ where: `notebook.questions ${q.n}`, text: q.answer })),
-  ...(Array.isArray(model?.notebook?.sliders) ? model.notebook.sliders : []).filter((s) => typeof s?.note === "string").map((s) => ({ where: `notebook.sliders ${s.id}`, text: s.note }))];
+  ...(Array.isArray(model?.notebook?.sliders) ? model.notebook.sliders : []).flatMap((s) => [s?.note, s?.note_moved].filter((t) => typeof t === "string").map((text) => ({ where: `notebook.sliders ${s.id}`, text })))];
 }
 // ------------------------------------------------------------ prewritten questions
 const goodQuestion = (q) => isObj(q) && ["question", "answer"].every((k) => typeof q[k] === "string" && q[k].trim());
@@ -263,6 +263,7 @@ export function checkStory(model) {
     if (!Array.isArray(nb.questions)) errs.push("notebook.questions must be a list of {question, answer}; it is ignored");
     else nb.questions.forEach((q, i) => { if (!goodQuestion(q)) errs.push(`notebook.questions ${i + 1} needs a question and an answer; it is left out`); });
   }
+  for (const b of storyBlocks(model)) if (b.type === "sliders" && b.text !== undefined && typeof b.text !== "string") errs.push(`notebook.story ${b.n}: the result below the sliders is not a text; it is ignored`);
   for (const b of storyBlocks(model)) for (const [id, t] of Object.entries((b.type === "calculation" && b.notes) || {})) {
     if (!steps.has(id)) errs.push(`notebook.story ${b.n} explains step '${id}', which is not in the pipeline; it is left out`);
     else if (typeof t !== "string") errs.push(`notebook.story ${b.n}: the explanation of step '${id}' is not a text; it is left out`);
@@ -291,7 +292,7 @@ const cleanText = (v) => String(v ?? "").replace(/\r\n?/g, "\n").trim().slice(0,
 const brief = (b) => (b.type === "text" ? { type: "text", starts_with: b.text.length > 120 ? `${b.text.slice(0, 117)}…` : b.text } : { ...b });
 function made(model, { type, text, step, scenarios, notes }) {
   const t = type || (step ? "chart" : "text");
-  const b = t === "text" ? { type: t, text: cleanText(text) } : t === "chart" ? { type: t, step: String(step ?? ""), ...(scenarios ? { scenarios: true } : {}) } : { type: t, ...(t === "calculation" && isObj(notes) ? { notes } : {}) };
+  const b = t === "text" ? { type: t, text: cleanText(text) } : t === "chart" ? { type: t, step: String(step ?? ""), ...(scenarios ? { scenarios: true } : {}) } : { type: t, ...(t === "calculation" && isObj(notes) ? { notes } : {}), ...(t === "sliders" && String(text ?? "").trim() ? { text: cleanText(text) } : {}) };
   const p = blockProblem(b, model);
   if (p) throw new Error(`this block ${p}`);
   return b;

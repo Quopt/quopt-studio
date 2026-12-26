@@ -1379,10 +1379,35 @@ body.hide-assistant .cmdbar{border-color:transparent;background:none;box-shadow:
 .slhead label{flex:1;font-weight:600}
 .slhead output{font-variant-numeric:tabular-nums;font-weight:600}
 .slhead button{padding:0 8px;min-height:26px;min-width:28px}
-.slrow input[type=range]{width:100%;margin:6px 0 0;height:24px;accent-color:var(--muted)}
-.slrow.moved input[type=range]{accent-color:var(--mine)}
+/* a round handle of 28px in a grab area of 44px; the bar is filled from the start (the tick) to the handle */
+.slbar{--trk:#858e99;--knob:#fff;--ring:var(--ink);--fill:var(--mine);--at:calc(14px + var(--s)*(100% - 28px));position:relative;height:44px}
+body.dark .slbar{--trk:#737d89;--knob:#e3e6ea}
+.slbar::before{content:"";position:absolute;left:calc(var(--at) - 1px);top:11px;width:2px;height:22px;background:var(--ring);forced-color-adjust:none}
+.slbar input[type=range]{-webkit-appearance:none;appearance:none;position:relative;display:block;width:100%;height:44px;margin:0;padding:0;border:0;background:none!important;cursor:pointer;scroll-margin-bottom:150px;touch-action:pan-y;
+  --a:calc(14px + min(var(--s),var(--v))*(100% - 28px));--b:calc(14px + max(var(--s),var(--v))*(100% - 28px));--bar:linear-gradient(to right,var(--trk) var(--a),var(--fill) var(--a) var(--b),var(--trk) var(--b))}
+.slbar input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:var(--bar);forced-color-adjust:none}
+.slbar input[type=range]::-moz-range-track{height:8px;border-radius:4px;background:var(--bar);forced-color-adjust:none}
+.slbar input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;box-sizing:border-box;width:28px;height:28px;margin-top:-10px;border:3px solid var(--ring);border-radius:50%;background:var(--knob);cursor:grab;forced-color-adjust:none}
+.slbar input[type=range]::-moz-range-thumb{box-sizing:border-box;width:28px;height:28px;border:3px solid var(--ring);border-radius:50%;background:var(--knob);cursor:grab;forced-color-adjust:none}
+.slrow.moved .slbar input{--ring:var(--mine)}
+.slbar input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 6px color-mix(in srgb,var(--ring) 18%,transparent)}
+.slbar input[type=range]:hover::-moz-range-thumb{box-shadow:0 0 0 6px color-mix(in srgb,var(--ring) 18%,transparent)}
+.slbar input[type=range]:active::-webkit-slider-thumb{cursor:grabbing;background:var(--ring)}
+.slbar input[type=range]:active::-moz-range-thumb{cursor:grabbing;background:var(--ring)}
+.slbar input[type=range]:focus-visible{outline:none}
+.slbar input[type=range]:focus-visible::-webkit-slider-thumb{outline:3px solid var(--accent);outline-offset:2px}
+.slbar input[type=range]:focus-visible::-moz-range-thumb{outline:3px solid var(--accent);outline-offset:2px}
+@media (forced-colors:active){.slbar,body.dark .slbar{--trk:GrayText;--knob:ButtonFace;--ring:ButtonText;--fill:Highlight;--accent:Highlight}.slrow.moved .slbar input{--ring:Highlight}}
+.slstart{position:relative;height:16px;margin-top:-6px;font-size:12px;line-height:16px;color:var(--muted)}
+.slstart span{position:absolute;left:calc(14px + var(--s)*(100% - 28px));transform:translateX(-50%);white-space:nowrap}
+@media (max-width:700px){.slhead{flex-wrap:wrap}.slhead label{flex-basis:100%}.slhead output{flex:1}}
+/* the result stays in sight while the sliders are used; on a small screen it stands below them */
+.slresult{margin:12px 0 0;padding:10px 14px;border:1px solid var(--line);border-left:4px solid var(--mine);border-radius:8px;background:var(--panel)}
+.slresult p{margin:3px 0!important}
+@media (min-width:900px) and (min-height:640px){.slresult{position:sticky;bottom:-60px;z-index:4;box-shadow:0 -4px 14px rgba(0,0,0,.14)}}
 .slrow.moved output,.story .fig.mine{color:var(--mine)}
-.slends{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);line-height:1.2}
+.slends>span+span{text-align:right}
+.slends{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted);line-height:1.2}
 .slnote,.slnote p{margin:4px 0 0!important;font-size:14px}
 .slfoot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-top:12px}
 .slform{margin-top:8px}

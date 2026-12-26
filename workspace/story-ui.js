@@ -87,7 +87,7 @@ export function createStoryUI(host) {
   const mineIn = (text) => St.refsIn(text).some((x) => x.ref?.choices);
   const choices = createChoices({ ...host, shownRun, figures, refresh: (now) => refresh(now),
     // The first text that tells the outcome of the choices, for a screen reader and the tools.
-    outcome: () => { const b = St.storyBlocks(S.model).find((x) => x.type === "text" && mineIn(x.text)); return b && shownRun() ? fill(b.text.split(/\n\s*\n/).filter(mineIn).join(" ")).replace(/[*#_]/g, "").slice(0, 400) : ""; },
+    outcome: () => { const b = St.storyBlocks(S.model).find((x) => ["text", "sliders"].includes(x.type) && typeof x.text === "string" && mineIn(x.text)); return b && shownRun() ? fill(b.text.split(/\n\s*\n/).filter(mineIn).join(" ")).replace(/[*#_]/g, "").slice(0, 400) : ""; },
     placed: () => { if (St.hasStory(S.model) && !St.storyBlocks(S.model).some((b) => b.type === "sliders")) St.addStoryBlock(S.model, { type: "sliders" }); } });
   // ------------------------------------------------------------ the time bar
   const timed = (text) => St.refsIn(text).some((x) => x.ref?.rows.some(([, v]) => v === "chosen"));
@@ -112,7 +112,7 @@ export function createStoryUI(host) {
       if (b.type === "text" && moves(b.text)) put(el.querySelector(".sttext"), St.fillHTML(b.text, ctx, host.md));
       if (b.type === "questions") for (const q of St.questionsOf(S.model)) if (moves(q.answer)) put(el.querySelector(`[data-q="${q.n}"] .sta`), St.fillHTML(q.answer, ctx, host.md));
       if (b.type === "chart" && run?.cell) { const box = el.querySelector(".stbody"); box.classList.toggle("mine", !!mineOf(b, run)); put(box, chartOf(b, run)); }
-      if (b.type === "sliders") choices.refresh(el);
+      if (b.type === "sliders") choices.refresh(el, b);
     }
     time.refresh(root);
     root.dataset.painted = String(Number(root.dataset.painted ?? 0) + 1);
@@ -127,7 +127,7 @@ export function createStoryUI(host) {
     if (b.type === "text") return St.fillHTML(b.text, ctx, host.md);
     if (b.type === "chart") return `<div class="stbody${mineOf(b, run) ? " mine" : ""}">${(run?.cell && chartOf(b, run)) || `<div class="stempty small muted">${esc(stepName(b.step))}: the chart appears after a run.</div>`}</div>`;
     if (b.type === "questions") return questionsHTML(ctx);
-    if (b.type === "sliders") return choices.html(!reader());
+    if (b.type === "sliders") return choices.html(!reader(), b);
     if (b.type === "calculation") return `<p class="stcalc"><button data-stcalc aria-haspopup="dialog">How is this calculated?</button></p>`;
     return "";
   }
@@ -223,7 +223,7 @@ export function createStoryUI(host) {
   }
   function draw(root = $("story")) {
     if (!root) return;
-    root.innerHTML = html(); wire(root); time.refresh(root);
+    root.innerHTML = html(); wire(root); choices.place(root); time.refresh(root);
     root.querySelectorAll(".stq").forEach((d) => { d.ontoggle = () => { if (d.open) openQ.add(Number(d.dataset.q)); else openQ.delete(Number(d.dataset.q)); }; });
     queueMicrotask(calcAlone);
     choices.follow();
@@ -254,8 +254,8 @@ export function createStoryUI(host) {
       if (b.type === "text") out.push({ md: St.fillText(b.text, ctx), html: St.fillHTML(b.text, ctx, host.md) });
       if (b.type === "questions") for (const q of St.questionsOf(S.model)) out.push({ md: `### ${q.question}\n\n${St.fillText(q.answer, ctx)}`, html: `<h3>${esc(q.question)}</h3>${St.fillHTML(q.answer, ctx, host.md)}` });
       if (b.type === "sliders") {
-        const list = choices.lines().map((s) => ({ ...s, md: St.fillText(s.note, ctx), html: St.fillHTML(s.note, ctx, host.md) }));
-        if (list.length) out.push({ md: list.map((s) => `- **${s.label}**: ${s.value}${s.md ? `. ${s.md}` : ""}`).join("\n"), html: `<ul>${list.map((s) => `<li><b>${esc(s.label)}</b>: ${esc(s.value)} ${s.html}</li>`).join("")}</ul>` });
+        const list = choices.lines().map((s) => ({ ...s, md: St.fillText(s.note, ctx), html: St.fillHTML(s.note, ctx, host.md) })), res = typeof b.text === "string" ? b.text : "";
+        if (list.length) out.push({ md: `${list.map((s) => `- **${s.label}**: ${s.value}${s.md ? `. ${s.md}` : ""}`).join("\n")}${res ? `\n\n${St.fillText(res, ctx)}` : ""}`, html: `<ul>${list.map((s) => `<li><b>${esc(s.label)}</b>: ${esc(s.value)} ${s.html}</li>`).join("")}</ul>${res ? St.fillHTML(res, ctx, host.md) : ""}` });
       }
       if (b.type === "calculation") {
         const steps = calcSteps();

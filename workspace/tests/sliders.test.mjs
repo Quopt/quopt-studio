@@ -15,7 +15,7 @@
 //   node app/workspace/tests/sliders.test.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { slidersOf, checkSliders, snap, moved, withChoices, shown, keepChoices, addSlider, editSlider, deleteSlider, targets, startOf } from "../sliders.js";
+import { slidersOf, checkSliders, snap, moved, withChoices, shown, keepChoices, addSlider, editSlider, deleteSlider, targets, startOf, noteAt, said } from "../sliders.js";
 import { parseModel, checkModel, serializeModel, scenarioModel } from "../model-file.js";
 import { fillText, parseRef } from "../story.js";
 
@@ -43,6 +43,13 @@ assert.equal(snap(a, 1.3), 1.5); assert.equal(snap(a, 99), 4); assert.equal(snap
 assert.equal(snap({ min: 0, max: 1, step: 0.1, start: 0 }, 0.3), 0.3);
 assert.throws(() => snap(a, "x"), /give a number/); assert.throws(() => snap(a, null), /give a number/);
 assert.equal(shown(a, 1), "+1 hours"); assert.equal(shown(a, -1.5), "−1.5 hours"); assert.equal(shown({ start: 0, min: 0, step: 5, unit: "%" }, 50), "50%"); assert.equal(shown(k, 3), "3");
+
+// ---- the texts: one that comes only with a choice, and words at the ends and the start
+{ const t = model(); addSlider(t, { id: "a", label: "A", cell: cell("a"), min: -2, max: 4, step: 1, unit: "hours", note: "Now.", note_moved: "Then.", min_text: "less", start_text: "as now", max_text: "more" });
+  const [s] = slidersOf(t); assert.equal(noteAt(s, 0), "Now."); assert.equal(noteAt(s, 1), "Now. Then."); assert.equal(noteAt({ start: 0 }, 1), "");
+  assert.deepEqual([-2, 0, 1, 4].map((v) => said(s, v)), ["−2 hours, less", "0 hours, as now", "+1 hours", "+4 hours, more"]);
+  editSlider(t, "a", { note_moved: "", max_text: "" }); assert.deepEqual([t.notebook.sliders[0].note_moved, t.notebook.sliders[0].max_text, t.notebook.sliders[0].start_text], [undefined, undefined, "as now"]);
+  assert.throws(() => editSlider(t, "a", { note_moved: "{{a.b | eval 1}}" }), /not known/); t.notebook.sliders[0].start_text = 3; assert.match(checkSliders(t)[0], /start_text that is not a text/); }
 
 // ---- a choice changes a copy, never the model
 const before = JSON.stringify(m), c = withChoices(m, { first_knob: 1.5, k: 7 });
