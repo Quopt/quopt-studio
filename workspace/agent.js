@@ -310,7 +310,9 @@ export async function runAgent(ctx) {
       if (++invalid > 2) break;
       continue;
     }
-    const { args, problems } = checkArgs(t, call.args), invented = problems.length ? [] : madeUp(t.name, args, !!t.changes, seen);
+    // {"tool":"compare_row","row":"Urk"}: the parameters next to the name instead of in args are read too.
+    const { tool: _, args: nested, ...beside } = call;
+    const { args, problems } = checkArgs(t, nested ?? (Object.keys(beside).length ? beside : nested)), invented = problems.length ? [] : madeUp(t.name, args, !!t.changes, seen);
     if (invented.length) problems.push(`${invented.slice(0, 6).join(", ")} ${invented.length > 1 ? "are" : "is"} not in the question or in a tool result; first get the figure with a tool, or leave it out`);
     calls += 1;
     let body, error = null, nothing = false, back = null;

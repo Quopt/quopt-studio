@@ -249,7 +249,7 @@ export function listTables(tables, words, { order = [], max = 6, show = String }
 // where to look; null for any other question. tables: {id: {columns or schema, rows}}; about: as for
 // fittingTables; simulation: its own tools read a variable over time and say why it changes.
 export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation = false, app = [] } = {}) {
-  const named = namedRows(tables, q), names = Object.keys(named), why = rx("{why}").test(q);
+  const named = namedRows(tables, q), at = (n) => { const i = fold(q).indexOf(bareWords(n)[0]); return i < 0 ? Infinity : i; }, names = Object.keys(named).sort((a, b) => at(a) - at(b) || a.localeCompare(b)), why = rx("{why}").test(q);
   if (names.length && (names.length > 1 || why || rx("{outliers}").test(q)) && (why || rx("{deviates}").test(q))) {
     const [a, b] = names, both = names.length > 1 ? named[a].filter((t) => named[b].includes(t)) : named[a];
     if (both.length) return { tools: ["compare_row", "query_data"], text: `The question is about the row${b ? "s" : ""} ${names.slice(0, 2).join(" and ")}: call compare_row with row ${JSON.stringify(a)}${b ? ` and with ${JSON.stringify(b)}` : ""}; it finds the table itself.` };
