@@ -22,7 +22,11 @@ import { rx } from "../locales/index.js";
 const TIMEY = rx("^(?:{time_col}|{date_col})s?$"), ID = /(^|[_ ])(id|nr|code|key|lat|lon|latitude|longitude|flag|status|unit)s?$/i;
 const isTime = (c) => c.type === "date" || TIMEY.test(c.name);
 // How many points the dates give per period: a line needs a few, and not hundreds.
+// Period codes, such as 2025MM01 of the CBS and 2025-Q1: the shortest kind. A chart leaves the longer ones out (viz.chart).
+const CODES = [["week", /^\d{4}-?W\d\d$/], ["month", /^\d{4}(MM\d\d|-\d\d)$/], ["quarter", /^\d{4}(KW\d\d|-?Q\d)$/], ["year", /^\d{4}(JJ\d\d|X\d{3})?$/]];
 function periodOf(values) {
+  const code = values?.length && values.every((v) => CODES.some(([, re]) => re.test(v))) ? CODES.find(([, re]) => values.some((v) => re.test(v))) : null;
+  if (code) return code[0];
   const len = { year: 4, month: 7, day: 10 }, dates = [...new Set((values ?? []).map(String).filter((v) => /^\d{4}-\d\d-\d\d/.test(v)))];
   if (dates.length < 3) return "month";
   const n = Object.fromEntries(Object.entries(len).map(([k, l]) => [k, new Set(dates.map((d) => d.slice(0, l))).size]));
@@ -34,15 +38,27 @@ const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 // -> every proposal that fits, best first: [{id, module, title, why, params}].
 export function candidates(columns, { rows = null } = {}) {
   const say = (c) => c.label ?? c.name, set = (c) => new Set((c.values ?? []).filter((v) => v !== null && v !== "")), kinds = (c) => (c.values ? set(c).size : null);
-  const time = columns.find((c) => c.type === "date") ?? columns.find(isTime) ?? null;
-  const nums = columns.filter((c) => c.type === "number" && c !== time && !isTime(c) && !ID.test(c.name) && kinds(c) !== 1);
+  // A table of a statistics office has a code and its title side by side (Perioden, Perioden_title): the title of
+  // a year is no figure, nor is a code of digits, and the title names a group better than the code.
+  const has = new Set(columns.map((c) => c.name)), coded = columns.filter((c) => has.has(`${c.name}_title`)), isCoded = (c) => coded.includes(c);
+  let time = columns.find((c) => c.type === "date" && !/_title$/.test(c.name)) ?? columns.find((c) => isTime(c) && !/_title$/.test(c.name)) ?? columns.find((c) => c.type === "date") ?? null;
+  const when = time, label = (c) => isCoded(c) || (/_title$/.test(c.name) && has.has(c.name.slice(0, -6)));
+  if (time && isCoded(time) && kinds(time) === 1 && (!rows || rows <= time.values.length)) time = null; // one period: nothing over time
+  const nums = columns.filter((c) => c.type === "number" && !label(c) && c !== when && !isTime(c) && !ID.test(c.name) && kinds(c) !== 1);
   const count = (c) => c.values?.length ?? 0;
   // A group: a text that comes back, with at least two and not too many different values.
-  const texts = columns.filter((c) => c.type === "text" && c !== time && !isTime(c)), fits = (c) => { const k = kinds(c); return k === null || (k >= 2 && k <= 40 && (count(c) < 8 || k <= count(c) / 1.5)); };
+  const texts = columns.filter((c) => c.type === "text" && c !== when && !isTime(c) && !isCoded(c) && !(when && c.name === `${when.name}_title`)), fits = (c) => { const k = kinds(c); return k === null || (k >= 2 && k <= 40 && (count(c) < 8 || k <= count(c) / 1.5)); };
   const groups = texts.filter(fits).sort((a, b) => (ID.test(a.name) - ID.test(b.name)) || ((kinds(a) ?? 20) > 12) - ((kinds(b) ?? 20) > 12));
-  const y = nums[0], g = groups[0], rate = y && averaged(`${y.name} ${y.label ?? ""}`), fn = rate ? "mean" : "sum", word = rate ? "Average" : "Total", out = [];
+  const y = (coded.length && nums.find((c) => /^value$/i.test(c.name))) || nums[0], g = groups[0];
+  // What else tells the rows of such a table apart, such as the region or what is measured: its total stands among
+  // its parts, so these figures are never added up over them.
+  const parts = coded.filter((c) => c !== when && kinds(c) > 1).map((c) => `${c.name}_title`), unit = columns.find((c) => /^unit$/i.test(c.name));
+  const mixed = coded.length > 0 && (parts.length > 1 || (parts.length && !!time)), rate = y && (mixed || averaged(`${y.name} ${y.label ?? ""} ${unit && kinds(unit) === 1 ? unit.values[0] : ""}`)), fn = rate ? "mean" : "sum", word = rate ? "Average" : "Total", out = [];
   const add = (id, module, title, why, params) => out.push({ id, module, title, why, params });
-  if (time && y) {
+  if (time && y && parts.length) {
+    const c = columns.find((x) => x.name === parts[0]);
+    add("columns", "data.pivot", `One column per ${say(c)}`, `Every ${say(c)} gets its own column, so a chart can show a line for each.`, { rows: [time.name, ...parts.slice(1)], key: c.name, values: y.name, fn: "first" });
+  } else if (time && y) {
     const again = time.values ? set(time).size < count(time) : true, per = time.type === "date" ? periodOf(time.values) : "value";
     const calc = time.type === "date" || again ? { per, calc: fn } : {};
     add("over_time", "viz.chart", `${say(y)} over time`, `${say(time)} holds the time and ${say(y)} is a number${calc.per && again ? `; one point per ${per === "value" ? say(time) : per}, the ${rate ? "average" : "total"} of its rows` : ""}.`, { x: time.name, primary: [y.name], type: "line", chart_size: "full", ...calc });
@@ -53,7 +69,7 @@ export function candidates(columns, { rows = null } = {}) {
   const gaps = columns.filter((c) => c.missing > 0);
   if (gaps.length) add("empty", "data.missing", `Leave out rows with an empty ${say(gaps[0])}`, `${gaps.length === 1 ? `${say(gaps[0])} has` : `${gaps.length} columns have`} empty values${gaps.length > 1 ? `, ${say(gaps[0])} among them` : ""}.`, { columns: [gaps[0].name], action: "drop" });
   if (y) add("spread", "viz.distribution", `How ${say(y)} is spread`, "A histogram shows what is usual and what stands out.", { column: y.name, type: "histogram" });
-  const f = g ?? texts[0];
+  const f = g ?? texts.find((c) => kinds(c) !== 1) ?? (coded.length ? null : texts[0]);
   if (f) add("count", "stats.frequencies", `How often each ${say(f)} occurs`, `Counts the rows per ${say(f)}.`, { column: f.name, sort: "count" });
   if (y) add("top", "data.top_n", `The 10 highest ${say(y)}`, `The rows with the highest ${say(y)}.`, { order_by: y.name, n: 10, largest: true });
   if (nums.length) add("describe", "stats.describe", nums.length > 1 ? `Statistics of ${plural(nums.length, "number column")}` : `Statistics of ${say(y)}`, "Average, spread, lowest and highest, and empty values.", { columns: nums.map((c) => c.name) });

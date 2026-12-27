@@ -85,16 +85,29 @@ export function cbsEntry(ref, extra = {}) {
 
 const csvCell = (v) => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
+// The questions of one address: CBS refuses an address of some 8,000 characters (every municipality there ever was),
+// so a long list of codes is asked for in parts. The model file keeps the one address.
+const MAX_ADDRESS = 7000;
+export function questions(url) {
+  const base = url.split("#")[0];
+  if (new URL(base).href.length <= MAX_ADDRESS) return [base];
+  const [head, filter] = base.split("?$filter="), text = decodeURIComponent(filter ?? "");
+  const list = [...text.matchAll(/ in \(([^)]*)\)/g)].sort((a, b) => b[1].length - a[1].length)[0], codes = list?.[1].split(",") ?? [];
+  if (codes.length < 2) return [base];
+  const half = Math.ceil(codes.length / 2), of = (part) => `${head}?$filter=${encodeURIComponent(`${text.slice(0, list.index)} in (${part.join(",")})${text.slice(list.index + list[0].length)}`)}`;
+  return [codes.slice(0, half), codes.slice(half)].flatMap((part) => questions(of(part)));
+}
+
 // How many figures a selection has, asked before it is fetched: the largest tables have hundreds
 // of millions, and reading up to the limit takes minutes. Throws when it cannot be used.
 export async function checkSelection(url, getJSON, { maxRows = MAX_ROWS } = {}) {
-  const table = refOf(url)?.table, base = url.split("#")[0];
-  const r = await getJSON(`${base}${base.includes("?") ? "&" : "?"}$count=true&$top=0`).catch((e) => {
+  const table = refOf(url)?.table;
+  const all = await Promise.all(questions(url).map((base) => getJSON(`${base}${base.includes("?") ? "&" : "?"}$count=true&$top=0`))).catch((e) => {
     if (e.status === 404) throw new Error(`CBS lists table ${table} but gives no figures for it.`);
     if (e.status === 414) throw new Error("Too many codes are chosen for one question to CBS. Choose fewer codes, or none in a dimension: that means all.");
     return null; // no answer now: the run asks again and says what is wrong
   });
-  const n = r?.["@odata.count"];
+  const n = all?.every((r) => Number.isInteger(r?.["@odata.count"])) ? all.reduce((a, r) => a + r["@odata.count"], 0) : null;
   if (n === 0) throw new Error(`CBS table ${table} has no figures for this choice of codes.`);
   if (n > maxRows) throw new Error(`This choice has ${n.toLocaleString("en")} figures; at most ${maxRows.toLocaleString("en")} can be read. Choose codes in more dimensions, such as one region, a few periods or one measure.`);
   return n ?? null;
@@ -115,7 +128,8 @@ export async function fetchCsv(url, getJSON, { maxRows = MAX_ROWS } = {}) {
   }
   const head = [...names.flatMap((d) => [d, `${d}_title`]), "Measure", "Measure_title", "Unit", "Value"];
   const lines = [head.join(",")], measures = new Set();
-  let next = url.split("#")[0];
+  const ask = questions(url);
+  let next = ask.shift();
   while (next) {
     const r = await getJSON(next);
     for (const o of r.value ?? []) {
@@ -124,7 +138,7 @@ export async function fetchCsv(url, getJSON, { maxRows = MAX_ROWS } = {}) {
       lines.push([...names.flatMap((d) => [o[d], titles[d][o[d]]?.title]), o.Measure, m.title, m.unit, o.Value ?? o.StringValue].map(csvCell).join(","));
     }
     if (lines.length - 1 > maxRows) throw new Error(`this CBS selection has more than ${maxRows.toLocaleString("en")} figures; choose fewer codes`);
-    next = r["@odata.nextLink"];
+    next = r["@odata.nextLink"] ?? ask.shift();
   }
   const v = (await getJSON(versionUrl(table)).catch(() => ({}))).value?.[0]?.Version;
   return { csv: lines.join("\n") + "\n", rows: lines.length - 1, version: v ? `cbs:${table}:${v}` : null,
