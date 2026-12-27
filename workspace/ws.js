@@ -4580,7 +4580,7 @@ async function fitChange(id, params) {
     const about = def && S.agentQuestion && notNew(S.agentQuestion, def.id, there.filter((x) => S.agentSteps?.has(x.id)), def);
     if (about) throw new Error(`nothing changed: the request is about the step ${about.map((x) => x.id).join(" and ")}, which is there, and asks for no new step. Change that step, or tell the person that it cannot be done.`);
     // Not recognised as a request for a new step, but the language model proposes one: checked in the same way.
-    if (S.agentQuestion && asksChange(S.agentQuestion) && there.length && !removal(S.agentQuestion, S.model, S.tab)) { S.agentNew = lateStep(S.agentQuestion, there, S.latest); return fitAdd(params); }
+    if (S.agentQuestion && there.length && (asksChange(S.agentQuestion) || newStep(S.agentQuestion, there, S.latest)) && !removal(S.agentQuestion, S.model, S.tab)) { S.agentNew = lateStep(S.agentQuestion, there, S.latest); return fitAdd(params); }
   }
   if (!STEP_TOOLS.has(id)) return params;
   const pipeline = params.pipeline ?? "model", steps = wfOf(pipeline)?.steps ?? [], byName = steps.filter((x) => lc(stepLabel(x)) === lc(params.step));

@@ -118,7 +118,7 @@ function asksNew(part, steps, defs, columns) {
 }
 // "In a new chart", "an extra table": the word new right before the name of a kind of step.
 // And "a chart of src", "as a csv file": one of a kind, and not the one that is there ("the chart").
-const newKind = (t, defs, lead = "new_adj") => [...t.matchAll(rx(`(?<![\\p{L}\\p{N}_])(?:{${lead}})\\s+`, "giu"))].some((m) => { const rest = t.slice(m.index + m[0].length); return kinds(defs).some(({ re }) => { re.lastIndex = 0; return re.exec(rest)?.index === 0; }); });
+const newKind = (t, defs, lead = "new_adj") => [...t.matchAll(rx(`(?<![\\p{L}\\p{N}_])(?:{${lead}})\\s+`, "giu"))].some((m) => { const rest = t.slice(m.index + m[0].length); return kinds(defs).some(({ re }) => rest.search(re) === 0); });
 const kindsIn = (t, all, defs) => { for (const m of all) t = wipe(t, m.sure ? m.at : m.name, m.end); return kindsNamed(t.replace(rx("(?<![\\p{L}\\p{N}_])(?:{add_into})\\s+{definite}\\s+[\\p{L}\\p{N}_-]+", "giu"), (m) => " ".repeat(m.length)), defs); }; // "add X to the chart" is about the chart that is there
 // Null when the request asks for no new step; else { parts, kinds: [step type], after: step or null }.
 // "Add body_mass_g to the step chart" is about a step that is there.
@@ -277,7 +277,7 @@ export function fitted({ q, def, params = {}, columns = null, defs = [def] }) {
       continue;
     }
     const inner = values(v), said = inner.n.every((x) => numberSaid(x, null, text)) && (!inner.s.length || inner.s.some((x) => colSaid(x)));
-    if (said) keep(); else if (named) mine(); else drop();
+    if (said) keep(); else if (named || k === "aggregates") mine(); else drop(); // what is calculated never goes in silence
   }
   if (def.id === "data.select" && out.columns && edge("just_these").test(text)) out.others = "drop"; // "only time and stock"
   if (def.id === "viz.chart" && out.y2 && empty(out.primary)) { out.primary = out.y2; delete out.y2; } // the second axis without a first one

@@ -92,4 +92,6 @@ assert.ok(missed("Tel in een nieuwe stap body_mass_g uit src op per sex", "stats
 assert.deepEqual(fitted({ q: "Show body_mass_g against year from src in a scatter chart, as an extra step", def: def("viz.chart"), params: { x: "year", y2: ["body_mass_g"], type: "scatter" }, columns, defs }).params, { x: "year", type: "scatter", primary: ["body_mass_g"] });
 for (const q of ["Run a logistic regression on src with sex as the outcome", "I'd love a scatter chart of year from clean", "Train a decision tree on src that predicts sex", "Graag de rijen van clean wegschrijven als csv-bestand"]) assert.ok(newStep(q, steps, defs, columns), q);
 assert.deepEqual(fitted({ q: "Van clean heb ik alleen de kolommen year en sex nodig, kun je daar een stap voor maken?", def: def("data.select"), params: { columns: ["year", "sex"] }, columns, defs }).params, { columns: [{ column: "year" }, { column: "sex" }], others: "drop" });
+assert.equal(newStep("Train a decision tree on src that predicts sex from year", steps, defs, columns).kinds[0].id, "ml.train");
+assert.deepEqual(fitted({ q: "Tel in een nieuwe stap body_mass_g uit src op per sex", def: def("stats.aggregate"), params: { group_by: ["sex"], aggregates: [{ fn: "sum", name: "x" }] }, columns, defs }).params.aggregates, [{ fn: "sum", name: "x" }]);
 console.log("new-step: ok");
