@@ -27,7 +27,7 @@
 // anyone may use, also commercially, at most with the source named, are found and added.
 // Tests: tests/open-data.test.mjs; live: test/sources/offices.mjs.
 
-import { datasetOf, variablesOf } from "./jsonstat.js";
+import { datasetOf, variablesOf, wholeAnswer } from "./jsonstat.js";
 import { dimensionTitles, withUnit } from "./column-names.js";
 import { allPages, byTitle } from "./table-list.js";
 
@@ -39,7 +39,7 @@ const US = { licence: "Public domain (US government)", group: "us" };
 // base: where the data come from; hosts: every host that is asked. search: "live" (the
 // source or its list is asked), "index" (the local index), "list" (a fixed list).
 export const OPEN_SOURCES = {
-  PSA: { name: "Philippine Statistics Authority", kind: "pxweb1", search: "live", base: "https://openstat.psa.gov.ph/PXWeb/api/v1/en/DB", format: "json-stat2", licence: "CC BY 4.0", attribution: "Source: Philippine Statistics Authority", example: "population age" },
+  PSA: { name: "Philippine Statistics Authority", kind: "pxweb1", search: "live", base: "https://openstat.psa.gov.ph/PXWeb/api/v1/en/DB", format: "json-stat", /* its json-stat2 holds one figure, 1, whatever is asked (2026-12-27) */ licence: "CC BY 4.0", attribution: "Source: Philippine Statistics Authority", example: "population age" },
   GEOSTAT: { name: "National Statistics Office of Georgia", kind: "pxweb1", search: "live", base: "https://pc-axis.geostat.ge/PXWeb/api/v1/en/Database", format: "json-stat", licence: "Free use with the source named", attribution: "Source: National Statistics Office of Georgia (Geostat)", example: "population regions" },
   STATCAN: { name: "Statistics Canada", kind: "statcan", search: "index", base: "https://www150.statcan.gc.ca/t1/wds", licence: "Statistics Canada Open Licence", attribution: "Source: Statistics Canada. Reproduced on an “as is” basis with permission", example: "unemployment rate", notes: ["scalar_factor is a power of ten: 3 means that the value is in thousands."] },
   BOC: { name: "Bank of Canada", kind: "boc", search: "live", base: "https://www.bankofcanada.ca/valet", licence: "Free use with the source named", attribution: "Source: Bank of Canada", example: "exchange rates, mortgage" },
@@ -200,6 +200,7 @@ const pxPath = (id) => String(id).split("/").map(enc).join("/");
 function statRows(js) {
   js = datasetOf(js);
   const vars = variablesOf(js), size = vars.map((v) => v.codes.length), total = size.reduce((a, b) => a * b, 1), pos = size.map(() => 0), rows = [];
+  wholeAnswer(js, total);
   for (let i = 0; i < total; i++) {
     let rest = i;
     for (let k = size.length - 1; k >= 0; k--) { pos[k] = rest % size[k]; rest = Math.floor(rest / size[k]); }
@@ -215,6 +216,23 @@ const statcanMeta = async (o, id, io) => {
   need(c, `Statistics Canada has no table ${id}`);
   return { ...c, dims: [...c.dimension].sort((a, b) => a.dimensionPositionId - b.dimensionPositionId) };
 };
+// A table with one variable (population by quarter, 17100009): the SDMX service answers "Syntax error"
+// to every key of one part (2026-12-27), so its series are asked for by coordinate, 50 at a time.
+const statcanPeriod = (day, frequency) => ([6, 20].includes(frequency) ? day.slice(0, 7) : [9, 19].includes(frequency) ? `${day.slice(0, 4)}-Q${Math.ceil(+day.slice(5, 7) / 3)}` : (frequency >= 12 && frequency <= 18) && day.endsWith("-01-01") ? day.slice(0, 4) : day);
+async function statcanSeries(o, ref, c, io) {
+  const [d] = c.dims, name = d.dimensionNameEn, titles = new Map(d.member.map((m) => [String(m.memberId), m.memberNameEn])), ids = ref.filter?.[name] ?? [...titles.keys()];
+  const from = fullDay(date(ref, "start")) ?? "", to = fullDay(date(ref, "end"), true) ?? "9999", rows = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const got = await io.json(`${o.base}/rest/getDataFromCubePidCoordAndLatestNPeriods`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(ids.slice(i, i + 50).map((x) => ({ productId: Number(ref.table), coordinate: [x, ...Array(9).fill(0)].join("."), latestN: 20000 }))) });
+    for (const { object: s } of (Array.isArray(got) ? got : []).filter((x) => x.status === "SUCCESS")) {
+      const id = String(s.coordinate).split(".")[0];
+      for (const p of s.vectorDataPoint ?? []) if (p.refPer >= from && p.refPer <= to) rows.push([id, titles.get(id) ?? id, statcanPeriod(p.refPer, p.frequencyCode), p.value ?? "", p.scalarFactorCode ?? ""]);
+    }
+    tooMany(rows.length);
+  }
+  return { columns: [name, `${name}_title`, "period", "value", "scalar_factor"], rows };
+}
 const xmlAttr = (tag, name) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
 const socrataId = (id) => { need(/^[a-z0-9]{4}-[a-z0-9]{4}$/.test(id), `'${id}' is no dataset id (such as 9bhg-hcku)`); return id; };
 const q$ = (v) => `'${String(v).replace(/'/g, "''")}'`;
@@ -226,7 +244,7 @@ const ilName = (s) => { const p = s.path ?? {}; return [p.level3?.name, p.level4
 const ilPath = (id) => { need(/^\d+(,\d+)*$/.test(id), `'${id}' is no subject of the Israel CBS (such as 2,1)`); return id; };
 const bocName = (id) => { need(/^[A-Za-z0-9_.-]+$/.test(id), `'${id}' is no group of the Bank of Canada`); return id; };
 const treasuryId = (id) => { need(/^v\d\/[a-z0-9_/]+$/.test(id), `'${id}' is no table of Fiscal Data (such as v2/accounting/od/debt_to_penny)`); return id; };
-const treasuryTables = async (o, io) => (await io.once(`${o.base}/dtg/metadata/`)).flatMap((d) => (d.apis ?? []).map((a) => ({ id: String(a.endpoint_txt).replace(/^\/services\/api\/fiscal_service\//, ""), label: a.table_name && a.table_name !== d.title ? `${d.title}: ${a.table_name}` : d.title, about: d.short_description ?? "", firstPeriod: String(a.earliest_date ?? "").slice(0, 4), lastPeriod: String(a.latest_date ?? "").slice(0, 4), updated: a.last_updated, fields: a.fields ?? [], rows: a.row_count })));
+const treasuryTables = async (o, io) => (await io.once(`${o.base}/dtg/metadata/`)).flatMap((d) => (d.apis ?? []).filter((a) => a.endpoint_txt).map((a) => ({ id: String(a.endpoint_txt).replace(/^\/services\/api\/fiscal_service\//, ""), label: a.table_name && a.table_name !== d.title ? `${d.title}: ${a.table_name}` : d.title, about: d.short_description ?? "", firstPeriod: String(a.earliest_date ?? "").slice(0, 4), lastPeriod: String(a.latest_date ?? "").slice(0, 4), updated: a.last_updated, fields: a.fields ?? [], rows: a.row_count })));
 const noaaTable = (id) => { const [set, station] = String(id).split("/"); listed(NOAA, set, "dataset"); need(/^[A-Z0-9]{11}$/.test(station ?? ""), `give a dataset and a station, such as global-summary-of-the-month/NLM00006260; search with a latitude and longitude to find stations`); return { set, station }; };
 const nasaPlace = (ref) => { const lat = number(ref, "latitude", -90, 90), lon = number(ref, "longitude", -180, 180); need(lat !== undefined && lon !== undefined, "give the latitude and the longitude of the place"); return [lat, lon]; };
 
@@ -276,6 +294,7 @@ const KINDS = {
       const key = c.dims.map((d, i) => { const w = ref.filter?.[names[i]] ?? [], no = w.filter((x) => !titles[i].has(x)); need(!no.length, `${names[i]} has no code ${no.join(", ")}`); return w.join("+"); }).join(".");
       const part = c.dims.reduce((a, d, i) => a * ((ref.filter?.[names[i]]?.length ?? d.member.length) / d.member.length), 1);
       if (!date(ref, "start")) tooMany(Math.round((c.nbDatapointsCube ?? 0) * part));
+      if (c.dims.length === 1) return { ...(await statcanSeries(o, ref, c, io)), version: c.releaseTime };
       const q = [["startPeriod", date(ref, "start")], ["endPeriod", date(ref, "end")]].filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join("&");
       const xml = await io.text(`${o.base}/sdmx/statcan/rest/data/DF_${ref.table}/${key}${q ? `?${q}` : ""}`, { headers: { Accept: "*/*" } });
       const rows = [];

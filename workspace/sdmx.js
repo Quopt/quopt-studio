@@ -191,7 +191,10 @@ export function tableOf(xml) {
   for (const s of elements(xml, "ConceptScheme")) for (const c of elements(s.body, "Concept")) concepts[`${attr(s.tag, "id")}:${attr(c.tag, "id")}`] ??= { name: nameIn(c.body), codes: codesAt(refTo(c.body, "Codelist")) };
   const part = (x) => { const c = refTo(x.body, "Concept"), k = c && concepts[`${attr(c, "maintainableParentID")}:${attr(c, "id")}`]; return { id: attr(x.tag, "id"), name: k?.name, codes: codesAt(refTo(x.body, "Codelist")) ?? k?.codes ?? [] }; };
   const of = Object.fromEntries(elements(xml, "Dimension").map((x) => [attr(x.tag, "id"), part(x)]));
-  const flow = elements(xml, "Dataflow").find((x) => attr(x.tag, "id")), used = usedCodes(xml, flow && attr(flow.tag, "id"));
+  const flow = elements(xml, "Dataflow").find((x) => attr(x.tag, "id"));
+  // The OECD keeps some dataflows at an address of their own, which gives no figures to a page (2026-12-27).
+  if (flow && attr(flow.tag, "isExternalReference") === "true" && !elements(xml, "DimensionList").length) throw new Error(`the institute lists '${nameIn(flow.body)}' but keeps its figures elsewhere, where Quopt Studio cannot read them; choose another table`);
+  const used = usedCodes(xml, flow && attr(flow.tag, "id"));
   const dims = dimensionsOf(xml).map((id) => {
     const codes = of[id]?.codes ?? [], some = used[id] ? codes.filter((c) => used[id].has(c.id)) : [];
     return { id, ...(of[id]?.name ? { name: of[id].name } : {}), codes: some.length ? some : codes };

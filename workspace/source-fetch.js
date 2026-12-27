@@ -31,9 +31,33 @@ export function request(url) {
   return { url: clean, init: isSdmx(url) ? { headers: { Accept: SDMX_ACCEPT } } : {} };
 }
 
+// Eurostat prepares a larger answer first: it sends a note in XML with the status SUBMITTED or
+// PROCESSING, with HTTP 200, and gives the figures to the same question a few seconds later
+// (seen 2026-12-27: turnover in services by country). That note is no data.
+export const isQueued = (text) => /<(?:\w+:)?status>\s*(SUBMITTED|PROCESSING)\s*</i.test(String(text).slice(0, 2000));
+export const QUEUE_WAITS = [2000, 3000, 5000, 5000, 10000, 10000, 15000, 15000, 20000, 20000]; // ms between two questions; under two minutes in all
+const BUSY_WAITS = [1500, 4000];
+
+// fetch() for a statistical API (SDMX): waits for an answer that is still being prepared, and
+// asks again when the institute answers with a fault of its own (the OECD gives HTTP 500 now and
+// then, and the figures a second later). ask: () => Promise<Response>. Any other answer comes back as it is.
+export async function askSdmx(ask, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), onWait = () => {}, url = "" } = {}) {
+  for (let queued = 0, busy = 0; ;) {
+    const r = await ask();
+    if (r.status >= 500 && busy < BUSY_WAITS.length) { onWait(); await sleep(BUSY_WAITS[busy++]); continue; }
+    if (!r.ok || !/xml/i.test(r.headers.get("Content-Type") ?? "")) return r;
+    const text = await r.text();
+    if (!isQueued(text)) return new Response(text, { status: r.status, headers: r.headers });
+    if (queued >= QUEUE_WAITS.length) throw Object.assign(new Error(explainFetch(null, { url, status: 202 }).message), { kind: "late", status: 202 });
+    onWait();
+    await sleep(QUEUE_WAITS[queued++]);
+  }
+}
+
 // Why a fetch failed, in words a person can act on. kind: offline | blocked | http.
 export function explainFetch(err, { url, online = true, allowed = true, listProblem = "", status = 0 } = {}) {
   let host = ""; try { host = new URL(url).hostname; } catch { /* */ }
+  if (status === 202) return { kind: "late", message: `${host} is still preparing these figures. Try again in a few minutes, or choose fewer codes.` };
   if (status) return { kind: "http", message: `${host} answered HTTP ${status}${status === 403 ? " (refused: often a changed key or a blocked endpoint)" : status === 404 ? " (not found)" : status >= 500 ? " (a problem at the source; try again later)" : ""}.` };
   if (!online) return { kind: "offline", message: "There is no network connection." };
   if (!allowed && listProblem) return { kind: "not_allowed", host, message: `${host} was not contacted. ${listMissingText(listProblem)}` };

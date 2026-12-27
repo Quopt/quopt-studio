@@ -130,7 +130,7 @@ export class DataCache {
 
   // Copy url into the cache: fetched straight from its host (A9b; fetchURL is the
   // address without its fragment). init: fetch options
-  // (the SDMX Accept header).
+  // (the SDMX Accept header). through: what the question goes through (askSdmx of source-fetch.js).
   // keep: Set of URLs that must not be evicted. Resolves to
   // {ok, evicted: [url], reason, fingerprint, bytes}.
   store(url, opts) {
@@ -141,7 +141,7 @@ export class DataCache {
     return this.busy.get(url);
   }
 
-  async #store(url, { fingerprint = "", bytes, keep = new Set(), onProgress = () => {}, fetchURL, init = {}, stated = false } = {}) {
+  async #store(url, { fingerprint = "", bytes, keep = new Set(), onProgress = () => {}, fetchURL, init = {}, stated = false, through = (ask) => ask() } = {}) {
     const need = Number.isInteger(bytes) ? bytes : 0;
     const { usage, quota } = await this.usage();
     const keepAll = new Set([...keep, url]);
@@ -158,8 +158,8 @@ export class DataCache {
       // A network failure is tried once more after a short wait: statistical
       // offices drop a connection now and then (A9b).
       for (let i = 0; ; i++) {
-        try { r = await fetch(fetchURL ?? url.split("#")[0], { cache: "no-store", ...init }); break; }
-        catch (e) { if (i >= 1 || !globalThis.navigator?.onLine) { e.network = true; throw e; } await new Promise((res) => setTimeout(res, 1500)); }
+        try { r = await through(() => fetch(fetchURL ?? url.split("#")[0], { cache: "no-store", ...init })); break; }
+        catch (e) { if (e.status) throw e; if (i >= 1 || !globalThis.navigator?.onLine) { e.network = true; throw e; } await new Promise((res) => setTimeout(res, 1500)); }
       }
       if (!r.ok || !r.body) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status });
       w = await handle.createWritable();

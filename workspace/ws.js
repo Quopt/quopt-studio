@@ -73,7 +73,7 @@ import { addTourStep, editTourStep, deleteTourStep, moveTourStep, TOUR_PAGES, ab
 import { discover, PROVIDERS as DISCOVER_PROVIDERS } from "./discover.js";
 import { isPaged, isOData, fetchPages, ODATA_HINT } from "./json-pages.js";
 import { isCbs, refOf as cbsRefOf, versionUrl as cbsVersionUrl, fetchCsv as cbsFetchCsv, checkSelection as cbsCheckSelection, searchUrl as cbsSearchUrl, dimensionsUrl as cbsDimensionsUrl, codesUrl as cbsCodesUrl, cbsEntry } from "./cbs.js";
-import { request, explainFetch, matchesSource, isSdmx } from "./source-fetch.js";
+import { request, explainFetch, matchesSource, isSdmx, askSdmx } from "./source-fetch.js";
 import { toMarkdown, toHTML, scenarioTable, stepToolName, toReport, toReportMarkdown, toDashboard, filterParts, filterValues, toPublication } from "./notebook-export.js";
 import { isOpenData, OPEN_SOURCES, hasOpenSource, refOf as openRefOf, search as openSearch, table as openTable, withDefaults, openDataEntry, fetchCsv as openFetchCsv, versionOf as openVersionOf, statesVersion } from "./open-data.js";
 import { DATA_SOURCES, dataSource, findDataSource, sourceOfUrl, offText } from "./data-sources.js";
@@ -5572,8 +5572,9 @@ async function fetchSource(url, opts = {}) {
   if (source) needDataSource(source.id);
   await needHost(url);
   let r;
-  try { r = await fetch(q.url, { cache: "no-store", ...q.init, ...opts, headers: { ...(q.init.headers ?? {}), ...(opts.headers ?? {}) } }); }
-  catch (e) { const x = explainFetch(e, { url, online: navigator.onLine }); throw Object.assign(new Error(x.message), { kind: x.kind }); }
+  const ask = () => fetch(q.url, { cache: "no-store", ...q.init, ...opts, headers: { ...(q.init.headers ?? {}), ...(opts.headers ?? {}) } });
+  try { r = await (source?.adapter.startsWith("sdmx:") ? askSdmx(ask, { url, onWait: () => S.sourceAnswered?.() }) : ask()); }
+  catch (e) { if (e.kind === "late") throw e; const x = explainFetch(e, { url, online: navigator.onLine }); throw Object.assign(new Error(x.message), { kind: x.kind }); }
   S.sourceAnswered?.(); // quietLimit: the source still answers
   return r;
 }
@@ -5632,8 +5633,8 @@ async function makeFile(d, onTitles = (titles) => { if (titles) TITLES.set(d.url
   }
   const js = isJsonStat(url) ? jsRefOf(url) : null, wb = isWorldBank(url);
   const got = isPaged(url) ? await fetchPages(url, getSourceJSON, { onPage: (n, rows) => { $("run-state").textContent = `fetching ${d.name}: page ${n}, ${rows.toLocaleString("en")} records`; prepBar(`Fetching ${d.title || d.name} · page ${n}, ${rows.toLocaleString("en")} records`); } }).then((x) => ({ csv: x.json, rows: x.rows, version: null, name: `${d.name}.json`, type: "application/json" }))
-    : js ? await getSourceJSON(url.split("#")[0]).then((x) => { const r = jsToCsv(x); return { ...r, version: r.version ? `jsonstat:${js.office}:${js.table}:${r.version}` : null }; })
-      : wb ? await wbFetchCsv(url, getSourceJSON) : isOwid(url) ? await owidFetchCsv(url, getSourceText, getSourceJSON).then((x) => ({ ...x, name: `${owidRefOf(url).chart}.csv` })) : await cbsFetchCsv(url, cbsJSON);
+    : js ? await openIo.json(url.split("#")[0]).then((x) => { const r = jsToCsv(x); return { ...r, version: r.version ? `jsonstat:${js.office}:${js.table}:${r.version}` : null }; })
+      : wb ? await wbFetchCsv(url, openIo.json) : isOwid(url) ? await owidFetchCsv(url, openIo.text, openIo.json).then((x) => ({ ...x, name: `${owidRefOf(url).chart}.csv` })) : await cbsFetchCsv(url, cbsJSON);
   onTitles(got.titles);
   return { file: new File([got.csv], got.name ?? `${wb ? wbRefOf(url).indicator : (js ?? cbsRefOf(url)).table}.csv`, { type: got.type ?? "text/csv" }), rows: got.rows, version: got.version };
 }
@@ -5855,7 +5856,7 @@ async function prepareRun(wf, { quiet = false, own = null } = {}) {
       const poke = () => { clearTimeout(idle); idle = setTimeout(() => ac.abort(), SOURCE_IDLE_S * 1000); };
       poke();
       S.runStop?.signal.addEventListener("abort", () => ac.abort(), { once: true });
-      const got = await S.cache.store(d.url, { fingerprint: e.fingerprint, bytes: isSdmx(d.url) ? undefined : e.bytes, keep, fetchURL: q.url, init: { ...q.init, signal: ac.signal }, onProgress: poke, stated: /^sdmx:/.test(e.fingerprint ?? "") })
+      const got = await S.cache.store(d.url, { fingerprint: e.fingerprint, bytes: isSdmx(d.url) ? undefined : e.bytes, keep, fetchURL: q.url, init: { ...q.init, signal: ac.signal }, onProgress: poke, ...(isSdmx(d.url) ? { through: (ask) => askSdmx(ask, { url: d.url, onWait: poke }) } : {}), stated: /^sdmx:/.test(e.fingerprint ?? "") })
         .finally(() => clearTimeout(idle));
       if (!got.ok && ac.signal.aborted) throw Object.assign(new Error(`data '${d.name}': ${hostOf(d.url)} sent no answer for ${SOURCE_IDLE_S} seconds. The service is probably busy or down; try again later.`), { blocked: d.name });
       if (!got.ok && got.network) {
@@ -8098,8 +8099,8 @@ async function sdmxText(url, what, { none = false } = {}) {
   catch (e) { if (e.kind === "blocked" && i < again.length) { await new Promise((res) => setTimeout(res, again[i])); continue; } if (e.kind === "blocked") throw Object.assign(new Error(`${what}: no answer. The institute has nothing under this dataflow or key, or it did not answer this time.`), { kind: "blocked" }); throw e; }
   if (!r.ok) {
     const why = none || r.status === 413 ? await r.text().catch(() => "") : "";
-    // OECD, ILO and ABS: 404 NoRecordsFound or NoResultsFound; Eurostat: 400 with this fault.
-    if (none && ((r.status === 404 && /^No(Records|Results)Found/i.test(why.trim())) || /INVALID_QUERY_DIMENSION_VALUE/.test(why))) return null;
+    // OECD, ILO and ABS: 404 NoRecordsFound or NoResultsFound; the ECB and UNICEF: 404 with these words; Eurostat: 400 with this fault.
+    if (none && ((r.status === 404 && /^No(Records|Results)Found|No Series was returned|No data for data query/i.test(why.trim())) || /INVALID_QUERY_DIMENSION_VALUE/.test(why))) return null;
     if (r.status === 413 || /ASYNCHRONOUS_RESPONSE/.test(why)) throw new Error(`${what}: too much to give at once. Choose codes for more dimensions.`);
     if (r.status === 429) throw new Error(`${what}: the institute allows no more requests for now (HTTP 429). Try again later.`);
     throw new Error(`${what}: ${explainFetch(null, { url, status: r.status }).message}`);
