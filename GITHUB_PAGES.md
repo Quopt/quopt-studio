@@ -64,7 +64,7 @@ The assistant works on the site itself, not in `<q-studio>`. The first time, the
 ## Limits
 
 - GitHub allows a site of 1 GB and about 100 GB of traffic a month ([limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)).
-- GitHub Pages is not meant for running an online business or a commercial online service. Use a server of your own for that, see [quopt-studio-deploy](https://github.com/Quopt/quopt-studio-deploy).
+- GitHub Pages is not meant for running an online business or a commercial online service.
 - GitHub Pages cannot send security headers. The app has its own Content-Security-Policy and refuses to run inside another page, but a server of your own protects it better.
 - Hugging Face limits how much one address may ask, and can be out of reach. The rest of the app then still works.
 

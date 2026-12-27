@@ -9,7 +9,7 @@ The browser app of Quopt Studio: an AI-first workspace for statistics and simula
 - `tools/fetch_vendor.py`: downloads what the app loads from others (Pyodide, WebLLM, the model code and the language model weights) into `vendor/` next to this folder, checked against their published SHA-256.
 - `THIRD_PARTY_NOTICES.md` and `licenses/`: the parts made by others and their licences.
 
-To run it on a server, or on your own computer in a container, see [quopt-studio-deploy](https://github.com/Quopt/quopt-studio-deploy). The example models are in [quopt-studio-examples](https://github.com/Quopt/quopt-studio-examples).
+The example models are in [quopt-studio-examples](https://github.com/Quopt/quopt-studio-examples).
 
 ## Show a model on your own website
 
