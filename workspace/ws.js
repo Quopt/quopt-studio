@@ -48,7 +48,7 @@ import { latestDefs, findDef, addStep, removeStep, moveStep, defaultParams, uniq
 import { explainPipeline, contributionStep, predictionStep, spreadStep, SPREAD_MODULES, scenarioSpread, toolTable, importanceText } from "./explain-tools.js";
 import { stepProblems, paramFields, readParams, valueProblem } from "./step-check.js";
 import { notAsked, notNew, asksWhether, sameSetting, strangeColumns } from "./change-check.js";
-import { newStep, lateStep, kindsLike, newStepHints, howMany, lost, fitted, sourceFor } from "./new-step.js";
+import { newStep, lateStep, kindsLike, strangeKind, newStepHints, howMany, lost, fitted, sourceFor } from "./new-step.js";
 import { layout, GOALS, goalOf, chartSlots, chartGroups, chartStart, human, nameOf, needed, isEmpty, INPUT_NAMES } from "./step-options.js";
 import { traceHTML, traceFacts, startAt } from "./code-steps.js";
 import { formHTML, readForm, valueText, firstLine, keepUntouched } from "./step-form.js";
@@ -4655,6 +4655,13 @@ async function fitAdd(params) {
   }
   const columns = reads ? from.columns : null;
   let set = Object.fromEntries(Object.entries(params.params ?? {}).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => [k, withNumbers(props[k], v)]));
+  // The request names a kind of step that this one is not ("Poisson" for a linear regression): never another one in its place without a word.
+  const odd = strangeKind({ q, def, params: set, columns, steps: wf.steps, defs: S.latest });
+  if (odd.words.length) {
+    const near = odd.of.length ? odd.of : kindsLike(q, S.latest, 3).filter((d) => d !== def), words = odd.words.map((w) => `“${w}”`).join(", ");
+    if (S.agentTries++ < 1) throw Object.assign(new Error(`nothing was added: the request asks for ${words}, and module ${def.id} (${def.title}) does not do that. ${near.length ? `Modules that may: ${near.map((d) => `${d.id} (${d.title})`).join(", ")}. Settings of ${near[0].id}: ${settingsText(near[0])}. ` : ""}Call add_step with a module that does exactly this; when there is none, say so and add no other one in its place.`), { cause: "empty_change" });
+    throw Object.assign(new Error(`nothing was added: no module for ${words}`), { cause: "empty_change", asked: { question: say("add_no_kind", { words, near: [...new Set([...near.slice(0, 2), def])].map((d) => `“${d.title}”`).join(", ") }), options: [] } });
+  }
   const strangers = unknownSettings(def, set);
   if (strangers.length) throw back(`${def.id} has no setting ${strangers.join(", ")}. Its settings: ${settingsText(def)}. Call add_step again with these names; do not ask the person when the request gives the values.`, strangers);
   const fit = fitted({ q, def, params: set, columns, defs: S.latest });

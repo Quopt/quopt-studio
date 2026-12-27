@@ -5,7 +5,7 @@
 // (workspace/new-step.js; owner, 2026-12-27). node app/workspace/tests/new-step.test.mjs
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { newStep, sourceFor, kindsLike, lost, fitted, howMany, newStepHints, partsOf } from "../new-step.js";
+import { newStep, sourceFor, kindsLike, strangeKind, lost, fitted, howMany, newStepHints, partsOf } from "../new-step.js";
 import { latestDefs } from "../../editor/model.js";
 import { permissionFacts } from "../permission.js";
 
@@ -99,4 +99,10 @@ assert.deepEqual(missed("Insert a linear regression after clean that explains bo
 assert.deepEqual(missed("Voeg na clean een stap toe die lege waarden van year opvult volgens de methode sterrenwichelarij", "data.missing", { columns: ["year"], action: "previous" }), ["sterrenwichelarij"]);
 assert.deepEqual(missed("Koppel aan clean een correlatiestap voor year en body_mass_g, methode spearman", "stats.correlation", { columns: ["year", "body_mass_g"], method: "spearman" }), []);
 assert.deepEqual(lost({ q: "De 202 rijen van clean verdienen een plaatje: voeg er een boxplot van year aan toe", def: def("viz.distribution"), params: { column: "year", type: "box" }, columns, steps, defs }).missing, [{ word: "202", loose: true }]);
+// Another kind of step never comes in silence in place of the one that was asked.
+const odd = (q, id) => strangeKind({ q, def: def(id), columns, steps, defs });
+assert.deepEqual(odd("Extend src with a Poisson regression that explains year from body_mass_g", "stats.linear_regression").words, ["poisson"]);
+assert.ok(odd("Breid src uit met een Poisson-regressie die year verklaart uit body_mass_g", "stats.linear_regression").of.some((d) => d.id === "stats.count_regression"));
+for (const [q, id] of [["Attach a sentiment analysis of sex to clean", "data.text"], ["Voeg een netwerkanalyse toe op src", "stats.correlation"], ["Add a sankey diagram of year", "viz.chart"], ["Voeg na src een kaart toe van year", "viz.chart"]]) assert.ok(odd(q, id).words.length, q);
+for (const [q, id] of [["Extend src with a Poisson regression that explains year from body_mass_g", "stats.count_regression"], ["Add a nice bar chart of year to clean", "viz.chart"], ["Voeg een extra stap toe die sorteert op year", "data.sort"], ["Please add a step after clean that keeps the first 5 rows", "data.head"], ["Voeg een clusterstap toe op src met de methode kmeans", "ml.cluster"]]) assert.deepEqual(odd(q, id).words, [], q);
 console.log("new-step: ok");

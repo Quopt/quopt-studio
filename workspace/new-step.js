@@ -172,6 +172,39 @@ const chosen = (def, key) => (MAIN[def.id] ?? []).includes(key) || CHOICES.test(
 const byOther = (def, key, v, text) => { const parts = String(v).split("_").filter((x) => x.length > 2), said = parts.filter((x) => wordsIn(text).some((w) => alike(x, w))); return parts.length > 1 && said.length > 0 && said.length < parts.length && said.every((x) => Object.keys(props(def)).some((k) => k !== key && alike(k, x))); };
 const saidChoices = (def, key, opts, text) => opts.filter((v) => !byOther(def, key, v, text) && (typeof v === "string" && v.length > 1 && choiceSaid(def, key, v.replace(/_/g, " "), text, wordsIn(text)) || (typeof v === "string" && v.length > 1 && choiceSaid(def, key, v, text, wordsIn(text)))));
 
+// The words that name the kind of step in a request and that say nothing of the step proposed: "Poisson" for a linear
+// regression, "conjoint" for any step (owner, 2026-12-27: another kind never comes in silence in place of the one that
+// was asked). Known are the words of its name, aliases, settings, choices and packs; those of its description only
+// when no other step has the word in its name. Returns { words, of: the step types that do have them }.
+const nameWords = (d) => telling([d.id.replace(/[._]/g, " "), d.title, ...(d.aliases ?? [])].join(" "));
+const choiceWords = (d) => telling(Object.entries(props(d)).flatMap(([k, p]) => [k, nameOf(d, k) ?? "", ...(main(p).enum ?? [])]).join(" ").replace(/_/g, " "));
+const kindRe = (d, defs) => kinds(defs).find((x) => x.d === d)?.re;
+export function phrasesOf(text, defs) {
+  const out = [], word = "[\\p{L}\\p{N}][\\p{L}\\p{N}'’-]*", re = rx(`(?<![\\p{L}\\p{N}_])(?:(?:{one_of}|{new_adj})\\s+|(?:{add_verb}|{add_any}|{make_new})\\s+(?!{article}\\s|{from_word}\\s|{after_word}\\s|{kind_end}\\s))((?:(?!{kind_end}(?![\\p{L}\\p{N}_]))${word})(?:\\s+(?!{kind_end}(?![\\p{L}\\p{N}_]))${word}){0,4})`, "giu");
+  const later = []; // "with a window of 10" is a setting; "extend src with a regression" names the kind
+  for (const m of text.matchAll(re)) { const before = text.slice(0, m.index); if (/,{2}\s*$/.test(before)) continue; (rx("(?:{with_word}|{value_link}|{column_word})\\s+$", "iu").test(before) ? later : out).push(m[1]); }
+  return [...out, ...later.filter((x) => rx("(?:{step_word}|{kind_tail})$", "iu").test(x) || kinds(defs).some(({ re: k }) => x.search(k) >= 0))];
+}
+export function strangeKind({ q, def, params = {}, columns = [], steps = [], defs }) {
+  let t = fold(partFor(q, def, defs)).replace(quoted, (m) => " ".repeat(m.length));
+  for (const m of mentions(t, steps, columns ?? [])) t = wipe(t, m.at, m.end);
+  for (const s of steps) if (s.id.length > 2 && !PLAIN(s.id)) t = t.replace(new RegExp(whole(s.id), "gu"), (m) => ",".repeat(m.length));
+  for (const c of [...(columns ?? [])].sort((a, b) => b.length - a.length)) if (c.length > 1) t = t.replace(new RegExp(whole(c), "gu"), (m) => ",".repeat(m.length));
+  const own = [...nameWords(def), ...choiceWords(def)], given = values(params).s.map(fold), re = kindRe(def, defs), step = rx("^(?:s|en)?-?(?:{step_word}|{kind_tail}|{any_kind})$", "iu");
+  const bits = (w) => { const m = rx("^(\\p{L}{4,}?)(?:s|en)?-?(?:{step_word}|{kind_tail})$", "iu").exec(w); return m ? [w, m[1]] : [w]; };
+  const knows = (d, w) => bits(w).some((b) => nameWords(d).some((x) => alike(x, b) || (b.length > 4 && x.includes(b))) || choiceWords(d).some((x) => alike(x, b)));
+  for (const phrase of phrasesOf(t, defs)) {
+    const rest = re ? phrase.replace(re, (m) => " ".repeat(m.length)) : phrase, words = rest.split(/[\s-]+/).filter((w) => /^\p{L}{4,}$/u.test(w) && !step.test(w) && !rx("^(?:{small_word_any}|{calc_small}|{new_adj}|{article}|{any_number})$", "iu").test(w));
+    if (!words.length && rest === phrase) continue; // "a step", "a chart": look further
+    const strange = words.filter((w) => !bits(w).some((b) => own.some((x) => alike(x, b) || (b.length > 4 && (x.includes(b) || (x.length > 3 && b.startsWith(x)) || (x.length > 4 && b.includes(x)))))) && !given.some((v) => v.includes(w)) && !Object.keys(props(def)).some((k) => isKey(def, k, w) || (main(props(def)[k]).enum ?? []).some((v) => saidChoices(def, k, [v], w).length)));
+    if (!strange.length) return { words: [], of: [] };
+    const named = defs.filter((d) => d !== def && phrase.search(kindRe(d, defs)) >= 0), of = named.length ? named : defs.filter((d) => d !== def && strange.some((w) => knows(d, w) || (kindRe(d, defs) && w.search(kindRe(d, defs)) === 0)));
+    const left = of.length ? strange : strange.filter((w) => !telling(def.description ?? "").some((x) => alike(x, w)));
+    return { words: left, of: left.length ? of.slice(0, 3) : [] };
+  }
+  return { words: [], of: [] };
+}
+
 // What the request says for this new step and its settings do not hold: { missing: [{ word, key? }], unused: [word] }.
 // unused: this kind of step has no setting that could take it, such as a number that is none.
 // columns: names of the columns it reads (null: not known); steps: those of the pipeline; tried: columns of an
