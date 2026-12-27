@@ -181,4 +181,16 @@ assert.match(errorOf({ message: "INVALID_ARGUMENT: Input token ids are too long.
   await self.fetch("https://x.test/vendor/models/a/b-gpu.litertlm", init); await self.fetch(new URL("https://huggingface.co/a/b.litertlm?download=1")); await self.fetch("https://x.test/vendor/a.wasm", init);
   assert.deepEqual(asked.map(([, i]) => i?.cache), ["no-store", "no-store", undefined]);
   assert.deepEqual(asked[0][1], { ...init, cache: "no-store" }); assert.equal(asked[2][1], init); }
+// While a model loads, an empty submit after every 256 MB of uploads, by writeTexture and writeBuffer
+// together (Firefox keeps a copy of each upload until a submit); none once it is loaded.
+{ const { readFileSync } = await import("node:fs"), MB = 2 ** 20; let on = null, submits = [], q = null;
+  class GPUAdapter { async requestDevice() { return { queue: { submit: (x) => { submits.push(x); }, writeBuffer() {}, writeTexture() {} }, createComputePipeline() {}, createComputePipelineAsync() {}, lost: new Promise(() => {}) }; } }
+  const upload = () => { q.writeTexture({}, null, { bytesPerRow: MB }, { width: 1, height: 200 }); q.writeBuffer({}, 0, { byteLength: 100 * MB, BYTES_PER_ELEMENT: 4 }, 0, 10 * MB); q.writeBuffer({}, 0, { byteLength: 20 * MB }); };
+  const lib = async () => ({ loadLiteRtLm: async () => {}, createCacheApiModelCache: () => ({}), Engine: { create: async () => { q = (await new GPUAdapter().requestDevice()).queue; upload(); assert.equal(submits.length, 1, "260 MB: one submit"); upload(); return {}; } } });
+  let loaded; const done = new Promise((r) => { loaded = r; });
+  const self = { GPUAdapter, postMessage: (m) => { if (m.kind === "qs-litert") loaded(m); }, addEventListener: (_, fn) => { on = fn; }, close() {}, navigator: {} };
+  new Function("self", "fakeLib", readFileSync(new URL("../litert-worker.js", import.meta.url), "utf8").replace(/await import\(/g, "await fakeLib("))(self, lib);
+  on({ data: { kind: "qs-litert", id: 1, op: "load", lib: "", model: "m", maxNumTokens: 3072 } });
+  const m = await done; assert.equal(m.error, undefined); assert.ok(submits.length >= 1 && submits.every((x) => x.length === 0));
+  const n = submits.length; upload(); upload(); upload(); assert.equal(submits.length, n, "no submit of its own after the load"); }
 console.log("litert: ok");

@@ -26,6 +26,24 @@ function beat() {
   lastBeat = now;
   self.postMessage({ kind: "qs-beat", net });
 }
+// The library uploads all weights before its first submit(), and Firefox keeps a copy of every upload
+// until one: Gemma 4 12B then filled the memory of a computer with 32 GB (2026-12-27). So while a model
+// loads, an empty submit() follows every 256 MB of uploads. Answers are left alone.
+const FLUSH_BYTES = 256 * 2 ** 20;
+let loading = false;
+function flushUploads(queue) {
+  let since = 0;
+  const count = (name, bytesOf) => {
+    const run = queue[name].bind(queue);
+    queue[name] = (...a) => {
+      const r = run(...a);
+      if (loading && (since += bytesOf(...a)) >= FLUSH_BYTES) { since = 0; queue.submit([]); }
+      return r;
+    };
+  };
+  count("writeBuffer", (b, at, data, from = 0, size) => (size ?? data.byteLength / (data.BYTES_PER_ELEMENT ?? 1) - from) * (data.BYTES_PER_ELEMENT ?? 1));
+  count("writeTexture", (to, data, layout, size) => (layout.bytesPerRow ?? 0) * (layout.rowsPerImage ?? size.height ?? size[1] ?? 1) * (size.depthOrArrayLayers ?? size[2] ?? 1));
+}
 const adapterProto = self.GPUAdapter?.prototype;
 if (adapterProto?.requestDevice) {
   const requestDevice = adapterProto.requestDevice;
@@ -35,6 +53,7 @@ if (adapterProto?.requestDevice) {
     const watch = (o, name) => { const run = o[name].bind(o); o[name] = (...a) => { beat(); return run(...a); }; };
     for (const name of ["submit", "writeBuffer"]) watch(device.queue, name);
     for (const name of ["createComputePipeline", "createComputePipelineAsync"]) watch(device, name);
+    flushUploads(device.queue);
     device.lost.then((info) => self.postMessage({ kind: "qs-gpu-lost", reason: String(info?.reason ?? "unknown"), message: String(info?.message ?? "") }));
     return device;
   };
@@ -75,6 +94,7 @@ async function load({ lib, model, maxNumTokens }) {
   const keep = self.navigator.storageBuckets ? {} : { modelCache: (await import(`${lib}dist/model_cache/index.js`)).createCacheApiModelCache() };
   const say = (progress, text) => self.postMessage({ kind: "qs-litert-progress", progress, text });
   say(0, "Loading GPU shaders and weights");
+  loading = true;
   try { engine = await L.Engine.create({
     model, maxNumTokens,
     // The library keeps the model in the browser's storage while it goes onto the GPU, and reads it
@@ -89,7 +109,7 @@ async function load({ lib, model, maxNumTokens }) {
       say(all ? got / all : 0, `Loading GPU shaders and weights${net ? ", downloading" : ""}: ${(got / 1e9).toFixed(1)}${all ? ` of ${(all / 1e9).toFixed(1)}` : ""} GB`);
       if (net && all) follow(got / all, say);
     },
-  }); } finally { arrived(); }
+  }); } finally { arrived(); loading = false; }
   net = 0;
   return true;
 }
