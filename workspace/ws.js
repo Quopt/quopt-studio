@@ -3911,7 +3911,7 @@ function readsRather(q) {
   const hint = isSimulation() || !canLookUp() ? null : hintsForData(q);
   if (!hint) return false;
   if (hint.tools[0] === "compare_row") return true; // what two rows differ in, or why one is unlike the others
-  if (rx("{ask_sql}").test(q)) return true; // a calculation that takes a statement: above the average, a percentage, a difference
+  if (hint.tools[0] === "query_sql") return true; // a calculation that takes a statement: above the average, a percentage, a difference
   if (rowForm(q)?.text || rx("{is_missing}").test(q) || rx("{from_where}").test(q) || rx("{which_step}").test(q) || rx("{which_table}").test(q) || rx("{log_level}").test(q)) return true;
   // a word such as step or source that is a column of the data too is about the data
   const said = [...q.matchAll(new RegExp(rx("{about_pipeline}").source, "gi"))].map((m) => lc(m[0]).slice(0, 4)).filter((w) => !rx("^{table_words}", "i").test(w)), cols = dataTables().flatMap((t) => [...t.columns, ...Object.values(t.names ?? {})]).flatMap((n) => bareWords(n));
@@ -3984,7 +3984,8 @@ const AGENT_HANDLERS = {
     const model = { ...S.model, data, pipeline: { schema_version: "1.0", id: "sql", title: "SQL", steps } }, run = runnable(model.pipeline, model, S.baseDir);
     delete run.__defs;
     const reply = await runBeside(run, "SQL that only reads"), out = reply.tables?.["sql.data"];
-    if (reply.errors || !out) throw new Error(`the statement did not run: ${String(reply.errors?.[0] ?? "no result").replace(/^.*?query: /s, "").slice(0, 300)}. Tables: ${whole.map((t, i) => `${used[i].alias} (${t.columns.slice(0, 25).join(", ")})`).join("; ")}`);
+    const lacks = /column "([^"]+)" not found/i.exec(String(reply.errors?.[0] ?? ""))?.[1], has = lacks ? tables.filter((t) => findColumn(t, lacks) && !whole.some((x) => x.id === t.id)).sort((x, y) => (y.rows?.length ?? 0) - (x.rows?.length ?? 0)).slice(0, 3).map((t) => t.id.replace(/\.data$/, "")) : [];
+    if (reply.errors || !out) throw new Error(`the statement did not run: ${String(reply.errors?.[0] ?? "no result").replace(/^.*?query: /s, "").slice(0, 300)}.${has.length ? ` ${lacks} is a column of ${has.join(", ")}.` : ""} Tables: ${whole.map((t, i) => `${used[i].alias} (${t.columns.slice(0, 25).join(", ")})`).join("; ")}`);
     const columns = colNames(out.schema), n = out.num_rows ?? out.rows.length;
     return { text: `${n} row${n === 1 ? "" : "s"} from ${used.map((u, i) => `${u.table.id} (${whole[i].rows.length} rows)`).join(" and ")}. The statement only read; the model did not change.`, notes: n > 10 ? [`The first 10 of ${n} rows are shown; use ORDER BY and LIMIT, or a calculation.`] : [], tables: n ? { "sql.data": { columns, rows: readable(out.rows.slice(0, 40)), num_rows: n } } : {} };
   },

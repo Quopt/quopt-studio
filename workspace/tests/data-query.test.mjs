@@ -13,7 +13,7 @@
 //
 // Run: node app/workspace/tests/data-query.test.mjs
 import assert from "node:assert/strict";
-import { findTable, findColumn, readFilter, valueMeant, joinTables, queryTable, describeTable, listTables, dataHints, columnsUsed, namedFigures, readSql, sqlTables } from "../data-query.js";
+import { findTable, findColumn, readFilter, valueMeant, joinTables, queryTable, describeTable, listTables, dataHints, countsGroups, columnsUsed, namedFigures, readSql, sqlTables } from "../data-query.js";
 
 const towns = { id: "breed.data", title: "Towns", columns: ["code", "gemeente", "provincie", "inkomen", "woz"], names: { woz: "Value of a home (1 000 euro)" },
   rows: [["G1", "Laren (NH.)", "Noord", 215.3, 886], ["G2", "Blaricum", "Noord", 154.1, 840], ["G3", "Urk", "Flevo", 60, 300], ["G4", "Pekela", "Oost", 44, null], ["G5", "Bergen (NH.)", "Noord", 80, 500], ["G6", "Bergen (L.)", "Zuid", 60, 250]] };
@@ -113,3 +113,11 @@ assert.equal(pick("Which step took the longest?"), "query_data");
 assert.equal(pick("Hello, who are you?"), null);
 assert.equal(pick("Waarom lijkt Laren (NH) het minst op andere gemeentes?"), "compare_row");
 console.log("data query tests passed");
+
+// groups that are counted by their rows, and a statement for what a form cannot say
+{
+  const rows = Array.from({ length: 24 }, (_, i) => [`Town ${i}`, ["Noord", "Zuid", "Oost"][i % 3], 200 + i]), T = { "all.data": { columns: ["gemeente", "provincie", "woz"], rows }, "total.data": { columns: ["gemeenten"], rows: [[24]] } };
+  assert.ok(countsGroups("Hoeveel provincies hebben meer dan 5 gemeenten?", T)); assert.ok(!countsGroups("Hoeveel gemeenten hebben meer dan 100.000 inwoners?", T));
+  for (const q of ["Hoeveel gemeenten hebben een hogere woz dan het gemiddelde?", "Welke gemeente heeft per provincie de hoogste woz?", "Hoeveel provincies hebben meer dan 5 gemeenten?", "What is the difference between the highest and the lowest woz?"]) { const h = dataHints(q, { tables: T }); assert.equal(h.tools[0], "query_sql", q); assert.match(h.text, /Tables: all \(gemeente, provincie, woz\)/); }
+  for (const q of ["Welke gemeente heeft de hoogste woz?", "Wat is de gemiddelde woz per provincie?", "Welke provincie heeft gemiddeld de hoogste woz?"]) assert.notEqual(dataHints(q, { tables: T })?.tools[0], "query_sql", q);
+}
