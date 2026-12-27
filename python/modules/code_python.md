@@ -23,7 +23,7 @@ A good step is a pure function: the same tables in give the same table out, and 
 
 A workflow made of form steps can only call steps that exist. Code can do anything the language allows, so it runs only after you have read it and pressed **Approve code** (ADR-0013). The approval is kept on this computer as a fingerprint (SHA-256) of the exact code; a changed character asks again. A model file that you receive cannot approve its own code, and the assistant cannot approve it for you.
 
-The code runs in the compute Worker with a fence around it: `import` is limited to calculation packages (math, statistics, random, re, json, datetime, collections, itertools, functools, NumPy, SciPy, statsmodels, scikit-learn and a few more), and `open`, `eval`, `exec` and similar built-ins are gone. The page's security policy limits the network to the hosts the app trusts. The fence makes mistakes and casual misuse hard; it is not a guarantee against deliberately hostile code, which is why the approval comes first. A separate sandbox Worker without any network is planned (ADR-0013).
+The code runs in the compute Worker with a fence around it: `import` is limited to calculation packages (math, statistics, random, re, json, datetime, collections, itertools, functools, NumPy, SciPy, statsmodels, scikit-learn and a few more), and `open`, `eval`, `exec` and similar built-ins are gone. This stops mistakes, not code that is meant to do harm: such code may still reach files that the browser keeps for this site, or the network. Your own reading is the protection, so approve only code that you understand.
 
 ### Testing your own step
 
@@ -58,4 +58,4 @@ Input: region North, South, North with income 100, 300, 100. The code above give
 
 - Wilson, G., et al. (2017). Good enough practices in scientific computing. *PLOS Computational Biology*, 13(6), e1005510.
 - Harris, C. R., et al. (2020). Array programming with NumPy. *Nature*, 585, 357–362.
-- Quopt Studio. ADR-0013: Generated module code runs in a sandbox Worker, after approval.
+- Quopt Studio. ADR-0013: code steps run only after approval.
