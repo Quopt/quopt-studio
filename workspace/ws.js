@@ -32,7 +32,7 @@ import { stepHints, textHints, nameHints, settingsText, settingsNow, settingsSch
 import { removal, wrongDeletion } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint, fittingTables, tableNamed, namedRows, rowsNamed, bareWords } from "./result-lookup.js";
-import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, namedFigures } from "./data-query.js";
+import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, namedFigures, readSql, sqlTables } from "./data-query.js";
 import { compareRows, compareText, mostUnlike, unlikeText, measures, onePeriod } from "./compare-row.js";
 import { questionKind } from "./question-kind.js";
 import { twoQuestions } from "./one-question.js";
@@ -3950,6 +3950,22 @@ const AGENT_HANDLERS = {
     const used = columnsUsed(t, form), whole = await everyRow(t, used?.length ? [...new Set([...used, ...(form.calculate?.length ? [] : [labelColumn({ ...t, rows: t.rows ?? [] })].filter(Boolean))])] : null, model);
     const out = queryTable(whole, form, { other: other ? await everyRow(other, null, model) : null, show: shownNumber });
     return { text: `${which ? `Scenario ${which}: ` : ""}${out.text}`, notes: [...(note ? [note] : []), ...out.notes], tables: out.rows.length ? { [t.id]: { columns: out.columns, rows: readable(out.rows), num_rows: out.rows.length } } : {} };
+  },
+  query_sql: async ({ sql = "" } = {}) => {
+    const tables = allTables(), read = readSql(sql);
+    if (read.kind === "tables") return AGENT_HANDLERS.find_data({});
+    if (read.kind === "describe") return AGENT_HANDLERS.find_data({ table: read.table });
+    const { sql: query, used } = sqlTables(read, tables), whole = [];
+    for (const u of used) whole.push(await everyRow(u.table));
+    // Beside the model: copies of the tables as data, and one step that runs the statement on them.
+    const data = {}, steps = whole.map((t, i) => { const types = columnTypes(t); data[`t${i}`] = { title: t.id, embedded: { columns: t.columns.map((c, j) => ({ name: c, type: types[c] === "number" || (!types[c] && t.rows.some((r) => typeof r[j] === "number")) ? "number" : "string" })), rows: t.rows } }; return { id: `t${i}`, module: "io.embedded_source", version: defVersion("io.embedded_source"), params: { data: `t${i}` } }; });
+    steps.push({ id: "sql", module: "data.sql", version: defVersion("data.sql"), inputs: Object.fromEntries(whole.map((_, i) => [i ? `data${i + 1}` : "data", `t${i}.data`])), params: { query, aliases: used.map((u) => u.alias) } });
+    const model = { ...S.model, data, pipeline: { schema_version: "1.0", id: "sql", title: "SQL", steps } }, run = runnable(model.pipeline, model, S.baseDir);
+    delete run.__defs;
+    const reply = await runBeside(run, "SQL that only reads"), out = reply.tables?.["sql.data"];
+    if (reply.errors || !out) throw new Error(`the statement did not run: ${String(reply.errors?.[0] ?? "no result").replace(/^.*?query: /s, "").slice(0, 300)}. Tables: ${whole.map((t, i) => `${used[i].alias} (${t.columns.slice(0, 25).join(", ")})`).join("; ")}`);
+    const columns = colNames(out.schema), n = out.num_rows ?? out.rows.length;
+    return { text: `${n} row${n === 1 ? "" : "s"} from ${used.map((u, i) => `${u.table.id} (${whole[i].rows.length} rows)`).join(" and ")}. The statement only read; the model did not change.`, notes: n > 10 ? [`The first 10 of ${n} rows are shown; use ORDER BY and LIMIT, or a calculation.`] : [], tables: n ? { "sql.data": { columns, rows: readable(out.rows.slice(0, 40)), num_rows: n } } : {} };
   },
   compare_row: async ({ table = null, row = null, with: other = null } = {}) => {
     const tables = dataTables(), q = S.agentQuestion ?? "", order = tablesFor(q), nameOf = (x) => (typeof x === "object" && x ? Object.values(x)[0] : x) || null;
