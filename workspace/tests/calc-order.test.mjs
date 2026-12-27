@@ -98,6 +98,8 @@ test("words of the question that the order leaves out", () => {
     assert.ok(isUnit("kilograms") && isUnit("gram") && !isUnit("grade"));
     assert.deepEqual(leftOver(l, of("body_mass_g"), "On which island do these birds live?"), ["island"]);
     assert.deepEqual(leftOver(l, { source: "birds", columns: [], stats: ["count"], group: null, where: [{ column: "body_mass_g", is: ">", value: 3750 }], by: "count" }, "How many birds are above 3750 grams?"), []);
+    assert.deepEqual(leftOver(l, { source: "birds", columns: [], stats: ["count"], group: null, where: [{ column: "body_mass_g", is: ">", value: 3750 }], by: "count" }, "Hoeveel birds wegen meer dan 3750 gram?"), []);
+    assert.deepEqual(leftOver(l, of("wing"), "What does the average wing weigh?"), ["weigh"], "a length does not say what it weighs");
   }
   assert.deepEqual(leftOver(list, calc, "What is the average price after 2,015?"), ["2015"], "a number has no place yet; the word beside it needs none");
   assert.deepEqual(leftOver(list, { ...calc, where: [{ column: "build_year", is: ">", value: 2015 }] }, "What is the average price in 2015?"), []);

@@ -403,7 +403,8 @@ function describes(t, where) {
 }
 // "In grams" for a column in g is its unit and limits nothing. In kilograms is something else: that word stays.
 const UNITS = { g: /^gram(s|men)?$/, kg: /^kilo(s|gram(s|men)?)?$/, mm: /^milli?met(er|re)s?$/, cm: /^centimet(er|re)s?$/, m: /^met(er|re)s?$/, km: /^kilomet(er|re)s?$/, l: /^lit(er|re)s?$/, ml: /^millilit(er|re)s?$/ };
-const unitOf = (cols) => { const own = cols.flatMap((c) => [parts(c.name).at(-1), ...parts(/[[(]([^\])]*)[\])]\s*$/.exec(c.label ?? "")?.[1])]); return (w) => Object.entries(UNITS).some(([u, re]) => own.includes(u) && re.test(w)); };
+const unitOf = (cols) => { const own = cols.flatMap((c) => [parts(c.name).at(-1), ...parts(/[[(]([^\])]*)[\])]\s*$/.exec(c.label ?? "")?.[1])]); return (w) => Object.entries(UNITS).some(([u, re]) => own.includes(u) && re.test(w)) || (["g", "kg"].some((u) => own.includes(u)) && WEIGHS.test(w)); };
+const WEIGHS = /^(weigh(s|ed|ing)?|wegen|weegt|woog|wogen)$/; // what a column in grams or kilograms says
 // A word for a unit; after leftOver one that is not known to be the unit of the column.
 export const isUnit = (w) => Object.values(UNITS).some((re) => re.test(w));
 const SMALL = () => ["calc_filler", "calc_small"].flatMap((k) => phrases(k)).filter((w) => /^\p{L}{5,}$/u.test(w));
