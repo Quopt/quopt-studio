@@ -397,6 +397,8 @@ export function countsGroups(q, tables, about = {}) {
   }).filter(Boolean);
   return hits.sort((a, b) => b.rows - a.rows)[0] ?? null;
 }
+// How a statement looks for what a question asks; only the one that fits is shown, another shape leads a model astray.
+const SHAPES = [["beside_average", 'A value beside an average: {"sql":"SELECT count(*) FROM t WHERE x > (SELECT avg(x) FROM t)"}'], ["ask_share", 'A percentage: {"sql":"SELECT 100.0 * count(*) FILTER (WHERE x > 5) / count(*) FROM t"}'], ["ask_range", 'A difference: {"sql":"SELECT max(x) - min(x) FROM t"}'], ["top_of_each", 'The highest of every group: {"sql":"SELECT g, arg_max(name, x) AS name, max(x) AS x FROM t GROUP BY g"}']];
 // A question about the data or the pipeline: the tools that answer it and, in words for the language model,
 // where to look; null for any other question. tables: {id: {columns or schema, rows}}; about: as for
 // fittingTables; simulation: its own tools read a variable over time and say why it changes.
@@ -417,7 +419,8 @@ export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation 
   const pool = { ...tables, ...sources }; // the data of the model too: a row per penguin stands in no result
   const many = countsGroups(q, pool, about);
   if (many) return { tools: ["query_sql", "query_data", "find_data"], text: `The question counts how many ${many.column} have ${many.is} ${many.than} rows in the table ${many.table}: call query_sql with {"sql":"SELECT count(*) AS n FROM (SELECT ${many.column} FROM ${many.table} GROUP BY ${many.column} HAVING count(*) ${many.is} ${many.than})"}.` };
-  if (rx("{ask_sql}").test(q)) {
+  const shapes = SHAPES.filter(([key]) => rx(`{${key}}`).test(q));
+  if (shapes.length || rx("{ask_sql}").test(q)) {
     // The tables with the columns that the question names come first, those with many rows before a table of totals.
     const said = bareWords(q), fits = (id) => colsHere(pool[id]).filter((c) => [c, ...[labels[c] ?? []].flat()].some((n) => { const all = bareWords(String(n).replace(/_/g, " ")), w = all.some((x) => x.length > 2) ? all.filter((x) => x.length > 2) : all; return w.length > 0 && w.every((x) => said.some((y) => y === x || (x.length > 4 && y.startsWith(x)))); })).length;
     const colWords = new Set(Object.values(pool).flatMap((t) => colsHere(t).flatMap((c) => bareWords(String(c).replace(/_/g, " "))))), named = (id) => { const w = id.replace(/\.data$/, "").toLowerCase(); return said.includes(w) && !colWords.has(w); }; // “mass” is a column first
@@ -427,7 +430,7 @@ export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation 
     // a value that the question names, such as a province: in which column it stands
     const kinds = [], first = some[0] ? pool[some[0].id] : null, text = ` ${said.join(" ")} `;
     if (first) colsHere(first).forEach((c, j) => { const v = [...new Set(first.rows.map((x) => x[j]))].filter((x) => typeof x === "string" && x.length > 2); if (v.length > 1 && v.length <= 60 && v.length < first.rows.length / 2) { const hit = v.filter((x) => text.includes(` ${bareWords(x).join(" ")} `)); if (hit.length === 1 && kinds.length < 2 && !kinds.some((x) => x.v === hit[0])) kinds.push({ v: hit[0], c }); } });
-    return { tools: /\b(?:sql|query)\b/i.test(q) ? ["query_sql", "find_data"] : ["query_sql", "query_data", "find_data"], text: `One SELECT of query_sql can calculate this. Tables: ${some.map(({ id }) => `${id.replace(/\.data$/, "")} (${colsHere(pool[id]).slice(0, 30).join(", ")})`).join("; ")}. A value beside an average: {"sql":"SELECT count(*) FROM t WHERE x > (SELECT avg(x) FROM t)"}; a percentage: {"sql":"SELECT 100.0 * count(*) FILTER (WHERE x > 5) / count(*) FROM t"}; a difference: {"sql":"SELECT max(x) - min(x) FROM t"}; the highest of every group: {"sql":"SELECT g, arg_max(name, x) AS name, max(x) AS x FROM t GROUP BY g"}; groups with more than 5 rows: {"sql":"SELECT count(*) FROM (SELECT g FROM t GROUP BY g HAVING count(*) > 5)"}. Use the real names of the table and the columns.${per ? ` The question asks it per ${per}: put ${per} in the SELECT and GROUP BY ${per}.` : ""}${kinds.length ? ` ${kinds.map((x) => `${quote(x.v)} is a value of the column ${x.c}`).join("; ")}; query_data on ${some[0].id.replace(/\.data$/, "")} with where [${kinds.map((x) => JSON.stringify(`${x.c} = ${x.v}`)).join(", ")}] counts those rows and says their percentage.` : ""}` };
+    return { tools: /\b(?:sql|query)\b/i.test(q) ? ["query_sql", "find_data"] : ["query_sql", "query_data", "find_data"], text: `One SELECT of query_sql can calculate this. Tables: ${some.map(({ id }) => `${id.replace(/\.data$/, "")} (${colsHere(pool[id]).slice(0, 30).join(", ")})`).join("; ")}.${shapes.map(([, text]) => ` ${text}.`).join("")} Use the real names of the table and the columns.${per ? ` The question asks it per ${per}: put ${per} in the SELECT and GROUP BY ${per}.` : ""}${kinds.length ? ` ${kinds.map((x) => `${quote(x.v)} is a value of the column ${x.c}`).join("; ")}; query_data on ${some[0].id.replace(/\.data$/, "")} with where [${kinds.map((x) => JSON.stringify(`${x.c} = ${x.v}`)).join(", ")}] counts those rows and says their percentage.` : ""}` };
   }
   return names.length || (top && top.score >= 1) ? { tools: ["query_data", "find_data", "compare_row"], text: form ? `The question names a row and what to read of it: query_data ${JSON.stringify({ table: form.table, columns: form.columns, where: form.where.map((f) => `${f.column} ${f.is} ${f.value}`) })}, when that is all it asks.` : "" } : null;
 }
