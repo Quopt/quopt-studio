@@ -3,7 +3,7 @@
 
 Each release: its version, its date and what changed for the person using Quopt Studio. The newest comes first. Help › What's new shows this file.
 
-## 1.0.0 — first release (not yet released)
+## 1.0.0 — first release (2026-12-28)
 
 The first public version. Quopt Studio is experimental: check every number that matters.
 
