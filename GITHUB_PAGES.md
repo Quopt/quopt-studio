@@ -19,6 +19,22 @@ Say who runs the site under *Settings › Secrets and variables › Actions › 
 | `SUPPORT_EMAIL`, `COMPANY_ADDRESS`, `KVK`, `VAT` | Contact and company details |
 | `EMBED_BLOCKED` | Websites that may not show models with `<q-studio>`, with a comma between them |
 
+## Use a domain of your own
+
+An address such as `community.example.org` can move to another server later without breaking a link. A visitor's browser also keeps unsaved work per address, so choose it before people start to use the site.
+
+1. In the repository, open *Settings › Pages*, fill in the domain under **Custom domain** and click **Save**. Do this before you change the DNS: otherwise somebody else could claim the domain on GitHub.
+2. At your DNS provider, add a `CNAME` record with the name `community` and the value `<account>.github.io`, without the name of the repository.
+3. When GitHub has made the certificate, turn on **Enforce HTTPS**. That can take up to 24 hours.
+
+The site is then at `https://community.example.org/`, without `/quopt-studio`, and `https://<account>.github.io/quopt-studio/` leads to it. Use the new address in the examples below.
+
+The Community Edition of Quopt IT Services is made this way, for `https://community.quopt.com/`.
+
+## The opening page
+
+`tools/pages` holds the opening page. The workflow fills in the examples and who runs the site.
+
 ## Show a model on a website
 
 ```html

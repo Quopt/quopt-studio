@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<!-- Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md. -->
+<!-- The opening page of the site on GitHub Pages. tools/build_pages.py fills in the examples and who runs the site. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Quopt Studio Community Edition: statistics and simulation in your browser</title>
+<meta name="description" content="Free and open source: statistics, simulation models and data analysis in your browser, with <!-- COUNT --> example models. Nothing to install, no account.">
+<link rel="stylesheet" href="pages.css">
+<link rel="icon" href="app/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="hero"><div class="w"><header><a class="logo" href="#top" aria-label="Quopt Studio"><b>Q</b><span><b>QUOPT</b><i>STUDIO</i></span></a><span class="edition">Community Edition</span>
+<nav><a href="#examples">Examples</a><a href="https://github.com/Quopt/quopt-studio">Source code</a><a href="https://github.com/Quopt/quopt-studio/blob/main/EMBED.md">Show a model on your site</a></nav></header>
+<div class="top" id="top"><div><h1>Statistics and simulation in your browser</h1>
+<p>Open one of <!-- COUNT --> example models, run it, and change it. There is nothing to install and no account. Your own data stays on your computer.</p>
+<p><a class="btn" href="app/workspace.html">Open Quopt Studio</a></p>
+<p class="note">Quopt Studio is experimental: check every number that matters against another source.</p></div>
+<figure><figcaption><b>Rabbits and foxes over 30 years</b><a href="app/workspace.html?model=models/rabbits_foxes_sd.qs">Open this model</a></figcaption>
+<svg id="c" role="img" aria-label="Line chart: the number of rabbits rises first, the number of foxes follows, and both keep cycling"></svg>
+<label class="s" for="fx">Foxes at the start: <output id="fo">10</output><input id="fx" type="range" min="2" max="20" value="10"></label></figure></div></div></div>
+<main class="w" id="examples"><h2>Examples</h2>
+<div class="bar" hidden><input type="search" id="q" aria-label="Search the examples" placeholder="Search: queue, inflation, survival…"><select id="f" aria-label="Field"><option value="">All fields</option></select><span id="n" role="status"></span></div><div id="l">
+<!-- EXAMPLES -->
+</div></main>
+<section class="facts"><div class="w"><div><h3>It runs on your computer</h3><p>Python calculates in your browser. The optional assistant uses a language model on your own graphics card.</p></div>
+<div><h3>A model is one file</h3><p>A .qs file holds the data, the steps and the notebook. Save it, share it, or show it on your own website.</p></div>
+<div><h3>Free and open source</h3><p>Under the AGPL-3.0. You can read the code, change it and run it on a server of your own.</p></div></div></section>
+<footer class="w"><p>Quopt Studio Community Edition is free and open source under the <a href="LICENSE">AGPL-3.0</a>. For use in an organisation, see <a href="https://studio.quopt.com">studio.quopt.com</a>.</p>
+<p>This site is on GitHub Pages. GitHub serves it and Hugging Face the language models of the assistant. Each of them sees your IP address when your browser loads something from it.</p>
+<!-- OPERATOR -->
+<p><a href="app/workspace.html?help=privacy">Privacy</a>, <a href="app/workspace.html?help=terms">terms</a> and <a href="app/workspace.html?help=imprint">imprint</a></p></footer>
+<script src="pages.js"></script>
+</body>
+</html>
+

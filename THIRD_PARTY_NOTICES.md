@@ -28,8 +28,8 @@ Pyodide, WebLLM, LiteRT-LM, the model libraries and the language models are not 
 | LiteRT-LM (@litert-lm/core) | 0.21.0 | Apache-2.0; its parts have their own licences | https://github.com/google-ai-edge/LiteRT-LM | [Apache-2.0.txt](licenses/Apache-2.0.txt), parts: [litert-lm-parts.txt](licenses/litert-lm-parts.txt) |
 | LiteRT.js utils (@litertjs/utils) | 2.6.0 | Apache-2.0 | https://github.com/google-ai-edge/LiteRT | [Apache-2.0.txt](licenses/Apache-2.0.txt) |
 | MLC compiled model libraries | | Apache-2.0 | https://github.com/mlc-ai/binary-mlc-llm-libs | [Apache-2.0.txt](licenses/Apache-2.0.txt) |
-| Literata (weight 600, Latin), for the logo | fontsource 5.3.1 | OFL-1.1 | https://github.com/googlefonts/literata | [Literata-OFL-1.1.txt](licenses/Literata-OFL-1.1.txt) |
-| Fira Sans (weight 600, Latin), for the logo | fontsource 5.3.1 | OFL-1.1 | https://github.com/mozilla/Fira | [FiraSans-OFL-1.1.txt](licenses/FiraSans-OFL-1.1.txt) |
+| Literata (weight 600, Latin), for the logo and the opening page on GitHub Pages | fontsource 5.3.1 | OFL-1.1 | https://github.com/googlefonts/literata | [Literata-OFL-1.1.txt](licenses/Literata-OFL-1.1.txt) |
+| Fira Sans (weights 400 and 600, Latin), for the logo and the opening page on GitHub Pages | fontsource 5.3.1 | OFL-1.1 | https://github.com/mozilla/Fira | [FiraSans-OFL-1.1.txt](licenses/FiraSans-OFL-1.1.txt) |
 
 WebLLM's `lib/index.js` is modified by `app/tools/fetch_vendor.py` (Apache-2.0, section 4): every changed line is marked "Quopt Studio" in the file. The changes: smaller prefill chunks, the weights loaded onto the GPU while the rest downloads, and one GPU wait per shard instead of one per tensor.
 

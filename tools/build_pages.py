@@ -19,8 +19,9 @@ visitor's browser then gets from Hugging Face (ADR-0045; owner, 2026-12-26).
 Run it in a full clone of this repository; .github/workflows/pages.yml does. The newest versions
 (git tags v1.0.0, v1.1.0, ...) each get a folder of their own, so a website can choose one:
 <q-studio version="1.0.0">. The top of the site is the newest version, or, before the first tag,
-the clone as it is. versions.json says what there is. The example models and the opening page come
-from the two other repositories, as they were when a version was tagged.
+the clone as it is. versions.json says what there is. The opening page is tools/pages. The example
+models, and the script that puts a site together, come from the two other repositories, as they were
+when a version was tagged.
 
 Who runs the site comes from the environment, as in the container of quopt-studio-deploy:
 OPERATOR, SUPPORT_EMAIL, COMPANY_ADDRESS, KVK, VAT, SOURCE_URL, EMBED_BLOCKED. Standard library only.
@@ -81,7 +82,31 @@ def site_json(env):
     return json.dumps(facts, indent=2) + "\n"
 
 
-def opening_page(page, env):
+def examples(models):
+    """(how many, the list) of every example model, by field, as in the app's own window."""
+    index, out = json.loads((models / "index.json").read_text(encoding="utf-8")), []
+    for f in index["fields"]:
+        mine = [m for m in index["models"] if m["field"] == f["id"]]
+        if not mine:
+            continue
+        out.append(f'<section class="g" id="{html.escape(f["id"])}"><h3>{html.escape(f["title"])}</h3><ul>')
+        for m in mine:
+            live = ' <span class="live">live data</span>' if m["kind"] == "live" else ""
+            out.append(f'<li><a href="app/workspace.html?model={html.escape(m["file"])}">{html.escape(m["title"])}</a>{live}<p>{html.escape(m["about"])}</p></li>')
+        out.append("</ul></section>")
+    return len(index["models"]), "\n".join(out)
+
+
+def opening_page(root, out, env):
+    """tools/pages of this version, in place of the opening page for a server of your own. A version
+    from before 2026-12-27 has none and keeps that one."""
+    page, mine = out / "index.html", root / "app" / "tools" / "pages"
+    if mine.is_dir():
+        for f in mine.iterdir():
+            shutil.copy2(f, out / f.name)
+        (out / "landing.css").unlink(missing_ok=True)
+        count, listing = examples(root / "models")
+        page.write_text(page.read_text(encoding="utf-8").replace("<!-- COUNT -->", str(count)).replace("<!-- EXAMPLES -->", listing), encoding="utf-8", newline="\n")
     if env.get("OPERATOR"):
         mail = html.escape(env.get("SUPPORT_EMAIL", ""))
         line = f"  <p>This site is run by {html.escape(env['OPERATOR'])}." + (f' Questions: <a href="mailto:{mail}">{mail}</a>.' if mail else "") + "</p>"
@@ -101,7 +126,7 @@ def stage(work, name, commit, others, out, env, vendor):
     subprocess.run([sys.executable, str(root / "app" / "tools" / "fetch_vendor.py"), "--no-models"], check=True)
     subprocess.run([sys.executable, str(root / "deployments" / "scripts" / "stage_site.py"), "--root", str(root), "--out", str(out)], check=True)
     (out / "app" / "site.json").write_text(site_json(env), encoding="utf-8", newline="\n")
-    opening_page(out / "index.html", env)
+    opening_page(root, out, env)
     return root / "vendor"
 
 
