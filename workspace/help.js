@@ -136,7 +136,7 @@ There is no assistant on another website, and nothing is kept on the visitor's c
 
 *Settings › Text mode* turns every chart into text and tables for screen readers.` },
   { id: "faq", title: "Questions and answers", words: ["faq", "is my data", "my data sent", "offline", "does it cost$", "does it cost to use", "is it free$", "is it free to use"],
-    md: () => `**Is my data sent anywhere?** No. Data you load stays in your browser and is computed there. Public statistics are fetched straight from the statistical office. See *Privacy*.
+    md: () => `**Is my data sent anywhere?** No. Data you load stays in your browser and is computed there. Public statistics are fetched straight from the statistical office. Services your browser contacts see your IP address, and a search sends them your search words. See *Privacy*.
 
 **Does it work offline?** After the first start, models and data that are already loaded keep working; fetching new public data needs a connection.
 
