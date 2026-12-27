@@ -47,12 +47,6 @@ for (const [q, provider, id] of [["exchange rate of the euro and the dollar", "E
   if (id) assert.equal(c[0].id, id, `"${q}": first is ${c[0].id}`);
 }
 assert.ok(discover(idx, "hypotheekrente in Nederland").candidates.slice(0, 3).some((c) => c.id === "MIR"));
-// The Australian Bureau of Statistics (2026-12-22): first when Australia is asked for, not in front otherwise.
-for (const [q, id] of [["unemployment in Australia", "LF"], ["inflatie in Australië", "CPI"], ["wage growth in Australia", "WPI"]]) {
-  const c = discover(idx, q, { limit: 12, perProvider: 4 }).candidates;
-  assert.ok(c[0]?.provider === "ABS" && c[0].id === id, `"${q}": first is ${c[0]?.provider} ${c[0]?.id}`);
-}
-assert.ok(discover(idx, "unemployment per country", { limit: 12, perProvider: 4 }).candidates.slice(0, 3).every((c) => c.provider !== "ABS"));
 // Households and removals (2026-12-27): "huishoudens" holds "huis" and "houd", and is about neither homes nor their price.
 for (const [q, re] of [["huishoudens", /^71486ned$/], ["eenpersoonshuishoudens per gemeente", /^71486ned$/], ["inkomen huishoudens", /^(83932NED|84493NED)$/], ["vermogen huishoudens", /^8383[45]NED$/],
   ["huishoudelijk afval", /^83452NED$/], ["verhuizingen", /^(84547NED|60048ned)$/]]) {

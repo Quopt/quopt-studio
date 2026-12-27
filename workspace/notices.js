@@ -44,13 +44,6 @@ export const NOTICES = [
   "source": "https://github.com/mlc-ai/web-llm"
  },
  {
-  "name": "ABS Data API",
-  "version": "",
-  "kind": "data",
-  "license": "CC-BY-4.0",
-  "source": "https://www.abs.gov.au"
- },
- {
   "name": "Bank of Canada Valet",
   "version": "",
   "kind": "data",
@@ -133,13 +126,6 @@ export const NOTICES = [
   "kind": "data",
   "license": "LicenseRef-Free-use-with-attribution",
   "source": "https://www.geostat.ge"
- },
- {
-  "name": "ILOSTAT",
-  "version": "",
-  "kind": "data",
-  "license": "CC-BY-4.0",
-  "source": "https://ilostat.ilo.org"
  },
  {
   "name": "Israel Central Bureau of Statistics",
@@ -231,13 +217,6 @@ export const NOTICES = [
   "kind": "data",
   "license": "LicenseRef-StatCan-Open-Licence",
   "source": "https://www.statcan.gc.ca"
- },
- {
-  "name": "Statistics Denmark StatBank",
-  "version": "",
-  "kind": "data",
-  "license": "CC-BY-4.0",
-  "source": "https://www.dst.dk"
  },
  {
   "name": "Statistics Norway StatBank",

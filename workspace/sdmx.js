@@ -75,22 +75,6 @@ export const PROFILES = {
       IRS: [["M.NL.L.L40.CI.0000.EUR.N.Z", "10-year government bond yield, Netherlands, monthly"]],
     },
   },
-  ABS: {
-    name: "Australian Bureau of Statistics", base: "https://data.api.abs.gov.au/rest", agency: "ABS",
-    query: {}, catalogue: "dataflow/ABS",
-    flowRef: (flow) => (flow.includes(",") ? flow : `ABS,${flow}`), area: "Australian regions (ASGS codes)",
-    codes(flow) { return withCodes(this, flow); }, example: "labour force, or a dataflow id such as CPI",
-    licence: "CC BY 4.0", attribution: "Source: ABS", terms: "https://www.abs.gov.au/website-privacy-copyright-and-disclaimer",
-    notes: ["Changed figures are credited as \"Based on ABS data\"."],
-  },
-  ILO: {
-    name: "ILO (ILOSTAT)", base: "https://sdmx.ilo.org/rest", agency: "ILO",
-    query: {}, catalogue: "dataflow/ILO/all/latest",
-    flowRef: (flow) => (flow.includes(",") ? flow : `ILO,${flow},1.0`), area: "ISO alpha-3",
-    codes(flow) { return withCodes(this, flow); }, example: "unemployment rate, wages, working hours",
-    licence: "CC BY 4.0", attribution: "Source: ILOSTAT", terms: "https://ilostat.ilo.org/about/terms-of-use/",
-    notes: [],
-  },
   UNICEF: {
     name: "UNICEF", base: "https://sdmx.data.unicef.org/ws/public/sdmxapi/rest", agency: "UNICEF",
     query: { format: "csv" }, catalogue: "dataflow/UNICEF/all/latest", // no version in a data query: it answers 400 to "latest"

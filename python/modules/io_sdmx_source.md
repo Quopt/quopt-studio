@@ -1,7 +1,7 @@
 <!-- Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md. -->
 # Read SDMX source
 
-*Module `io.sdmx_source`. Reads statistics from Eurostat, the OECD, the ILO and other offices that publish in SDMX, and gives all of them the same shape so you can compare them.*
+*Module `io.sdmx_source`. Reads statistics from Eurostat, the OECD and other offices that publish in SDMX, and gives all of them the same shape so you can compare them.*
 
 ## What this step does
 
@@ -34,7 +34,7 @@ Every institute names its columns differently (`geo`, `REF_AREA`, `LOCATION`) an
 
 ### Licences
 
-Eurostat, the OECD and the ILO publish under CC BY 4.0: free to use, also commercially, if you name the source. The source and licence are stored with the data in the model file.
+Eurostat and the OECD publish under CC BY 4.0: free to use, also commercially, if you name the source. The source and licence are stored with the data in the model file.
 
 ## Worked example
 

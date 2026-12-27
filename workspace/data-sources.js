@@ -56,6 +56,9 @@ export function sourceOfUrl(url) {
 // the person reads parkedText. To bring one back: revert the commit that parked it.
 // {code, name, at: the address its figures came from}
 export const PARKED_SOURCES = [
+  { code: "DST", name: "Statistics Denmark", at: "https://api.statbank.dk/v1" },
+  { code: "ABS", name: "The Australian Bureau of Statistics", at: "https://data.api.abs.gov.au/rest" },
+  { code: "ILO", name: "ILOSTAT", at: "https://sdmx.ilo.org/rest" },
 ];
 export const parkedSource = (url) => PARKED_SOURCES.find((s) => String(url).startsWith(s.at));
 export const parkedText = (name) => `${name} gives no figures at the moment, so Quopt Studio does not use it for now. Choose a table of another source, or try a later version.`;
