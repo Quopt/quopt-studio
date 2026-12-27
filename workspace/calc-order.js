@@ -401,6 +401,9 @@ function describes(t, where) {
   const hit = mine.length ? rows.filter((r) => mine.every((f) => r[names.indexOf(f.column)] === f.value)) : [];
   return hit.length && hit.length <= 3 ? hit.flatMap((r) => r.filter((v) => typeof v === "string")) : [];
 }
+// "In grams" for a column in g is its unit and limits nothing. In kilograms is something else: that word stays.
+const UNITS = { g: /^gram(s|men)?$/, kg: /^kilo(s|gram(s|men)?)?$/, mm: /^milli?met(er|re)s?$/, cm: /^centimet(er|re)s?$/, m: /^met(er|re)s?$/, km: /^kilomet(er|re)s?$/, l: /^lit(er|re)s?$/, ml: /^millilit(er|re)s?$/ };
+const unitOf = (cols) => { const own = cols.flatMap((c) => [parts(c.name).at(-1), ...parts(/[[(]([^\])]*)[\])]\s*$/.exec(c.label ?? "")?.[1])]); return (w) => Object.entries(UNITS).some(([u, re]) => own.includes(u) && re.test(w)); };
 const SMALL = () => ["calc_filler", "calc_small"].flatMap((k) => phrases(k)).filter((w) => /^\p{L}{5,}$/u.test(w));
 export function leftOver(list, calc, question) {
   question = String(question).replace(/(?<![\d.])\d{1,3}(?:\.\d{3})+(?![\d.]*\d)/g, (w) => { const v = w.replace(/\./g, ""); return calc.where.some((f) => f.value === Number(v)) ? v : w; }); // “100.000 inwoners”, which the filter holds
@@ -416,11 +419,12 @@ export function leftOver(list, calc, question) {
     // what the whole model is about, when this table has no kinds of rows that such a word could choose
     ...(kindsLeft(t, calc).length ? [] : [plainWords(list.about)])].flatMap((x) => parts(String(x ?? "").replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")));
   const alike = bent(question), plain = [rx("^{calc_filler}$", "iu"), rx("^{calc_small}$", "iu"), rx("^{figure_ask}$", "iu"), ...STATS.map((k) => rx(`^{stat_${k}}$`, "iu"))];
+  const unit = unitOf(t.source.columns.filter((c) => calc.columns.includes(c.name)));
   if (at) plain.push(rx("^{at_end}$", "iu"), rx("^{at_start}$", "iu"));
   if (calc.top || calc.by === "max" || calc.by === "min") plain.push(rx("^{calc_most}$", "iu"));
   return [...new Set(parts(String(question).replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")))].filter((w) => (/^\d/.test(w)
     ? !nums.some((v) => Math.abs(v) === Number(w)) && !(calc.top && calc.top.n === Number(w)) && !known.includes(w)
-    : w.length > 2 && !(calc.top && phrases("num_units").some((x, i) => x === w && (i % 9) + 1 === calc.top.n)) && !plain.some((re) => re.test(w)) && !known.some((k) => k.length > 2 && (alike(k, w) || slip(k, w))) && !SMALL().some((k) => slip(k, w)))).slice(0, 8);
+    : w.length > 2 && !(calc.top && phrases("num_units").some((x, i) => x === w && (i % 9) + 1 === calc.top.n)) && !plain.some((re) => re.test(w)) && !unit(w) && !known.some((k) => k.length > 2 && (alike(k, w) || slip(k, w))) && !SMALL().some((k) => slip(k, w)))).slice(0, 8);
 }
 // The columns that sort the rows into kinds: a name that every row has for itself is none.
 const kindColumns = (t) => t.source.columns.filter((c) => !c.number && c.all !== false && c.values?.length > 1 && c.values.length <= 40 && !(t.rows && c.values.filter((v) => v !== null && v !== "").length >= t.rows));
