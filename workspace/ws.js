@@ -3012,6 +3012,12 @@ async function ask(q, obj = null) {
     // "Which columns does the table orders have?" names a dataset, but asks for what the data tools read.
     const reads = !sparked && !choices && !change && !termsQ && !term && !helpT && !web && (!obj || obj.type === "dataset" || (obj.type === "pipeline" && rx("{which_step}").test(q))) && readsRather(q);
     if (reads) obj = null;
+    const steps = S.model.pipeline.steps;
+    if (!sparked && !choices && !change && !changeAsked(q, S.model.pipeline, S.latest) && steps.length && rx("{step_count}").test(q)) { // the app counts its own steps; no table of the data holds them
+      c.object = null; c.text = fixedAnswer("step_count", q).replace("{n}", steps.length).replace("{steps}", () => steps.map((s) => s.id).join(", "));
+      log("INFO", "assistant", "the steps of the pipeline counted by the app");
+      return;
+    }
     if (!sparked && !choices && !WHY_RE.test(q) && await askCalculation(c, q)) return;
     if (answersOnly) { c.text = fixedAnswer("only_answers", q).replace("{size}", S.size); return; }
     // In free words ("what do these cars cost?"): the language model says what to calculate, the app does it (calc-order.js).

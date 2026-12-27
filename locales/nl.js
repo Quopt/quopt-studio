@@ -47,6 +47,7 @@ export default {
     outliers: ["\\bafwijk\\w*", "\\bwijk(?:t|en)\\b.*\\baf\\b", "\\buitschieters?\\b", "\\bopval\\w*", "\\bval(?:t|len)\\b.*\\bop\\b", "\\bspringen (?:er ?uit|eruit)\\b", "\\buitzonderlijk\\b", "\\bminst op\\b"],
     is_missing: ["\\bontbre(?:ekt|ken|kend|kende)\\b", "\\bmist\\b", "\\bmissen\\b", "\\blege?\\b", "\\bgeen (?:waarde|gegevens)\\b"],
     from_where: ["\\b(?:data|gegevens)?bron(?:nen)?\\b", "\\b(?:data|gegevens|cijfers)\\b.*\\bvandaan\\b"],
+    step_count: ["\\bhoeveel stappen\\b(?=.*\\b(?:pipeline|model)\\b)", "\\baantal stappen\\b(?=.*\\b(?:pipeline|model)\\b)"],
     which_step: ["\\bwelke stap(?:pen)?\\b", "\\bhoeveel rijen\\b.*\\bstap\\b", "\\b(?:wat voor|welk) (?:type|soort)\\b.*\\bstap\\b"],
     log_level: ["\\bwaarschuwing(?:en)?\\b", "\\b(?:fout(?:en|meldingen|melding)?)\\b.*\\b(?:log|run|pipeline)\\b"],
     which_table: ["\\bwelke? (?:tabel(?:len)?|kolom(?:men)?)\\b"], table_words: ["tabe", "kolo"], // table_words: the first four letters, for “the average of the column price”
@@ -468,6 +469,7 @@ export default {
     nothing_changed: "Er is niets gewijzigd.",
     calc_nearest: "Het dichtste dat dit model heeft, is dit. Bedoel je dat, antwoord dan “1”:",
     not_in_data: "Ik kan {words} niet vinden in dit model, de gegevens of de resultaten, dus ik geef geen getal. Vraag het met een naam uit het model, of vraag wat er in dit model zit.",
+    step_count: "Stappen in de pipeline: {n} ({steps}).",
     one_thing: "In deze vraag staan meerdere dingen tegelijk, en dat is te complex om in één keer te beantwoorden. Vraag één ding per keer, bijvoorbeeld: “{first}?”",
     cannot_answer: "In dit resultaat staat niet wat nodig is om de vraag te beantwoorden. Stel de vraag met een naam uit het model, of vraag wat dit model heeft.",
     not_sure: "Ik weet het niet zeker. Het getal dat het taalmodel gaf staat niet in de gegevens of in een resultaat, dus het wordt niet getoond. Vraag om een berekening met de naam van de kolom, bijvoorbeeld: “de gemiddelde prijs per regio”.",

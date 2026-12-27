@@ -57,6 +57,7 @@ export default {
     outliers: ["\\bdeviat\\w*", "\\bunlike\\b", "\\boutliers?\\b", "\\bstands? out\\b", "\\bunusual\\b", "\\bexceptional\\b", "\\bleast (?:like|similar)\\b"],
     is_missing: ["\\bmissing\\b", "\\bempty\\b", "\\bno value\\b"],
     from_where: ["\\b(?:data ?)?sources?\\b", "\\bdata\\b.*\\b(?:come|comes|came) from\\b"],
+    step_count: ["\\bhow many steps\\b(?=.*\\b(?:pipeline|model)\\b)", "\\bnumber of steps\\b(?=.*\\b(?:pipeline|model)\\b)"],
     which_step: ["\\bwhich steps?\\b", "\\bhow many rows\\b.*\\bstep\\b", "\\bwhat (?:type|kind|sort)\\b.*\\bstep\\b"],
     log_level: ["\\bwarnings?\\b", "\\berrors?\\b.*\\b(?:log|run|pipeline)\\b"],
     which_table: ["\\b(?:which|what) (?:tables?|columns?)\\b"], table_words: ["tabl", "colu"], // table_words: the first four letters, for “the average of the column price”
@@ -468,6 +469,7 @@ export default {
     nothing_changed: "Nothing was changed.",
     calc_nearest: "The nearest that this model has is this. If you mean it, answer “1”:",
     not_in_data: "I cannot find {words} in this model, its data or its results, so I give no figure. Ask it with a name from the model, or ask what this model has.",
+    step_count: "Steps in the pipeline: {n} ({steps}).",
     one_thing: "This question asks more than one thing, and that is too complex to answer in one go. Ask one thing at a time, for example: “{first}?”",
     cannot_answer: "This result does not hold what is needed to answer the question. Ask it with a name from the model, or ask what this model has.",
     not_sure: "I am not sure. The figure the language model gave is not in the data or in a result, so it is not shown. Ask for a calculation with the name of the column, for example: “the average price per region”.",
