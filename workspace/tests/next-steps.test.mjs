@@ -50,6 +50,7 @@ assert.ok(candidates([num("a", { missing: 2 }), txt("b")]).some((x) => x.id === 
   const cbs = (time, titles, value, more = []) => [day("Perioden", { values: time }), { name: "Perioden_title", type: typeof titles[0] === "number" ? "number" : "text", values: titles }, ...more, txt("Measure", { values: time.map(() => "M1") }), txt("Measure_title", { values: time.map(() => "x") }), txt("Unit", { values: time.map(() => "aantal") }), num("Value", { values: time.map((_, i) => i), ...value })];
   const [year] = nextSteps(cbs(["2015JJ00", "2016JJ00", "2017JJ00"], [2015, 2016, 2017], {}));
   assert.deepEqual([year.id, year.params.primary, year.params.per], ["over_time", ["Value"], "year"]);
+  assert.deepEqual(nextSteps(cbs(["2025MM01", "2025JJ00"], ["2025 januari", "2025"], {})).map((x) => x.id), ["over_time", "per_year", "table"]);
   const mixed = nextSteps(cbs(["2025MM01", "2025KW01", "2025JJ00"], ["2025 januari", "2025 1e kwartaal", "2025"], { label: "CPI (2025=100)" }))[0];
   assert.deepEqual([mixed.params.per, mixed.params.calc], ["month", "mean"]);
   const two = candidates(cbs(["2015JJ00", "2015JJ00", "2016JJ00", "2016JJ00"], [2015, 2015, 2016, 2016], {}, [num("Regio", { values: [10000, 10001, 10000, 10001] }), txt("Regio_title", { values: ["Nederland", "Utrecht", "Nederland", "Utrecht"] })]));

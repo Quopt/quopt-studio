@@ -32,6 +32,7 @@ function periodOf(values) {
   const n = Object.fromEntries(Object.entries(len).map(([k, l]) => [k, new Set(dates.map((d) => d.slice(0, l))).size]));
   return n.month > 60 && n.year >= 5 ? "year" : n.month >= 3 ? "month" : "day";
 }
+const lengths = (values) => new Set((values ?? []).map((v) => CODES.find(([, re]) => re.test(v))?.[0]));
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 // columns: [{name, type, label?, values?: some or all of the values, missing?: the number of empty cells}].
@@ -63,16 +64,20 @@ export function candidates(columns, { rows = null } = {}) {
     const calc = time.type === "date" || again ? { per, calc: fn } : {};
     add("over_time", "viz.chart", `${say(y)} over time`, `${say(time)} holds the time and ${say(y)} is a number${calc.per && again ? `; one point per ${per === "value" ? say(time) : per}, the ${rate ? "average" : "total"} of its rows` : ""}.`, { x: time.name, primary: [y.name], type: "line", chart_size: "full", ...calc });
   }
-  if (g && y) add("per_group", "stats.aggregate", `${word} ${say(y)} per ${say(g)}`, `${say(g)} ${kinds(g) ? `has ${plural(kinds(g), "different value")}` : "is a text"}, so its rows can be put together.`, { group_by: [g.name], aggregates: [{ fn, column: y.name }] });
+  // Months with their quarters and years as rows beside them: only a chart per period keeps these apart, so no
+  // average, histogram or highest ten over all of them.
+  const many = coded.length > 0 && time?.values && lengths(time.values).size > 1;
+  if (many && y && !parts.length && lengths(time.values).has("year")) add("per_year", "viz.chart", `${say(y)} per year`, `${say(time)} also has the figures of whole years.`, { x: time.name, primary: [y.name], type: "column", per: "year", calc: fn, chart_size: "full" });
+  if (g && y && !many) add("per_group", "stats.aggregate", `${word} ${say(y)} per ${say(g)}`, `${say(g)} ${kinds(g) ? `has ${plural(kinds(g), "different value")}` : "is a text"}, so its rows can be put together.`, { group_by: [g.name], aggregates: [{ fn, column: y.name }] });
   if (!time && g && y) add("bars", "viz.chart", `Bars of ${say(y)} per ${say(g)}`, `Compare the ${rate ? "average" : "total"} of ${say(y)} between the groups.`, { x: g.name, primary: [y.name], type: "column", per: "value", calc: fn, chart_size: "full" });
   if (nums.length > 1) add("relation", "viz.chart", `${say(nums[1])} against ${say(y)}`, "Two numbers in one chart show whether they go together.", { x: y.name, primary: [nums[1].name], type: "scatter", chart_size: "full" });
   const gaps = columns.filter((c) => c.missing > 0);
   if (gaps.length) add("empty", "data.missing", `Leave out rows with an empty ${say(gaps[0])}`, `${gaps.length === 1 ? `${say(gaps[0])} has` : `${gaps.length} columns have`} empty values${gaps.length > 1 ? `, ${say(gaps[0])} among them` : ""}.`, { columns: [gaps[0].name], action: "drop" });
-  if (y) add("spread", "viz.distribution", `How ${say(y)} is spread`, "A histogram shows what is usual and what stands out.", { column: y.name, type: "histogram" });
+  if (y && !many) add("spread", "viz.distribution", `How ${say(y)} is spread`, "A histogram shows what is usual and what stands out.", { column: y.name, type: "histogram" });
   const f = g ?? texts.find((c) => kinds(c) !== 1) ?? (coded.length ? null : texts[0]);
   if (f) add("count", "stats.frequencies", `How often each ${say(f)} occurs`, `Counts the rows per ${say(f)}.`, { column: f.name, sort: "count" });
-  if (y) add("top", "data.top_n", `The 10 highest ${say(y)}`, `The rows with the highest ${say(y)}.`, { order_by: y.name, n: 10, largest: true });
-  if (nums.length) add("describe", "stats.describe", nums.length > 1 ? `Statistics of ${plural(nums.length, "number column")}` : `Statistics of ${say(y)}`, "Average, spread, lowest and highest, and empty values.", { columns: nums.map((c) => c.name) });
+  if (y && !many) add("top", "data.top_n", `The 10 highest ${say(y)}`, `The rows with the highest ${say(y)}.`, { order_by: y.name, n: 10, largest: true });
+  if (nums.length && !many) add("describe", "stats.describe", nums.length > 1 ? `Statistics of ${plural(nums.length, "number column")}` : `Statistics of ${say(y)}`, "Average, spread, lowest and highest, and empty values.", { columns: nums.map((c) => c.name) });
   if (time && time.type === "date" && !y) add("per_period", "viz.chart", `Number of rows per ${periodOf(time.values)}`, `${say(time)} holds dates.`, { x: time.name, primary: [time.name], type: "line", per: periodOf(time.values), calc: "count", chart_size: "full" });
   if (columns.length) {
     add("table", "viz.table", "Show the table", rows ? `All ${plural(columns.length, "column")} of ${plural(rows, "row")}, at most 200 rows on the page.` : `All ${plural(columns.length, "column")}, at most 200 rows on the page.`, {});
