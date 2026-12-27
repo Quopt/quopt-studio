@@ -57,6 +57,12 @@ function follow(done, say) {
 }
 function arrived() { clearInterval(coming?.timer); coming = null; }
 
+// The model file stays out of the browser's HTTP cache: Chrome and Edge end a part of more than 2 GB
+// that a server allows them to cache at 2,147,483,647 bytes, without an error, and S and M then never
+// load (Chrome 159, 2026-12-27). The library keeps its own copy (load, below), so nothing is lost.
+const plainFetch = self.fetch?.bind(self);
+self.fetch = (input, init) => (/\.litertlm(?:$|[?#])/.test(input?.url ?? String(input)) ? plainFetch(input, { ...init, cache: "no-store" }) : plainFetch(input, init));
+
 let L = null, engine = null, conv = null, stopped = false;
 
 async function load({ lib, model, maxNumTokens }) {
