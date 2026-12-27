@@ -475,6 +475,7 @@ function openModelText(text, source, baseDir = "", quiet = false, edited = false
   model.analyses ??= [];
   if (!model.analyses.length) model.analyses.push({ id: "analysis", origin: "hand", pipeline: JSON.parse(JSON.stringify(model.pipeline)) });
   for (const w of [model.pipeline, ...model.analyses.map((a) => a.pipeline)]) w.__defs = S.defs;
+  forgetUndo();
   S.model = model; S.source = source; S.baseDir = baseDir; S.openNote = note;
   S.setAside = edited ? null : source; // work kept for this model earlier stays on Home (keepDraft)
   // One tab edits a model (owner, 2026-12-21): claim it; another tab that edits it makes this one read-only.
@@ -3589,12 +3590,22 @@ function restoreSnap(text) {
 }
 // Run a changing tool so that `undo` can take it back as one step.
 async function withUndo(id, fn) {
-  const before = modelSnap();
+  const m = S.model, before = modelSnap();
   try { return await fn(); }
   finally { // also when it fails halfway: a recipe adds its steps before its run fails
-    const after = modelSnap();
+    const after = S.model === m ? modelSnap() : before; // another model was opened meanwhile (open_model too): no change of this one
     if (after !== before) { toolUndo.done.push({ id, before, after }); toolUndo.undone = []; if (toolUndo.done.length > 30) toolUndo.done.shift(); }
   }
+}
+// Undo and redo belong to the open model (owner, 2026-12-27): after another one was opened they
+// put the title, the steps and the data of the model before into it. So opening a model starts
+// with nothing to undo; the bar at the bottom goes too, and a question in it is answered with no.
+function forgetUndo() {
+  toolUndo.done = []; toolUndo.undone = [];
+  undoStack.model = []; undoStack.analysis = [];
+  const t = $("toast");
+  t.querySelector("[data-n]")?.click();
+  if (t.querySelector("button")) t.hidden = true;
 }
 const toolKind = (k) => (k === "analysis" ? "analysis" : "model");
 const lc = (s) => String(s ?? "").trim().toLowerCase();
@@ -4231,7 +4242,7 @@ const AGENT_HANDLERS = {
   },
   undo: () => {
     const x = toolUndo.done.pop();
-    if (!x) return { text: "Nothing to undo: no change by a tool or the assistant in this session." };
+    if (!x) return { text: "Nothing to undo: no change by a tool or the assistant since this model was opened." };
     restoreSnap(x.before); toolUndo.undone.push(x);
     log("INFO", "assistant", `undone: ${x.id}`);
     return { undone: x.id };
