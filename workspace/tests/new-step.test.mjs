@@ -154,4 +154,23 @@ assert.deepEqual(strangeSettings("Add a sample step and set the seed to 12", def
 assert.deepEqual(odd("Voeg na src een pooldiagram toe van year", "viz.chart").words, []);
 assert.deepEqual(strangeKind({ q: "Voeg na src een windroosdiagram (polar) toe van year", def: def("viz.chart"), columns, steps, defs, params: { type: "polar" } }).words, []);
 assert.equal(newStep("Voeg na src een rangnummer toe voor year", steps, defs)?.kinds[0]?.id, "data.rank");
+// List 10 (owner, 2026-12-27). "Give it a stickiness of 8": 8 goes into no other setting, and is said.
+for (const q of ["Add a density plot of year to src and give it a stickiness of 8", "Voeg aan src een dichtheidsgrafiek van year toe en geef hem een plakkerigheid van 8"]) {
+  assert.equal(fitted({ q, def: def("viz.distribution"), columns, defs, params: { type: "density", column: "year", bins: 8 } }).params.bins, undefined, q);
+  assert.deepEqual(strangeSettings(q, def("viz.distribution")).map((x) => x.n), [[8]], q); // said by the app, also when it is a part of its own
+}
+assert.equal(fitted({ q: "Add a histogram of year to src and give it a number of bars of 8", def: def("viz.distribution"), columns, defs, params: { type: "histogram", column: "year", bins: 8 } }).params.bins, 8);
+// "Gestapeld staafdiagram" is known when the settings hold it, and asked for when they do not.
+const piled = "Kun je aan src een gestapeld staafdiagram toevoegen van body_mass_g per year?";
+assert.deepEqual(strangeKind({ q: piled, def: def("viz.chart"), columns, steps, defs, params: { type: "stacked_bar", x: "year", primary: ["body_mass_g"] } }).words, []);
+assert.ok(miss(piled, "viz.chart", { type: "pie", x: "year", primary: ["body_mass_g"] }).length);
+// A split over time without the column of the time, also for a column with the name of an ordinary word.
+const over = "Voeg na src een splitsing in training en test toe op basis van de tijd (year), met de laatste 20% als test";
+assert.deepEqual(miss(over, "data.split", { method: "time", test_share: 0.2 }).map((m) => m.word), ["year", "time (which column)"]);
+assert.deepEqual(miss(over, "data.split", { method: "time", time: "year", test_share: 0.2 }), []);
+// A join holds its key; other words that are also columns are asked for once more, and then only said.
+assert.ok(lost({ q: "Add a left join of src with other on year, so that every sex stays in", def: def("data.join"), columns, steps, defs, params: { how: "left", on: ["year"] } }).missing.every((m) => m.loose));
+assert.ok(lost({ q: "Add a left join of src with other on year", def: def("data.join"), columns, steps, defs, params: { how: "left" } }).missing.some((m) => !m.loose));
+// The x axis is not the moment.
+assert.deepEqual(fitted({ q: "Add a waterfall chart on src with sex along the bottom and year as the values", def: def("viz.chart"), columns, defs, params: { type: "waterfall", moment: "sex", primary: ["year"] } }).params, { type: "waterfall", primary: ["year"], x: "sex" });
 console.log("new-step: ok");

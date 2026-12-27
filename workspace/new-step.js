@@ -217,10 +217,12 @@ export function strangeKind({ q, def, params = {}, columns = [], steps = [], def
   const bits = (w) => { const m = rx("^(\\p{L}{4,}?)(?:s|en)?-?(?:{step_word}|{kind_tail})$", "iu").exec(w); return m ? [w, m[1]] : small(w); }, stems = choiceStems(def);
   const knows = (d, w) => bits(w).some((b) => nameWords(d).some((x) => alike(x, b) || (b.length > 4 && x.includes(b))) || choiceWords(d).some((x) => alike(x, b)));
   const isChart = (w) => { const m = rx("^(\\p{L}{3,}?)(?:s|en)?(?:{kind_tail})$", "iu").exec(w); return def.id === "viz.chart" && [w, ...(m ? [`${m[1]}s`, `${m[1]}en`, `${m[1]}`] : [])].some((x) => rx(`^(?:${CHARTS})`, "iu").test(x)); };
+  // "Gestapeld staafdiagram": the word for a choice that the settings hold.
+  const picked = Object.entries(params ?? {}).filter(([k, v]) => main(props(def)[k]).enum?.includes(v)).flatMap(([, v]) => PACKS.flatMap((p) => p.choice_words?.[v] ?? [])), choices = picked.length ? new RegExp(`(?<![\\p{L}\\p{N}_])(?:${picked.join("|")})(?![\\p{L}\\p{N}_])`, "giu") : /$^/g;
   for (const phrase of phrasesOf(t, defs)) {
     // "Knikkerdiagram": any word that ends in chart, but no chart that is known.
     const odd = phrase.split(/\s+/).filter((w) => { const m = rx("^(\\p{L}{4,}?)(?:s|en)?(?:{kind_tail})$", "iu").exec(w); return m && re && w.search(re) === 0 && !kindWords(def).test(w) && !isChart(w) && !own.some((x) => alike(x, m[1]) || x === w) && !stems.some((x) => m[1].startsWith(x)) && !step.test(m[1]); });
-    const rest = re ? phrase.replace(re, (m) => (odd.includes(m) ? m : " ".repeat(m.length))) : phrase, words = rest.split(/[\s-]+/).filter((w) => /^\p{L}{4,}$/u.test(w) && !step.test(w) && !rx("^(?:{small_word_any}|{calc_small}|{new_adj}|{article}|{any_number}|{soft_word}|{make_new}|{add_verb}|{add_any})$", "iu").test(w));
+    const chosenOut = phrase.replace(choices, (m) => " ".repeat(m.length)), rest = re ? chosenOut.replace(re, (m) => (odd.includes(m) ? m : " ".repeat(m.length))) : chosenOut, words = rest.split(/[\s-]+/).filter((w) => /^\p{L}{4,}$/u.test(w) && !step.test(w) && !rx("^(?:{small_word_any}|{calc_small}|{new_adj}|{article}|{any_number}|{soft_word}|{make_new}|{add_verb}|{add_any})$", "iu").test(w));
     if (!words.length && rest === phrase) continue; // "a step", "a chart": look further
     const strange = words.filter((w) => odd.includes(w) || !isChart(w) && !stems.some((x) => w.startsWith(x)) && !bits(w).some((b) => step.test(b) || (re && b.search(re) === 0) || own.some((x) => alike(x, b) || kin(x, b) || (b.length > 4 && (x.includes(b) || (x.length > 3 && b.startsWith(x)) || (x.length > 4 && b.includes(x) && !step.test(x)))))) && !given.some((v) => v.includes(w)) && !Object.keys(props(def)).some((k) => isKey(def, k, w) || (main(props(def)[k]).enum ?? []).some((v) => saidChoices(def, k, [v], w).length)));
     if (!strange.length) return { words: [], of: [] };
@@ -292,13 +294,15 @@ export function lost({ q, def, params = {}, columns = null, steps = [], defs = [
   const said = [];
   for (const c of [...(columns ?? [])].sort((a, b) => b.length - a.length)) {
     const plain = c.length < 2 ? false : rx("^(?:{change_verb}|{add_verb}|{article}|{and_also})$", "iu").test(c) || PLAIN(c);
-    const re = plain ? rx(`(?<![\\p{L}\\p{N}_])(?:{column_word}|{per_word}|{from_word})\\s+${whole(c)}`, "giu") : new RegExp(whole(c), c.length < 2 ? "gu" : "giu"), src = c.length < 2 ? t : fold(t);
+    const re = plain ? rx(`(?:(?<![\\p{L}\\p{N}_])(?:{column_word}|{per_word}|{from_word})\\s+|\\()${whole(c)}`, "giu") : new RegExp(whole(c), c.length < 2 ? "gu" : "giu"), src = c.length < 2 ? t : fold(t);
     const hits = [...src.matchAll(c.length < 2 ? new RegExp(`(?<![\\p{L}\\p{N}_])${c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_])`, "gu") : re)].filter((m) => !(c.length < 2 && edge("any_number").test(c)));
     if (hits.length) said.push(c);
     for (const m of hits) t = wipe(t, m.index, m.index + m[0].length);
   }
   const placed = values(Object.fromEntries(Object.entries(all).filter(([k]) => k !== "names"))).s; // a readable name for a column shows nothing of it
-  for (const c of said) if (!placed.some((v) => v === c || (/[^\p{L}\p{N}_ ]/u.test(v) && says(v, c)))) (takesColumn ? add(c) : unused.push(c));
+  // "Every order stays in, also when its region is unknown": a join holds its key, and the other words may be no columns.
+  const keyed = said.some((c) => placed.includes(c));
+  for (const c of said) if (!placed.some((v) => v === c || (/[^\p{L}\p{N}_ ]/u.test(v) && says(v, c)))) (takesColumn ? add(c, null, def.kind === "combine" && keyed) : unused.push(c));
   if (columns) {
     for (const c of tried) if (says(t, c)) add(c);
     const no = rx("(?<![\\p{L}\\p{N}_]){column_word}\\s+([\\p{L}\\p{N}_]*[\\p{L}\\p{N}])", "iu").exec(t);
@@ -306,6 +310,8 @@ export function lost({ q, def, params = {}, columns = null, steps = [], defs = [
   }
   // A name written as a column ("eye_colour") that is no column, step or setting: it may not be left out in silence.
   for (const [w] of t.matchAll(/(?<![\p{L}\p{N}_])\p{L}[\p{L}\p{N}]*(?:_[\p{L}\p{N}]+)+(?![\p{L}\p{N}_])/gu)) if (!inText(w) && !steps.some((s) => fold(s.id) === fold(w)) && !JSON.stringify([def.id, P]).toLowerCase().includes(w)) add(w);
+  // The method "time" without the column that holds the time.
+  for (const [k, p] of Object.entries(P)) if (main(p).enum && typeof params?.[k] === "string" && holds(def, all[k]) === "column" && !all[all[k]]) add(`${all[k]} (which column)`, all[k], true);
   // "The total of …" without the column to add up.
   for (const a of Array.isArray(all.aggregates) ? all.aggregates : []) if (a?.fn && a.fn !== "count" && !a.column) add(`${a.fn} (of which column)`, "aggregates");
   // Numbers. One that stands with the name of a setting belongs there; any other must be somewhere.
@@ -321,7 +327,7 @@ export function lost({ q, def, params = {}, columns = null, steps = [], defs = [
     const label = `${before && linked ? `${linked} ` : ""}${n.sign < 0 ? "-" : ""}${n.raw}${n.percent && !/%/.test(n.raw) ? " %" : ""}`;
     if (keys.length) { if (!is(keys.map((k) => all[k])) && !is(given.n.filter((x) => !numeric.some((k) => params?.[k] === x)))) add(label, keys[0]); }
     // "with a temperature of 5": a setting this step does not have, so 5 may not go to another one.
-    else if (linked && telling(linked).length && !inside(def, linked) && !rx("^(?:{column_word}|{row_word})$", "iu").test(linked)) add(label);
+    else if (linked && telling(linked).length && !inside(def, linked) && !rx("^(?:{column_word}|{row_word}|{end_word})$", "iu").test(linked)) add(label);
     // "for year 2", "task 3": the number of something, and no setting. "The year 2008" may be a value.
     else if (!is(has.n) && rx("(?<![\\p{L}\\p{N}_]){label_word}\\s*$", "iu").test(left) && vs.every((v) => Math.abs(v) < 100)) unused.push(label);
     else if (!is(has.n)) { if (numeric.length || nested) { add(label); if (!linked) missing.find((m) => m.word === label).loose = true; } else unused.push(label); } // loose: a number without a word that says what it is
@@ -413,6 +419,8 @@ export function fitted({ q, def, params = {}, columns = null, defs = [def] }) {
   for (const k of Object.keys(out)) if (!own.includes(k)) for (const [o, p] of Object.entries(P)) if (o !== k && main(p).enum?.includes(k) && (out[o] === undefined || own.includes(o))) { out[o] = k; const at = own.indexOf(o); if (at >= 0) own.splice(at, 1); }
   if (def.id === "data.select" && out.columns && edge("just_these").test(text)) out.others = "drop"; // "only time and stock"
   if (def.id === "viz.chart" && out.y2 && empty(out.primary)) { out.primary = out.y2; delete out.y2; } // the second axis without a first one
+  // "With item along the bottom" as the moment: that setting is one picture per value, and without an x axis the chart shows nothing.
+  if (def.id === "viz.chart" && out.moment && empty(out.x) && !cols.includes("time") && !isKey(def, "moment", text)) { out.x = out.moment; delete out.moment; }
   // "Bars of income per region": region goes along the axis, not among the bars.
   if (def.id === "viz.chart" && empty(out.x) && Array.isArray(out.primary) && out.primary.length > 1) {
     const per = out.primary.filter((c) => rx(`(?<![\\p{L}\\p{N}_]){per_word}\\s+(?:{article}\\s+)?${whole(fold(c))}`, "iu").test(fold(text)));
