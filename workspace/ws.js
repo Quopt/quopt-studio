@@ -48,7 +48,7 @@ import { latestDefs, findDef, addStep, removeStep, moveStep, defaultParams, uniq
 import { explainPipeline, contributionStep, predictionStep, spreadStep, SPREAD_MODULES, scenarioSpread, toolTable, importanceText } from "./explain-tools.js";
 import { stepProblems, paramFields, readParams, valueProblem } from "./step-check.js";
 import { notAsked, notNew, asksWhether, sameSetting, strangeColumns } from "./change-check.js";
-import { newStep, newStepHints, howMany, lost, fitted } from "./new-step.js";
+import { newStep, newStepHints, howMany, lost, fitted, sourceFor } from "./new-step.js";
 import { layout, GOALS, goalOf, chartSlots, chartGroups, chartStart, human, nameOf, needed, isEmpty, INPUT_NAMES } from "./step-options.js";
 import { traceHTML, traceFacts, startAt } from "./code-steps.js";
 import { formHTML, readForm, valueText, firstLine, keepUntouched } from "./step-form.js";
@@ -4611,13 +4611,14 @@ async function fitChange(id, params) {
   return { ...params, step: s.id, params: set };
 }
 // The step a new one reads, and the columns it gives: { src, ref, columns: [name] or null }.
-function newSource(wf, kind, after) {
+function newSource(wf, kind, after, q = "") {
   const out = (s) => (findDef(S.defs, s.module, s.version)?.outputs ?? []).find((o) => o.type === "dataset")?.name;
-  const src = after ? wf.steps.find((x) => x.id === after) : wf.steps.findLast((x) => !/^(out|viz)\./.test(x.module) && out(x)), ref = src && out(src) ? `${src.id}.${out(src)}` : null;
+  const all = after ? [] : wf.steps.filter((x) => !/^(out|viz)\./.test(x.module) && out(x));
+  const src = after ? wf.steps.find((x) => x.id === after) : q ? sourceFor(q, all.map((s) => { const c = choicesFor({ id: "", inputs: { data: `${s.id}.${out(s)}` } }, colCtx(kind)); return { s, columns: c.known ? c.columns.map((x) => x.name) : null }; })) : all.at(-1), ref = src && out(src) ? `${src.id}.${out(src)}` : null;
   const ch = ref ? choicesFor({ id: "", inputs: { data: ref } }, colCtx(kind)) : null;
   return { src, ref, columns: ch?.known ? ch.columns.map((c) => c.name) : null };
 }
-const addHints = (asked, q) => { const kind = addKind(), wf = wfOf(kind), from = newSource(wf, kind, asked.after?.id); return newStepHints(asked, { steps: wf.steps, defs: S.latest, settings: settingsText, source: from.src, columns: from.columns }); };
+const addHints = (asked, q) => { const kind = addKind(), wf = wfOf(kind), from = newSource(wf, kind, asked.after?.id, q); return newStepHints(asked, { steps: wf.steps, defs: S.latest, settings: settingsText, source: from.src, columns: from.columns }); };
 // The steps the assistant added for this request, as they are now.
 const addedSteps = () => ["model", "analysis"].flatMap((kind) => (wfOf(kind)?.steps ?? []).filter((s) => S.agentSteps && !S.agentSteps.has(s.id)).map((s) => ({ s, kind })));
 // A new step is looked at before the person is asked (owner, 2026-12-27): size S left out the settings and the step
@@ -4638,7 +4639,7 @@ async function fitAdd(params) {
   if (asked.kinds.length && !asked.kinds.some((d) => d.id === def.id) && !S.agentTries++) throw Object.assign(new Error(`nothing was added: the request seems to ask for module ${asked.kinds[0].id} (${asked.kinds[0].title}), not ${def.id}. Its settings: ${settingsText(asked.kinds[0])}`), { cause: "empty_change" });
   // The step it reads: the one the request names.
   const byName = params.after && !wf.steps.some((x) => x.id === params.after) ? wf.steps.filter((x) => lc(stepLabel(x)) === lc(params.after)) : [];
-  const after = asked.after && asked.kinds[0]?.id === def.id ? asked.after.id : byName.length === 1 ? byName[0].id : params.after || undefined;
+  const after = asked.after && asked.kinds[0]?.id === def.id ? asked.after.id : byName.length === 1 ? byName[0].id : params.after || (def.inputs?.some((i) => i.type === "dataset") ? newSource(wf, kind, null, q).src?.id : undefined);
   if (after && !wf.steps.some((x) => x.id === after)) throw new Error(`nothing was added: there is no step “${after}” to read from; steps: ${wf.steps.slice(0, 30).map((x) => `${x.id} (${stepLabel(x)})`).join(", ")}`);
   const from = newSource(wf, kind, after), reads = def.inputs?.some((i) => i.type === "dataset"), props = def.params?.properties ?? {};
   if (reads && from.ref && !from.columns && !upstream(wf, from.src.id).concat(from.src).some((x) => x.module.startsWith("sim."))) {

@@ -5,7 +5,7 @@
 // (workspace/new-step.js; owner, 2026-12-27). node app/workspace/tests/new-step.test.mjs
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { newStep, lost, fitted, howMany, newStepHints, partsOf } from "../new-step.js";
+import { newStep, sourceFor, lost, fitted, howMany, newStepHints, partsOf } from "../new-step.js";
 import { latestDefs } from "../../editor/model.js";
 import { permissionFacts } from "../permission.js";
 
@@ -58,4 +58,9 @@ assert.equal(howMany("Add a sample step with 50 rows"), 1);
 const asked = newStep("Add a sort step after clean on year", steps, defs), h = newStepHints(asked, { steps, defs, settings: () => "by", source: steps[1], columns });
 assert.deepEqual(h.tools, ["add_step"]);
 assert.match(h.text, /after is "clean"/);
+// The step it reads when the request names none.
+assert.equal(newStep("Add a sort step after the source on year", steps, defs).after?.id, "src");
+const have = [{ s: steps[0], columns }, { s: steps[2], columns: ["r", "p"] }];
+assert.equal(sourceFor("Add a histogram of body_mass_g", have).id, "src");
+assert.equal(sourceFor("Add a table step", have).id, "totals");
 console.log("new-step: ok");

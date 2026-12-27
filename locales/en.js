@@ -137,7 +137,7 @@ export default {
     step_word: ["steps?"], step_name: ["name", "title", "label"], step_id: ["id", "identifier"], step_of: ["of", "for"],
     // A request for a new step (workspace/new-step.js): how it starts, what it calls the step, and which step it reads.
     add_verb: ["add", "insert", "append", "put in", "include"], new_step: ["(?:a |an )?(?:new|extra|another|additional|separate) (?:[\\p{L}-]+ ){0,2}steps?", "as (?:a|an) (?:[\\p{L}-]+ ){0,2}step"], a_step: ["(?:an?|one|another|1) (?:[\\p{L}\\p{N}-]+ ){0,5}step"],
-    after_word: ["(?:right |directly |just )?(?:after|behind|following|below)"], from_word: ["from", "of", "on", "in", "for", "reads?", "uses?", "using", "takes?", "sorts?", "filters?", "splits?", "to"], add_into: ["to", "into", "in"],
+    source_step: ["(?:data )?source(?: step)?"], after_word: ["(?:right |directly |just )?(?:after|behind|following|below)"], from_word: ["from", "of", "on", "in", "for", "reads?", "uses?", "using", "takes?", "sorts?", "filters?", "splits?", "to"], add_into: ["to", "into", "in"],
     with_word: ["with", "and", "using", "at"], value_link: ["of", "is", "at", "to", "=", ":", "as", "equal to"], any_number: ["one", "a", "an"], per_word: ["per", "by", "for each"], set_word: ["set", "make", "give", "call"], small_word_any: ["all", "both", "new", "now", "rest", "result", "data", "source", "table", "page"],
     of_model: ["(?:of|for|in) (?:the|this|my) model", "(?:the|this|my) model(?:'s)?"],
     text_to: ["to", "into", "as", "with", "by"],

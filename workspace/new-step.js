@@ -75,9 +75,19 @@ function mentions(text, steps, columns) {
 const PLAIN = (n) => PACKS.some((p) => [...Object.values(p.choice_words ?? {}), ...Object.values(p.step_words ?? {}), ...Object.values(p.add_words ?? {})].flat().some((w) => new RegExp(`^(?:${w})$`, "iu").test(fold(n)))) || rx("^(?:{calc_small}|{small_word_any})$", "iu").test(fold(n));
 export function readsStep(text, steps, columns = []) {
   const all = mentions(text, steps, columns);
-  if (!all.length) return null;
+  if (!all.length) { // "after the source": the step that reads the data, when there is one
+    const io = steps.filter((s) => s.module.startsWith("io."));
+    return io.length === 1 && rx("(?<![\\p{L}\\p{N}_])(?:{after_word}|{from_word})\\s+{definite}\\s+(?:{source_step})(?![\\p{L}\\p{N}_])", "iu").test(fold(text)) ? io[0] : null;
+  }
   const top = all.filter((m) => m.sure === all[0].sure), longest = top.filter((m) => !top.some((o) => o.s !== m.s && o.at <= m.at && o.end >= m.end && o.end - o.at > m.end - m.at)), found = [...new Set(longest.map((m) => m.s))];
   return found.length === 1 ? found[0] : null;
+}
+
+// The step a new one reads when the request names none: the last one with the most of the columns that it names, so
+// that a histogram of a column is not put behind a test that gives only r and p. steps: [{ s, columns or null }].
+export function sourceFor(text, steps) {
+  const count = steps.map((x) => (x.columns ?? []).filter((c) => c.length > 1 && says(fold(text), c)).length), most = Math.max(0, ...count);
+  return most ? steps[count.lastIndexOf(most)].s : steps.at(-1)?.s ?? null;
 }
 
 // ------------------------------------------------------------ is a new step asked?
@@ -251,7 +261,7 @@ export function newStepHints(asked, { steps, defs, settings, source = null, colu
     text: [
       "This asks for a new step: call add_step with module, after (the id of the step it reads) and params, which holds every setting the request gives. Leave out what the request does not say; those settings keep their defaults.",
       kinds.length ? `${kinds.length > 1 ? "Modules that fit" : "Module"}: ${kinds.map((d) => `${d.id} (${d.title}), settings: ${settings(d)}`).join(". ")}.` : `Modules: ${defs.map((d) => d.id).join(", ")}.`,
-      steps.length ? `Steps: ${steps.slice(-12).map(title).join(", ")}.${asked.after ? ` The new step reads ${asked.after.id}: after is ${JSON.stringify(asked.after.id)}.` : " Without after it reads the last step."}` : "",
+      steps.length ? `Steps: ${steps.slice(-12).map(title).join(", ")}.${asked.after ? ` The new step reads ${asked.after.id}: after is ${JSON.stringify(asked.after.id)}.` : ` Without after it reads ${source?.id ?? "the last step"}.`}` : "",
       columns?.length ? `Columns of ${source.id}: ${columns.slice(0, 25).join(", ")}.` : "",
       asked.parts.length > 1 ? "The request asks for more than this step: do the other part too, with its own call." : "",
     ].filter(Boolean).join("\n"),

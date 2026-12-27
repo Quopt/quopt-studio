@@ -130,7 +130,7 @@ export default {
     step_word: ["stap(?:pen)?"], step_name: ["naam", "titel"], step_id: ["id"], step_of: ["van", "voor"],
     // A request for a new step (workspace/new-step.js): how it starts, what it calls the step, and which step it reads.
     add_verb: ["voeg", "plaats", "zet er", "maak er"], new_step: ["(?:een )?(?:nieuwe|extra|aparte|aanvullende) (?:\\p{L}+ ){0,2}\\p{L}*stap(?:pen)?", "nog een (?:\\p{L}+ ){0,2}\\p{L}*stap", "als (?:een )?(?:\\p{L}+ ){0,2}\\p{L}*stap"], a_step: ["(?:een|één|1) (?:[\\p{L}\\p{N}-]+ ){0,5}[\\p{L}-]*stap"],
-    after_word: ["(?:direct |meteen |vlak )?(?:na|achter|onder)"], from_word: ["uit", "van", "op", "in", "voor", "bij", "leest", "gebruikt", "neemt", "sorteert", "filtert", "splitst", "die"], add_into: ["aan", "in"],
+    source_step: ["(?:data)?bron(?:stap)?"], after_word: ["(?:direct |meteen |vlak )?(?:na|achter|onder)"], from_word: ["uit", "van", "op", "in", "voor", "bij", "leest", "gebruikt", "neemt", "sorteert", "filtert", "splitst", "die"], add_into: ["aan", "in"],
     with_word: ["met", "en", "bij"], value_link: ["van", "is", "op", "=", ":", "als", "gelijk aan"], any_number: ["een", "één"], per_word: ["per", "op", "voor elke?"], set_word: ["zet", "maak", "geef", "noem"], small_word_any: ["alle", "beide", "nieuw", "nu", "rest", "resultaat", "gegevens", "bron", "tabel", "pagina"],
     of_model: ["(?:van|voor|in) (?:het|dit|mijn) model", "(?:het|dit|mijn) model"],
     text_to: ["in", "naar", "op", "door"],
