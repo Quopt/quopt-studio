@@ -20,6 +20,7 @@ import { dataUrl as owidDataUrl } from "./owid.js";
 import { dataUrl as openDataUrl } from "./open-data.js";
 import { dataUrl as jsonstatDataUrl } from "./jsonstat.js";
 import { termsOf, termsText } from "./data-terms.js";
+import { PARKED_SOURCES, parkedSource } from "./data-sources.js";
 import { mappingProblems } from "./compare.js";
 import { checkStory } from "./story.js";
 import { checkSliders } from "./sliders.js";
@@ -114,12 +115,13 @@ export function checkModel(m) {
       const s = String(d.source);
       const url = /^https:\/\//.test(s);
       if (!url && !isUpload(s) && (/^[a-z]+:/i.test(s) || s.startsWith("/") || s.split(/[\\/]/).includes(".."))) errs.push(`data '${name}': source must be a relative path without '..' or an https:// URL`);
-      if (d.sdmx !== undefined) { // a typed SDMX reference (SPEC-004 §2e): the source follows from it
+      const parked = parkedSource(s); // a source that is parked has no address to compare with (data-sources.js)
+      if (d.sdmx !== undefined && !parked) { // a typed SDMX reference (SPEC-004 §2e): the source follows from it
         let want = null;
         try { want = dataUrl(d.sdmx); } catch (e) { errs.push(`data '${name}': ${e.message}`); }
         if (want && want !== s) errs.push(`data '${name}': source does not match its sdmx reference (expected ${want})`);
       }
-      if (d.jsonstat !== undefined) { // a typed JSON-stat reference (A10): the source follows from it
+      if (d.jsonstat !== undefined && !parked) { // a typed JSON-stat reference (A10): the source follows from it
         let want = null;
         try { want = jsonstatDataUrl(d.jsonstat); } catch (e) { errs.push(`data '${name}': ${e.message}`); }
         if (want && want !== s) errs.push(`data '${name}': source does not match its jsonstat reference (expected ${want})`);
@@ -139,7 +141,7 @@ export function checkModel(m) {
         try { want = owidDataUrl(d.owid); } catch (e) { errs.push(`data '${name}': ${e.message}`); }
         if (want && want !== s) errs.push(`data '${name}': source does not match its owid reference (expected ${want})`);
       }
-      if (d.opendata !== undefined) { // a typed reference to another public source (open-data.js): the source follows from it
+      if (d.opendata !== undefined && !parked) { // a typed reference to another public source (open-data.js): the source follows from it
         let want = null;
         try { want = openDataUrl(d.opendata); } catch (e) { errs.push(`data '${name}': ${e.message}`); }
         if (want && want !== s) errs.push(`data '${name}': source does not match its opendata reference (expected ${want})`);
@@ -155,7 +157,7 @@ export function checkModel(m) {
     if (n !== undefined && !(n in data)) errs.push(`step '${s.id}': data '${n}' is not in the model's data`);
   }
   for (const [cn, c] of Object.entries(m.catalogues ?? {})) {
-    if (!PROFILES[String(c?.sdmx?.provider ?? "").toUpperCase()]) errs.push(`catalogue '${cn}': sdmx.provider must be one of ${Object.keys(PROFILES).join(", ")}`);
+    if (!PROFILES[String(c?.sdmx?.provider ?? "").toUpperCase()] && !PARKED_SOURCES.some((s) => s.code === String(c?.sdmx?.provider ?? "").toUpperCase())) errs.push(`catalogue '${cn}': sdmx.provider must be one of ${Object.keys(PROFILES).join(", ")}`);
   }
   // Variants and scenarios (ADR-0023, SPEC-004 §2d).
   for (const [vn, v] of Object.entries(m.variants ?? {})) {

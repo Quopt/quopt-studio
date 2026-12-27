@@ -76,7 +76,7 @@ import { isCbs, refOf as cbsRefOf, versionUrl as cbsVersionUrl, fetchCsv as cbsF
 import { request, explainFetch, matchesSource, isSdmx, askSdmx } from "./source-fetch.js";
 import { toMarkdown, toHTML, scenarioTable, stepToolName, toReport, toReportMarkdown, toDashboard, filterParts, filterValues, toPublication } from "./notebook-export.js";
 import { isOpenData, OPEN_SOURCES, hasOpenSource, refOf as openRefOf, search as openSearch, table as openTable, withDefaults, openDataEntry, fetchCsv as openFetchCsv, versionOf as openVersionOf, statesVersion } from "./open-data.js";
-import { DATA_SOURCES, dataSource, findDataSource, sourceOfUrl, offText } from "./data-sources.js";
+import { DATA_SOURCES, dataSource, findDataSource, sourceOfUrl, offText, parkedSource, parkedText } from "./data-sources.js";
 import { versionRequest, isOld, within, CHECK_MS, REFRESH_MS, SEEN_MS } from "./source-version.js";
 import { httpDatasetResolver, sha256Hex } from "../compute/fingerprint.js";
 import { planCopy, copyBranch, countryOf } from "./branch.js";
@@ -5568,7 +5568,8 @@ async function needHost(url) {
   if (!S.hosts.allows(url)) throw Object.assign(new Error(explainFetch(null, { url, allowed: false, listProblem: S.hosts.problem }).message), { kind: "not_allowed" });
 }
 async function fetchSource(url, opts = {}) {
-  const q = request(url), source = sourceOfUrl(url);
+  const q = request(url), source = sourceOfUrl(url), parked = parkedSource(url);
+  if (parked) throw Object.assign(new Error(parkedText(parked.name)), { kind: "off" });
   if (source) needDataSource(source.id);
   await needHost(url);
   let r;
@@ -5641,6 +5642,7 @@ async function makeFile(d, onTitles = (titles) => { if (titles) TITLES.set(d.url
 // How a source is asked for the version of its figures: a function that gives the
 // fingerprint, or null for a source that states none.
 function statedVersion(url) {
+  if (parkedSource(url)) return async () => { throw new Error(parkedText(parkedSource(url).name)); };
   if (isCbs(url)) return async () => { const { table } = cbsRefOf(url), r = await fetchSource(cbsVersionUrl(table)), v = r.ok ? (await r.json()).value?.[0]?.Version : null; return v ? `cbs:${table}:${v}` : ""; };
   if (isWorldBank(url)) return async () => { const { indicator, database } = wbRefOf(url); return wbVersionOf(indicator, wbAnswerOf(await getSourceJSON(wbVersionUrl(indicator, database)))[0]); };
   if (isOwid(url)) return async () => { const ref = owidRefOf(url); return owidMetaOf(ref, await getSourceJSON(owidMetadataUrl(ref))).version; };
@@ -5826,6 +5828,7 @@ async function prepareRun(wf, { quiet = false, own = null } = {}) {
     if (madeHere && S.cbsBusy?.[d.url]) await S.cbsBusy[d.url].catch(() => {});
     let f = await S.cache.file(d.url);
     if (!f && madeHere && S.cbsBusy?.[d.url]) { await S.cbsBusy[d.url].catch(() => {}); f = await S.cache.file(d.url); }
+    if (!f && parkedSource(d.url)) throw new Error(`data '${d.name}': there is no local copy, and ${parkedText(parkedSource(d.url).name)}`);
     if (!f && madeHere) { // CBS (cbs.js), JSON-stat (jsonstat.js), the World Bank (worldbank.js), Our World in Data (owid.js) or another source (open-data.js): turned into one CSV here
       let done; (S.cbsBusy ??= {})[d.url] = new Promise((r) => (done = r));
       try {
