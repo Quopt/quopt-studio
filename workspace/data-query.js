@@ -383,7 +383,7 @@ export function emptyJoin(sql, used) {
 const colsHere = (t) => t.columns ?? t.schema.map((x) => x.name);
 // "How many provinces have more than 30 municipalities?": groups of rows are counted, by the number of their rows. The
 // first word is a column whose values come back in many rows, the last one the column that names the rows.
-export function countsGroups(q, tables) {
+export function countsGroups(q, tables, about = {}) {
   const m = rx("{count_groups}", "iu").exec(q);
   if (!m) return null;
   const words = m[0].split(/\s+/), one = words.pop();
@@ -391,7 +391,7 @@ export function countsGroups(q, tables) {
   const same = (c, w) => { const a = bareWords(String(c)).join(" "), b = bareWords(w).join(" "); return a.length > 3 && b.startsWith(a.slice(0, Math.max(4, a.length - 1))) && b.length <= a.length + 3; };
   const hits = Object.entries(tables).map(([id, t]) => {
     if (!(t.rows?.length > 9)) return null;
-    const cols = colsHere(t), of = (w) => cols.findIndex((c) => same(c, w)), g = words.map(of).find((i) => i >= 0) ?? -1, n = of(one), rowsOf = n < 0 && same(id.replace(/\.data$/, ""), one); // "more than 100 penguins" of the table penguins
+    const cols = colsHere(t), of = (w) => cols.findIndex((c) => same(c, w)), g = words.map(of).find((i) => i >= 0) ?? -1, n = of(one), rowsOf = n < 0 && [id.replace(/\.data$/, ""), ...bareWords(about[id]?.title ?? "")].some((x) => same(x, one)); // "more than 100 penguins" of the table penguins
     return g >= 0 && (n >= 0 || rowsOf) && g !== n && new Set(t.rows.map((r) => r[g])).size < t.rows.length / 2 && (rowsOf || new Set(t.rows.map((r) => r[n])).size > t.rows.length / 2) ? { table: id.replace(/\.data$/, ""), column: cols[g], rows: t.rows.length, is, than } : null;
   }).filter(Boolean);
   return hits.sort((a, b) => b.rows - a.rows)[0] ?? null;
@@ -413,13 +413,13 @@ export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation 
   if (rx("{which_step}").test(q) && app.some((t) => t.id === "steps")) return { tools: ["query_data", "find_data"], text: `The steps of the pipeline are the table steps (${app.find((t) => t.id === "steps").columns.join(", ")}): query_data on it, sorted on a column (seconds, highest) or with a filter such as "name contains fill".` };
   if (rx("{is_missing}").test(q)) return { tools: ["query_data", "find_data"], text: 'The question is about values that are not there: query_data with the filter "<column> is empty" gives those rows, with calculate count their number.' };
   const best = scoredTables(tables, q, about, labels), top = best[0];
-  const many = countsGroups(q, tables);
+  const many = countsGroups(q, tables, about);
   if (many) return { tools: ["query_sql", "query_data", "find_data"], text: `The question counts how many ${many.column} have ${many.is} ${many.than} rows in the table ${many.table}: call query_sql with {"sql":"SELECT count(*) AS n FROM (SELECT ${many.column} FROM ${many.table} GROUP BY ${many.column} HAVING count(*) ${many.is} ${many.than})"}.` };
   if (rx("{ask_sql}").test(q)) {
     // The tables with the columns that the question names come first, those with many rows before a table of totals.
-    const said = bareWords(q), fits = (id) => colsHere(tables[id]).filter((c) => [c, ...[labels[c] ?? []].flat()].some((n) => { const w = bareWords(String(n).replace(/_/g, " ")); return w.length > 0 && w.every((x) => said.some((y) => y === x || (x.length > 4 && y.startsWith(x)))); })).length;
+    const said = bareWords(q), fits = (id) => colsHere(tables[id]).filter((c) => [c, ...[labels[c] ?? []].flat()].some((n) => { const all = bareWords(String(n).replace(/_/g, " ")), w = all.some((x) => x.length > 2) ? all.filter((x) => x.length > 2) : all; return w.length > 0 && w.every((x) => said.some((y) => y === x || (x.length > 4 && y.startsWith(x)))); })).length;
     const ids = Object.keys(tables).filter((id) => tables[id].rows?.length), place = (id) => { const k = best.findIndex((x) => x.id === id); return k < 0 ? 1e6 : k; };
-    const some = ids.map((id) => ({ id, n: fits(id), few: tables[id].rows.length < 30 ? 1 : 0, called: said.includes(id.replace(/\.data$/, "").toLowerCase()) ? 1 : 0 })).sort((a, b) => b.called - a.called || a.few - b.few || b.n - a.n || place(a.id) - place(b.id)).slice(0, 3);
+    const some = ids.map((id) => ({ id, n: fits(id), few: tables[id].rows.length < 30 ? 1 : 0, called: said.includes(id.replace(/\.data$/, "").toLowerCase()) ? 1 : 0 })).sort((a, b) => b.called - a.called || a.few - b.few || b.n - a.n || place(a.id) - place(b.id)).filter((x, i, sorted) => x.called || sorted[0].n < 2 || x.n >= sorted[0].n).slice(0, 3); // a table that lacks a column of the question only misleads
     return { tools: /\b(?:sql|query)\b/i.test(q) ? ["query_sql", "find_data"] : ["query_sql", "query_data", "find_data"], text: `One SELECT of query_sql can calculate this. Tables: ${some.map(({ id }) => `${id.replace(/\.data$/, "")} (${colsHere(tables[id]).slice(0, 30).join(", ")})`).join("; ")}. A value beside an average: {"sql":"SELECT count(*) FROM t WHERE x > (SELECT avg(x) FROM t)"}; a percentage: {"sql":"SELECT 100.0 * count(*) FILTER (WHERE x > 5) / count(*) FROM t"}; a difference: {"sql":"SELECT max(x) - min(x) FROM t"}; the highest of every group: {"sql":"SELECT g, arg_max(name, x) AS name, max(x) AS x FROM t GROUP BY g"}; groups with more than 5 rows: {"sql":"SELECT count(*) FROM (SELECT g FROM t GROUP BY g HAVING count(*) > 5)"}. Use the real names of the table and the columns.` };
   }
   return names.length || (top && top.score >= 1) ? { tools: ["query_data", "find_data", "compare_row"], text: form ? `The question names a row and what to read of it: query_data ${JSON.stringify({ table: form.table, columns: form.columns, where: form.where.map((f) => `${f.column} ${f.is} ${f.value}`) })}, when that is all it asks.` : "" } : null;
