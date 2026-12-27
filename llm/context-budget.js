@@ -61,6 +61,19 @@ export function promptLimit(task = "default", context = DEFAULT_CONTEXT) {
   return Math.floor((context - reserve) * 0.95);
 }
 
+// Extra thinking (config.js thinking; owner, 2026-12-27): only for a request in which the language
+// model chooses or calculates. A request that words an answer goes without. How many tokens it may
+// think: the model's budget, or less when the prompt and the answer leave less room; under
+// THINK_MIN it does not think at all.
+export const THINKING_TASKS = ["choose", "tool", "form"];
+export const THINK_MIN = 100;
+export function thinkingBudget(task, { budget = 0, context = DEFAULT_CONTEXT, prompt = 0, answer = ANSWER_RESERVE.default } = {}) {
+  if (!THINKING_TASKS.includes(task)) return 0;
+  const room = Math.floor(context * 0.95 - prompt - answer); // the same margin for the estimate as promptLimit
+  const n = Math.min(budget, room);
+  return n >= THINK_MIN ? n : 0;
+}
+
 // How long a conversation may grow before a fresh one starts: at4096 (config.js historyTokens) for
 // a context of 4096, the same share of any other context.
 export const historyLimit = (at4096, context = DEFAULT_CONTEXT) => Math.floor((at4096 * context) / DEFAULT_CONTEXT);

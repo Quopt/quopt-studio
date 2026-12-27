@@ -23,6 +23,11 @@
 import { schemaTools, callText, jsonInText, isToolChoice, misfit, filled } from "./litert-schema.js";
 
 const PLAIN = "Write only the JSON object, nothing else."; // as agent.js asks without a grammar
+const BROKEN_CALL = /constraint|llguidance|parse .*tool call|tool call/i; // a call that broke in the library
+
+// The library keeps thoughts apart from the answer. Should they stand in the text after all, they
+// are taken out: never part of an answer, never read as JSON.
+export const withoutThoughts = (text) => String(text ?? "").replace(/<\|channel>thought[\s\S]*?(<channel\|>|$)/g, "").replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
 
 // Start the model in its Worker. onProgress({progress, text}) while it downloads and goes to the GPU.
 export async function createLiteRTEngine(worker, { lib, model, maxNumTokens, onProgress = () => {} }) {
@@ -45,24 +50,55 @@ export async function createLiteRTEngine(worker, { lib, model, maxNumTokens, onP
   });
   await ask("load", { lib, model, maxNumTokens });
 
-  // One request: {text, finishReason, usage}. usage.extra.json says how a JSON answer came:
-  // "tool", "text" (the model wrote it as text) or "invalid", with "again" when it was asked twice.
-  async function run({ messages, max_tokens, temperature = 0, response_format, extra_body }, onText) {
-    const chat = (msgs, tools, onDelta) => ask("chat", { messages: msgs, maxTokens: max_tokens, temperature, thinking: extra_body?.enable_thinking === true, tools: tools?.map((x) => x.tool) ?? null }, onDelta);
-    if (!response_format?.schema) return chat(messages, null, onText);
+  // What a JSON answer must look like: read(r) gives its text, or bad: why there is none.
+  function form(response_format) {
     const schema = JSON.parse(response_format.schema), tools = schemaTools(schema), choice = isToolChoice(schema);
-    const asText = () => chat(messages.map((m, i) => (i === messages.length - 1 ? { ...m, content: `${m.content}\n\n${PLAIN}` } : m)), null);
-    // The JSON of an answer, or why there is none.
     const read = (r) => {
       const call = tools && callText(tools, r.toolCalls), raw = call ?? jsonInText(r.text), text = raw === null || choice ? raw : JSON.stringify(filled(schema, JSON.parse(raw)));
       const bad = text === null ? "it is not one JSON object" : choice ? null : misfit(schema, JSON.parse(text));
       return { text, bad, way: call ? "tool" : "text" };
     };
+    return { tools, choice, read };
+  }
+  const plainly = (messages) => messages.map((m, i) => (i === messages.length - 1 ? { ...m, content: `${m.content}\n\n${PLAIN}` } : m));
+
+  // Extra thinking (owner, 2026-12-27): the model thinks first, at most thinking_budget tokens, which
+  // max_tokens holds on top of the answer's own room. No usable answer (none, cut off, or in the wrong
+  // form): the request goes once more, exactly as without thinking. A person's stop ends it.
+  let stops = 0;
+  async function think({ extra_body: { thinking_budget: n }, max_tokens, ...rest }, onText) {
+    const without = { ...rest, max_tokens: max_tokens - n, extra_body: { enable_thinking: false } }, was = stops;
+    if (!rest.response_format?.schema) return run(without, onText);
+    const { tools, read } = form(rest.response_format);
+    let r = null, out = null;
+    try {
+      r = await ask("chat", { messages: tools ? rest.messages : plainly(rest.messages), maxTokens: max_tokens, temperature: rest.temperature ?? 0, thinking: true, thinkingBudget: n, tools: tools?.map((x) => x.tool) ?? null });
+      out = read({ ...r, text: withoutThoughts(r.text) });
+    } catch (e) {
+      if (!BROKEN_CALL.test(e.message)) throw e;
+    }
+    const stopped = r?.finishReason === "abort" || stops !== was;
+    if (!stopped && (!out || out.bad)) return run(without, onText);
+    const text = out && !out.bad ? out.text : "The answer cannot be used: it was stopped.";
+    onText?.(text);
+    const usage = r?.usage ?? { prompt_tokens: 0, completion_tokens: 0, extra: {} };
+    usage.extra.json = `${out && !out.bad ? out.way : "invalid"} after thinking`;
+    return { text, finishReason: stopped ? "abort" : r.finishReason, usage };
+  }
+
+  // One request: {text, finishReason, usage}. usage.extra.json says how a JSON answer came:
+  // "tool", "text" (the model wrote it as text) or "invalid", with "again" when it was asked twice.
+  async function run(req, onText) {
+    if (req.extra_body?.enable_thinking === true && req.extra_body.thinking_budget > 0) return think(req, onText);
+    const { messages, max_tokens, temperature = 0, response_format, extra_body } = req;
+    const chat = (msgs, tools, onDelta) => ask("chat", { messages: msgs, maxTokens: max_tokens, temperature, thinking: extra_body?.enable_thinking === true, tools: tools?.map((x) => x.tool) ?? null }, onDelta);
+    if (!response_format?.schema) return chat(messages, null, onText);
+    const { tools, choice, read } = form(response_format), asText = () => chat(plainly(messages), null);
     let r, again = false;
     if (!tools) r = await asText();
     else {
       try { r = await chat(messages, tools); } catch (e) {
-        if (!/constraint|llguidance|parse .*tool call|tool call/i.test(e.message)) throw e;
+        if (!BROKEN_CALL.test(e.message)) throw e;
         r = await asText(); again = true; // the call broke in the library: once more without tools
       }
     }
@@ -83,7 +119,7 @@ export async function createLiteRTEngine(worker, { lib, model, maxNumTokens, onP
       }
       return stream((onText) => run(req, onText));
     } } },
-    interruptGenerate() { worker.postMessage({ kind: "qs-litert", id: 0, op: "stop" }); },
+    interruptGenerate() { stops++; worker.postMessage({ kind: "qs-litert", id: 0, op: "stop" }); },
     unload: () => ask("unload"),
   };
 }

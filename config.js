@@ -58,6 +58,9 @@ export const llmConfig = {
   // something up on the internet (owner, 2026-12-25; tool-meta.js looksUp). Qwen3 normally
   // writes a "thinking" block first; noThinking switches that off (WebLLM
   // enable_thinking: false).
+  // thinking: this model may think first when the person switches that on (extra thinking, off by
+  // default; owner, 2026-12-27): budget, the most tokens of thoughts per request; contextTokens, the
+  // context window then, on a computer with room for it (llm/size-gate.js roomToThink).
   // repo and revision: where the file is on Hugging Face, for a copy of the site without weights of its
   // own (weightsURL below). The same as LITERT_MODELS in app/tools/fetch_vendor.py (tests/weights-source.test.mjs).
   // test: the share of right answers (%) in our own test, of how many questions and when. A new
@@ -66,7 +69,7 @@ export const llmConfig = {
     // gpuGB of the Gemma models measured on an RTX 4060 (2026-12-24): E2B and E4B with 4096 tokens, 12B with 3072.
     { id: "gemma-4-E2B-it-litert-lm", tier: 1, format: "simple", test: { right: 78, questions: 293, date: "2026-12-26" }, label: "XS · Gemma 4 E2B: choose a dataset, short question", downloadGB: 2.4, gpuGB: 1.3, noThinking: true, tools: "internet", litert: { file: "gemma-4-E2B-it-gpu.litertlm", repo: "litert-community/gemma-4-E2B-it-litert-lm", revision: "c6a1202a829ddd234650c1adaebfa7215c935c8b" } },
     { id: "gemma-4-E4B-it-litert-lm", tier: 2, format: "form", test: { right: 86, questions: 293, date: "2026-12-26" }, label: "S · Gemma 4 E4B: free question (default)", downloadGB: 3.4, gpuGB: 2.9, noThinking: true, tools: true, litert: { file: "gemma-4-E4B-it-gpu.litertlm", repo: "litert-community/gemma-4-E4B-it-litert-lm", revision: "b36a48015f01c40eb6f973fc4dd3b7e67d1f734e" } },
-    { id: "gemma-4-12B-it-litert-lm", tier: 3, format: "form", test: { right: 88, questions: 293, date: "2026-12-26" }, label: "M · Gemma 4 12B: free question (dedicated GPU, more than 8 GB)", downloadGB: 6.4, gpuGB: 7.4, noThinking: true, tools: true, litert: { file: "gemma-4-12B-it-gpu.litertlm", repo: "litert-community/gemma-4-12B-it-litert-lm", revision: "605165c0f60f56592983fdf2a4a46af608ff37a0" } },
+    { id: "gemma-4-12B-it-litert-lm", tier: 3, format: "form", test: { right: 88, questions: 293, date: "2026-12-26" }, label: "M · Gemma 4 12B: free question (dedicated GPU, more than 8 GB)", downloadGB: 6.4, gpuGB: 7.4, noThinking: true, thinking: { budget: 300, contextTokens: 8192 }, tools: true, litert: { file: "gemma-4-12B-it-gpu.litertlm", repo: "litert-community/gemma-4-12B-it-litert-lm", revision: "605165c0f60f56592983fdf2a4a46af608ff37a0" } },
     // (maxPromptTokens on a model hands a longer question to the next smaller size.)
     // ?advanced only: candidates to replace XS and S. Only Apache-2.0 models (ADR-0025).
     { id: "Qwen3.5-2B-q4f16_1-MLC", format: "simple", label: "Comparison: Qwen3.5 2B (candidate for XS)", downloadGB: 1.3, gpuGB: 2.2, needsF16: true, noThinking: true },
@@ -92,6 +95,8 @@ export const llmConfig = {
 export const abilityOf = (model) => (model?.tools === "internet" ? "Answers questions and searches the internet. For changes to your model by the assistant, choose S or M."
   : model?.tools ? "Answers questions, searches the internet and changes your model when you allow it." : "Answers questions.");
 export const scoreOf = ({ test } = {}) => (test ? `Right answers in our test: ${test.right}% (${test.questions} questions, ${new Date(`${test.date}T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })})` : "Right answers in our test: not measured yet");
+// Extra thinking (thinking on a model above), in words: the size menu, Settings and the tools. The time is an estimate.
+export const THINKING_TEXT = "More careful; answers take two to four times as long (estimate).";
 // The same in few words for the tool: the language model reads at most 300 tokens of a result.
 export const factsOf = (m) => `${m?.tools === true ? "questions, internet, changes the model" : m?.tools ? "questions and internet, no changes to the model" : "questions"}; ${m?.test ? `${m.test.right}% right of ${m.test.questions} test questions, ${scoreOf(m).match(/, ([^,]+)\)$/)[1]}` : "not measured yet"}`;
 

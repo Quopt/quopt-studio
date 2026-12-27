@@ -33,7 +33,7 @@ import { pruneWeights, firstLoad } from "../llm/weights-cache.js";
 import * as P from "../llm/workflow-prompt.js";
 import { fixedAnswer } from "../locales/index.js";
 import { asksFigure } from "./calc-order.js";
-import { digitsIn, TokenCounter, fitMessages, promptLimit, historyLimit, ANSWER_RESERVE, digest } from "../llm/context-budget.js";
+import { digitsIn, TokenCounter, fitMessages, promptLimit, historyLimit, thinkingBudget, ANSWER_RESERVE, digest } from "../llm/context-budget.js";
 import { runAgent } from "./agent.js";
 import { LOOKUPS } from "./tool-meta.js";
 import { knownFacts, tablesIn, onlyKnown, onlyLinks, urlsIn, madeUp } from "./number-check.js";
@@ -326,6 +326,9 @@ export class Assistant {
     };
     this.conv = { key: null, turns: [] };
     this.counters = new Map(); // model id -> TokenCounter, calibrated on WebLLM's count (context-budget.js)
+    this.thinking = false; // extra thinking, the person's choice (ws.js); onThinking(on) says when the model thinks
+    this.roomToThink = false; // this computer has room for the longer context of extra thinking (size-gate.js)
+    this.longFailed = false; // that context did not load here
     this.contextOverride = null; // ?ctx=N: another context window for this page (measuring)
     this.gpuInfo = null;
     this.creep = null;
@@ -450,10 +453,14 @@ export class Assistant {
     if (fit.trimmed) this.log("INFO", `the prompt was shortened to fit the context (${fit.tokens} of ${limit} tokens)`);
     msgs = fit.msgs;
     opts = { ...opts, maxTokens: opts.maxTokens ?? ANSWER_RESERVE[task] ?? llmConfig.maxTokens };
+    // Extra thinking (thinks()): room for the thoughts on top of the answer. Without it the request is opts itself.
+    const think = schema && opts.thinks !== false && this.thinks() ? thinkingBudget(task, { budget: this.thinks().budget, context: this.contextTokens, prompt: fit.tokens + counter.text(form), answer: opts.maxTokens }) : 0;
+    const request = think ? { ...opts, maxTokens: opts.maxTokens + think, thinking: think } : opts;
+    if (think) this.onThinking?.(true);
     this.gpuTry.begin(this.#sizeOf(this.llm.modelId), "writing");
     const learn = (res) => { if (res?.usage?.prompt_tokens) counter.calibrate(msgs.reduce((n, x) => n + String(x.content ?? "").length, form.length), res.usage.prompt_tokens, msgs.reduce((n, x) => n + digitsIn(x.content), digitsIn(form))); this.#speed(res?.usage?.extra?.decode_tokens_per_s, res?.usage?.completion_tokens); return res; };
     try {
-      return learn(await this.#again(() => this.llm.complete(msgs, schema, opts)));
+      return learn(await this.#again(() => this.llm.complete(msgs, schema, request)));
     } catch (e) {
       // The estimate was too low: WebLLM says how long the prompt really is. Once more, shorter by that much.
       const real = Number(/number of prompt tokens: (\d+)/.exec(String(e?.message ?? e))?.[1]);
@@ -479,8 +486,9 @@ export class Assistant {
       await this.llm.unload();
       await this.#gpuBack(this.#sizeOf(id) ?? id);
       await this.llm.load(id, { onProgress: () => {}, contextTokens: this.#contextFor(id) });
-      return learn(await this.llm.complete(msgs, schema, opts));
+      return learn(await this.llm.complete(msgs, schema, request));
     } finally {
+      if (think) this.onThinking?.(false);
       this.gpuTry.end();
     }
   }
@@ -493,10 +501,16 @@ export class Assistant {
     try { this.onSpeed?.(this.llm.modelId, tps); } catch { /* a listener never breaks an answer */ }
   }
 
-  // The context window to load a model with: ?ctx=N, else config.js per size; null = WebLLM's own.
+  // Extra thinking (owner, 2026-12-27; off by default, ws.js keeps the choice): what config.js says
+  // about it for the loaded model, or for the model of a size; null when off or when it cannot think.
+  thinks(id = this.llm.modelId) { return (this.thinking && llmConfig.models.find((x) => x.id === id)?.thinking) || null; }
+
+  // The context window to load a model with: ?ctx=N, else the longer one of extra thinking on a
+  // computer with room for it (roomToThink, ws.js; not after it failed here), else config.js per
+  // size; null = WebLLM's own.
   #contextFor(id) {
     const m = llmConfig.models.find((x) => x.id === id);
-    const n = this.contextOverride ?? llmConfig.contextTokens?.[m?.tier ?? 0] ?? null;
+    const n = this.contextOverride ?? (this.roomToThink && !this.longFailed ? this.thinks(id)?.contextTokens : null) ?? llmConfig.contextTokens?.[m?.tier ?? 0] ?? null;
     return n && n !== 4096 ? n : null;
   }
 
@@ -511,7 +525,9 @@ export class Assistant {
     if (off) throw new Error(off);
     const pick = modelForSize(size);
     const m = pick.model;
-    if (this.llm.loaded && this.llm.modelId === m.id && !this.llm.broken) return pick;
+    // Extra thinking switched on or off: the model loads again only when it gets another context window.
+    const sameContext = !m.thinking || !this.llm.contextTokens || this.llm.contextTokens === (this.#contextFor(m.id) ?? 4096);
+    if (this.llm.loaded && this.llm.modelId === m.id && !this.llm.broken && sameContext) return pick;
     if (this.llm.loaded || this.llm.broken) {
       await this.llm.unload();
       await this.budget.release();
@@ -531,7 +547,17 @@ export class Assistant {
     const storageFull = (e) => /\bCache\b|quota/i.test(String(e?.message ?? e));
     try {
       try {
-        await load().catch((e) => { if (e?.cause !== "stalled") throw e; this.#stalled(m.id, e); return this.#gpuBack(size).catch((b) => { this.#hung(size, b); throw b; }).then(load); });
+        await load().catch(async (e) => {
+          // The longer context of extra thinking does not fit: once more with the usual one, before any smaller size.
+          // Not after the GPU stopped: a second stop makes Chrome block it (ws.js gpuFailed goes a size lower).
+          const usual = llmConfig.contextTokens?.[m.tier];
+          if (!gpuMemoryError(e) || e?.gpuLost || this.contextOverride || !this.thinks(m.id) || this.#contextFor(m.id) === usual || this.longFailed) throw e;
+          this.longFailed = true;
+          this.log("WARN", `${size} did not load with a context of ${this.thinks(m.id).contextTokens} tokens (${String(e?.message ?? e).slice(0, 120)}): trying again with ${usual}`);
+          await this.llm.unload().catch(() => {});
+          await this.#gpuBack(size);
+          return load();
+        }).catch((e) => { if (e?.cause !== "stalled") throw e; this.#stalled(m.id, e); return this.#gpuBack(size).catch((b) => { this.#hung(size, b); throw b; }).then(load); });
       } catch (e) {
         // The browser's storage for this site is full ("Failed to execute 'add' on 'Cache'",
         // QuotaExceededError): drop the weights of the other sizes and try once more
@@ -870,9 +896,9 @@ export class Assistant {
   // A small JSON job of the build recipes (recipe.js AI_JOBS: check the
   // columns, pick a recipe, a rule from words): one short request; the caller
   // checks the answer and keeps its form when this fails (SPEC-006).
-  async json(msgs, schema, { size, task = "form" } = {}) {
+  async json(msgs, schema, { size, task = "form", thinks = true } = {}) {
     await this.ensure(size);
-    const out = await this.#complete(msgs, schema, { task });
+    const out = await this.#complete(msgs, schema, { task, ...(thinks ? {} : { thinks }) });
     const parsed = P.parseModelOutput(out.text), misfit = /^The answer cannot be used: (.*)\.$/s.exec(out.text)?.[1]; // the engine's own words (litert-engine.js)
     if (misfit) throw Object.assign(new Error(`the assistant's answer did not have the form that was asked for: ${misfit}`), { cause: "misfit", why: misfit });
     if (parsed.error) throw new Error(`the assistant's answer was not valid JSON (${parsed.error}); use the form`);
