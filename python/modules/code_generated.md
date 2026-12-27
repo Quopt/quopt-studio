@@ -11,11 +11,11 @@ Sometimes no step does what you need: a special recoding, an indicator with its 
 
 ### How generated code is checked
 
-The assistant writes code with the tool write_code_step. The page adds it as this step, unapproved. When the pipeline runs, an unapproved step stops the run with a message. The step runs in the same fence as *Run Python code*: a short list of allowed imports (NumPy, math, statistics, and the compute packages), no files, no network, no system access, and print goes to the step's notes. The input tables arrive as `data` (and `data2` … `data5`), dicts of columns; the code sets `result` to a dict of columns or a list of rows.
+The assistant writes code with the tool write_code_step. The page adds it as this step, unapproved. When the pipeline runs, an unapproved step stops the run with a message. As with *Run Python code*, the step can import only a short list of calculation packages. This stops mistakes, not code that is meant to do harm: such code may still reach files that the browser keeps for this site, or the network. Your own reading is the protection, so approve only code that you understand. `print` goes to the step's notes. The input tables arrive as `data` (and `data2` … `data5`), dicts of columns; the code sets `result` to a dict of columns or a list of rows.
 
 ### Why approval is required
 
-Code can do anything its fence allows, including wrong calculations that look right. A person must read it before it runs (ADR-0013). The page stores the approval as the SHA-256 fingerprint of the exact code in this browser: any change needs a new approval, a model file cannot carry an approval, and an assistant cannot approve for you.
+Code can do more than calculate, and a wrong calculation can look right. A person must read it before it runs (ADR-0013). The page stores the approval as the SHA-256 fingerprint of the exact code in this browser: any change needs a new approval, a model file cannot carry an approval, and an assistant cannot approve for you.
 
 ### When to turn a generated step into a built-in one
 

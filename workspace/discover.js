@@ -43,6 +43,8 @@ export const HEADLINES = {
   life_expectancy: ["SP.DYN.LE00.IN"],
   poverty: ["SI.POV.DDAY"],
   births: ["SP.DYN.TFRT.IN"],
+  households: ["71486ned"],
+  moves: ["84547NED", "60048ned"],
   population: ["demo_pjan", "OECD.ELS.SAE,DSD_POPULATION@DF_POP_ALL,1.0", "85496NED", "ERP_Q", "SP.POP.TOTL"],
 };
 const PHRASES = CONCEPTS.map(([, w]) => w.split("|"));
@@ -76,8 +78,9 @@ const has = (text, word) => new RegExp(`(^|[^a-z0-9])${word.replace(/[.*+?^${}()
 
 // The concepts a question names: indexes into CONCEPTS.
 export function conceptsOf(text, extra = []) {
-  const t = norm(text), out = new Set();
+  const t = norm(text), out = new Set(), HH = CONCEPTS.findIndex(([n]) => n === "households"), HOUSES = CONCEPTS.findIndex(([n]) => n === "houses");
   RE_Q.forEach((re, i) => { if (re.test(t)) out.add(i); });
+  if (out.has(HH) && !RE_Q[HOUSES].test(t.replace(/[a-z0-9]*huishoud[a-z0-9]*/g, " "))) out.delete(HOUSES); // "huishoudens" are no houses (2026-12-27)
   const UN = CONCEPTS.findIndex(([n]) => n === "unemployment"), EMP = CONCEPTS.findIndex(([n]) => n === "employment");
   if (out.has(UN) && !/(^|[^a-z])(employment|employed|werkgelegenheid)/.test(t)) out.delete(EMP); // unemployment is not employment
   for (const w of extra) { const n = norm(w); CONCEPTS.forEach(([name], i) => { if (name === n || RE[i].test(n)) out.add(i); }); }
@@ -90,10 +93,20 @@ export function discover(index, question, { extraWords = [], perProvider = 5, li
   const want = conceptsOf(question, extraWords);
   const words = norm([question, ...extraWords].join(" ")).match(/[a-z0-9][a-z0-9-]{3,}/g) ?? [];
   const items = index.items ?? [];
+  const named = want.map((c) => CONCEPTS[c][0]);
+  const besides = words.filter((w) => !STOP.has(w) && !AREAS.some(([re]) => re.test(w)) && !conceptsOf(w).some((c) => CONCEPTS[c][0] === "households")); // "income households", "household waste"
+  // The main tables of houses are about their price, not about "energy use of homes"; that of households counts them.
+  const main = (name) => (name === "houses" ? named.every((n) => ["houses", "prices", "growth", "inflation"].includes(n)) : name === "households" ? named.length === 1 && !besides.length && !["ESTAT", "WB"].some((p) => (area[p] ?? 1) > 1) : true); // of the Netherlands: not for "households in Europe"
   if (!want.length && !words.length) return { concepts: [], candidates: [] };
   // Rarer concepts weigh more: idf over the index.
   const df = new Map(want.map((c) => [c, 0]));
   const rows = items.map((r) => { const t = norm(`${r[2]} ${r[3]}`); const cs = want.filter((c) => RE[c].test(t)); cs.forEach((c) => df.set(c, df.get(c) + 1)); return [r, t, cs]; });
+  // A long word that no title has, in a question without a known concept: what it starts with ("echtscheidingen", "verkeersdoden"; 2026-12-27).
+  const near = want.length ? [] : words.filter((w) => w.length > 8 && !STOP.has(w)).flatMap((w) => {
+    if (rows.some(([, t]) => has(t, w))) return [];
+    for (let n = w.length - 1; n >= 8; n--) if (rows.some(([, t]) => has(t, w.slice(0, n)))) return [w.slice(0, n)];
+    return [];
+  });
   const idf = new Map([...df].map(([c, n]) => [c, Math.log((items.length + 1) / (n + 1))]));
   const area = { ABS: 0.4, STATCAN: 0.3, MALAYSIA: 0.3, SINGAPORE: 0.3, ILCBS: 0.3, UAE: 0.3 }; // one country: in front only when that country is asked for
   for (const [re, w] of AREAS) if (re.test(question)) for (const [p, x] of Object.entries(w)) area[p] = Math.max(area[p] ?? 1, x);
@@ -102,9 +115,11 @@ export function discover(index, question, { extraWords = [], perProvider = 5, li
     if (providers && !providers.includes(r[0])) continue;
     if (r[1].includes("$")) continue; // Eurostat's derived views of a dataset
     let s = cs.reduce((a, c) => a + idf.get(c), 0);
-    s += words.filter((w) => !STOP.has(w) && has(t, w)).length * (want.length ? 0.3 : 1); // other words of the question
+    s += [...words, ...near].filter((w) => !STOP.has(w) && has(t, w)).length * (want.length ? 0.3 : 1); // other words of the question
+    s += words.filter((w) => !STOP.has(w) && new RegExp(`(^|[^a-z0-9])${w}(?![a-z0-9-])`).test(t)).length * 0.1; // the very word: "inkomen" before "inkomensbeoordeling"
     if (cs.length && RE[cs[0]].test(t.slice(0, 30))) s *= 1.3; // the title starts with what is asked
-    if (cs.some((c) => HEADLINES[CONCEPTS[c][0]]?.includes(r[1]))) s *= 4; // a main table of what is asked (2.5 let a narrow table win once ILO was in the index)
+    if (cs.some((c) => main(CONCEPTS[c][0]) && HEADLINES[CONCEPTS[c][0]]?.includes(r[1]))) s *= 4; // a main table of what is asked (2.5 let a narrow table win once ILO was in the index)
+    if (/^\s*caribisch n/.test(t) && !/caribi|bonaire|saba|eustatius/i.test(question)) s *= 0.6; // the Caribbean Netherlands: a part of the country, behind the table of the whole
     if (r[7] > 3) s *= 0.5; // the World Bank's databases on one subject, next to its main ones
     if (r[0] === "ESTAT" && /^(enpe|med|cpc|eu|isoc_env)_/.test(r[1])) s *= 0.6; // neighbourhood and side tables
     if (s <= 0) continue;

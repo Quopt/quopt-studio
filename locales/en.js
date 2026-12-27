@@ -341,6 +341,8 @@ export default {
       life_expectancy: ["life expectancy"],
       youth: ["youth", "young people"],
       women: ["women", "female", "gender"],
+      households: ["household*"],
+      moves: ["moving house", "moved house", "house move", "relocat*"],
     },
     areas: {
       world: ["global", "world", "worldwide", "international", "countries"],

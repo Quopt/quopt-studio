@@ -175,9 +175,7 @@ ${Object.keys(MINIMUM).map((b) => `| ${NAMES[b]} | ${MINIMUM[b]} | ${WEBGPU_FROM
 
 When the app starts, it checks this browser and says what is missing; ask "read support" for the details.` },
   { id: "privacy", title: "Privacy", words: ["privacy", "gdpr", "personal data", "cookie", "tracking", "ip address", "server log"],
-    md: (s) => `*Draft, to be approved by ${missing(s.owner, "operator")}.*
-
-**Your data stays in your browser.** Files you open, the data you load and everything computed from it stay on your computer. Quopt Studio has no account, no analytics and no tracking cookies.
+    md: (s) => `**Your data stays in your browser.** Files you open, the data you load and everything computed from it stay on your computer. Quopt Studio has no account, no analytics and no tracking cookies.
 
 **What is stored on your computer.** Settings, unsaved work, the last results and downloaded public data are kept in your browser's storage (localStorage and the origin private file system) so you can continue later. You can remove them with your browser's *Clear site data*. If you add a data host in Settings, its name is also kept in a cookie (\`qs_hosts\`) that goes to this website with each request${s.host === "github" ? ". GitHub receives it, and nothing on this site uses it there." : ", so that the server can allow your browser to contact that host."}
 
@@ -198,9 +196,7 @@ A model, or you, can also name a data source at another web address. Your browse
 
 **Controller.** ${missing(s.owner, "operator")}${s.address ? `, ${s.address}` : ""}. Questions or a request to see or remove data: ${missing(s.support, "support address")}. You may complain to the Dutch Data Protection Authority (Autoriteit Persoonsgegevens).` },
   { id: "terms", title: "Terms of use", words: ["terms of use", "conditions of use", "warranty", "liability", "disclaimer", "data processing", "processor", "controller", "dpa"],
-    md: (s) => `*Draft, to be approved by ${missing(s.owner, "operator")} and reviewed by a lawyer.*
-
-1. **Who and what.** These terms apply to the use of Quopt Studio on this website, offered by ${missing(s.owner, "operator")} ("we"). By using it you accept them. If you use it for an organisation, you accept them for that organisation.
+    md: (s) => `1. **Who and what.** These terms apply to the use of Quopt Studio on this website, offered by ${missing(s.owner, "operator")} ("we"). By using it you accept them. If you use it for an organisation, you accept them for that organisation.
 2. **Licence of the software.** The software is licensed under the GNU Affero General Public License 3.0 or, if you have one, a commercial licence; see *Source code*. Those licences govern the software itself. These terms govern the use of this website and do not limit the rights the AGPL gives you.
 3. **Lawful use.** You may use Quopt Studio for any lawful purpose. You are responsible for the files, data and models you open, and for having the right to use them.
 4. **Your data and personal data (GDPR).** Quopt Studio runs in your own browser. Files you open, data you enter and everything computed from them are processed on your computer and are not sent to us. We have no access to them and do not use them for any purpose of our own. For that data we are therefore neither controller nor processor under the General Data Protection Regulation (GDPR, in Dutch AVG), and no data processing agreement with us is needed. You, or the organisation you work for, decide which data you use and why, and are responsible for using personal data lawfully. That includes what you send to others: a data source you add, search words, a model file you share, or an AI service you use next to Quopt Studio. This does not cover two things. For visits to this website we are the controller of the limited data described in *Privacy*. And if you send us personal data, for example with a support question, we do process it. Please do not send personal data; if it cannot be avoided, contact us first so that we can make a data processing agreement.

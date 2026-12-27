@@ -29,6 +29,6 @@ for (const m of models) {
   assert.ok(fetched.includes(`"repo": "${m.litert.repo}",\n         "revision": "${m.litert.revision}", "file": "${m.litert.file}"`.replaceAll("\n", fetched.includes("\r\n") ? "\r\n" : "\n")), `${m.id}: the same file as fetch_vendor.py`);
 }
 const text = (site) => helpText("privacy", { ...SITE, ...site }, { notices: [], sources: [], changelog: "" });
-assert.ok(/come from this website too/.test(text({})) && /keeps access logs/.test(text({})) && !/come from Hugging Face/.test(text({})));
-assert.ok(/come from Hugging Face/.test(text({ weights: "huggingface", host: "github" })) && /GitHub serves the app/.test(text({ weights: "huggingface", host: "github" })) && !/come from this website too|keeps access logs/.test(text({ weights: "huggingface", host: "github" })));
+assert.ok(/come from this website too/.test(text({})) && /The web server that serves the app logs the IP address without its last part/.test(text({})) && !/come from Hugging Face/.test(text({})));
+assert.ok(/come from Hugging Face/.test(text({ weights: "huggingface", host: "github" })) && /GitHub serves the app/.test(text({ weights: "huggingface", host: "github" })) && !/come from this website too|The web server that serves the app logs/.test(text({ weights: "huggingface", host: "github" })));
 console.log("weights-source: all checks passed");

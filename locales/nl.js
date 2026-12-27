@@ -350,6 +350,8 @@ export default {
       life_expectancy: ["levensverwachting"],
       youth: ["jongeren", "jeugd*"],
       women: ["vrouw*"],
+      households: ["huishoud*", "huishoudens", "huishouden", "eenpersoonshuishoud*", "alleenstaanden", "alleenwonende*"],
+      moves: ["verhuis*", "verhuizing*", "verhuizen"],
     },
     areas: {
       world: ["wereld", "wereldwijde?", "landen", "internationale?"],

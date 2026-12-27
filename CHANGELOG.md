@@ -3,7 +3,7 @@
 
 Each release: its version, its date and what changed for the person using Quopt Studio. The newest comes first. Help › What's new shows this file.
 
-## 1.0.0 — first release (not yet released)
+## 1.0.0 — first release (2026-12-28)
 
 The first public version. Quopt Studio is experimental: check every number that matters.
 
@@ -172,3 +172,5 @@ The first public version. Quopt Studio is experimental: check every number that 
 - **A question changes nothing, and a request may be said in your own words:** "Can I …?" and "How do I …?" are explained and nothing changes; "Could you …?" is a request. A change of a step no longer has to start with a word like "change" or "set": "The step des should stop at 540" works as well.
 - **S and M load again in Chrome and Edge:** on a site that lets the browser cache the model files, Chrome and Edge cut off a download at 2.1 GB, and the assistant then gave no usable answer. The app now keeps these files out of that cache; the copy for the next time stays on your computer as before.
 - **M needs less memory while it loads in Firefox:** Firefox kept a copy of everything that went to the graphics card until the end, and the computer's memory ran full. The app now lets it clear those copies along the way.
+- **Python steps say what protects you:** the explanation of *Run Python code* and *Build step with assistant* now says that your own reading of the code is the protection, and that the limits on the code only stop mistakes.
+- **Search finds the tables about households and removals:** a search for *huishoudens* or *households* gave tables about homes and prices first. The household tables of the CBS now lead, also with income, wealth or waste in the question, and the tables about people who move house are found. The card above a run says that its lowest value is the lowest in that chart.
