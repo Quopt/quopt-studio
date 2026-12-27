@@ -1,0 +1,262 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// This file is part of Quopt Studio. It is dual licensed. You may use it
+// under the terms of:
+//   - the GNU Affero General Public License, version 3, as published by the
+//     Free Software Foundation (see the LICENSE file), or
+//   - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+//
+// The data tools of the assistant (owner, 2026-12-27): find_data (what is there) and query_data (one form
+// over one table: join, where, group_by, calculate, sort, limit; the app applies them in that order). The
+// language model fills in the form, the app reads and calculates and says in words what it did. The
+// pipeline, its runs, messages, variants and scenarios are tables too (ws.js appTables).
+// A table here: {id, title, columns: [name], rows: [[…]], names: {column: readable name}, about}.
+// Pure, no DOM; tested in Node: tests/data-query.test.mjs.
+import { rx } from "../locales/index.js";
+import { nearNames, tableNamed, rowsNamed, rowNames, bareWords, namedRows, scoredTables } from "./result-lookup.js";
+
+export const COMPARE = ["=", "not", ">", ">=", "<", "<=", "contains", "empty", "not empty"];
+export const CALCULATE = ["count", "sum", "mean", "median", "min", "max", "std", "different"];
+export const MAX_SHOWN = 40;
+
+const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+const isEmpty = (v) => v === null || v === undefined || v === "" || (typeof v === "number" && Number.isNaN(v));
+const fold = (s) => bareWords(s).join(" ");
+const list = (x) => [x ?? []].flat().filter((v) => v !== null && v !== undefined && v !== "");
+const quote = (v) => (typeof v === "number" ? String(v) : `“${v}”`);
+const fault = (text) => Object.assign(new Error(text), { cause: "ask" }); // what was asked does not fit: no fault in the data
+
+// ------------------------------------------------------------ names
+// The table that is meant, or an error with the names that come closest.
+export function findTable(tables, name) {
+  const titles = Object.fromEntries(tables.map((t) => [t.id, t.title])), id = tableNamed(tables.map((t) => t.id), name, titles);
+  if (id) return tables.find((t) => t.id === id);
+  const near = nearNames(tables.map((t) => t.id), name);
+  throw fault(`there is no table “${name}”. ${near.length ? `Did you mean ${near.join(" or ")}? ` : ""}find_data lists the tables.`);
+}
+// The column that is meant: its own name, its readable name, or the only one with these words.
+export function findColumn(t, name) {
+  const want = String(name ?? "").trim().replace(/^["'`“]+|["'`”]+$/g, ""), cols = t.columns, called = (c) => t.names?.[c] ?? "";
+  if (cols.includes(want)) return want;
+  const only = (f) => { const x = cols.filter(f); return x.length === 1 ? x[0] : null; }, w = fold(want.replace(/_/g, " "));
+  const flat = (c) => fold(String(c).replace(/_/g, " "));
+  return only((c) => c.toLowerCase() === want.toLowerCase()) ?? only((c) => w && flat(c) === w) ?? only((c) => w && fold(called(c)) === w)
+    ?? only((c) => w && fold(called(c).replace(/\([^)]*\)/g, " ")) === w) ?? only((c) => w.length > 2 && ` ${flat(c)} ${fold(called(c))} `.includes(` ${w} `));
+}
+function column(t, name) {
+  const c = findColumn(t, name);
+  if (c) return c;
+  const near = nearNames([...t.columns, ...Object.values(t.names ?? {}).filter(Boolean)], name);
+  throw fault(`${t.id} has no column “${name}”. ${near.length ? `Closest: ${near.join(", ")}. ` : ""}Its columns: ${t.columns.slice(0, 30).join(", ")}${t.columns.length > 30 ? ", …" : ""}.`);
+}
+// The column that names a row (municipality, country): text, with a different value in most rows. A name goes before a code.
+export function labelColumn(t) {
+  const of = t.columns.map((c, j) => {
+    const v = t.rows.map((r) => r[j]).filter((x) => !isEmpty(x)), text = v.length > 0 && v.every((x) => typeof x === "string"), seen = new Set(v).size;
+    return { c, j, text, share: v.length ? seen / t.rows.length : 0, code: v.length > 0 && v.filter((x) => /\d/.test(x)).length > v.length / 2 };
+  }).filter((x) => x.text && x.share > 0.5);
+  return (of.find((x) => !x.code) ?? of[0])?.c ?? null;
+}
+
+// ------------------------------------------------------------ the form
+// "bevolking > 20000" as a text is read too: a small model writes a filter that way.
+export function readFilter(f) {
+  if (typeof f !== "string") return { column: f?.column, is: IS_WORDS[String(f?.is ?? "=").toLowerCase()] ?? f?.is ?? "=", value: f?.value };
+  const m = /^\s*(.+?)\s*(>=|<=|<>|!=|==|=|>|<|\bnot empty\b|\bempty\b|\bcontains\b|\bnot\b|\bis\b)\s*(.*)$/i.exec(f);
+  if (!m) throw fault(`the filter “${f}” is not understood: give column, is and value`);
+  const raw = m[3].trim().replace(/^["'“]+|["'”]+$/g, "");
+  return { column: m[1].replace(/^["'“]+|["'”]+$/g, ""), is: IS_WORDS[m[2].toLowerCase()] ?? m[2].toLowerCase(), value: /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw };
+}
+const IS_WORDS = { "==": "=", is: "=", "!=": "not", "<>": "not", like: "contains", "is empty": "empty", "is not empty": "not empty" };
+
+// How the text a person or a language model gives for a value finds the values of a column: as written,
+// without capitals and dots ("Laren (NH)" is Laren (NH.)), else the only value that starts with it or holds its words.
+export function valueMeant(values, asked) {
+  const all = [...new Set(values.filter((v) => typeof v === "string"))], w = fold(asked);
+  if (all.includes(String(asked))) return [String(asked)];
+  const same = all.filter((v) => fold(v) === w && w);
+  if (same.length) return same;
+  const bare = all.filter((v) => fold(v.replace(/\([^)]*\)/g, " ")) === w && w);
+  if (bare.length) return bare;
+  const inside = all.filter((v) => w.length > 2 && ` ${fold(v)} `.includes(` ${w} `));
+  return inside.length === 1 ? inside : [];
+}
+function keeper(t, f, show) {
+  const { is, value } = f, c = column(t, f.column), j = t.columns.indexOf(c), name = c;
+  if (!COMPARE.includes(is)) throw fault(`is must be one of ${COMPARE.join(", ")}, not ${quote(is)}`);
+  if (is === "empty" || is === "not empty") return { keep: (r) => isEmpty(r[j]) === (is === "empty"), text: `${name} is ${is}`, column: c };
+  if (isEmpty(value)) throw fault(`the filter on ${c} needs a value`);
+  const vals = t.rows.map((r) => r[j]).filter((v) => !isEmpty(v)), numeric = vals.length > 0 && vals.every((v) => typeof v === "number");
+  if (is === "contains") { const w = fold(value); return { keep: (r) => !isEmpty(r[j]) && fold(r[j]).includes(w), text: `${name} contains ${quote(value)}`, column: c }; }
+  if (numeric) {
+    const x = typeof value === "number" ? value : Number(String(value).trim());
+    if (!Number.isFinite(x)) throw fault(`${c} holds numbers, so it cannot be compared with ${quote(value)}`);
+    const test = { "=": (v) => v === x, not: (v) => v !== x, ">": (v) => v > x, ">=": (v) => v >= x, "<": (v) => v < x, "<=": (v) => v <= x }[is];
+    return { keep: (r) => isNum(r[j]) && test(r[j]), text: `${name} ${is} ${show(x)}`, column: c };
+  }
+  if (is === "=" || is === "not") {
+    // several values at once: ["Laren", "Blaricum"]
+    const asked = list(value), hits = asked.map((v) => valueMeant(vals, v)), none = asked.filter((_, i) => !hits[i].length);
+    if (none.length) { const near = nearNames([...new Set(vals.map(String))], String(none[0])); throw fault(`no row of ${t.id} has ${quote(none[0])} in ${c}. ${near.length ? `Closest: ${near.join(", ")}.` : `It holds, for example, ${[...new Set(vals.map(String))].slice(0, 6).join(", ")}.`}`); }
+    const set = new Set(hits.flat());
+    return { keep: (r) => (is === "=" ? set.has(r[j]) : !isEmpty(r[j]) && !set.has(r[j])), text: `${name} ${is === "not" ? "is not" : "="} ${[...set].slice(0, 5).join(" or ")}`, column: c, one: is === "=" && set.size === 1 };
+  }
+  const x = String(value), cmp = (v) => String(v).localeCompare(x, "en", { numeric: true });
+  const test = { ">": (n) => n > 0, ">=": (n) => n >= 0, "<": (n) => n < 0, "<=": (n) => n <= 0 }[is];
+  return { keep: (r) => !isEmpty(r[j]) && test(cmp(r[j])), text: `${name} ${is} ${x}`, column: c };
+}
+
+// One statistic over the values of a column that are there.
+export function calculate(what, values) {
+  const v = values.filter(isNum), n = v.length, sum = () => v.reduce((a, b) => a + b, 0);
+  if (what === "count") return values.filter((x) => !isEmpty(x)).length;
+  if (what === "different") return new Set(values.filter((x) => !isEmpty(x))).size;
+  if (!n) return null;
+  if (what === "sum") return sum();
+  if (what === "mean") return sum() / n;
+  if (what === "min") return v.reduce((a, b) => (b < a ? b : a));
+  if (what === "max") return v.reduce((a, b) => (b > a ? b : a));
+  if (what === "median") { const s = [...v].sort((a, b) => a - b); return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; }
+  if (n < 2) return null;
+  const m = sum() / n;
+  return Math.sqrt(v.reduce((s, x) => s + (x - m) ** 2, 0) / (n - 1));
+}
+
+// A second table next to the first: every row of the first stays (left join). What is lost or added is said.
+export function joinTables(a, b, on) {
+  const shared = a.columns.filter((c) => b.columns.includes(c));
+  const pick = on ? [column(a, on), column(b, on)] : ((c) => (c ? [c, c] : null))(shared.find((c) => a.rows.length && typeof a.rows[0][a.columns.indexOf(c)] === "string" && new Set(b.rows.map((r) => r[b.columns.indexOf(c)])).size === b.rows.length) ?? shared[0]);
+  if (!pick) throw fault(`${a.id} and ${b.id} have no column with the same name to join on; give join_on`);
+  const [ka, kb] = [a.columns.indexOf(pick[0]), b.columns.indexOf(pick[1])], key = (v) => (typeof v === "string" ? fold(v) : v), at = new Map();
+  for (const r of b.rows) if (!isEmpty(r[kb])) { const k = key(r[kb]); if (!at.has(k)) at.set(k, []); at.get(k).push(r); }
+  const more = b.columns.map((c, j) => ({ c, j })).filter((x) => x.j !== kb), called = more.map((x) => (a.columns.includes(x.c) ? `${x.c} (${b.id.replace(/\.data$/, "")})` : x.c));
+  const rows = [];
+  let none = 0;
+  for (const r of a.rows) {
+    const hit = isEmpty(r[ka]) ? [] : at.get(key(r[ka])) ?? [];
+    if (!hit.length) { none++; rows.push([...r, ...more.map(() => null)]); }
+    for (const h of hit) { rows.push([...r, ...more.map((x) => h[x.j])]); if (rows.length > 500000) throw fault(`joining ${a.id} and ${b.id} on ${pick[0]} gives more than 500,000 rows: ${pick[0]} does not name one row in either table`); }
+  }
+  const notes = [];
+  if (none) notes.push(`${none} of ${a.rows.length} rows of ${a.id} have no match in ${b.id}; the columns of ${b.id} are empty there.`);
+  if (rows.length > a.rows.length) notes.push(`The join added rows: ${a.rows.length} became ${rows.length}, because ${pick[1]} stands more than once in ${b.id}. A sum or a count of ${a.id} is then too high.`);
+  return { table: { id: a.id, title: a.title, columns: [...a.columns, ...called], rows, names: { ...Object.fromEntries(more.map((x, i) => [called[i], b.names?.[x.c]])), ...a.names } }, notes, on: pick[0] };
+}
+
+const ORDER = { highest: -1, lowest: 1, descending: -1, ascending: 1, desc: -1, asc: 1 };
+const compare = (a, b, way) => (isEmpty(a) ? (isEmpty(b) ? 0 : 1) : isEmpty(b) ? -1 : way * (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), "en", { numeric: true })));
+
+// The columns a form needs of its first table, so that only those are read of a large one; null: all.
+export function columnsUsed(t, form) {
+  if (form.join || (!list(form.columns).length && !list(form.calculate).length)) return null;
+  const names = [...list(form.columns), ...list(form.group_by), ...list(form.where).map((f) => readFilter(f).column), form.sort].filter((x) => typeof x === "string").map((n) => findColumn(t, n)).filter(Boolean);
+  return [...new Set(names)];
+}
+
+// Runs the form on tables that are whole. t: the first table, other: the joined one.
+// -> {text, notes, columns, rows (at most limit), total, table}
+export function queryTable(t, form = {}, { other = null, show = String } = {}) {
+  const notes = [], said = [];
+  if (other) { const j = joinTables(t, other, form.join_on); t = j.table; notes.push(...j.notes); said.push(`joined with ${other.id} on ${j.on}`); }
+  const all = t.rows.length, filters = list(form.where).map((f) => keeper(t, readFilter(f), show));
+  const rows = filters.length ? t.rows.filter((r) => filters.every((f) => f.keep(r))) : t.rows, at = (c) => t.columns.indexOf(c);
+  if (filters.length) said.push(`only ${filters.map((f) => f.text).join(" and ")}`);
+  const from = `${t.id}${said.length ? ` (${said.join("; ")})` : ""}: ${filters.length ? `${show(rows.length)} of ${show(all)}` : show(all)} row${(filters.length ? all : rows.length) === 1 ? "" : "s"}`;
+  const stats = [...new Set(list(form.calculate).map((x) => String(x).toLowerCase()).map((x) => ({ average: "mean", avg: "mean", stdev: "std", sd: "std", total: "sum", minimum: "min", maximum: "max", number: "count", rows: "count", distinct: "different" })[x] ?? x))];
+  for (const s of stats) if (!CALCULATE.includes(s)) throw fault(`calculate must be one of ${CALCULATE.join(", ")}, not ${quote(s)}`);
+  const groups = [...new Set(list(form.group_by).map((c) => column(t, c)))], cols = [...new Set(list(form.columns).map((c) => column(t, c)))];
+  const way = form.order ? ORDER[String(form.order).toLowerCase()] : null;
+  if (form.order && !way) throw fault("order is highest or lowest");
+  const limit = Math.max(1, Math.min(MAX_SHOWN, Math.round(Number(form.limit)) || 10));
+  if (!rows.length) return { text: `${from}. No row fits, so there is no figure.`, notes, columns: [], rows: [], total: 0 };
+  let columns, out, what;
+  if (stats.length || groups.length) {
+    const todo = stats.length ? stats : ["count"];
+    if (!cols.length && todo.some((s) => s !== "count")) throw fault(`name the column to calculate ${todo.filter((s) => s !== "count").join(" and ")} of (columns)`);
+    const texts = cols.filter((c) => !rows.some((r) => isNum(r[at(c)]))), sums = todo.filter((s) => !["count", "different"].includes(s));
+    if (sums.length && texts.length) throw fault(`${texts.join(", ")} of ${t.id} holds text, so ${sums.join(" and ")} cannot be calculated; choose count or different, or a column with numbers`);
+    const figs = todo.flatMap((s) => (s === "count" && (!cols.length || groups.length) ? [{ s, c: null, name: "rows" }] : cols.map((c) => ({ s, c, name: `${s}_${c}` }))));
+    const by = new Map();
+    for (const r of rows) { const k = JSON.stringify(groups.map((g) => r[at(g)] ?? null)); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
+    columns = [...groups, ...figs.map((f) => f.name)];
+    if (groups.length && !columns.includes("rows")) columns.push("rows");
+    out = [...by.entries()].map(([k, rs]) => [...JSON.parse(k), ...figs.map((f) => (f.c === null ? rs.length : calculate(f.s, rs.map((r) => r[at(f.c)])))), ...(groups.length && !figs.some((f) => f.name === "rows") ? [rs.length] : [])]);
+    what = `${figs.map((f) => (f.c === null ? "number of rows" : `${f.s === "std" ? "standard deviation" : f.s === "different" ? "number of different values" : f.s === "count" ? "number of values" : f.s} of ${f.c}`)).join(", ")}${groups.length ? ` per ${groups.join(" and ")}, ${show(out.length)} group${out.length === 1 ? "" : "s"}` : ""}`;
+    const gaps = cols.map((c) => [c, rows.filter((r) => isEmpty(r[at(c)])).length]).filter(([, n]) => n);
+    if (gaps.length) notes.push(`Empty and not counted: ${gaps.map(([c, n]) => `${n} in ${c}`).join(", ")}.`);
+    // the groups in order of the figure, unless a column is named
+    const key = form.sort ? sortKey(columns, form.sort, () => { const c = findColumn(t, form.sort); return c && groups.includes(c) ? c : figs.find((f) => f.c === c)?.name ?? null; }) : groups.length && way ? columns[groups.length] : null;
+    if (key) { const j = columns.indexOf(key), w = way ?? (groups.includes(key) ? 1 : -1); out.sort((a, b) => compare(a[j], b[j], w)); what += `, ${orderWords(out, j, w)} ${key} first`; }
+    else if (groups.length) out.sort((a, b) => compare(a[0], b[0], 1));
+  } else {
+    const key = form.sort ? column(t, form.sort) : way && cols.length ? cols.find((c) => rows.some((r) => isNum(r[at(c)]))) ?? cols[0] : null, label = labelColumn(t);
+    const w = way ?? (key && rows.some((r) => isNum(r[at(key)])) ? -1 : 1);
+    // without columns: the name of the row, what was asked for, then the first others
+    const wanted = cols.length ? [...new Set([label, ...cols, key].filter(Boolean))] : [...new Set([label, key, ...filters.map((f) => f.column), ...t.columns].filter(Boolean))].slice(0, rows.length === 1 ? 24 : 8);
+    columns = wanted;
+    const sorted = key ? [...rows].sort((a, b) => compare(a[at(key)], b[at(key)], w)) : rows;
+    out = sorted.map((r) => wanted.map((c) => r[at(c)] ?? null));
+    what = `${key ? `${orderWords(sorted, at(key), w)} ${key} first` : "in the order of the table"}`;
+    if (!cols.length && wanted.length < t.columns.length) notes.push(`Not shown: ${t.columns.filter((c) => !wanted.includes(c)).slice(0, 20).join(", ")}. Name them in columns.`);
+  }
+  const total = out.length, shown = out.slice(0, limit), names = columns.filter((c) => t.names?.[c]).map((c) => `${c} = ${t.names[c]}`);
+  if (names.length) notes.push(`Names: ${names.join("; ")}.`);
+  // The figure on the edge stands in more rows than are shown: "the lowest" is then not one row.
+  const text = `${from}. ${what[0].toUpperCase()}${what.slice(1)}.${total > shown.length ? ` The first ${shown.length} of ${show(total)} are shown.` : ""}`;
+  return { text, notes, columns, rows: shown, total, label: labelColumn(t) };
+}
+const orderWords = (rows, j, way) => (rows.some((r) => isNum(r[j])) ? (way < 0 ? "highest" : "lowest") : way < 0 ? "last" : "first");
+function sortKey(columns, name, own) {
+  const n = String(name).trim().toLowerCase(), hit = columns.find((c) => c.toLowerCase() === n) ?? own() ?? columns.find((c) => c.toLowerCase().endsWith(`_${n}`) || c.toLowerCase().startsWith(`${n}_`)) ?? (n === "count" ? columns.find((c) => c === "rows") : null);
+  if (!hit) throw fault(`cannot sort on “${name}”; the result has ${columns.join(", ")}`);
+  return hit;
+}
+
+// ------------------------------------------------------------ find_data
+// What a column holds, in a few words: its readable name, type, range and empty values.
+export function columnFacts(t, c) {
+  const j = t.columns.indexOf(c), v = t.rows.map((r) => r[j]), full = v.filter((x) => !isEmpty(x)), nums = full.filter(isNum), empty = v.length - full.length;
+  const base = { column: c, ...(t.names?.[c] ? { name: t.names[c] } : {}) };
+  if (!full.length) return { ...base, type: v.length ? "empty" : "unknown", empty };
+  if (nums.length === full.length) return { ...base, type: "number", min: calculate("min", nums), max: calculate("max", nums), empty };
+  const seen = [...new Set(full.map(String))];
+  return { ...base, type: "text", different: seen.length, examples: seen.slice(0, 3), empty };
+}
+const factLine = (f, show) => `${f.column}${f.name ? ` = ${f.name}` : ""}: ${f.type === "number" ? `number, ${show(f.min)} to ${show(f.max)}` : f.type === "text" ? `text, ${f.different} different, such as ${f.examples.map((x) => (x.length > 40 ? `${x.slice(0, 39)}…` : x)).join(", ")}` : f.type}${f.empty ? `, ${f.empty} empty` : ""}`;
+
+// One table in full.
+export function describeTable(t, { show = String, max = 24 } = {}) {
+  const n = t.num_rows ?? t.rows.length, part = t.rows.length < n;
+  return { text: `${t.id}${t.title && t.title !== t.id ? ` “${t.title}”` : ""}: ${show(n)} rows, ${t.columns.length} columns.${t.about ? ` ${t.about}` : ""}${part && t.rows.length ? ` Minimum, maximum and empty values are of the first ${show(t.rows.length)} rows.` : ""}`,
+    notes: [...t.columns.slice(0, max).map((c) => factLine(columnFacts(t, c), show)), ...(t.columns.length > max ? [`${t.columns.length - max} more columns: ${t.columns.slice(max).join(", ")}`] : [])] };
+}
+// The tables that fit words, best first (order: ids in that order), with where the words stand in the values.
+export function listTables(tables, words, { order = [], max = 6, show = String } = {}) {
+  const ids = [...order.filter((id) => tables.some((t) => t.id === id)), ...(order.length || words ? [] : tables.map((t) => t.id))], rows = tables.map((t) => [t, words ? rowNames(t, words) : []]).filter(([, r]) => r.length);
+  const inRows = rows.map(([t]) => t.id), pick = [...new Set([...ids, ...inRows])];
+  if (!pick.length) return { text: `No table fits “${words}”. The model has ${tables.length} tables: ${tables.slice(0, 40).map((t) => t.id).join(", ")}${tables.length > 40 ? ", …" : ""}.`, notes: [] };
+  const line = (id) => { const t = tables.find((x) => x.id === id), hit = rows.find(([x]) => x.id === id)?.[1]; return `${id}${t.title && t.title !== id ? ` “${t.title}”` : ""}: ${t.num_rows === null ? "" : `${show(t.num_rows ?? t.rows.length)} rows; `}${t.columns.slice(0, 14).join(", ")}${t.columns.length > 14 ? `, … ${t.columns.length - 14} more` : ""}${hit ? `; has the row ${hit.slice(0, 3).join(", ")}` : ""}`; };
+  return { text: words ? `${pick.length} table${pick.length === 1 ? "" : "s"} fit “${words}”, best first:` : `${tables.length} tables:`, notes: [...pick.slice(0, max).map(line), ...(pick.length > max ? [`Also: ${pick.slice(max, max + 30).join(", ")}${pick.length > max + 30 ? ", …" : ""}`] : [])] };
+}
+
+// ------------------------------------------------------------ which question is for these tools
+// A question about the data or the pipeline: the tools that answer it and, in words for the language model,
+// where to look; null for any other question. tables: {id: {columns or schema, rows}}; about: as for
+// fittingTables; simulation: its own tools read a variable over time and say why it changes.
+export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation = false, app = [] } = {}) {
+  const named = namedRows(tables, q), names = Object.keys(named), why = rx("{why}").test(q);
+  if (names.length && (names.length > 1 || why || rx("{outliers}").test(q)) && (why || rx("{deviates}").test(q))) {
+    const [a, b] = names, both = names.length > 1 ? named[a].filter((t) => named[b].includes(t)) : named[a];
+    if (both.length) return { tools: ["compare_row", "query_data"], text: `The question is about the row${b ? "s" : ""} ${names.slice(0, 2).join(" and ")}: call compare_row with row ${JSON.stringify(a)}${b ? ` and with ${JSON.stringify(b)}` : ""}; it finds the table itself.` };
+  }
+  if (simulation && !names.length) return null;
+  if (!names.length && rx("{outliers}").test(q)) return { tools: ["compare_row", "query_data", "find_data"], text: "The question is about the rows that deviate: call compare_row without row for those." };
+  if (rx("{about_pipeline}").test(q) && app.length) return { tools: ["query_data", "find_data"], text: `The question may be about the pipeline itself: these are tables for query_data too: ${app.map((t) => `${t.id} (${t.columns.join(", ")})`).join("; ")}.` };
+  const top = scoredTables(tables, q, about, labels)[0];
+  return names.length || (top && top.score >= 1) ? { tools: ["query_data", "find_data", "compare_row"], text: "" } : null;
+}

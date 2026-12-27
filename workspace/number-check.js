@@ -310,7 +310,7 @@ const TEXTS = ["text", "title", "note", "question", "answer", "description", "la
 export function madeUp(tool, args, { changes = false, facts }) {
   const bad = [], one = (v) => { if (typeof v === "number" && Number.isFinite(v) && traceNumbers(String(v), facts).bad.length) bad.push(String(v)); };
   if (tool === "compute") { one(args.a); one(args.b); }
-  if (tool === "calculate_once") for (const f of [args.where ?? []].flat()) { const v = f?.value; if (typeof v === "number") one(v); else if (typeof v === "string" && /^-?[\d.,]+$/.test(v.trim())) bad.push(...traceNumbers(v, facts).bad); }
+  if (tool === "calculate_once" || tool === "query_data") for (const f of [args.where ?? []].flat()) { const v = f?.value; if (typeof v === "number") one(v); else if (typeof v === "string" && /^-?[\d.,]+$/.test(v.trim())) bad.push(...traceNumbers(v, facts).bad); }
   if (tool === "add_table_data") { if (!rx("{num_example}", "iu").test(`${args.name ?? ""} ${args.title ?? ""}`)) bad.push(...traceNumbers(String(args.text ?? "").replace(/[,;\t]/g, "\n"), facts).bad); } else if (changes) {
     for (const k of TEXTS) if (typeof args?.[k] === "string" && /\p{L}/u.test(args[k])) bad.push(...traceNumbers(args[k].replace(/\{\{[^{}]*\}\}/g, " "), facts).bad);
   }

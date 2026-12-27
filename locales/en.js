@@ -52,6 +52,10 @@ export default {
     num_rank: ["top", "first", "last", "next", "previous"], num_example: ["examples?", "made[- ]up", "dummy", "test data", "fictional"],
     give_each: ["give\\s+(?:every|each|all(?:\\s+the)?|the)\\s+\\S+\\s+(?:an?|their|its|his|her)\\s"], // "give every customer an RFM score" asks to make something, not for a figure
     figure_lead: ["and", "so", "then", "but", "ok", "okay", "now"],
+    // a row that is unlike the others, and rows that stand out (data-query.js dataHints)
+    deviates: ["\\bdiffer(?:s|ed|ence|ences|ent|ently)?\\b", "\\bdeviat\\w*", "\\bunlike\\b", "\\b(?:not|least|less) (?:like|similar|alike)\\b", "\\bstands? out\\b", "\\bunusual\\b", "\\bspecial\\b", "\\bexceptional\\b"],
+    outliers: ["\\bdeviat\\w*", "\\bunlike\\b", "\\boutliers?\\b", "\\bstands? out\\b", "\\bunusual\\b", "\\bexceptional\\b", "\\bleast (?:like|similar)\\b"],
+    about_pipeline: ["\\bpipeline\\b", "\\bsteps?\\b", "\\blast run\\b", "\\bwarnings?\\b", "\\bdata ?(?:sources?|sets?)\\b", "\\bscenarios?\\b", "\\bvariants?\\b", "\\btables?\\b", "\\bcolumns?\\b"],
     figure_ask: ["what", "what's", "whats", "how (?!(?:do|does|did|can|could|should|would|to|come|about)\\b)\\S+", "which", "who", "whose", "when", "(?:at|in|for|on|from|to|by|with) (?:which|what)", "by how much", "give", "show", "tell", "find", "count", "calculate", "compute", "work out"],
     pick_lead: ["the", "i mean", "i meant", "take", "use", "number", "option", "choose", "please"], pick_tail: ["one", "column", "option", "please"],
     pick_one: ["first", "1st"], pick_two: ["second", "2nd"], pick_three: ["third", "3rd"], pick_four: ["fourth", "4th"], pick_five: ["fifth", "5th"], pick_six: ["sixth", "6th"], pick_last: ["last"],
@@ -413,6 +417,8 @@ export default {
     prediction: ["prediction", "predict", "predicts", "predicted", "forecast", "coefficient", "coefficients", "regression"],
     spread: ["spread", "uncertainty", "sensitivity", "sensitive", "monte carlo", "influence", "tornado", "uncertain"],
     search: ["where", "which", "find", "search"],
+    deviates: ["differ", "differs", "different", "deviate", "deviates", "unlike", "outlier", "outliers", "stand out", "stands out", "unusual"],
+    figures: ["how many", "how much", "highest", "lowest", "average", "mean", "total", "most", "least", "per"],
     data_terms: ["licence", "license", "terms", "conditions", "commercially", "commercial", "publish", "sell", "allowed"],
     sources: ["sources", "office", "statistics", "eurostat", "oecd", "cbs", "ecb", "world bank"],
     web: ["internet", "web", "online", "wikipedia", "news", "look up", "google"],

@@ -18,7 +18,7 @@
 // Pure, no DOM; tested in Node: tests/result-lookup.test.mjs.
 
 // Words without the dot at the end of an abbreviation: “Laren (NH.)” is asked for as “Laren (NH)”.
-const bareWords = (s) => words(s).map((w) => w.replace(/^\.+|\.+$/g, "")).filter(Boolean);
+export const bareWords = (s) => words(s).map((w) => w.replace(/^\.+|\.+$/g, "")).filter(Boolean);
 const words = (s) => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").split(/[^\p{L}\p{N}.]+/u).filter(Boolean);
 const same = (a, b) => a.length > 0 && a.join(" ") === b.join(" ");
 const within = (a, b) => a.length > 0 && a.every((w) => b.includes(w));
@@ -71,12 +71,22 @@ function namesOf(t) {
   NAMES.set(t, out);
   return out;
 }
-// The row names a question holds, written with a capital there as in the table: {name: [tables]}.
+// The names of rows in one table that a text holds. capital: only where the text has the capital of the name.
+export function rowNames(t, text, capital = false) {
+  const said = String(text ?? ""), q = ` ${bareWords(said).join(" ")} `;
+  return [...namesOf(t)].filter(([w, x]) => x && q.includes(` ${w} `) && (!capital || /^\P{Lu}/u.test(x) || said.includes(x.split(/[\s(]/)[0]))).map(([, x]) => x).filter((x, i, all) => all.indexOf(x) === i);
+}
+// The row names a question holds: {name: [tables]}. Written with a capital there as in the table; without
+// any, a name of five letters or more also counts in small letters.
 export function namedRows(tables, question) {
+  const strict = rowsIn(tables, question, 0);
+  return Object.keys(strict).length ? strict : rowsIn(tables, question, 5);
+}
+function rowsIn(tables, question, small) {
   const said = String(question ?? ""), q = ` ${bareWords(said).join(" ")} `, out = {};
   for (const [key, t] of Object.entries(tables ?? {})) {
     if (HIDDEN.test(key)) continue;
-    const hits = [...namesOf(t)].filter(([w, x]) => x && q.includes(` ${w} `) && (/^\P{Lu}/u.test(x) || said.includes(x.split(/[\s(]/)[0])));
+    const hits = [...namesOf(t)].filter(([w, x]) => x && q.includes(` ${w} `) && (/^\P{Lu}/u.test(x) || said.includes(x.split(/[\s(]/)[0]) || (small && w.length >= small)));
     for (const [w, x] of hits) if (!hits.some(([v]) => v !== w && v.length > w.length && ` ${v} `.includes(` ${w} `))) (out[x] ??= []).includes(key) || out[x].push(key);
   }
   return out;
@@ -85,7 +95,7 @@ export function namedRows(tables, question) {
 // The tables that fit a question, best first: its words in the title, the columns or what the notebook
 // says with the figures of the table (a word that few tables have counts for more), a row it names, and
 // the tables that a fitting one was made from. about: {table: {title, text, from: [tables]}}.
-export function fittingTables(tables, question, about = {}, labels = {}) {
+export function scoredTables(tables, question, about = {}, labels = {}) {
   const keys = Object.keys(tables ?? {}).filter((k) => !HIDDEN.test(k)), stem = (w) => (w.length > 5 ? w.slice(0, Math.max(5, Math.ceil(w.length * 0.75))) : w);
   const asked = [...new Set(bareWords(question).filter((w) => w.length > 2).map(stem))];
   const docs = Object.fromEntries(keys.map((k) => { const a = about[k] ?? {}, c = colsOf(tables[k]); const set = (x) => new Set(bareWords(String(x).replace(/_/g, " ")).map(stem)); return [k, { name: set([k.replace(/\./g, " "), a.title ?? "", ...c, ...c.flatMap((x) => labels[x] ?? [])].join(" ")), text: set(a.text ?? "") }]; }));
@@ -93,8 +103,9 @@ export function fittingTables(tables, question, about = {}, labels = {}) {
   const named = new Set(Object.values(namedRows(tables, question)).flat());
   const own = Object.fromEntries(keys.map((k) => [k, asked.reduce((s, w) => s + has(k, w) * rare[w], 0) + (named.has(k) ? 1.5 : 0)]));
   const score = Object.fromEntries(keys.map((k) => [k, own[k] + Math.max(0, ...keys.filter((x) => (about[x]?.from ?? []).includes(k)).map((x) => own[x] / 2))]));
-  return keys.map((k, i) => ({ k, i, s: score[k] })).filter((x) => x.s > 0.5).sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.k);
+  return keys.map((k, i) => ({ id: k, i, score: score[k] })).filter((x) => x.score > 0.5).sort((a, b) => b.score - a.score || a.i - b.i);
 }
+export const fittingTables = (...args) => scoredTables(...args).map((x) => x.id);
 
 // The table a name means: “breed.data”, “breed” (the only or the main result of that step) or its title.
 export function tableNamed(ids, name, titles = {}) {
@@ -107,10 +118,11 @@ export function tableNamed(ids, name, titles = {}) {
 // The names closest to one that is not there, for an error that helps.
 export function nearNames(all, name, max = 4) {
   const n = String(name ?? "").toLowerCase(), pairs = (s) => { const x = ` ${s.toLowerCase()} `; return new Set([...x].map((c, i) => x.slice(i, i + 2)).slice(0, -1)); }, a = pairs(n);
-  return [...new Set(all)].map((x) => { const b = pairs(x); return { x, s: (2 * [...a].filter((p) => b.has(p)).length) / (a.size + b.size) }; }).filter((x) => x.s >= 0.4).sort((p, q) => q.s - p.s).slice(0, max).map((x) => x.x);
+  const letters = (s) => [...s.toLowerCase()].sort().join(""); // Larne is Laren
+  return [...new Set(all)].map((x) => { const b = pairs(x), bare = x.replace(/\([^)]*\)/g, "").trim(); return { x, s: letters(bare) === letters(n) ? 0.99 : (2 * [...a].filter((p) => b.has(p)).length) / (a.size + b.size) }; }).filter((x) => x.s >= 0.4).sort((p, q) => q.s - p.s).slice(0, max).map((x) => x.x);
 }
 
-function rowsNamed(t, row) {
+export function rowsNamed(t, row) {
   const n = t.rows.length, r = words(row).join(" ");
   if (/^(the )?(last|end|final|latest)( (row|period|value|year|of the run))?$/.test(r)) return n ? [n - 1] : [];
   if (/^(the )?(first|start|begin)( (row|period|value|year|of the run))?$/.test(r)) return n ? [0] : [];

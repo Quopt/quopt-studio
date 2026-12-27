@@ -62,7 +62,8 @@ export function compareRows(t, a, b = null, o = {}) {
   return { rows: rows.map((r) => ({ ...r, share: total ? (100 * r.sds ** 2) / total : 0 })), empty: cols.filter((c) => !isNum(of(a, c))).map((c) => c.name) };
 }
 
-// The rows that are furthest from the mean over all number columns together.
+// How far every row is from the mean over all number columns together (the root of the mean square of
+// its distances in standard deviations), furthest first. Rows with fewer than half of the columns are left out.
 export function mostUnlike(t, n = 5, o = {}) {
   const cols = measures(t, o);
   return t.rows.map((r, i) => {
@@ -72,14 +73,20 @@ export function mostUnlike(t, n = 5, o = {}) {
 }
 
 // The words. show(number) -> text; called(column) -> its readable name.
-const side = (s, show) => `${show(Math.abs(s))} standard deviations ${s < 0 ? "below" : "above"}`;
+const one = (x) => String(Math.round(Math.abs(x) * 10) / 10);
+const side = (s) => `${one(s)} standard deviations ${s < 0 ? "below" : "above"}`;
 const place = (r) => (r.rank === 1 ? `the highest of ${r.n}` : r.low === 1 ? `the lowest of ${r.n}` : r.rank <= r.n / 2 ? `number ${r.rank} of ${r.n} from the top` : `number ${r.low} of ${r.n} from the bottom`);
-export function compareText({ rows, empty }, { a, b = null, table, n, period = null, show, called = (c) => c, max = 6 }) {
-  const top = rows.slice(0, max), rest = rows.slice(max);
-  const head = b === null ? `${a} against the mean of all ${n} rows of ${table}${period ? ` (${period})` : ""}, largest deviation first:`
-    : `${a} against ${b} in ${table}${period ? ` (${period})` : ""}, largest difference first:`;
-  const line = (r) => (b === null ? `${called(r.column)} ${show(r.value)}, mean ${show(r.base)}: ${side(r.sds, show)} the mean, ${place(r)}`
-    : `${called(r.column)} ${show(r.value)} against ${show(r.base)}: ${show(Math.abs(r.sds))} standard deviations ${r.sds < 0 ? "lower" : "higher"}, ${show(r.share)}% of all squared differences`);
-  return [head, ...top.map((r) => `- ${line(r)}`), ...(rest.length ? [`Smaller: ${rest.map((r) => called(r.column)).join(", ")}.`] : []), ...(empty.length ? [`No value: ${empty.map(called).join(", ")}.`] : []),
+export function compareText({ rows, empty }, { a, b = null, table, n, period = null, show, called = (c) => c, max = 6, overall = null }) {
+  const top = rows.slice(0, max), rest = rows.slice(max), at = period !== null ? ` (${period})` : "";
+  const head = b === null ? `${a} against all ${n} rows of ${table}${at}, largest deviation first:` : `${a} against ${b} in ${table}${at}, largest difference first:`;
+  const line = (r) => (b === null ? `${called(r.column)}: ${show(r.value)}, the mean is ${show(r.base)}; ${side(r.sds)} the mean, ${place(r)}`
+    : `${called(r.column)}: ${a} ${show(r.value)}, ${b} ${show(r.base)}; ${a} is ${show(Math.abs(r.value - r.base))} ${r.sds < 0 ? "lower" : "higher"} (${one(r.sds)} standard deviations)`);
+  return [head, ...top.map((r) => `- ${line(r)}`), ...(rest.length ? [`Smaller ${b === null ? "deviations" : "differences"}: ${rest.map((r) => called(r.column)).join(", ")}.`] : []), ...(empty.length ? [`No value: ${empty.map(called).join(", ")}.`] : []),
+    ...(overall ? [`All ${rows.length} columns together: ${overall.place === 1 ? `${a} is furthest from the mean of all rows` : `${a} is number ${overall.place} of ${overall.of} furthest from the mean`}.`] : []),
     "This shows in what the row differs, not what caused it."].join("\n");
+}
+export function unlikeText(list, { table, n, label, period = null, show, called = (c) => c }) {
+  return [`The rows of ${table}${period !== null ? ` (${period})` : ""} furthest from the mean of all ${n} rows, over all number columns together, furthest first:`,
+    ...list.map((x) => `- ${label(x.i)}: ${x.top.filter((y, i) => !i || Math.abs(y.sds) >= 1).map((y) => `${called(y.column)} ${show(y.value)} (${side(y.sds)} the mean)`).join(", ")}`),
+    "This shows in what the rows differ, not what caused it."].join("\n");
 }

@@ -45,7 +45,7 @@ const CONCEPT_TOOLS = {
   log: ["read_log", "read_diagnostics", "read_run"],
   run: ["read_run", "run_model", "stop_run", "list_runs", "read_pipeline"],
   column_names: ["read_column_names", "set_column_name", "propose_column_names", "remove_column_name", "refresh_column_names"],
-  data: ["read_dataset", "read_data_rows", "find_data_rows", "ask_analysis", "add_data"],
+  data: ["find_data", "query_data", "read_dataset", "read_data_rows", "find_data_rows", "ask_analysis", "add_data"],
   cells: ["list_cells", "read_cell", "delete_cell"],
   remove: ["remove_step", "delete_variant", "delete_scenario", "delete_cell"],
   move: ["move_step"],
@@ -60,7 +60,9 @@ const CONCEPT_TOOLS = {
   prediction: ["explain_prediction", "explain_step_result", "read_result"],
   spread: ["explain_spread", "compare_scenarios", "read_result"],
   web: ["search_reference", "web_search", "check_fact", "look_up_term", "check_paper"],
-  search: ["search_model", "find_steps"],
+  search: ["search_model", "find_steps", "query_data"],
+  deviates: ["compare_row", "query_data"],
+  figures: ["query_data", "find_data"],
   data_terms: ["read_data_terms", "read_dataset"],
   sources: ["find_sources_for_question", "wb_search", "sdmx_table", "find_public_sources", "read_relations"],
   result: ["read_result", "read_series", "explain_step_result", "explain_contribution"],
@@ -199,6 +201,7 @@ export function checkArgs(t, args) {
 //   complete(msgs, schema, {task}) -> {text, usage?}; throws {cause:"grammar"} when the JSON grammar breaks,
 //   runTool(name, args) -> any JSON value (a refused change throws {cause:"refused"}),
 //   counter (TokenCounter), context (tokens), maxSteps, onStatus(text), onStep(step),
+//   asksData: the question is about the data or the pipeline, so a tool has to look before it answers or asks back,
 //   unknown(text, seen) -> the numbers of an answer that nothing holds (number-check.js),
 //   madeUp(name, args, changes, seen) -> the numbers of a call that come from nowhere,
 //   shape(tool, steps) -> the tool with the form that fits now, such as the settings of the step it is about,
@@ -207,7 +210,7 @@ export function checkArgs(t, args) {
 // Returns {kind: "agent", text, steps: [{tool, args, lines, error?}], seen: [text], asked?: {question, options}, chosen: [names]}.
 export async function runAgent(ctx) {
   const { question, lang = "English", card = "", recent = "", prefer = [], tools, complete, runTool, counter = new TokenCounter(), context = 4096, maxSteps = MAX_STEPS,
-    onStatus = () => {}, onStep = () => {}, asksChange = false, asksLookup = false, lookups = [], hasChanged = () => false, unknown = () => [], madeUp = () => [], shape = (t) => t, askInstead = null } = ctx;
+    onStatus = () => {}, onStep = () => {}, asksChange = false, asksLookup = false, asksData = false, lookups = [], hasChanged = () => false, unknown = () => [], madeUp = () => [], shape = (t) => t, askInstead = null } = ctx;
   const byName = new Map(tools.map((t) => [t.name, t]));
   const best = prefer.filter((n) => byName.has(n)); // the tools the app is sure the request needs (step-hints.js)
   const ranked = rankTools(question, tools);
@@ -235,7 +238,7 @@ export async function runAgent(ctx) {
   // 2. Call.
   const steps = [], seen = [];
   const msgs = callMessages({ question, lang, card, recent, chosen, maxSteps });
-  let calls = 0, empty = 0, invalid = 0, closed = false, changed = false, told = false, toldLookup = false, toldSay = null, refused = false, warned = null;
+  let calls = 0, empty = 0, invalid = 0, closed = false, changed = false, told = false, toldLookup = false, toldData = 0, toldSay = null, refused = false, warned = null;
   for (let turn = 0; turn < maxSteps + 4; turn++) {
     if (calls >= maxSteps && !closed && (closed = true)) msgs.push({ role: "user", content: 'No more tool calls. Write your answer now: {"tool":"answer","text":...}.' });
     // Older tool results shrink to one line: the latest stays whole.
@@ -255,6 +258,13 @@ export async function runAgent(ctx) {
     if (asksLookup && !toldLookup && ["answer", "ask_user"].includes(call.tool) && calls < maxSteps && !steps.some((s) => lookups.includes(s.tool))) {
       toldLookup = true;
       msgs.push({ role: "user", content: "Nothing has been looked up yet, and the question asks for it. Call a tool that looks on the internet now, with the subject of the question as the search words. Ask the person something only if the question names no subject." });
+      continue;
+    }
+    // About the data, and it answers or asks back before a tool gave anything: the app can look it up, so once
+    // more. A call with a wrong name is no fault in the data: it hears that too (owner, 2026-12-27).
+    if (asksData && toldData < 2 && ["answer", "ask_user"].includes(call.tool) && calls < maxSteps && !steps.some((s) => !s.error) && (steps.length > 0 || !toldData)) {
+      toldData += steps.length ? 2 : 1;
+      msgs.push({ role: "user", content: steps.length ? "That call did not work because of the names in it, not because of a fault in the data. Call the tool again with a table, a column or a row as the message says." : "Nothing has been looked up yet, and the app can find this itself. Call a tool now; do not ask the person which table or column." });
       continue;
     }
     if (call.tool === "answer" || calls >= maxSteps) {
