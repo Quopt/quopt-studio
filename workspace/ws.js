@@ -4004,8 +4004,10 @@ const AGENT_HANDLERS = {
   compare_row: async ({ table = null, row = null, with: other = null } = {}) => {
     const tables = dataTables(), q = S.agentQuestion ?? "", order = tablesFor(q), nameOf = (x) => (typeof x === "object" && x ? Object.values(x)[0] : x) || null;
     // The call names no row, but the question does: that one.
-    const meant = nameOf(row) === null ? Object.keys(namedRows(askedTables(), q)) : [], a = nameOf(row) ?? (meant.length <= 2 ? meant[0] ?? null : null), b = nameOf(other) ?? (meant.length === 2 ? meant[1] : null);
+    const meant = nameOf(row) === null ? Object.keys(namedRows(askedTables(), q)) : [], a = nameOf(row) ?? (meant.length <= 2 ? meant[0] ?? null : null); let b = nameOf(other) ?? (meant.length === 2 ? meant[1] : null);
     const named = table ? findTable(tables, table) : null, when = isWhenColumn;
+    // "with": "mean" or "others" is no row: that is what a row is compared with when there is no second one. A name of the question stays.
+    if (a !== null && b !== null && !bareWords(b).some((w) => bareWords(q).includes(w)) && !tables.some((t) => rowsNamed({ rows: t.rows ?? [] }, b).length)) b = null;
     const inRows = (t, x) => rowsNamed({ rows: t.rows ?? [] }, x), whole = (t) => !!t.rows && t.rows.length >= (t.num_rows ?? 0);
     const once = (t, x) => { const n = inRows(t, x).length; return n === 1 || (n > 1 && t.columns.some((name) => when({ name }))); }; // one row per name, or one per name and moment
     const has = (t) => !!t.rows && (a === null || once(t, a)) && (b === null || once(t, b));
