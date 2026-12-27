@@ -3901,7 +3901,7 @@ const rowForm = (q) => namedFigures(q, dataTables().filter((t) => t.rows), table
 // A text of a row ("Welk type is Utrecht?") and a question about the pipeline itself are read, not calculated: no order for a calculation.
 function readsRather(q) {
   if (isSimulation() || !canLookUp() || !hintsForData(q)) return false;
-  if (rowForm(q)?.text || rx("{is_missing}").test(q) || rx("{from_where}").test(q) || rx("{which_step}").test(q)) return true;
+  if (rowForm(q)?.text || rx("{is_missing}").test(q) || rx("{from_where}").test(q) || rx("{which_step}").test(q) || rx("{log_level}").test(q)) return true;
   // a word such as step or source that is a column of the data too is about the data
   const said = [...q.matchAll(new RegExp(rx("{about_pipeline}").source, "gi"))].map((m) => lc(m[0]).slice(0, 4)), cols = dataTables().flatMap((t) => [...t.columns, ...Object.values(t.names ?? {})]).flatMap((n) => bareWords(n));
   return said.length > 0 && !said.some((w) => cols.some((n) => n.startsWith(w)));
@@ -3916,13 +3916,14 @@ function readNamed(c, q) {
   return true;
 }
 // The table a form is about. When it lacks a column that was asked for and another has them all, that one, and it is said.
-function tableForForm(tables, name, columns) {
+function tableForForm(tables, name, columns, numbers = []) {
   let t = null, wrong = null;
   try { t = sourceOrTable(tables, name); } catch (e) { wrong = e; }
-  const asked = columns.filter(Boolean), fits = (x) => asked.every((c) => findColumn(x, c));
+  const asked = columns.filter(Boolean), text = (x, c) => { const j = x.columns.indexOf(findColumn(x, c)), v = (x.rows ?? []).map((r) => r[j]).filter((y) => y !== null && y !== ""); return v.length > 0 && !v.some((y) => typeof y === "number"); };
+  const fits = (x) => asked.every((c) => findColumn(x, c)) && !numbers.some((c) => text(x, c)); // numbers: columns to calculate with; the raw data may hold them as text
   if (t && fits(t)) return { t };
   const order = tablesFor(S.agentQuestion ?? ""), others = asked.length ? tables.filter(fits).sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999)) : [];
-  if (others.length) return { t: others[0], note: t ? `${t.id} does not have ${asked.filter((c) => !findColumn(t, c)).join(", ")}; read from ${others[0].id}.` : `There is no table “${name}”; read from ${others[0].id}.` };
+  if (others.length) return { t: others[0], note: t ? `${t.id} ${asked.every((c) => findColumn(t, c)) ? `holds ${numbers.join(", ")} as text` : `does not have ${asked.filter((c) => !findColumn(t, c)).join(", ")}`}; read from ${others[0].id}.` : `There is no table “${name}”; read from ${others[0].id}.` };
   if (wrong) throw wrong;
   return { t };
 }
@@ -3940,7 +3941,7 @@ const AGENT_HANDLERS = {
   query_data: async (form = {}) => {
     const tables = allTables(), scenario = form.scenario && !/^(?:base|basis|none)$/i.test(form.scenario) ? String(form.scenario) : null;
     const wanted = [...[form.columns ?? []].flat(), ...[form.group_by ?? []].flat(), ...[form.where ?? []].flat().map((f) => { try { return readFilter(f).column; } catch { return null; } })].filter((x) => typeof x === "string");
-    const { t, note } = form.join ? { t: findTable(tables, form.table) } : tableForForm(tables, form.table, wanted), other = form.join ? findTable(tables, form.join) : null;
+    const { t, note } = form.join ? { t: findTable(tables, form.table) } : tableForForm(tables, form.table, wanted, [form.calculate ?? []].flat().some((x) => !/^(?:count|different)$/i.test(x)) ? [form.columns ?? []].flat().filter((x) => typeof x === "string") : []), other = form.join ? findTable(tables, form.join) : null;
     let model = S.model, which = null;
     if (scenario) {
       which = Object.keys(S.model.scenarios ?? {}).find((k) => lc(k) === lc(scenario) || lc(S.model.scenarios[k].title) === lc(scenario));
