@@ -15,7 +15,7 @@
 // or change a step (owner, 2026-12-22), and the settings a module does not have.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { stepHints, textHints, nameHints, settingsText, unknownSettings, columnsOut, asksChange, asksChoices, removal, wrongDeletion, wholeVerb } from "../step-hints.js";
+import { stepHints, textHints, nameHints, settingsText, unknownSettings, columnsOut, asksChange, asksChoices, removal, wrongDeletion, wholeVerb, settingsSchema, settingsNow, withNumbers } from "../step-hints.js";
 import { addStep } from "../../editor/model.js";
 import { TokenCounter } from "../../llm/context-budget.js";
 
@@ -140,3 +140,21 @@ for (const q of ["Delete the sex column of the step flip", "Delete the column se
   for (const ok of ["Delete the last answer", "Delete the chart", "Delete the cell with the column sex"]) assert.equal(wrongDeletion(ok, null, "delete_cell", { n: 6 }), null, ok);
 }
 console.log("step hints: fitting steps with their settings and columns; settings that do not exist are named");
+
+// The settings a language model gets for the step it is to change (owner, 2026-12-27).
+{
+  const counter = new TokenCounter(), step = { id: "s", params: { missing: "first" } };
+  const form = settingsSchema(def("data.sort"), step, "put the missing ones last");
+  assert.equal(Object.keys(form.properties)[0], "missing", "the setting the question names stands first");
+  assert.deepEqual(form.properties.missing.enum, ["last", "first"]);
+  assert.equal(form.properties.by.items.properties.column.type, "string");
+  assert.match(settingsNow(def("data.sort"), step, ""), /missing: "last"\|"first", now "first"/);
+  assert.equal(settingsSchema(def("data.filter"), step).properties.where.items.properties.value.type[0], "string", "a number or a text: the form shows one type");
+  for (const d of defs.filter((x) => !x.deprecated)) {
+    const f = settingsSchema(d, { id: "x", params: {} }, "change the title"), n = counter.text(JSON.stringify(f)), t = counter.text(settingsNow(d, { id: "x", params: {} }, "change the title"));
+    assert.ok(n < 700 && t < 300, `${d.id}: ${n} and ${t} tokens`);
+    for (const p of Object.values(f.properties)) assert.ok(p.type && !p.anyOf, d.id);
+  }
+  const where = def("data.filter").params.properties.where;
+  assert.deepEqual(withNumbers(where, [{ column: "year", op: ">", value: "2010" }, { column: "code", op: "==", value: "007" }]), [{ column: "year", op: ">", value: 2010 }, { column: "code", op: "==", value: "007" }]);
+}

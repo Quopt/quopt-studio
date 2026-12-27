@@ -840,14 +840,14 @@ export class Assistant {
   // tools: the registry entries the loop may offer ({name, description, parameters, changes}).
   // A number in the answer that no tool result, no fact on screen and not the question holds is
   // not shown; the model hears of it once and may look it up. urls: the pages the web tools gave.
-  async agent(question, { size, tools, card = "", recent = "", prefer = [], asksChange = false, asksLookup = false, hasChanged, runTool, onStatus = () => {}, onStep = () => {}, onText = () => {} } = {}) {
+  async agent(question, { size, tools, card = "", recent = "", prefer = [], asksChange = false, asksLookup = false, hasChanged, runTool, shape, askInstead, onStatus = () => {}, onStep = () => {}, onText = () => {} } = {}) {
     await this.ensure(size);
     const lang = P.answerLanguage(question), facts = (seen) => {
       const read = seen.map(tablesIn);
       return knownFacts({ texts: [...read.map((x) => x.rest), card, recent], question, tables: Object.assign({}, ...read.map((x, i) => Object.fromEntries(Object.entries(x.tables).map(([k, t]) => [k + "·".repeat(i), t] /* the same result read twice */)))) });
     };
     const r = await runAgent({
-      question, lang, card, recent, prefer, asksChange, asksLookup, lookups: LOOKUPS, hasChanged, tools, runTool, onStatus, onStep,
+      question, lang, card, recent, prefer, asksChange, asksLookup, lookups: LOOKUPS, hasChanged, tools, runTool, shape, askInstead, onStatus, onStep,
       unknown: (text, seen) => onlyKnown(text, facts(seen)).bad, madeUp: (name, args, changes, seen) => madeUp(name, args, { changes, facts: facts(seen) }),
       counter: this.counter(), context: this.contextTokens,
       complete: (msgs, schema, opts) => this.#complete(msgs, schema, { ...opts, onText }),

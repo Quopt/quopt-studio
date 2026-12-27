@@ -28,7 +28,7 @@ import { rx, PACKS, words, language, fixedAnswer } from "../locales/index.js";
 import { META, loopAllows, loopFits, looksUp, mustLookUp } from "./tool-meta.js";
 import { webQuestion } from "./web-question.js";
 import { formulaWarnings, powerWarnings, signedPowers } from "./power-sign.js";
-import { stepHints, textHints, nameHints, settingsText, unknownSettings, asksChange as changeAsked, asksChoices } from "./step-hints.js";
+import { stepHints, textHints, nameHints, settingsText, settingsNow, settingsSchema, withNumbers, stepNamed, unknownSettings, asksChange as changeAsked, asksChoices } from "./step-hints.js";
 import { removal, wrongDeletion } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
@@ -2210,7 +2210,7 @@ async function askAgent(c, q, web = null) {
     const fit = plain || only || prefer ? null : await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
     if (fit?.recipe) { clearTries(); await askRecipe(c, q, fit); return true; }
     const hints = prefer ? { tools: prefer } : only ? null : doomed ?? nameHints(q, S.model) ?? textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // the name of a step, a text of the model, or a step to add or change: its settings and columns
-    a = await assistant.agent(q, { size, tools: loopTools(size).filter((t) => !plain || !BUILDS.has(t.name)), card: prefer ? "The question is about something outside the open model." : [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, asksLookup: !!web, hasChanged, recent: recentAnswers(),
+    a = await assistant.agent(q, { size, tools: loopTools(size).filter((t) => !plain || !BUILDS.has(t.name)), card: prefer ? "The question is about something outside the open model." : [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, asksLookup: !!web, hasChanged, recent: recentAnswers(), shape: (t, steps) => shapeTool(t, steps, q), askInstead: (id, args) => askSetting(id, args, q),
       runTool: (id, args) => { const wrong = wrongDeletion(q, doomed, id, args); if (wrong) throw new Error(wrong);
         if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c, only }); },
       onStatus: (x) => cellStatus(c, x),
@@ -4555,9 +4555,39 @@ async function runIntent(id, params = {}, { origin = "user", cell = null, only =
   if (only) mustLookUp(id); // before anything else: whatever the list offered
   if (!HANDLERS[id]) throw new Error(`no tool "${id}"; QuoptStudio.intents() lists them`);
   if (S.readOnly && META[id]?.kind === "W" && !READ_ONLY_OK.has(id)) throw new Error(READ_ONLY_MSG);
+  if (needsConfirmation(id, origin)) params = fitChange(id, params);
   if (needsConfirmation(id, origin) && !(await askPermission(id, params, cell))) throw Object.assign(new Error(`the person did not allow ${id}`), { cause: "refused" });
   const isChange = META[id]?.kind === "W" && !NO_UNDO.has(id);
   return isChange ? withUndo(id, () => HANDLERS[id](params)) : HANDLERS[id](params);
+}
+// A change of settings is looked at before the person is asked (owner, 2026-12-27): an empty one, one of a step or
+// a setting that is not there, or one that changes nothing goes back to the language model with what there is.
+function fitChange(id, params) {
+  if (id !== "set_params") return params;
+  const pipeline = params.pipeline ?? "model", steps = wfOf(pipeline)?.steps ?? [], byName = steps.filter((x) => lc(stepLabel(x)) === lc(params.step));
+  const s = steps.find((x) => x.id === params.step) ?? (byName.length === 1 ? byName[0] : null), no = (text) => Object.assign(new Error(text), { cause: "empty_change" });
+  if (!s) throw new Error(`no step “${params.step}” in the ${pipeline} pipeline; steps, as id (name): ${steps.slice(0, 30).map((x) => `${x.id} (${stepLabel(x)})`).join(", ")}`);
+  const def = findDef(S.defs, s.module, s.version), q = S.agentQuestion ?? "", props = def?.params?.properties ?? {};
+  const set = Object.fromEntries(Object.entries(params.params ?? {}).map(([k, v]) => [k, withNumbers(props[k], v)]));
+  if (!Object.keys(set).length) throw no(`nothing changed: params is empty. Call set_params again with step ${JSON.stringify(s.id)} and in params the setting to change with its new value. ${settingsNow(def, s, q)}`);
+  checkSettings(def, Object.fromEntries(Object.entries(set).filter(([, v]) => v !== null)));
+  for (const [k, v] of Object.entries(set)) if (v !== null && props[k]?.enum && !props[k].enum.includes(v)) throw new Error(`nothing changed: ${k} is one of ${props[k].enum.join(", ")}, not ${JSON.stringify(v)}`);
+  if (Object.entries(set).every(([k, v]) => JSON.stringify(v) === JSON.stringify(s.params?.[k] ?? null))) throw no(`nothing changed: ${Object.entries(set).map(([k, v]) => `${k} is already ${JSON.stringify(v)}`).join(" and ")}. ${settingsNow(def, s, q)}`);
+  return { ...params, step: s.id, params: set };
+}
+// The form of set_params with the settings of the step it is about: the step of the last call, else the one the question names.
+function shapeTool(t, steps, q) {
+  if (t.name !== "set_params") return t;
+  const last = steps.findLast((x) => x.tool === "set_params")?.args ?? {}, wf = wfOf(last.pipeline ?? "model");
+  const s = wf?.steps.find((x) => x.id === last.step || lc(stepLabel(x)) === lc(last.step)) ?? stepNamed(q, S.model.pipeline), def = s && findDef(S.defs, s.module, s.version);
+  if (!def || !Object.keys(def.params?.properties ?? {}).length) return t;
+  return { ...t, parameters: { ...t.parameters, properties: { ...t.parameters.properties, params: settingsSchema(def, s, q) } } };
+}
+// After a few empty changes the app asks the person which setting it is about, with the settings as choices.
+function askSetting(id, params, q) {
+  const s = id === "set_params" && wfOf(params.pipeline ?? "model")?.steps.find((x) => x.id === params.step || lc(stepLabel(x)) === lc(params.step)), def = s && findDef(S.defs, s.module, s.version);
+  const names = Object.keys(settingsSchema(def, s, q).properties);
+  return names.length ? { question: fixedAnswer("which_setting", q).replace("{step}", stepLabel(s)).replace("{settings}", names.map((k) => nameOf(def, k)).join(", ")), options: [] } : null;
 }
 // A change the language model proposes: the person allows it or not, in the
 // answer's cell (and the toast). QuoptStudio.setAutoAllow(true) answers yes for scripts.

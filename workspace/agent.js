@@ -32,6 +32,7 @@ import { TokenCounter, toolText, digest, fitMessages, promptLimit, ANSWER_RESERV
 export const MAX_STEPS = 4;
 export const SHOW_DESCRIBED = 12;
 export const MAX_CHOSEN = 3;
+export const MAX_EMPTY = 2; // so often may a change come without anything to change; then the app asks the person
 
 // Concepts (from the phrase packs, any language) and the tools they point to.
 const CONCEPT_TOOLS = {
@@ -199,11 +200,14 @@ export function checkArgs(t, args) {
 //   runTool(name, args) -> any JSON value (a refused change throws {cause:"refused"}),
 //   counter (TokenCounter), context (tokens), maxSteps, onStatus(text), onStep(step),
 //   unknown(text, seen) -> the numbers of an answer that nothing holds (number-check.js),
-//   madeUp(name, args, changes, seen) -> the numbers of a call that come from nowhere.
+//   madeUp(name, args, changes, seen) -> the numbers of a call that come from nowhere,
+//   shape(tool, steps) -> the tool with the form that fits now, such as the settings of the step it is about,
+//   askInstead(name, args) -> {question, options}: what the app asks the person after MAX_EMPTY calls of a tool
+//   that change nothing (runTool throws {cause: "empty_change"}).
 // Returns {kind: "agent", text, steps: [{tool, args, lines, error?}], seen: [text], asked?: {question, options}, chosen: [names]}.
 export async function runAgent(ctx) {
   const { question, lang = "English", card = "", recent = "", prefer = [], tools, complete, runTool, counter = new TokenCounter(), context = 4096, maxSteps = MAX_STEPS,
-    onStatus = () => {}, onStep = () => {}, asksChange = false, asksLookup = false, lookups = [], hasChanged = () => false, unknown = () => [], madeUp = () => [] } = ctx;
+    onStatus = () => {}, onStep = () => {}, asksChange = false, asksLookup = false, lookups = [], hasChanged = () => false, unknown = () => [], madeUp = () => [], shape = (t) => t, askInstead = null } = ctx;
   const byName = new Map(tools.map((t) => [t.name, t]));
   const best = prefer.filter((n) => byName.has(n)); // the tools the app is sure the request needs (step-hints.js)
   const ranked = rankTools(question, tools);
@@ -231,13 +235,13 @@ export async function runAgent(ctx) {
   // 2. Call.
   const steps = [], seen = [];
   const msgs = callMessages({ question, lang, card, recent, chosen, maxSteps });
-  let calls = 0, invalid = 0, closed = false, changed = false, told = false, toldLookup = false, toldSay = null, refused = false, warned = null;
+  let calls = 0, empty = 0, invalid = 0, closed = false, changed = false, told = false, toldLookup = false, toldSay = null, refused = false, warned = null;
   for (let turn = 0; turn < maxSteps + 4; turn++) {
     if (calls >= maxSteps && !closed && (closed = true)) msgs.push({ role: "user", content: 'No more tool calls. Write your answer now: {"tool":"answer","text":...}.' });
     // Older tool results shrink to one line: the latest stays whole.
     const latest = msgs.map((x) => !!x.full).lastIndexOf(true);
     for (let i = 2; i < latest; i++) if (msgs[i].full) msgs[i] = { role: "user", content: `${msgs[i].head}${digest(msgs[i].body)}` };
-    const schema = callSchema(chosen, ranked.map((t) => t.name));
+    const schema = callSchema(chosen.map((t) => shape(t, steps)), ranked.map((t) => t.name));
     const out = await ask(msgs.map(({ role, content }) => ({ role, content })), schema, calls >= maxSteps ? "answer" : "tool");
     const call = parseCall(out.text);
     msgs.push({ role: "assistant", content: String(out.text ?? "").trim() });
@@ -299,7 +303,7 @@ export async function runAgent(ctx) {
     const { args, problems } = checkArgs(t, call.args), invented = problems.length ? [] : madeUp(t.name, args, !!t.changes, seen);
     if (invented.length) problems.push(`${invented.slice(0, 6).join(", ")} ${invented.length > 1 ? "are" : "is"} not in the question or in a tool result; first get the figure with a tool, or leave it out`);
     calls += 1;
-    let body, error = null;
+    let body, error = null, nothing = false;
     if (problems.length) { body = `Not run: ${problems.join("; ")}.`; error = body; }
     else {
       onStatus(`The language model asks: ${t.name}…`);
@@ -307,12 +311,16 @@ export async function runAgent(ctx) {
         const res = await runTool(t.name, args);
         if (t.changes && res?.changed !== false) changed = true;
         body = toolText(res, 300, counter);
-      } catch (e) { error = String(e?.message ?? e).split("\n")[0]; refused ||= e?.cause === "refused"; body = e?.cause === "refused" ? `The person did not allow ${t.name}. Do not try it again; answer without it.` : `Error: ${error}`; }
+      } catch (e) { error = String(e?.message ?? e).split("\n")[0]; refused ||= e?.cause === "refused"; nothing = e?.cause === "empty_change"; body = e?.cause === "refused" ? `The person did not allow ${t.name}. Do not try it again; answer without it.` : `Error: ${error}`; }
     }
     seen.push(error || t.name === "check_numbers" ? withoutArgs(body, args, question) : body);
     const step = { tool: t.name, args, lines: body.split("\n").slice(0, 14), ...(error ? { error } : {}) };
     steps.push(step);
     onStep(step);
+    if (nothing && ++empty >= MAX_EMPTY && askInstead) {
+      const asked = askInstead(t.name, args);
+      if (asked) return { kind: "agent", text: asked.question, asked, changed, refused, steps, seen, chosen: chosen.map((x) => x.name), grammar };
+    }
     const head = `Result of ${t.name}${Object.keys(args).length ? ` ${JSON.stringify(args)}` : ""}:\n`;
     msgs.push({ role: "user", content: `${head}${body}\n\n${Math.max(0, maxSteps - calls)} tool call(s) left. Next call or your answer.`, full: true, head, body });
   }

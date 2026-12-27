@@ -34,6 +34,47 @@ export function settingsText(def) {
   return Object.entries(def?.params?.properties ?? {}).map(([k, p]) => `${k}${(def.params.required ?? []).includes(k) ? "" : "?"}: ${typeName(p)}`).join(", ") || "none";
 }
 
+// The settings of a step for a language model that is to change them (owner, 2026-12-27). A small model called
+// set_params without any setting, because the form of the tool did not say which there are. The settings the
+// question names come first, then those that have a value; at most MANY, so that they fit in every context.
+const MANY = 12;
+const low = (s) => String(s ?? "").toLowerCase();
+function settingsFor(def, step, q = "") {
+  const words = low(q).split(/[^\p{L}\d]+/u).filter((w) => w.length > 2), set = step?.params ?? {}, must = def?.params?.required ?? [];
+  const score = ([k, p]) => (words.some((w) => low(k).split("_").some((x) => x === w || (w.length > 4 && x.startsWith(w)))) ? 8 : 0) + (words.some((w) => w.length > 3 && low(p.description).includes(w)) ? 2 : 0) + (k in set ? 2 : 0) + (must.includes(k) ? 1 : 0);
+  return Object.entries(def?.params?.properties ?? {}).map((x, i) => ({ x, i, s: score(x) })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, MANY).map(({ x }) => x);
+}
+// As the form of the tool: plain types only, for any engine.
+export function settingsSchema(def, step, q) {
+  const plain = (p, deep = 0) => {
+    const { anyOf, ...own } = p ?? {}, s = anyOf ? { ...own, ...anyOf.find((x) => x.type !== "null") } : own;
+    const types = [s.type ?? []].flat().filter((t) => t !== "null"), mixed = types.length > 1;
+    const out = { type: mixed ? [...types].sort((a, b) => (b === "string") - (a === "string")) /* the form shows the first */ : types[0] ?? (s.properties ? "object" : s.items ? "array" : "string") };
+    const say = [String(s.description ?? "").split(/(?<=[.:])\s/)[0].slice(0, 90), mixed ? `A ${types.filter((t) => t !== "array").join(" or ")}.` : ""].filter(Boolean).join(" ");
+    if (say && !deep) out.description = say;
+    if (s.enum) out.enum = s.enum;
+    if (out.type === "array") out.items = plain(s.items ?? { type: "string" }, deep + 1);
+    if (out.type === "object" && s.properties) { out.properties = Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, plain(v, deep + 1)])); if (s.required) out.required = s.required; }
+    return out;
+  };
+  return { type: "object", properties: Object.fromEntries(settingsFor(def, step, q).map(([k, p]) => [k, plain(p)])) };
+}
+// As one line of text: every setting with its type or choices and what it is now.
+export function settingsNow(def, step, q) {
+  const all = Object.keys(def?.params?.properties ?? {}), some = settingsFor(def, step, q);
+  const line = some.map(([k, p]) => { const v = step?.params?.[k] ?? p.default; return `${k}: ${typeName(p)}, now ${v === undefined || v === null || v === "" ? "empty" : JSON.stringify(v).slice(0, 80)}`; }).join("; ");
+  const more = all.filter((k) => !some.some(([n]) => n === k));
+  return `Settings of step ${step.id} (${def.title}): ${line || "none"}.${more.length ? ` Also: ${more.join(", ")}.` : ""}`;
+}
+// A value written as text where the setting takes a number or a text: "5" is 5.
+export function withNumbers(schema, v) {
+  const types = [schema?.type ?? []].flat();
+  if (typeof v === "string" && types.includes("number") && types.includes("string") && /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(v)) return Number(v);
+  if (Array.isArray(v)) return v.map((x) => withNumbers(schema?.items, x));
+  if (v && typeof v === "object" && schema?.properties) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withNumbers(schema.properties[k], x)]));
+  return v;
+}
+
 // Settings a module does not have, also inside a list of small objects. `data`
 // names a dataset of the model and is no setting of the module (ADR-0022).
 export function unknownSettings(def, params) {
