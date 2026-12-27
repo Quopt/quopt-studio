@@ -476,6 +476,7 @@ export default {
     nothing_changed: "Er is niets gewijzigd.",
     calc_nearest: "Het dichtste dat dit model heeft, is dit. Bedoel je dat, antwoord dan “1”:",
     not_in_data: "Ik kan {words} niet vinden in dit model, de gegevens of de resultaten, dus ik geef geen getal. Vraag het met een naam uit het model, of vraag wat er in dit model zit.",
+    group_count: "Aantal {column} met {is} {than} rijen in “{table}”: {n} ({names}). Geteld door de app; je model is niet veranderd.",
     step_count: "Stappen in de pipeline: {n} ({steps}).",
     one_thing: "In deze vraag staan meerdere dingen tegelijk, en dat is te complex om in één keer te beantwoorden. Vraag één ding per keer, bijvoorbeeld: “{first}?”",
     cannot_answer: "In dit resultaat staat niet wat nodig is om de vraag te beantwoorden. Stel de vraag met een naam uit het model, of vraag wat dit model heeft.",

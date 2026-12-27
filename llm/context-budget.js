@@ -158,7 +158,7 @@ export function toolText(value, maxTokens = 300, counter = new TokenCounter()) {
   const lines = [];
   const cell = (v) => (v === null || v === undefined ? "" : typeof v === "number" ? String(Math.round(v * 1e6) / 1e6) : typeof v === "object" ? JSON.stringify(v) : String(v));
   const table = (key, t) => {
-    const s = shrinkTable(t, 10);
+    const s = shrinkTable(t, t.all ? 16 : 10); // all: a row for every group; the twelve provinces are not cut to eight
     const cols = (s.schema ?? s.columns ?? []).map((c) => (typeof c === "string" ? c : c.name));
     lines.push(`Table ${key} (${s.num_rows ?? s.rows.length} rows${s.note ? `; ${s.note}` : ""}):`, cols.join(" | "), ...s.rows.map((r) => r.map(cell).join(" | ")));
   };

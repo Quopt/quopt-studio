@@ -381,6 +381,12 @@ export function emptyJoin(sql, used) {
 }
 
 // ------------------------------------------------------------ which question is for these tools
+// The groups of a column with so many rows, the largest first: [[value, rows]].
+export function groupsWith(t, { column, is, than }) {
+  const j = colsHere(t).indexOf(column), by = new Map(), fits = { ">": (n) => n > than, ">=": (n) => n >= than, "<": (n) => n < than, "<=": (n) => n <= than }[is];
+  for (const r of t.rows) if (!isEmpty(r[j])) by.set(r[j], (by.get(r[j]) ?? 0) + 1);
+  return [...by].filter(([, n]) => fits(n)).sort((a, b) => b[1] - a[1]);
+}
 const colsHere = (t) => t.columns ?? t.schema.map((x) => x.name);
 // "How many provinces have more than 30 municipalities?": groups of rows are counted, by the number of their rows. The
 // first word is a column whose values come back in many rows, the last one the column that names the rows.
@@ -393,7 +399,7 @@ export function countsGroups(q, tables, about = {}) {
   const hits = Object.entries(tables).map(([id, t]) => {
     if (!(t.rows?.length > 9)) return null;
     const cols = colsHere(t), of = (w) => cols.findIndex((c) => same(c, w)), g = words.map(of).find((i) => i >= 0) ?? -1, n = of(one), rowsOf = n < 0 && [id.replace(/\.data$/, ""), ...bareWords(about[id]?.title ?? "")].some((x) => same(x, one)); // "more than 100 penguins" of the table penguins
-    return g >= 0 && (n >= 0 || rowsOf) && g !== n && new Set(t.rows.map((r) => r[g])).size < t.rows.length / 2 && (rowsOf || new Set(t.rows.map((r) => r[n])).size > t.rows.length / 2) ? { table: id.replace(/\.data$/, ""), column: cols[g], rows: t.rows.length, is, than } : null;
+    return g >= 0 && (n >= 0 || rowsOf) && g !== n && new Set(t.rows.map((r) => r[g])).size < t.rows.length / 2 && (rowsOf || new Set(t.rows.map((r) => r[n])).size > t.rows.length / 2) ? { id, table: id.replace(/\.data$/, ""), column: cols[g], rows: t.rows.length, is, than } : null;
   }).filter(Boolean);
   return hits.sort((a, b) => b.rows - a.rows)[0] ?? null;
 }

@@ -476,6 +476,7 @@ export default {
     nothing_changed: "Nothing was changed.",
     calc_nearest: "The nearest that this model has is this. If you mean it, answer “1”:",
     not_in_data: "I cannot find {words} in this model, its data or its results, so I give no figure. Ask it with a name from the model, or ask what this model has.",
+    group_count: "Number of {column} with {is} {than} rows in “{table}”: {n} ({names}). Counted by the app; your model did not change.",
     step_count: "Steps in the pipeline: {n} ({steps}).",
     one_thing: "This question asks more than one thing, and that is too complex to answer in one go. Ask one thing at a time, for example: “{first}?”",
     cannot_answer: "This result does not hold what is needed to answer the question. Ask it with a name from the model, or ask what this model has.",

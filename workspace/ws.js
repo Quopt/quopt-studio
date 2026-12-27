@@ -32,7 +32,7 @@ import { stepHints, textHints, nameHints, settingsText, settingsNow, settingsSch
 import { removal, wrongDeletion } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint, fittingTables, tableNamed, namedRows, rowsNamed, bareWords } from "./result-lookup.js";
-import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, readForm as queryForm, namedFigures, readSql, sqlTables, emptyJoin } from "./data-query.js";
+import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, readForm as queryForm, namedFigures, readSql, sqlTables, emptyJoin, countsGroups, groupsWith } from "./data-query.js";
 import { compareRows, compareText, mostUnlike, unlikeText, measures, onePeriod } from "./compare-row.js";
 import { questionKind } from "./question-kind.js";
 import { twoQuestions } from "./one-question.js";
@@ -3027,6 +3027,8 @@ async function ask(q, obj = null) {
       log("INFO", "assistant", "the steps of the pipeline counted by the app");
       return;
     }
+    // "How many provinces have more than 30 municipalities?": the groups are known by name, so the app counts their rows itself.
+    if (!sparked && !choices && !change && !two && countGroups(c, q)) return;
     if (!sparked && !choices && !WHY_RE.test(q) && await askCalculation(c, q)) return;
     if (answersOnly) { c.text = fixedAnswer("only_answers", q).replace("{size}", S.size); return; }
     // In free words ("what do these cars cost?"): the language model says what to calculate, the app does it (calc-order.js).
@@ -3932,6 +3934,15 @@ async function runWritten(c, q) {
   log("INFO", "assistant", "a statement of the person was run; it only read");
   return true;
 }
+function countGroups(c, q) {
+  const tables = dataTables().filter((t) => t.rows?.length && t.rows.length >= (t.num_rows ?? 0)), many = isSimulation() ? null : countsGroups(q, Object.fromEntries(tables.map((t) => [t.id, t])), aboutTables());
+  if (!many) return false;
+  const t = tables.find((x) => x.id === many.id), out = groupsWith(t, many);
+  c.object = null;
+  c.text = fixedAnswer("group_count", q).replace("{n}", out.length).replace("{column}", () => t.names?.[many.column] ?? many.column).replace("{is}", many.is).replace("{than}", shownNumber(many.than)).replace("{table}", () => t.title || t.id).replace("{names}", () => out.map(([v, n]) => `${v} ${shownNumber(n)}`).join(", ") || "–");
+  log("INFO", "assistant", `groups counted by the app: ${many.column} with ${many.is} ${many.than} rows in ${t.id}`);
+  return true;
+}
 function readNamed(c, q) {
   const form = rowForm(q), t = form && dataTables().find((x) => x.id === form.table);
   if (!t) return false;
@@ -3977,7 +3988,7 @@ const AGENT_HANDLERS = {
     }
     const used = columnsUsed(t, form), whole = await everyRow(t, used?.length ? [...new Set([...used, ...(form.calculate?.length ? [] : [labelColumn({ ...t, rows: t.rows ?? [] })].filter(Boolean))])] : null, model);
     const out = queryTable(whole, form, { other: other ? await everyRow(other, null, model) : null, show: shownNumber });
-    return { text: `${which ? `Scenario ${which}: ` : ""}${out.text}`, notes: [...(note ? [note] : []), ...out.notes], tables: out.rows.length ? { [t.id]: { columns: out.columns, rows: readable(out.rows), num_rows: out.rows.length } } : {} };
+    return { text: `${which ? `Scenario ${which}: ` : ""}${out.text}`, notes: [...(note ? [note] : []), ...out.notes], tables: out.rows.length ? { [t.id]: { columns: out.columns, rows: readable(out.rows), num_rows: out.rows.length, all: [form.group_by ?? []].flat().length > 0 } } : {} };
   },
   query_sql: async ({ sql = "" } = {}) => {
     const tables = allTables(), read = readSql(sql);
@@ -4001,7 +4012,7 @@ const AGENT_HANDLERS = {
     const by = /\bgroup\s+by\s+(?:[\p{L}_][\p{L}\p{N}_]*\.)?"?([\p{L}_][\p{L}\p{N}_]*)"?\s*(?:$|having|order|limit)/iu.exec(query)?.[1];
     if (by && n > 1 && !columns.some((x) => lc(x) === lc(by)) && whole.some((t) => findColumn(t, by)) && !out.rows.some((r) => r.some((v) => typeof v === "string"))) throw new Error(`the statement gives a figure per ${by} but not which ${by}: put ${by} in the SELECT too`);
     const one = n === 1 && columns.length < 9 ? `Result: ${columns.map((c, i) => `${c} = ${typeof out.rows[0][i] === "number" ? shownNumber(out.rows[0][i]) : out.rows[0][i] ?? "–"}`).join("; ")}. ` : ""; // “1 row” was read as the answer 1
-    return { text: `${one}${one ? "Read" : `${n} row${n === 1 ? "" : "s"}`} from ${used.map((u, i) => `${u.table.id} (${whole[i].rows.length} rows)`).join(" and ")}. The statement only read; the model did not change.`, notes: n > 10 ? [`The first 10 of ${n} rows are shown; use ORDER BY and LIMIT, or a calculation.`] : [], tables: n ? { "sql.data": { columns, rows: readable(out.rows.slice(0, 40)), num_rows: n } } : {} };
+    return { text: `${one}${one ? "Read" : `${n} row${n === 1 ? "" : "s"}`} from ${used.map((u, i) => `${u.table.id} (${whole[i].rows.length} rows)`).join(" and ")}. The statement only read; the model did not change.`, notes: n > 16 ? [`The first 10 of ${n} rows are shown; use ORDER BY and LIMIT, or a calculation.`] : [], tables: n ? { "sql.data": { columns, rows: readable(out.rows.slice(0, 40)), num_rows: n, all: n <= 16 } } : {} };
   },
   compare_row: async ({ table = null, row = null, with: other = null } = {}) => {
     const tables = dataTables(), q = S.agentQuestion ?? "", order = tablesFor(q), nameOf = (x) => (typeof x === "object" && x ? Object.values(x)[0] : x) || null;
