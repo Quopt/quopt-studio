@@ -132,25 +132,6 @@
    "notes": "At most 60 data downloads per hour."
   },
   {
-   "id": "ilo",
-   "name": "ILOSTAT",
-   "maintainer": "International Labour Organization",
-   "provider_type": "International organisation",
-   "themes": [
-    "Labour and income",
-    "Population and society"
-   ],
-   "protocol": "SDMX",
-   "licence": "CC BY 4.0",
-   "licence_class": "A",
-   "access": "direct",
-   "coverage": "World",
-   "frequency": "monthly to yearly",
-   "home": "https://ilostat.ilo.org",
-   "api": "https://sdmx.ilo.org/rest",
-   "adapter": "sdmx:ILO"
-  },
-  {
    "id": "cso",
    "name": "CSO Ireland (PxStat)",
    "maintainer": "Central Statistics Office",
@@ -203,32 +184,6 @@
    "notes": "At most 30 queries per 10 seconds."
   },
   {
-   "id": "dst",
-   "name": "Statistics Denmark (StatBank)",
-   "maintainer": "Danmarks Statistik",
-   "provider_type": "Statistical office",
-   "themes": [
-    "Population and society",
-    "Economy and finance",
-    "Labour and income",
-    "Health and care",
-    "Education and science",
-    "Trade, business and markets",
-    "Climate, weather and environment",
-    "Energy"
-   ],
-   "protocol": "StatBank API (JSON-stat)",
-   "licence": "CC BY 4.0",
-   "licence_class": "A",
-   "access": "direct",
-   "coverage": "Denmark, down to municipalities",
-   "frequency": "monthly to yearly",
-   "home": "https://www.dst.dk/en/Statistik/brug-statistikken/muligheder-i-statistikbanken/api",
-   "api": "https://api.statbank.dk/v1",
-   "adapter": "jsonstat:DST",
-   "notes": "Free use, also commercial, with the source named; processed figures as “own calculations based on data from Statistics Denmark”."
-  },
-  {
    "id": "ssb",
    "name": "Statistics Norway (StatBank)",
    "maintainer": "Statistisk sentralbyrå",
@@ -253,31 +208,6 @@
    "api": "https://data.ssb.no/api/pxwebapi/v2",
    "adapter": "jsonstat:SSB",
    "notes": "At most 30 queries a minute."
-  },
-  {
-   "id": "abs",
-   "name": "Australian Bureau of Statistics",
-   "maintainer": "Australian Bureau of Statistics",
-   "provider_type": "Statistical office",
-   "themes": [
-    "Population and society",
-    "Economy and finance",
-    "Labour and income",
-    "Health and care",
-    "Education and science",
-    "Trade, business and markets",
-    "Climate, weather and environment",
-    "Energy"
-   ],
-   "protocol": "SDMX",
-   "licence": "CC BY 4.0",
-   "licence_class": "A",
-   "access": "direct",
-   "coverage": "Australia, down to regions",
-   "frequency": "monthly to yearly",
-   "home": "https://www.abs.gov.au",
-   "api": "https://data.api.abs.gov.au/rest",
-   "adapter": "sdmx:ABS"
   },
   {
    "id": "worldbank",

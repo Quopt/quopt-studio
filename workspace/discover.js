@@ -62,19 +62,17 @@ const HOME = PACKS.map((p) => ({ home: p.discover?.home, re: questionRe(Object.v
 // Words that name an area (from the phrase packs), and the providers that cover it best.
 const area = (key) => new RegExp(`\\b(${PACKS.flatMap((p) => p.discover?.areas?.[key] ?? []).join("|")})\\b`, "i");
 const AREAS = [
-  [area("world"), { OECD: 2, ILO: 2, WB: 2.5, OWID: 2, ESTAT: 0.5 }],
+  [area("world"), { OECD: 2, WB: 2.5, OWID: 2, ESTAT: 0.5 }],
   [area("europe"), { ESTAT: 2, ECB: 1.5, OECD: 0.5 }],
   [area("netherlands"), { CBS: 2.5, ESTAT: 0.5 }],
-  [area("australia"), { ABS: 2.5 }],
-  [/\b(oecd)\b/i, { OECD: 3 }], [/\b(eurostat)\b/i, { ESTAT: 3 }], [/\b(ilo|ilostat)\b/i, { ILO: 3 }], [/\b(cbs|statline)\b/i, { CBS: 3 }], [/\b(ecb)\b/i, { ECB: 3 }],
-  [/\babs\b|\baustralian bureau of statistics\b/i, { ABS: 3 }],
+  [/\b(oecd)\b/i, { OECD: 3 }], [/\b(eurostat)\b/i, { ESTAT: 3 }], [/\b(cbs|statline)\b/i, { CBS: 3 }], [/\b(ecb)\b/i, { ECB: 3 }],
   // One country each: named in the languages of the phrase packs (English and Dutch).
   [/\bcanad(a|ian|ees|ese)\b|\bstatistics canada\b/i, { STATCAN: 6 }], [/\bmalaysian?\b|\bmaleisi(ë|e|sch|sche)\b/i, { MALAYSIA: 6 }], [/\bsingapore(an)?\b|\bsingaporese?\b/i, { SINGAPORE: 6 }],
   [/\bisra(el|eli|ël|elische?|ëlische?)\b/i, { ILCBS: 6 }], [/\b(uae|emirat\w*|dubai|abu dhabi|vae)\b/i, { UAE: 6 }], [/\bunicef\b|\bchild(ren)?\b|\bkind(eren)?\b/i, { UNICEF: 2.5 }],
   [/\b(world ?bank|wereldbank)\b/i, { WB: 3 }], [/\b(our world in data|owid)\b/i, { OWID: 3 }],
 ];
 const STOP = new Set(PACKS.flatMap((p) => p.discover?.stop ?? []));
-export const PROVIDERS = { ESTAT: "Eurostat", OECD: "OECD", ILO: "ILOSTAT", CBS: "CBS StatLine", ECB: "ECB", ABS: "Australian Bureau of Statistics", WB: "World Bank", OWID: "Our World in Data",
+export const PROVIDERS = { ESTAT: "Eurostat", OECD: "OECD", CBS: "CBS StatLine", ECB: "ECB", WB: "World Bank", OWID: "Our World in Data",
   UNICEF: "UNICEF", STATCAN: "Statistics Canada", MALAYSIA: "Malaysia (data.gov.my)", SINGAPORE: "Singapore (data.gov.sg)", ILCBS: "Israel Central Bureau of Statistics", UAE: "United Arab Emirates (FCSC)" };
 
 const norm = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -112,7 +110,7 @@ export function discover(index, question, { extraWords = [], perProvider = 5, li
     return [];
   });
   const idf = new Map([...df].map(([c, n]) => [c, Math.log((items.length + 1) / (n + 1))]));
-  const area = { ABS: 0.4, STATCAN: 0.3, MALAYSIA: 0.3, SINGAPORE: 0.3, ILCBS: 0.3, UAE: 0.3 }; // one country: in front only when that country is asked for
+  const area = { STATCAN: 0.3, MALAYSIA: 0.3, SINGAPORE: 0.3, ILCBS: 0.3, UAE: 0.3 }; // one country: in front only when that country is asked for
   for (const [re, w] of AREAS) if (re.test(question)) for (const [p, x] of Object.entries(w)) area[p] = Math.max(area[p] ?? 1, x);
   const spoken = HOME.filter((h) => h.re.test(norm(question)));
   if (spoken.length === 1 && spoken[0].home && !AREAS.some(([re]) => re.test(question))) for (const [p, x] of Object.entries(spoken[0].home)) area[p] = Math.max(area[p] ?? 1, x);

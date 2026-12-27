@@ -29,7 +29,6 @@ export const isJsonStat = (url) => String(url).endsWith(JSONSTAT_HINT);
 export const JSONSTAT_OFFICES = {
   SSB: { name: "Statistics Norway", kind: "pxweb2", own: "no", base: "https://data.ssb.no/api/pxwebapi/v2", licence: "CC BY 4.0", attribution: "Source: Statistics Norway", notes: ["At most 30 queries a minute; at most 800,000 figures per query."] },
   SCB: { name: "Statistics Sweden", kind: "pxweb2", own: "sv", base: "https://statistikdatabasen.scb.se/api/v2", licence: "CC0", attribution: "Source: Statistics Sweden", notes: ["At most 30 queries per 10 seconds and 150,000 figures per query. Tables of other agencies name that agency as the source."] },
-  DST: { name: "Statistics Denmark", kind: "dst", base: "https://api.statbank.dk/v1", licence: "CC BY 4.0", attribution: "Source: Statistics Denmark", notes: ["Free use, also commercial, with the source named; processed figures: “own calculations based on data from Statistics Denmark” (dst.dk, checked 2026-12-19).", "A variable not chosen is asked for whole."] },
   CSO: { name: "CSO Ireland", kind: "pxstat", base: "https://ws.cso.ie/public/api.restful", licence: "CC BY 4.0", attribution: "Source: CSO Ireland", notes: ["A table is read whole."] },
 };
 const TABLE_RE = /^[A-Za-z0-9_]{2,20}$/;
