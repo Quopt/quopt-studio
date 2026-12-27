@@ -5,7 +5,7 @@
 // (workspace/new-step.js; owner, 2026-12-27). node app/workspace/tests/new-step.test.mjs
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { newStep, sourceFor, kindsLike, strangeKind, lost, fitted, howMany, newStepHints, partsOf } from "../new-step.js";
+import { newStep, sourceFor, kindsLike, strangeKind, strangeChoices, lost, fitted, howMany, newStepHints, partsOf } from "../new-step.js";
 import { latestDefs } from "../../editor/model.js";
 import { permissionFacts } from "../permission.js";
 
@@ -105,4 +105,17 @@ assert.deepEqual(odd("Extend src with a Poisson regression that explains year fr
 assert.ok(odd("Breid src uit met een Poisson-regressie die year verklaart uit body_mass_g", "stats.linear_regression").of.some((d) => d.id === "stats.count_regression"));
 for (const [q, id] of [["Attach a sentiment analysis of sex to clean", "data.text"], ["Voeg een netwerkanalyse toe op src", "stats.correlation"], ["Add a sankey diagram of year", "viz.chart"], ["Voeg na src een kaart toe van year", "viz.chart"]]) assert.ok(odd(q, id).words.length, q);
 for (const [q, id] of [["Extend src with a Poisson regression that explains year from body_mass_g", "stats.count_regression"], ["Add a nice bar chart of year to clean", "viz.chart"], ["Voeg een extra stap toe die sorteert op year", "data.sort"], ["Please add a step after clean that keeps the first 5 rows", "data.head"], ["Voeg een clusterstap toe op src met de methode kmeans", "ml.cluster"]]) assert.deepEqual(odd(q, id).words, [], q);
+assert.deepEqual(odd("Er zijn 3 groepen. Voeg aan src een telling per sex toe, als frequentietabel", "stats.frequencies").words, []);
+assert.deepEqual(odd("Voeg aan src een negatief-binomiale regressie toe die year verklaart uit body_mass_g", "stats.count_regression").words, []);
+// Another method never comes in silence in place of the one that was asked, wherever its name stands.
+const ways = (q, id, params = {}) => strangeChoices({ q, def: def(id), params, columns, steps, defs });
+assert.deepEqual(ways("Attach a forecast of body_mass_g over year to src, made with the prophet method", "ts.forecast"), ["prophet"]);
+assert.deepEqual(ways("Add an ANOVA of body_mass_g by sex to src, with scheffe as the post hoc test", "stats.anova"), ["scheffe"]);
+assert.deepEqual(ways("Voeg aan src een clustering van year toe volgens dbscan", "ml.cluster"), ["dbscan"]);
+assert.deepEqual(ways("Voeg aan src een clustering van year toe volgens kmeans, met 3 groepen", "ml.cluster"), []);
+assert.deepEqual(ways("Add a forecast of body_mass_g over year using arima", "ts.forecast"), []);
+// A chart: a readable name does not show a column, and "per sex" goes along the axis.
+const bars = fitted({ q: "Add a bar chart of body_mass_g per sex", def: def("viz.chart"), columns, defs, params: { type: "bar", primary: ["sex", "body_mass_g"], names: [{ column: "sex", name: "Sex" }] } }).params;
+assert.deepEqual([bars.x, bars.primary, bars.names], ["sex", ["body_mass_g"], undefined]);
+assert.ok(lost({ q: "Add a donut chart with year as the labels", def: def("viz.chart"), columns, defs, params: { type: "doughnut", names: [{ column: "year", name: "Year" }] } }).missing.some((m) => m.word === "year"));
 console.log("new-step: ok");

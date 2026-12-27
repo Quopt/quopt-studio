@@ -2196,7 +2196,7 @@ async function askOrder(c, q) {
 async function askAgent(c, q, web = null) {
   cellStatus(c, "The language model is choosing tools…");
   S.webUsed = false; S.webSources = [];
-  S.agentSteps = new Set(["model", "analysis"].flatMap((k) => wfOf(k)?.steps ?? []).map((s) => s.id)); S.agentDid = false; S.agentNew = agentOn() ? newAsked(q) : null; S.agentTries = 0; S.agentOwn = {}; S.agentStrange = []; S.agentBare = false; // what was there before the assistant did anything
+  S.agentSteps = new Set(["model", "analysis"].flatMap((k) => wfOf(k)?.steps ?? []).map((s) => s.id)); S.agentDid = false; S.agentNew = agentOn() ? newAsked(q) : null; S.agentTries = 0; S.agentOwn = {}; S.agentStrange = []; S.agentBare = S.agentOdd = false; // what was there before the assistant did anything
   S.agentQuestion = q; // a tool finds the row the question names when the call leaves it out
   const size = S.size, only = lookupOnly(size), prefer = web && !web.known ? web.tools : null, change = asksChange(q), before = change ? modelSnap() : ""; // S.size changes when the GPU stops
   const hasChanged = () => change && modelSnap() !== before;
@@ -2259,7 +2259,9 @@ async function askAgent(c, q, web = null) {
     c.text = fixedAnswer("steps_still_there", q).replace("{steps}", there.map((x) => `“${x.label}”`).join(", "));
     return true;
   }
-  if (change && !a.changed && !a.asked) {
+  // Also when the app did not see a change in the request, but the language model tried one, failed and says that it is done (owner, 2026-12-27).
+  const tried = (a.steps ?? []).some((s) => s.error && META[s.tool]?.kind === "W") && rx("{claims_change}").test(a.before ?? "");
+  if ((change || tried) && !a.changed && !a.asked) {
     // The language model said "the title has been changed" while no tool changed anything (size M,
     // 2026-12-23). The app knows: such an answer is not shown, and any other one starts with the fact.
     const failed = (a.steps ?? []).findLast((s) => s.error && META[s.tool]?.kind === "W");
@@ -4643,7 +4645,9 @@ async function fitAdd(params) {
   };
   const same = addedSteps().filter((x) => x.s.module === def.id);
   if (same.length && asked.parts.length === 1 && same.length >= howMany(q)) throw new Error(`nothing was added: the step ${same.map((x) => x.s.id).join(", ")} of this kind was already added for this request. Write your answer.`);
-  if (asked.kinds.length && !asked.kinds.some((d) => d.id === def.id) && !S.agentTries++) throw Object.assign(new Error(`nothing was added: the request seems to ask for module ${asked.kinds[0].id} (${asked.kinds[0].title}), not ${def.id}. Its settings: ${settingsText(asked.kinds[0])}`), { cause: "empty_change" });
+  // Another kind than the request seems to name; not when the words of the request fit this one better ("negative binomial regression").
+  const rests = (d) => strangeKind({ q, def: d, steps: wf.steps, defs: S.latest }).words.length;
+  if (asked.kinds.length && !asked.kinds.some((d) => d.id === def.id) && !(rests(asked.kinds[0]) && !rests(def)) && !S.agentTries++) throw Object.assign(new Error(`nothing was added: the request seems to ask for module ${asked.kinds[0].id} (${asked.kinds[0].title}), not ${def.id}. Its settings: ${settingsText(asked.kinds[0])}`), { cause: "empty_change" });
   // The step it reads: the one the request names.
   const byName = params.after && !wf.steps.some((x) => x.id === params.after) ? wf.steps.filter((x) => lc(stepLabel(x)) === lc(params.after)) : [];
   const after = asked.after && (asked.parts.length === 1 || asked.kinds[0]?.id === def.id) ? asked.after.id : byName.length === 1 ? byName[0].id : params.after || (def.inputs?.some((i) => i.type === "dataset") ? newSource(wf, kind, null, q).src?.id : undefined);
@@ -4659,7 +4663,7 @@ async function fitAdd(params) {
   const odd = strangeKind({ q, def, params: set, columns, steps: wf.steps, defs: S.latest });
   if (odd.words.length) {
     const near = odd.of.length ? odd.of : kindsLike(q, S.latest, 3).filter((d) => d !== def), words = odd.words.map((w) => `“${w}”`).join(", ");
-    if (S.agentTries++ < 1) throw Object.assign(new Error(`nothing was added: the request asks for ${words}, and module ${def.id} (${def.title}) does not do that. ${near.length ? `Modules that may: ${near.map((d) => `${d.id} (${d.title})`).join(", ")}. Settings of ${near[0].id}: ${settingsText(near[0])}. ` : ""}Call add_step with a module that does exactly this; when there is none, say so and add no other one in its place.`), { cause: "empty_change" });
+    if (!S.agentOdd && (S.agentOdd = true)) throw Object.assign(new Error(`nothing was added: the request asks for ${words}, and module ${def.id} (${def.title}) does not do that. ${near.length ? `Modules that may: ${near.map((d) => `${d.id} (${d.title})`).join(", ")}. Settings of ${near[0].id}: ${settingsText(near[0])}. ` : ""}Call add_step with a module that does exactly this; when there is none, say so and add no other one in its place.`), { cause: "empty_change" });
     throw Object.assign(new Error(`nothing was added: no module for ${words}`), { cause: "empty_change", asked: { question: say("add_no_kind", { words, near: [...new Set([...near.slice(0, 2), def])].map((d) => `“${d.title}”`).join(", ") }), options: [] } });
   }
   const strangers = unknownSettings(def, set);
@@ -4678,7 +4682,9 @@ async function fitAdd(params) {
   if (unused.length && better.length && asked.kinds[0].id !== def.id && S.agentTries < 1) throw back(`module ${def.id} has no setting for ${unused.map((w) => `“${w.replace(/[“”]/g, "")}”`).join(", ")}. ${better.map((d) => `Module ${d.id} (${d.title}) may fit better, settings: ${settingsText(d)}`).join(". ")}. When ${def.id} is right, call add_step again as it was.`, unused);
   // A number that no setting is named for, and that the language model finds no place for when asked again: the app says that it was not used.
   if (missing.length && S.agentTries > 0 && missing.every((m) => m.loose)) missing.length = 0;
-  if (missing.length) throw back(`the request also says ${missing.map((m) => `“${m.word.replace(/[“”]/g, "")}”${m.key ? ` (setting ${m.key})` : ""}`).join(", ")}, and params does not hold it. Call add_step again with module ${JSON.stringify(def.id)}${after ? `, after ${JSON.stringify(after)}` : ""} and in params every setting the request gives.${missing.every((m) => m.loose) ? " When this number is no setting of the step, call add_step again as it was; do not ask the person." : ""} Settings: ${settingsText(def)}.`, missing.map((m) => m.word));
+  // "The median per island" cannot go into a step without groups: name those that calculate per group.
+  const groups = "group_by" in props ? [] : S.latest.filter((d) => "group_by" in (d.params?.properties ?? {}) && "aggregates" in d.params.properties).slice(0, 1), perGroup = groups.length > 0 && missing.some((m) => rx(`(?<![\\p{L}\\p{N}_]){per_word}\\s+(?:{article}\\s+)?${m.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "iu").test(q));
+  if (missing.length) throw back(`${perGroup ? `module ${def.id} does not calculate per group; ${groups[0].id} (${groups[0].title}) does, settings: ${settingsText(groups[0])}. ` : ""}the request also says ${missing.map((m) => `“${m.word.replace(/[“”]/g, "")}”${m.key ? ` (setting ${m.key})` : ""}`).join(", ")}, and params does not hold it. Call add_step again with module ${JSON.stringify(def.id)}${after ? `, after ${JSON.stringify(after)}` : ""} and in params every setting the request gives.${missing.every((m) => m.loose) ? " When this number is no setting of the step, call add_step again as it was; do not ask the person." : ""} Settings: ${settingsText(def)}.`, missing.map((m) => m.word));
   // A setting the step cannot do without is empty: once more, perhaps as another kind of step. After that it is added and the app says that it is not ready.
   const bare = (def.params?.required ?? []).filter((k) => isEmpty(set[k]) && isEmpty(props[k]?.default)), other = asked.kinds.find((d) => d.id !== def.id);
   if (bare.length && !S.agentBare && (S.agentBare = true) && S.agentTries < ADD_TRIES) throw back(`module ${def.id} needs ${bare.join(", ")}, and params does not hold it.${other ? ` Module ${other.id} (${other.title}) may fit better, settings: ${settingsText(other)}.` : ""} Settings of ${def.id}: ${settingsText(def)}. When the request does not say it, call add_step again as it was.`, bare);

@@ -198,11 +198,28 @@ export function strangeKind({ q, def, params = {}, columns = [], steps = [], def
     if (!words.length && rest === phrase) continue; // "a step", "a chart": look further
     const strange = words.filter((w) => !bits(w).some((b) => own.some((x) => alike(x, b) || (b.length > 4 && (x.includes(b) || (x.length > 3 && b.startsWith(x)) || (x.length > 4 && b.includes(x)))))) && !given.some((v) => v.includes(w)) && !Object.keys(props(def)).some((k) => isKey(def, k, w) || (main(props(def)[k]).enum ?? []).some((v) => saidChoices(def, k, [v], w).length)));
     if (!strange.length) return { words: [], of: [] };
+    if (re && t.replace(phrase, (m) => " ".repeat(m.length)).search(re) >= 0) continue; // "a count per island, as a frequency table"
     const named = defs.filter((d) => d !== def && phrase.search(kindRe(d, defs)) >= 0), of = named.length ? named : defs.filter((d) => d !== def && strange.some((w) => knows(d, w) || (kindRe(d, defs) && w.search(kindRe(d, defs)) === 0)));
     const left = of.length ? strange : strange.filter((w) => !telling(def.description ?? "").some((x) => alike(x, w)));
     return { words: left, of: left.length ? of.slice(0, 3) : [] };
   }
   return { words: [], of: [] };
+}
+
+// A way of working that the request names and this step does not know: "made with the prophet method", "scheffe as the
+// post hoc test", "volgens dbscan" (owner, 2026-12-27: another method never comes in silence in its place). It stands
+// next to a word such as method, or after "with", "using", "by", and is in nothing that the step or its settings say.
+export function strangeChoices({ q, def, params = {}, columns = [], steps = [], defs = [def] }) {
+  let t = fold(partFor(q, def, defs)).replace(quoted, (m) => ",".repeat(m.length));
+  for (const m of mentions(t, steps, columns ?? [])) t = t.slice(0, m.at) + ",".repeat(m.end - m.at) + t.slice(m.end);
+  for (const s of steps) if (s.id.length > 2 && !PLAIN(s.id)) t = t.replace(new RegExp(whole(s.id), "gu"), (m) => ",".repeat(m.length));
+  for (const c of [...(columns ?? [])].sort((a, b) => b.length - a.length)) if (c.length > 1) t = t.replace(new RegExp(whole(c), "gu"), (m) => ",".repeat(m.length));
+  if (!Object.entries(props(def)).some(([, p]) => main(p).enum)) return []; // this step has no ways to choose from
+  const given = values(params).s.map(fold), W = "([\\p{L}][\\p{L}\\p{N}'’-]{3,})", out = new Set();
+  const plain = rx("^(?:{value_link}|{article}|{with_word}|{from_word}|{and_also}|{small_word_any}|{calc_small}|{after_word}|{step_word}|{column_word}|{row_word}|{kind_tail}|{any_kind}|{kind_end}|{new_adj}|{choice_lead}|{choice_by}|{any_number}|{per_word}|{pr_down}|{label_word})$", "iu");
+  const kind = kindRe(def, defs), known = (w) => plain.test(w) || numbersIn(w).length || (kind && w.search(kind) === 0) || PACKS.some((p) => Object.values(p.choice_words ?? {}).flat().some((x) => new RegExp(`^(?:${x})$`, "iu").test(w))) || given.some((v) => v.includes(w)) || inside(def, w) || kindsNamed(w, defs).length || Object.keys(props(def)).some((k) => isKey(def, k, w) || saidChoices(def, k, (main(props(def)[k]).enum ?? main(props(def)[k]).items?.enum ?? main(props(def)[k]).items?.properties?.fn?.enum ?? []), w).length) || (columns ?? []).some((c) => telling(c.replace(/_/g, " ")).some((x) => alike(x, w)));
+  for (const re of [`${W}\\s+(?:[\\p{L}-]+\\s+)?{choice_lead}`, `(?:{choice_by})\\s+${W}`]) for (const m of t.matchAll(rx(`(?<![\\p{L}\\p{N}_])${re}(?![\\p{L}\\p{N}_])`, "giu"))) if (m[1].split("-").some((w) => w.length > 3 && !known(w))) out.add(m[1]);
+  return [...out];
 }
 
 // What the request says for this new step and its settings do not hold: { missing: [{ word, key? }], unused: [word] }.
@@ -235,7 +252,8 @@ export function lost({ q, def, params = {}, columns = null, steps = [], defs = [
     if (hits.length) said.push(c);
     for (const m of hits) t = wipe(t, m.index, m.index + m[0].length);
   }
-  for (const c of said) if (!has.s.some((v) => v === c || (/[^\p{L}\p{N}_ ]/u.test(v) && says(v, c)))) (takesColumn ? add(c) : unused.push(c));
+  const placed = values(Object.fromEntries(Object.entries(all).filter(([k]) => k !== "names"))).s; // a readable name for a column shows nothing of it
+  for (const c of said) if (!placed.some((v) => v === c || (/[^\p{L}\p{N}_ ]/u.test(v) && says(v, c)))) (takesColumn ? add(c) : unused.push(c));
   if (columns) {
     for (const c of tried) if (says(t, c)) add(c);
     const no = rx("(?<![\\p{L}\\p{N}_]){column_word}\\s+([\\p{L}\\p{N}_]*[\\p{L}\\p{N}])", "iu").exec(t);
@@ -280,6 +298,7 @@ export function lost({ q, def, params = {}, columns = null, steps = [], defs = [
     const w = fold(m[1]), known = has.s.some((v) => alike(fold(v), w) || fold(v).includes(w)) || Object.entries(P).some(([k, p]) => (main(p).enum ?? []).includes(all[k]) && saidChoices(def, k, [all[k]], w).length) || kindsNamed(w, defs).length || rx("^(?:{value_link}|{article}|{with_word}|{from_word}|{and_also}|{small_word_any}|{after_word}|{step_word}|{column_word}|{kind_tail})$", "iu").test(w) || telling(def.title).some((x) => alike(x, w));
     if (!known && !missing.some((x) => fold(x.word).includes(w))) add(m[1]);
   }
+  for (const w of strangeChoices({ q, def, params: all, columns: columns ?? [], steps, defs })) if (!missing.some((x) => fold(x.word).includes(w))) add(w);
   // What is calculated per group: "the total of", "the average of".
   const fns = P.aggregates && main(P.aggregates).items?.properties?.fn?.enum;
   if (fns) { const f = saidChoices(def, "fn", fns.filter((x) => ["sum", "mean", "median", "min", "max", "std"].includes(x)), t); if (f.length && !f.some((x) => (all.aggregates ?? []).some((a) => a?.fn === x))) add(f.join(" / "), "aggregates"); }
@@ -316,11 +335,17 @@ export function fitted({ q, def, params = {}, columns = null, defs = [def] }) {
       if (yes.length) out[k] = ["column", "columns"].includes(holds(def, k)) ? yes : v; else if (named && !must.has(k)) mine(); else drop();
       continue;
     }
+    if (k === "names" && Array.isArray(v) && !v.some((x) => x?.name && textSaid(x.name, text, words) && fold(x.name).replace(/[^\p{L}\p{N}]/gu, "") !== fold(x.column ?? "").replace(/[^\p{L}\p{N}]/gu, ""))) continue; // names nobody asked for
     const inner = values(v), said = inner.n.every((x) => numberSaid(x, null, text)) && (!inner.s.length || inner.s.some((x) => colSaid(x)));
     if (said) keep(); else if (named || k === "aggregates") mine(); else drop(); // what is calculated never goes in silence
   }
   if (def.id === "data.select" && out.columns && edge("just_these").test(text)) out.others = "drop"; // "only time and stock"
   if (def.id === "viz.chart" && out.y2 && empty(out.primary)) { out.primary = out.y2; delete out.y2; } // the second axis without a first one
+  // "Bars of income per region": region goes along the axis, not among the bars.
+  if (def.id === "viz.chart" && empty(out.x) && Array.isArray(out.primary) && out.primary.length > 1) {
+    const per = out.primary.filter((c) => rx(`(?<![\\p{L}\\p{N}_]){per_word}\\s+(?:{article}\\s+)?${whole(fold(c))}`, "iu").test(fold(text)));
+    if (per.length === 1) { out.x = per[0]; out.primary = out.primary.filter((c) => c !== per[0]); }
+  }
   // A column that the request says once has one place: not on the x axis and among the lines as well.
   const once = (c) => [...fold(text).matchAll(new RegExp(whole(c), "gu"))].length < 2, taken = new Set(Object.keys(out).filter((k) => holds(def, k) === "column" && typeof out[k] === "string").map((k) => out[k]));
   for (const k of Object.keys(out)) if (holds(def, k) === "columns" && Array.isArray(out[k])) {
