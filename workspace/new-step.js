@@ -79,7 +79,9 @@ export function readsStep(text, steps, columns = []) {
   const all = mentions(text, steps, columns);
   if (!all.length) { // "after the source": the step that reads the data, when there is one
     const io = steps.filter((s) => s.module.startsWith("io."));
-    return io.length === 1 && rx("(?<![\\p{L}\\p{N}_])(?:{after_word}|{from_word})\\s+{definite}\\s+(?:{source_step})(?![\\p{L}\\p{N}_])", "iu").test(fold(text)) ? io[0] : null;
+    if (io.length === 1 && rx("(?<![\\p{L}\\p{N}_])(?:{after_word}|{from_word})\\s+{definite}\\s+(?:{source_step})(?![\\p{L}\\p{N}_])", "iu").test(fold(text))) return io[0];
+    const bare = steps.filter((s) => s.id.length > 2 && !PLAIN(s.id) && !columns.some((c) => fold(c) === fold(s.id)) && says(text, s.id)); // "a step that groups src by year"
+    return bare.length === 1 ? bare[0] : null;
   }
   const top = all.filter((m) => m.sure === all[0].sure), longest = top.filter((m) => !top.some((o) => o.s !== m.s && o.at <= m.at && o.end >= m.end && o.end - o.at > m.end - m.at)), found = [...new Set(longest.map((m) => m.s))];
   return found.length === 1 ? found[0] : null;
@@ -112,15 +114,18 @@ function asksNew(part, steps, defs, columns) {
   const aStep = edge("a_step").test(blank), named = kindsIn(blank, all, defs).length > 0, start = rx("^\\W*(?:(?:{change_lead}|{asks_you})[ ,]+)*(?:{add_verb})(?![\\p{L}\\p{N}_])", "iu").test(blank);
   if (aStep) return true;
   if (!named) return false;
-  return start || edge("add_any").test(blank) || edge("add_there").test(blank) || (edge("make_new").test(blank) && all.some((m) => m.sure === 2));
+  return start || edge("add_any").test(blank) || edge("add_there").test(blank) || (all.length > 0 && (edge("make_new").test(blank) || newKind(blank, defs) || rx("^\\W*{article}\\s", "iu").test(blank))) || newKind(blank, defs);
 }
+// "In a new chart", "an extra table": the word new right before the name of a kind of step.
+const newKind = (t, defs) => [...t.matchAll(rx("(?<![\\p{L}\\p{N}_])(?:{new_adj})\\s+", "giu"))].some((m) => { const rest = t.slice(m.index + m[0].length); return kinds(defs).some(({ re }) => { re.lastIndex = 0; return re.exec(rest)?.index === 0; }); });
 const kindsIn = (t, all, defs) => { for (const m of all) t = wipe(t, m.sure ? m.at : m.name, m.end); return kindsNamed(t.replace(rx("(?<![\\p{L}\\p{N}_])(?:{add_into})\\s+{definite}\\s+[\\p{L}\\p{N}_-]+", "giu"), (m) => " ".repeat(m.length)), defs); }; // "add X to the chart" is about the chart that is there
 // Null when the request asks for no new step; else { parts, kinds: [step type], after: step or null }.
 // "Add body_mass_g to the step chart" is about a step that is there.
 export function newStep(q, steps, defs, columns = []) {
   const text = String(q ?? "").trim(), polite = rx("(?:^|[.;,!]\\s+)(?:{change_lead}|{asks_you})(?![\\p{L}\\p{N}_])", "iu").test(text);
   if (!text || !defs?.length || asksWhether(text) || (!polite && (/\?\s*$/.test(partsOf(text)[0] ?? "") || rx("^\\W*(?:{ask_start})(?![\\p{L}\\p{N}_])", "iu").test(text)))) return null;
-  const parts = partsOf(text), first = parts.find((x) => asksNew(x, steps, defs, columns));
+  let parts = partsOf(text), first = parts.find((x) => asksNew(x, steps, defs, columns));
+  if (!first && asksNew(text, steps, defs, columns)) parts = [first = text];
   if (!first) return null;
   const t = fold(first).replace(quoted, (m) => " ".repeat(m.length)), named = kindsIn(t, mentions(t, steps, columns), defs), aStep = edge("a_step").test(first) || edge("new_step").test(first);
   // "… to the chart", "… to the step X": added to something that is there.
@@ -151,7 +156,8 @@ function values(v, out = { n: [], s: [] }) {
   return out;
 }
 const withDefaults = (def, params) => ({ ...Object.fromEntries(Object.entries(props(def)).filter(([, p]) => main(p).default !== undefined && main(p).default !== null).map(([k, p]) => [k, main(p).default])), ...Object.fromEntries(Object.entries(params ?? {}).filter(([, v]) => v !== null && v !== undefined)) });
-const packWords = (key) => PACKS.flatMap((p) => [...(p.setting_words?.[key] ?? []), ...(p.add_setting_words?.[key] ?? [])]);
+const addWords = (key) => PACKS.flatMap((p) => p.add_setting_words?.[key] ?? []);
+const packWords = (key) => [...PACKS.flatMap((p) => p.setting_words?.[key] ?? []), ...addWords(key)];
 // Is this piece of text the name of the setting, in one of its words?
 function isKey(def, key, piece) {
   const t = fold(piece);
@@ -199,6 +205,10 @@ export function lost({ q, def, params = {}, columns = null, steps = [], defs = [
     const no = rx("(?<![\\p{L}\\p{N}_]){column_word}\\s+([\\p{L}\\p{N}_]*[\\p{L}\\p{N}])", "iu").exec(t);
     if (no && no[1].length > 2 && !has.s.includes(no[1]) && !rx("^(?:{value_link}|{with_word}|{from_word}|{and_also}|{small_word_any}|{article})$", "iu").test(no[1]) && !inside(def, no[1]) && takesColumn && !said.length) add(no[1]);
   }
+  // A name written as a column ("eye_colour") that is no column, step or setting: it may not be left out in silence.
+  for (const [w] of t.matchAll(/(?<![\p{L}\p{N}_])\p{L}[\p{L}\p{N}]*(?:_[\p{L}\p{N}]+)+(?![\p{L}\p{N}_])/gu)) if (!inText(w) && !steps.some((s) => fold(s.id) === fold(w)) && !JSON.stringify([def.id, P]).toLowerCase().includes(w)) add(w);
+  // "The total of …" without the column to add up.
+  for (const a of Array.isArray(all.aggregates) ? all.aggregates : []) if (a?.fn && a.fn !== "count" && !a.column) add(`${a.fn} (of which column)`, "aggregates");
   // Numbers. One that stands with the name of a setting belongs there; any other must be somewhere.
   t = t.replace(rx("(?<![\\p{L}\\p{N}_])(?:{any_number}|\\d+)\\s+(?:\\p{L}+\\s+)?{step_word}(?![\\p{L}\\p{N}_])", "giu"), (m) => (/\d/.test(m) ? " ".repeat(m.length) : m));
   const nums = numbersIn(t).filter((n) => n.reads.length);
@@ -206,13 +216,13 @@ export function lost({ q, def, params = {}, columns = null, steps = [], defs = [
     const vs = n.reads.flatMap((r) => { const v = r.v * (n.sign ?? 1) * (n.scale ?? 1); return n.percent ? [v, v / 100] : [v]; }), is = (list) => list.some((x) => typeof x === "number" && vs.some((v) => near(x, v)));
     const from = Math.max(i ? nums[i - 1].end : 0, 0), left = t.slice(from, n.at), right = t.slice(n.end, nums[i + 1]?.at ?? t.length);
     const before = left.split(/[,;.]\s/).pop().trim().split(/\s+/).slice(-3).join(" "), after = right.split(/[,;.](?:\s|$)/)[0].trim().split(/\s+/).slice(0, 2).join(" ");
-    const linked = rx("(?<![\\p{L}\\p{N}_])(?:{with_word})\\s+(?:{article}\\s+)?([\\p{L}_-]{3,})\\s+(?:{value_link})?\\s*[-–]?$", "iu").exec(left)?.[1];
+    const linked = rx("(?<![\\p{L}\\p{N}_])(?:{with_word})\\s{1,2}(?:{article}\\s{1,2})?([\\p{L}_-]{3,})\\s{1,2}(?:{value_link})?\\s*[-–]?$", "iu").exec(left)?.[1]; // no more than two spaces: a column that was found stood there
     let keys = numeric.filter((k) => isKey(def, k, before.replace(/[-–]$/, "")));
     if (!keys.length) keys = numeric.filter((k) => isKey(def, k, after));
     const label = `${before && linked ? `${linked} ` : ""}${n.sign < 0 ? "-" : ""}${n.raw}${n.percent && !/%/.test(n.raw) ? " %" : ""}`;
     if (keys.length) { if (!is(keys.map((k) => all[k])) && !is(given.n.filter((x) => !numeric.some((k) => params?.[k] === x)))) add(label, keys[0]); }
     // "with a temperature of 5": a setting this step does not have, so 5 may not go to another one.
-    else if (linked && !inside(def, linked) && !rx("^(?:{column_word}|{row_word})$", "iu").test(linked)) add(label);
+    else if (linked && telling(linked).length && !inside(def, linked) && !rx("^(?:{column_word}|{row_word})$", "iu").test(linked)) add(label);
     // "for year 2", "task 3": the number of something, and no setting. "The year 2008" may be a value.
     else if (!is(has.n) && rx("(?<![\\p{L}\\p{N}_]){label_word}\\s*$", "iu").test(left) && vs.every((v) => Math.abs(v) < 100)) unused.push(label);
     else if (!is(has.n)) (numeric.length || nested ? add(label) : unused.push(label));
@@ -224,7 +234,7 @@ export function lost({ q, def, params = {}, columns = null, steps = [], defs = [
     const saidOpts = saidChoices(def, k, opts, t), own = telling(k.replace(/_/g, " ")).filter((w) => w.length > 3);
     if (saidOpts.length) { if (!saidOpts.includes(all[k])) add(saidOpts.map((v) => v.replace(/_/g, " ")).join(" / "), k); }
     else {
-      const words = wordsOf(t), at = own.length ? words.findIndex((w) => own.some((o) => alike(o, w))) : -1;
+      const words = wordsOf(t), at = words.findIndex((w) => own.some((o) => alike(o, w)) || addWords(k).some((x) => new RegExp(`^(?:${x})$`, "iu").test(w)));
       const next = at < 0 ? null : words.slice(at + 1).find((w) => !rx("^(?:{value_link}|{article}|{with_word}|{from_word})$", "iu").test(w));
       if (next && next.length > 2 && !telling(def.title).some((x) => alike(x, next)) && !Object.keys(P).some((o) => o !== k && isKey(def, o, next))) add(`${k.replace(/_/g, " ")} ${next}`, k);
     }
@@ -266,6 +276,7 @@ export function fitted({ q, def, params = {}, columns = null, defs = [def] }) {
     const inner = values(v), said = inner.n.every((x) => numberSaid(x, null, text)) && (!inner.s.length || inner.s.some((x) => colSaid(x)));
     if (said) keep(); else if (named) mine(); else drop();
   }
+  if (def.id === "viz.chart" && out.y2 && empty(out.primary)) { out.primary = out.y2; delete out.y2; } // the second axis without a first one
   // A column that the request says once has one place: not on the x axis and among the lines as well.
   const once = (c) => [...fold(text).matchAll(new RegExp(whole(c), "gu"))].length < 2, taken = new Set(Object.keys(out).filter((k) => holds(def, k) === "column" && typeof out[k] === "string").map((k) => out[k]));
   for (const k of Object.keys(out)) if (holds(def, k) === "columns" && Array.isArray(out[k])) {

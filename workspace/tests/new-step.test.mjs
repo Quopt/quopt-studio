@@ -83,4 +83,12 @@ for (const q of ["Reken in de simulatie met een tijdstap van 0,125", "Exporteer 
 assert.deepEqual(lost({ q: "For task 3, add a histogram of year", def: def("viz.distribution"), params: { column: "year" }, columns, steps, defs }), { missing: [], unused: ["3"] });
 assert.equal(kindsLike("a step for the average per group", defs).length > 0, true);
 assert.deepEqual(fitted({ q: "Add a line chart of body_mass_g against year", def: def("viz.chart"), params: { x: "year", primary: ["body_mass_g", "year"], y2: ["body_mass_g"], type: "line" }, columns, defs }).params, { x: "year", primary: ["body_mass_g"], type: "line" });
+// Found with the language model: what may not be left out in silence, and what is no setting.
+const missed = (q, id, params) => lost({ q, def: def(id), params, columns, steps, defs }).missing.map((m) => m.word);
+assert.deepEqual(missed("Add a filter behind src with body_mass_g over 1000", "data.filter", { where: [{ column: "body_mass_g", op: ">", value: 1000 }] }), []);
+assert.deepEqual(missed("Make a step that groups src by eye_colour and counts the rows", "stats.aggregate", {}), ["eye_colour"]);
+assert.ok(missed("Voeg een exportstap toe na clean, in het formaat mp3", "out.export", { format: "csv" }).some((w) => /mp3/.test(w)));
+assert.ok(missed("Tel in een nieuwe stap body_mass_g uit src op per sex", "stats.aggregate", { group_by: ["sex"], aggregates: [{ fn: "sum", name: "x" }] }).length > 0);
+assert.deepEqual(fitted({ q: "Show body_mass_g against year from src in a scatter chart, as an extra step", def: def("viz.chart"), params: { x: "year", y2: ["body_mass_g"], type: "scatter" }, columns, defs }).params, { x: "year", type: "scatter", primary: ["body_mass_g"] });
+for (const q of ["Run a logistic regression on src with sex as the outcome", "I'd love a scatter chart of year from clean", "Train a decision tree on src that predicts sex", "Graag de rijen van clean wegschrijven als csv-bestand"]) assert.ok(newStep(q, steps, defs, columns), q);
 console.log("new-step: ok");
