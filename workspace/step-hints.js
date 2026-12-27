@@ -70,10 +70,16 @@ export function stepNamed(q, wf) {
   for (const id of modulesNamed(q)) { const of = steps.filter((s) => s.module === id); if (of.length === 1) return of[0]; }
   return null;
 }
+// "Take the step sex out": the same request with the verb in one piece. The rest of the
+// text stays as it is; any other text comes back unchanged (owner, 2026-12-27).
+export function wholeVerb(q) {
+  const m = rx("^((?:{change_lead}\\s+)*){split_verb}\\s+((?:\\S+\\s+){0,11}?\\S+)\\s+{split_tail}(?=\\s*$|\\s*[.,;!?]|\\s+{split_end}\\b)", "i").exec(String(q ?? "").trim());
+  return m ? `${m[1]}delete ${m[2]}${String(q).trim().slice(m[0].length)}` : q;
+}
 // A request to change something, at the start of a text. "Make the chart a column chart" only
 // when it names a step that is there: "make a chart" and "make a summary" are not a change (owner, 2026-12-24).
 const makes = (q, wf) => rx("^(?:{change_lead}\\s+)*{make_verb}\\s+{definite}\\s").test(q) && !!stepNamed(q, wf);
-export const asksChange = (q, wf) => rx("^(?:{change_lead}\\s+)*{change_verb}\\b").test(q) || makes(q, wf);
+export const asksChange = (q, wf) => rx("^(?:{change_lead}\\s+)*{change_verb}\\b").test(wholeVerb(q)) || makes(q, wf);
 // The step whose settings a question asks for ("which columns can I choose for the chart?"); else null.
 export const asksChoices = (q, wf) => (rx("\\b{settings_q}\\b").test(q) && !rx("{why}").test(q) && !asksChange(q, wf) ? stepNamed(q, wf) : null);
 
@@ -138,7 +144,7 @@ export function nameHints(q, model) {
 // done, so the app still deletes. left: it asks which steps remain; then: another question, to ask after it.
 const AFTER_DELETE = "^\\s*[.;,]?\\s*(?:{and_also}\\s+)?(?:{then_word}\\s+)?";
 export function removal(q, model, at = "model") {
-  const text = String(q ?? "").trim().replace(/[\s.!?]+$/, "");
+  const text = String(wholeVerb(q) ?? "").trim().replace(/[\s.!?]+$/, "");
   const lead = rx("^(?:{change_lead}\\s+)*{remove_verb}\\s+(?:{article}\\s+)?").exec(text);
   if (!lead || !rx("\\b{step_word}\\b").test(text)) return null;
   const rest = text.slice(lead[0].length), flows = [["model", model.pipeline], ["analysis", model.analyses?.[0]?.pipeline]].sort((a) => (a[0] === at ? -1 : 1));
@@ -180,6 +186,7 @@ export function removal(q, model, at = "model") {
 // Why a tool may not delete this: it is something else than the request names. Null: it may.
 export function wrongDeletion(q, asked, tool, args = {}) {
   if (!/^(?:delete|remove)_/.test(tool)) return null;
+  q = wholeVerb(q);
   const names = (asked?.steps ?? []).map((s) => s.id);
   if (asked && tool !== "remove_step") return `nothing was deleted: the request is to delete ${names.length ? `the step ${names.join(" and ")}` : "a step of the pipeline"}; use remove_step`;
   if (asked?.sure && !names.includes(args.step)) return `nothing was deleted: the request is to delete the step ${names.join(" and ")}, not ${args.step}`;

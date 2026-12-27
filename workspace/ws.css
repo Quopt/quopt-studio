@@ -474,6 +474,11 @@ body.dark .ds.inuse{background:var(--use);border-color:var(--use)}
 .gnode.newstep,#aflow .vstep.newstep{border-style:dashed;border-color:var(--accent)}
 #toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:#1d232b;color:#fff;border-radius:6px;padding:7px 12px;font-size:12.5px;z-index:30;display:flex;gap:12px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 #toast[hidden]{display:none}
+#toast .permit{min-width:0;max-height:45vh;overflow:auto;overflow-wrap:anywhere}
+#toast .permit dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;margin:6px 0 0}
+#toast .permit dt{opacity:.75} #toast .permit dd{margin:0} #toast .permit .was{opacity:.75}
+#toast .permit summary{cursor:pointer} #toast .permit details{display:inline-block;max-width:100%} #toast .permit details[open] summary{opacity:.6}
+#toast:has(.permit){position:fixed;width:max-content;max-width:min(680px,calc(100vw - 32px));box-sizing:border-box} #toast:has(.permit) button{flex:none}
 #toast button{background:none;border:0;color:#8fb3ff;font-weight:600;padding:0}
 body.dark #toast{background:#e3e6ea;color:#1d232b} body.dark #toast button{color:#2457c5}
 

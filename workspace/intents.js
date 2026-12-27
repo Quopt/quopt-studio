@@ -270,7 +270,7 @@ export function recognise(text) {
 // The module a person means: its id ("data.distinct"), the last part of it
 // ("distinct") or its title ("Remove duplicates"), case and spaces ignored;
 // else the one whose title holds every word. defs: module definitions.
-export function findModule(defs, text) {
+export function findModule(defs, text, { inside: within = true } = {}) {
   const n = (s) => String(s ?? "").toLowerCase().replace(/[\s_.-]+/g, " ").trim();
   const q = n(text);
   if (!q) return null;
@@ -280,13 +280,26 @@ export function findModule(defs, text) {
   const al = defs.filter((d) => (d.aliases ?? []).some((a) => n(a) === q));
   if (al.length === 1) return al[0];
   // Inside a longer text: the step with the longest alias found wins ("logistic regression" over "regression").
-  const len = (d) => Math.max(0, ...(d.aliases ?? []).map(n).filter((a) => a.length > 3 && ` ${q} `.includes(` ${a} `)).map((a) => a.length));
+  const len = (d) => !within ? 0 : Math.max(0, ...(d.aliases ?? []).map(n).filter((a) => a.length > 3 && ` ${q} `.includes(` ${a} `)).map((a) => a.length));
   const best = Math.max(0, ...defs.map(len));
   const inside = best ? defs.filter((d) => len(d) === best) : [];
   if (inside.length === 1) return inside[0];
   const words = q.split(" ").filter((w) => w.length > 2);
   const some = defs.filter((d) => words.length && words.every((w) => n(`${d.title} ${d.id}`).includes(w)));
   return some.length === 1 ? some[0] : null;
+}
+// The step a typed "add …" means. The whole text is its name ("add remove duplicates"): the app adds it by itself.
+// A longer request says more than that ("add a sort step after src with the largest first") and once added the
+// wrong step, because a word further on is a name too (owner, 2026-12-27): that is for the assistant, null here.
+// alone: no assistant can carry it out; then the step named first, unless the rest names a step of the pipeline.
+export function commandModule(defs, text, { alone = false, steps = [] } = {}) {
+  const t = String(text ?? "").trim().replace(/[\s.!?]+$/, "").replace(rx("^{article}\\s+"), ""), name = t.replace(rx("\\s+{step_word}$"), "");
+  const hit = findModule(defs, t, { inside: false }) ?? findModule(defs, name, { inside: false });
+  if (hit || !alone) return hit;
+  const words = t.split(/\s+/), low = ` ${t.toLowerCase().replace(/[\s,.;:!?“”"']+/g, " ")} `;
+  if (steps.some((s) => [s.id, s.title].filter(Boolean).some((n) => low.includes(` ${String(n).toLowerCase()} `)))) return null;
+  for (let k = words.length - 1; k > 0; k--) { const d = findModule(defs, words.slice(0, k).join(" "), { inside: false }); if (d) return d; }
+  return null;
 }
 // The slash commands, in the order the list shows them.
 const SLASH_ORDER = ["run", "stop", "explain", "chart", "table", "scenario", "export", "tour", "maketour", "review", "where", "help"];

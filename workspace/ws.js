@@ -22,7 +22,8 @@ import { pruneWeights, weightsCached } from "../llm/weights-cache.js";
 import { termsOf, termsOfSource, termsText, adapterOf } from "./data-terms.js";
 import { TOPICS, topicOf, helpTopicFor, helpText, helpPlain, licenceName } from "./help.js";
 import { NOTICES } from "./notices.js";
-import { INTENTS, byId, pattern, matchCommand, recognise, SLASH_INTENTS, toolList, LANGUAGES, findModule, needsConfirmation } from "./intents.js";
+import { permissionFacts, permissionText, FOLD } from "./permission.js";
+import { INTENTS, byId, pattern, matchCommand, recognise, SLASH_INTENTS, toolList, LANGUAGES, findModule, commandModule, needsConfirmation } from "./intents.js";
 import { rx, PACKS, words, language, fixedAnswer } from "../locales/index.js";
 import { META, loopAllows, loopFits, looksUp, mustLookUp } from "./tool-meta.js";
 import { webQuestion } from "./web-question.js";
@@ -2925,7 +2926,9 @@ async function ask(q, obj = null) {
   // A question about the pipeline or the run without an object is about the pipeline on screen.
   // "Add a step that sorts the regions": a change for the tool loop, although it names a step, rows or columns.
   const web = obj || changeAsked(q, S.model.pipeline) ? null : webQuestion(q, S.model); // asks for the internet
-  const change = !obj && asksChange(q), choices = !obj || ["step", "pipeline"].includes(obj.type) ? choicesAsked(q) : null;
+  // This size only answers and looks things up (config.js tools: "internet"): it says so, and which size does change the model (owner, 2026-12-27).
+  const answersOnly = !obj && modelHere() && lookupOnly(S.size) && changeAsked(q, S.model.pipeline) && !rx("^(?:{change_lead}\\s+)*{data_verb}\\b").test(q);
+  const change = !obj && (answersOnly || asksChange(q)), choices = !obj || ["step", "pipeline"].includes(obj.type) ? choicesAsked(q) : null;
   // Typed as a person would click ✦: "what does this model do?" is about the model;
   // rows, columns or a summary of data the question names are about that dataset.
   if (!obj && pattern("explain_model").test(q)) obj = { type: "model", id: "model", label: S.model.title ?? "" };
@@ -2968,8 +2971,7 @@ async function ask(q, obj = null) {
       return;
     }
     if (!sparked && !choices && !WHY_RE.test(q) && await askCalculation(c, q)) return;
-    // This size only answers and looks things up (config.js tools: "internet"): say so, and which size does change the model.
-    if (!obj && modelHere() && lookupOnly(S.size) && changeAsked(q, S.model.pipeline) && !rx("^(?:{change_lead}\\s+)*{data_verb}\\b").test(q)) { c.text = fixedAnswer("only_answers", q).replace("{size}", S.size); return; }
+    if (answersOnly) { c.text = fixedAnswer("only_answers", q).replace("{size}", S.size); return; }
     // In free words ("what do these cars cost?"): the language model says what to calculate, the app does it (calc-order.js).
     if (!sparked && !choices && !change && !termsQ && !term && !helpT && !WHY_RE.test(q) && !asksMainResult(q) && await askOrder(c, q)) return;
     if (choices) {
@@ -4527,12 +4529,13 @@ function askPermission(id, params, cell) {
   if (S.autoAllow) return Promise.resolve(true);
   return new Promise((resolve) => {
     const t = $("toast");
-    const what = `${id.replace(/_/g, " ")}${Object.keys(params ?? {}).length ? ` ${JSON.stringify(params).slice(0, 140)}` : ""}`;
-    t.innerHTML = `<span>The assistant wants to ${esc(what)}.</span><button data-y>Allow</button><button data-n>Don't allow</button>`;
+    const f = permissionFacts(id, params, { model: S.model, defs: S.latest });
+    const value = (v) => (v === null ? "<i>empty</i>" : v.length > FOLD ? `<details><summary>${esc(v.slice(0, FOLD))}…</summary>${esc(v)}</details>` : esc(v));
+    t.innerHTML = `<div class="permit"><span>The assistant wants to ${esc(f.what)}.</span>${f.rows.length ? `<dl>${f.rows.map((r) => `<dt>${esc(r.name)}</dt><dd>${r.has ? `<span class="was">${value(r.was)}</span> <span aria-hidden="true">→</span><span class="sr-only"> becomes </span> ` : ""}<b>${value(r.now)}</b></dd>`).join("")}</dl>` : ""}</div><button data-y>Allow</button><button data-n>Don't allow</button>`;
     t.hidden = false;
     clearTimeout(toastTimer);
     if (cell) cellStatus(cell, `Waiting for you: allow “${id.replace(/_/g, " ")}”? (see the bar at the bottom)`);
-    announce(`The assistant asks to ${id.replace(/_/g, " ")}. Allow or don't allow.`);
+    announce(`The assistant asks to ${permissionText(f)}. Allow or don't allow.`);
     const done = (v) => { t.hidden = true; resolve(v); };
     t.querySelector("[data-y]").onclick = () => done(true);
     t.querySelector("[data-n]").onclick = () => done(false);
@@ -4550,11 +4553,16 @@ function loopTools(size) {
 function runCommand(q) {
   const hit = matchCommand(q);
   if (!hit || !HANDLERS[hit.id]) return false;
+  // "add …" with more than the name of a step is a request for the assistant, with its own approval prompt.
+  if (hit.id === "add_step") {
+    const def = commandModule(S.latest, hit.params.module, { alone: !agentOn(), steps: wfOf(S.tab === "analysis" ? "analysis" : "model")?.steps ?? [] });
+    if (!def) return ask(q).then(() => true);
+    hit.params.module = def.id;
+  }
   log("INFO", "command", `${hit.id}${Object.keys(hit.params).length ? " " + JSON.stringify(hit.params) : ""}`);
   const act = () => HANDLERS[hit.id](hit.params, q);
   // A typed change counts for the undo tool too, else "undo that" takes back an older change and this one with it.
-  // "add ..." without a step of that name is a question: the tools it uses keep their own undo.
-  const isChange = META[hit.id]?.kind === "W" && !NO_UNDO.has(hit.id) && !(hit.id === "add_step" && !findModule(S.latest, hit.params.module));
+  const isChange = META[hit.id]?.kind === "W" && !NO_UNDO.has(hit.id);
   return Promise.resolve(isChange ? withUndo(hit.id, act) : act()).then(() => true);
 }
 // Slash commands (owner, 2026-12-18): "/" in the command bar lists them, as a
@@ -5211,7 +5219,7 @@ function openSizeMenu() {
       if (b.dataset.size) chooseSize(b.dataset.size); else if (modelOff()) chooseSize(S.size); else preload(S.size);
     });
   }
-  const label = (z) => `${abilityOf(modelAt(z))}${z === "M" ? " Slower than S; for a GPU with more than 8 GB." : ""}`;
+  const label = (z) => `${abilityOf(modelAt(z)).replace(/\.$/, "")}${z === "M" ? "; slower than S, for a GPU with more than 8 GB" : ""}`;
   const canLoad = S.llm.state === "idle" || (S.llm.state === "error" && assistant.gpuInfo?.ok);
   m.innerHTML = SIZES.map((z) => {
     const off = sizeOff(z), gz = S.gate?.sizes?.[z];

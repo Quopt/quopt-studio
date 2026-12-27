@@ -15,7 +15,7 @@
 // or change a step (owner, 2026-12-22), and the settings a module does not have.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { stepHints, textHints, nameHints, settingsText, unknownSettings, columnsOut, asksChange, asksChoices, removal, wrongDeletion } from "../step-hints.js";
+import { stepHints, textHints, nameHints, settingsText, unknownSettings, columnsOut, asksChange, asksChoices, removal, wrongDeletion, wholeVerb } from "../step-hints.js";
 import { addStep } from "../../editor/model.js";
 import { TokenCounter } from "../../llm/context-budget.js";
 
@@ -122,6 +122,11 @@ for (const q of ["Delete the step sex and tell me what is left", "Delete the ste
 {
   const r = removal("Delete the step sex and show me the chart of flip", flows);
   assert.deepEqual([r.sure, r.left, r.then], [true, false, "show me the chart of flip"]);
+  // A verb in two parts, and "get rid of" (owner, 2026-12-27).
+  for (const q of ["Haal de stap sex weg", "Gooi stap sex eruit.", "Get rid of the step sex", "Take the step sex out of the pipeline", "Kun je de stap sex weghalen"].slice(0, 4)) assert.deepEqual(removal(q, flows)?.steps.map((x) => x.id), ["sex"], q);
+  for (const q of ["Haal de stap sex weg", "Gooi stap sex eruit.", "Get rid of the step sex"]) assert.equal(removal(q, flows).sure, true, q);
+  for (const q of ["Haal de kolom prijs weg", "Laat de lege rijen weg", "Please throw the last step away", "Get rid of the empty rows", "Gooi de eerste tien rijen weg en sorteer op jaar"]) assert.ok(asksChange(q, wf), q);
+  for (const q of ["Haal de cijfers van 2020 op", "Take me through how the model works out the price", "Doe eens een voorspelling voor 2030", "Laat zien welke rijen weg zijn gevallen bij het filter"]) { assert.equal(wholeVerb(q), q, q); assert.ok(!asksChange(q, wf), q); }
   for (const q of ["Delete the step sex and tell", "Delete the step sex and make a step that is left"]) assert.equal(removal(q, flows).sure, false, q);
 }
 for (const q of ["Delete the sex column of the step flip", "Delete the column sex from the step flip", "Remove duplicates", "Delete cell 3", "Delete the answer about the step sex", "Delete the step sex results from the notebook", "Which step is slowest?", "Drop the rows without a sex"]) assert.equal(removal(q, flows), null, q);

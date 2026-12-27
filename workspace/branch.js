@@ -47,12 +47,18 @@ export function countryOf(word) {
 // as written, or null. For example: add Germany graphs the same way as the
 // Netherlands; make the same charts for Germany as for the Netherlands.
 const WORD = "([A-Za-zÀ-ÿ][\\wÀ-ÿ' -]*?)"; // lazy: "Germany graphs" leaves "graphs" to the pattern
+// "Add a column ratio as mass divided by length" has the same form (owner, 2026-12-27): it is a request for a
+// copy only between two countries, or with one and a short name next to it when charts are asked.
+const aboutCountries = (to, from, q) => {
+  const known = [to, from].filter((x) => countryOf(x)).length, other = countryOf(to) ? from : to;
+  return known === 2 || (known === 1 && other.trim().split(" ").length < 4 && rx("\\b(?:{drawn})").test(q));
+};
 const REQS = sentences("copy_branch", WORD);
 export function parseCopyRequest(q) {
   const t = String(q ?? "").trim().replace(/\s+/g, " ");
   for (const re of REQS) {
     const m = re.exec(t);
-    if (m && norm(m[1]) !== norm(m[2])) return { to: m[1].trim(), from: m[2].trim() };
+    if (m && norm(m[1]) !== norm(m[2]) && aboutCountries(m[1], m[2], t)) return { to: m[1].trim(), from: m[2].trim() };
   }
   return null;
 }

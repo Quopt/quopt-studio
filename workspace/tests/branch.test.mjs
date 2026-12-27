@@ -26,6 +26,8 @@ for (const [q, to, from] of [
   ["doe hetzelfde voor Italië als voor Nederland", "Italië", "Nederland"],
 ]) assert.deepEqual(parseCopyRequest(q), { to, from }, q);
 for (const q of ["add a chart", "export to excel", "add germany graphs the same way as germany", "what is the unemployment rate in germany?"]) assert.equal(parseCopyRequest(q), null, q);
+// The same form without two countries is another request (owner, 2026-12-27).
+for (const q of ["voeg een tabel toe die net zo breed is als de grafiek", "voeg een kolom omzet toe als prijs keer aantal", "add a column ratio as mass divided by length", "show the residuals as a histogram", "make this chart as wide as the table", "toon de resultaten als tabel", "voeg een stap toe die de rijen sorteert zoals in de tabel van Nederland"]) assert.equal(parseCopyRequest(q), null, q);
 assert.deepEqual(countryOf("the Netherlands"), { code: "NLD", name: "Netherlands" });
 assert.deepEqual(countryOf("Duitsland"), { code: "DEU", name: "Germany" });
 assert.deepEqual(countryOf("de"), { code: "DEU", name: "Germany" });

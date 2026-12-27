@@ -16,7 +16,7 @@
 // ROADMAP A6c): complete, and every example phrase of every language pack is
 // understood as its own intent. The examples are the test set of the matcher.
 import assert from "node:assert/strict";
-import { INTENTS, byId, matchCommand, recognise, toolList, SLASH_INTENTS, findModule, CHANGING, needsConfirmation } from "../intents.js";
+import { INTENTS, byId, matchCommand, recognise, toolList, SLASH_INTENTS, findModule, commandModule, CHANGING, needsConfirmation } from "../intents.js";
 import { PACKS, examples, language, rx, alt, fixedAnswer } from "../../locales/index.js";
 
 // Complete: id, kind, description; an English example; patterns build.
@@ -94,6 +94,16 @@ assert.equal(findModule(defs, "Data.Sample").id, "data.sample");
 assert.equal(findModule(defs, "distinct").id, "data.distinct");
 assert.equal(findModule(defs, "duplicates").id, "data.distinct", "one title holds the word");
 assert.equal(findModule(defs, "rows"), null, "two titles hold it: no guess");
+// A typed "add …" is a command only when the whole text is the name of a step (owner, 2026-12-27).
+{
+  const d = [{ id: "data.sort", title: "Sort rows", aliases: ["sort"] }, { id: "data.top_n", title: "Largest rows", aliases: ["largest", "top n"] }, { id: "viz.chart", title: "Chart", aliases: ["bar chart", "line chart"] }];
+  const id = (t, o) => commandModule(d, t, o)?.id ?? null;
+  for (const [t, want] of [["sort", "data.sort"], ["the bar chart", "viz.chart"], ["top n step", "data.top_n"], ["Sort rows.", "data.sort"]]) assert.equal(id(t), want, t);
+  for (const t of ["sort step behind clean, largest amount on top", "na de stap clean een stap toe die de largest bovenaan zet", "bar chart of amount per shop"]) assert.equal(id(t), null, t);
+  const steps = [{ id: "clean" }];
+  assert.equal(id("sort step behind clean, largest amount on top", { alone: true, steps }), null, "without an assistant: a place it does not understand, so nothing");
+  assert.equal(id("bar chart of the largest shops", { alone: true, steps }), "viz.chart", "without an assistant: the step named first, never one named later");
+}
 
 assert.equal(language("Waarom daalt de bevolking na 2030?").id, "nl");
 assert.equal(language("Why does the population fall after 2030?").id, "en");

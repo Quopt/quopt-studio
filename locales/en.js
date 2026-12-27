@@ -105,7 +105,7 @@ export default {
     first_last: ["first", "last"], row_word: ["rows?", "records?"], column_word: ["columns?"], turn_table: ["across", "down", "swap", "unpivot"],
     are_there: ["are there", "do we have"], which_many: ["how many", "which", "what"], how_many: ["how many"],
     change_lead: ["please", "now", "then", "and", "(?:can|could|will|would) you"],
-    change_verb: ["add", "insert", "remove", "delete", "drop", "change", "set", "replace", "rename", "move", "connect", "sort", "filter", "keep", "group", "undo", "redo"],
+    change_verb: ["add", "insert", "remove", "delete", "drop", "get rid of", "take out", "throw (?:out|away)", "change", "set", "replace", "rename", "move", "connect", "sort", "filter", "keep", "group", "undo", "redo"],
     build_verb: ["add", "insert", "change", "set", "replace", "sort", "filter", "keep", "group"],
     edit_verb: ["change", "set", "replace"],
     // "Make the chart a column chart": a change of something that is there, only with a step it names.
@@ -117,7 +117,9 @@ export default {
     text_verb: ["change", "set", "replace", "rename"], rename_verb: ["rename"],
     text_title: ["title", "name"], text_field: ["field", "subject"], text_description: ["description"], text_theory: ["theory"], text_references: ["references?"], text_exercises: ["exercises?"],
     // "Delete the step sex": what is to go (step-hints.js removal). part_no_cell: parts of a model that are no cell of the notebook.
-    remove_verb: ["delete", "remove", "drop"], and_also: ["and", "and also"], any_cell: ["cells?", "answers?", "questions?", "notebook", "runs?"],
+    remove_verb: ["delete", "remove", "drop", "get rid of", "take out", "throw (?:out|away)"],
+    // A verb in two parts with what goes between them: "take the step sex out".
+    split_verb: ["take", "throw"], split_tail: ["out", "away"], split_end: ["of", "from", "and", "then"], and_also: ["and", "and also"], any_cell: ["cells?", "answers?", "questions?", "notebook", "runs?"],
     then_word: ["then", "afterwards"], what_left: ["what(?:'s|\\s+is|\\s+are)\\s+(?:still\\s+)?left(?:\\s+over)?", "what\\s+(?:still\\s+)?remains", "(?:which|what)\\s+steps\\s+(?:(?:are|is)\\s+(?:still\\s+)?left|(?:still\\s+)?remain)", "(?:all\\s+)?(?:the\\s+)?(?:remaining|other)\\s+steps", "the\\s+steps\\s+(?:that\\s+)?(?:are\\s+left|remain)"],
     part_no_cell: ["steps?", "columns?", "variables?", "scenarios?", "variants?", "data(?:sets?)?", "sources?", "sliders?"],
     step_word: ["steps?"], step_name: ["name", "title", "label"], step_id: ["id", "identifier"], step_of: ["of", "for"],
@@ -125,7 +127,7 @@ export default {
     text_to: ["to", "into", "as", "with", "by"],
     other_part: ["steps?", "charts?", "graphs?", "axis", "axes", "columns?", "tables?", "variables?", "scenarios?", "variants?", "tour", "dashboards?", "reports?", "cells?", "data(?:sets?)?", "sources?", "legends?", "runs?", "loops?"],
     // An answer that says a change was made ("The title has been changed to …"); never with "not" in it.
-    claims_change: ["(?<!\\bnothing )\\b(?:has|have|is|are|was|were)(?: now| successfully| been| already)*(?: successfully)? (?:changed|set|updated|renamed|replaced|removed|deleted|added|moved|connected|inserted|sorted|filtered|grouped|edited|modified|undone|restored)\\b", "\\bi(?:'ve| have)? (?:now )?(?:changed|set|updated|renamed|replaced|removed|deleted|added|moved|connected|inserted|sorted|filtered|grouped|edited|modified|undone|restored)\\b"],
+    claims_change: ["(?<!\\bnothing )\\b(?:has|have|is|are|was|were)(?: now| successfully| been| already)* (?:taken out|thrown (?:out|away)|gone from the)\\b", "\\bi(?:'ve| have)? (?:now )?(?:got(?:ten)? rid of|taken out|thrown (?:out|away))\\b", "(?<!\\bnothing )\\b(?:has|have|is|are|was|were)(?: now| successfully| been| already)*(?: successfully)? (?:changed|set|updated|renamed|replaced|removed|deleted|added|moved|connected|inserted|sorted|filtered|grouped|edited|modified|undone|restored)\\b", "\\bi(?:'ve| have)? (?:now )?(?:changed|set|updated|renamed|replaced|removed|deleted|added|moved|connected|inserted|sorted|filtered|grouped|edited|modified|undone|restored)\\b"],
     extreme: ["highest", "lowest", "largest", "smallest", "biggest"],
     model_q: ["what\\s+does\\s+(?:this|the)\\s+model\\s+do", "what\\s+is\\s+(?:this|the)\\s+model(?:\\s+about)?\\b", "explain\\s+(?:this|the)\\s+model", "tell\\s+me\\s+about\\s+(?:this|the)\\s+model"],
     rows_q: ["rows?", "records?", "first", "show", "head", "sample"],
