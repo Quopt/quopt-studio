@@ -3999,7 +3999,8 @@ const AGENT_HANDLERS = {
     // a figure per group without the name of the group says nothing
     const by = /\bgroup\s+by\s+(?:[\p{L}_][\p{L}\p{N}_]*\.)?"?([\p{L}_][\p{L}\p{N}_]*)"?\s*(?:$|having|order|limit)/iu.exec(query)?.[1];
     if (by && n > 1 && !columns.some((x) => lc(x) === lc(by)) && whole.some((t) => findColumn(t, by)) && !out.rows.some((r) => r.some((v) => typeof v === "string"))) throw new Error(`the statement gives a figure per ${by} but not which ${by}: put ${by} in the SELECT too`);
-    return { text: `${n} row${n === 1 ? "" : "s"} from ${used.map((u, i) => `${u.table.id} (${whole[i].rows.length} rows)`).join(" and ")}. The statement only read; the model did not change.`, notes: n > 10 ? [`The first 10 of ${n} rows are shown; use ORDER BY and LIMIT, or a calculation.`] : [], tables: n ? { "sql.data": { columns, rows: readable(out.rows.slice(0, 40)), num_rows: n } } : {} };
+    const one = n === 1 && columns.length < 9 ? `Result: ${columns.map((c, i) => `${c} = ${typeof out.rows[0][i] === "number" ? shownNumber(out.rows[0][i]) : out.rows[0][i] ?? "–"}`).join("; ")}. ` : ""; // “1 row” was read as the answer 1
+    return { text: `${one}${one ? "Read" : `${n} row${n === 1 ? "" : "s"}`} from ${used.map((u, i) => `${u.table.id} (${whole[i].rows.length} rows)`).join(" and ")}. The statement only read; the model did not change.`, notes: n > 10 ? [`The first 10 of ${n} rows are shown; use ORDER BY and LIMIT, or a calculation.`] : [], tables: n ? { "sql.data": { columns, rows: readable(out.rows.slice(0, 40)), num_rows: n } } : {} };
   },
   compare_row: async ({ table = null, row = null, with: other = null } = {}) => {
     const tables = dataTables(), q = S.agentQuestion ?? "", order = tablesFor(q), nameOf = (x) => (typeof x === "object" && x ? Object.values(x)[0] : x) || null;
