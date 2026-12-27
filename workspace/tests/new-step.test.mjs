@@ -1,0 +1,61 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// A request for a new step: its kind, the step it reads, and whether its settings hold what was asked
+// (workspace/new-step.js; owner, 2026-12-27). node app/workspace/tests/new-step.test.mjs
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { newStep, lost, fitted, howMany, newStepHints, partsOf } from "../new-step.js";
+import { latestDefs } from "../../editor/model.js";
+import { permissionFacts } from "../permission.js";
+
+const dir = new URL("../../python/modules/", import.meta.url), defs = latestDefs(readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8"))));
+const steps = [{ id: "src", module: "io.dataset", title: "Penguins" }, { id: "clean", module: "data.missing" }, { id: "totals", module: "stats.aggregate", title: "Body mass per species" }, { id: "chart", module: "viz.chart", title: "Mass chart" }];
+const columns = ["species", "island", "year", "body_mass_g", "flipper_length_mm", "sex"];
+const def = (id) => defs.find((d) => d.id === id), words = (q, id, params, more = {}) => lost({ q, def: def(id), params, columns, steps, defs, ...more }).missing.map((m) => m.word);
+
+// The request, its kind of step, the settings it gives, and the step it reads. With them nothing is lost and nothing is
+// left out; without them something is.
+for (const [q, id, params, after] of [
+  ["Add a step that keeps the first 10 rows", "data.head", { n: 10 }],
+  ["Add a sort step after clean, on body_mass_g, descending", "data.sort", { by: [{ column: "body_mass_g", descending: true }] }, "clean"],
+  ["Please add a filter after clean where year is 2008", "data.filter", { where: [{ column: "year", op: "==", value: 2008 }] }, "clean"],
+  ["Can you add a random sample of 40 rows from clean?", "data.sample", { n: 40 }, "clean"],
+  ["Voeg een stap toe die sorteert op year, aflopend", "data.sort", { by: [{ column: "year", descending: true }] }],
+  ["Voeg een filterstap toe na clean met alleen sex male", "data.filter", { where: [{ column: "sex", op: "==", value: "male" }] }, "clean"],
+  ["Voeg na clean een staafdiagram toe van body_mass_g per species", "viz.chart", { type: "bar", x: "species", primary: ["body_mass_g"] }, "clean"],
+  ["Ik wil een nieuwe stap die de correlatie berekent tussen body_mass_g en flipper_length_mm", "stats.correlation", { columns: ["body_mass_g", "flipper_length_mm"] }],
+  ["Add a cluster step with 4 clusters on body_mass_g and flipper_length_mm", "ml.cluster", { k: 4, features: ["body_mass_g", "flipper_length_mm"] }],
+  ["Add the average body_mass_g per island as a new step after clean", "stats.aggregate", { group_by: ["island"], aggregates: [{ column: "body_mass_g", fn: "mean" }] }, "clean"],
+  ["Voeg een steekproef van twintig rijen toe met seed 5", "data.sample", { n: 20, seed: 5 }],
+  ["Add a sort step on year and rename chart to Plot", "data.sort", { by: [{ column: "year" }] }],
+]) {
+  const n = newStep(q, steps, defs);
+  assert.equal(n?.kinds[0]?.id, id, q);
+  assert.equal(n.after?.id, after, q);
+  assert.deepEqual(lost({ q, def: def(id), params, columns, steps, defs }), { missing: [], unused: [] }, q);
+  assert.deepEqual(fitted({ q, def: def(id), params, columns, defs }), { params, own: [] }, q);
+  assert.ok(words(q, id, {}).length, q);
+}
+// No request for a new step.
+for (const q of ["Add the incomes up", "Add body_mass_g to the chart", "How do I add a step?", "What is the average of year?", "Change the colour of the chart", "Add year to the step totals", "Voeg sex toe aan de grafiek", "Can I add a sort step?"]) assert.equal(newStep(q, steps, defs), null, q);
+
+// A number in the wrong setting, a setting or a column that is not there.
+assert.ok(words("Add a sample step with 50 rows and seed 9", "data.sample", { n: 9, seed: 50 }).length);
+assert.ok(words("Add a take first rows step with a temperature of 5", "data.head", { n: 5 }).length, "5 is no number of rows");
+assert.ok(words("Add a sort step on the column weight", "data.sort", { by: [{ column: "year" }] }).length, "another column does not take its place");
+assert.ok(words("Add a sort step by weight", "data.sort", { by: [{ column: "year" }] }, { tried: ["weight"] }).length);
+// Values that the request does not give: left out, or marked when the step cannot do without.
+assert.deepEqual(fitted({ q: "Add a random sample step", def: def("data.sample"), params: { n: 100, seed: 42 }, columns, defs }).params.seed, undefined);
+assert.deepEqual(fitted({ q: "Add a sort step", def: def("data.sort"), params: { by: [{ column: "year", descending: true }] }, columns, defs }).own, ["by"]);
+const f = permissionFacts("add_step", { module: "data.sort", params: { by: [{ column: "year" }] } }, { defs, own: ["by"] });
+assert.equal(f.rows[0].name, "by (not in your request)");
+// More than one part, and more than one step.
+assert.equal(partsOf("Add a sort step on year and rename chart to Plot").length, 2);
+assert.equal(partsOf("Add a sort step on year and island").length, 1);
+assert.equal(howMany("Add 2 sample steps"), 2);
+assert.equal(howMany("Add a sample step with 50 rows"), 1);
+const asked = newStep("Add a sort step after clean on year", steps, defs), h = newStepHints(asked, { steps, defs, settings: () => "by", source: steps[1], columns });
+assert.deepEqual(h.tools, ["add_step"]);
+assert.match(h.text, /after is "clean"/);
+console.log("new-step: ok");

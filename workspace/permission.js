@@ -23,8 +23,8 @@ const PLAIN = { set_params: "change the settings of", remove_step: "delete", ren
 const OPS = { add: "add_step", remove: "remove_step", move: "move_step", connect: "connect_step", rename: "rename_step", set_params: "set_params" };
 
 // {what: "change the settings of the step “Water level” (chart)", rows: [{name, was, now}]}; was and now are
-// texts, null for nothing. has: whether the row had a value before (then was is shown, also when empty).
-export function permissionFacts(id, params = {}, { model = null, defs = [] } = {}) {
+// texts, null for nothing. own: settings of a new step that the request does not give (new-step.js). has: whether the row had a value before (then was is shown, also when empty).
+export function permissionFacts(id, params = {}, { model = null, defs = [], own = [] } = {}) {
   const { step, pipeline, ...rest } = params ?? {}, wf = pipeline === "analysis" ? model?.analyses?.[0]?.pipeline : model?.pipeline;
   const steps = wf?.steps ?? [], s = typeof step === "string" ? steps.find((x) => x.id === step) : null;
   const named = s ? `the step “${stepLabel(s)}” (${s.id})` : step !== undefined && step !== "" ? `the step ${say(step)}` : "";
@@ -43,7 +43,7 @@ export function permissionFacts(id, params = {}, { model = null, defs = [] } = {
   if (id === "edit_model_text") return { what, rows: [row(rest.path, rest.value, model ? editableTexts(model).find((x) => x.path === rest.path)?.value ?? null : null)] };
   if (id === "add_step") {
     const def = defs.find((d) => d.id === rest.module), { module, params: set, ...more } = rest;
-    return { what: `${what}: “${def?.title ?? module}”${def ? ` (${def.id})` : ""}`, rows: [...Object.entries(set && typeof set === "object" ? set : {}).map(([k, v]) => row(k, v)), ...Object.entries(more).filter(([, v]) => say(v) !== null).map(([k, v]) => row(k, v))] };
+    return { what: `${what}: “${def?.title ?? module}”${def ? ` (${def.id})` : ""}`, rows: [...Object.entries(set && typeof set === "object" ? set : {}).map(([k, v]) => row(own.includes(k) ? `${k} (not in your request)` : k, v)), ...Object.entries(more).filter(([, v]) => say(v) !== null).map(([k, v]) => row(k, v))] };
   }
   if (id === "build_pipeline" && Array.isArray(rest.ops)) {
     return { what, rows: rest.ops.flatMap((o, i) => {

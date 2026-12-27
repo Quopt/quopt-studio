@@ -22,22 +22,22 @@ import { stepLabel } from "./layout.js";
 import { nameOf, holds } from "./step-options.js";
 import { numbersIn } from "./number-check.js";
 
-const fold = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+export const fold = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const plain = (s) => fold(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const whole = (n) => `(?<![\\p{L}\\p{N}_])${plain(n)}(?![\\p{L}\\p{N}_])`;
-const says = (text, n) => String(n ?? "").trim() !== "" && new RegExp(whole(n), "u").test(fold(text));
-const wordsOf = (s) => fold(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+export const whole = (n) => `(?<![\\p{L}\\p{N}_])${plain(n)}(?![\\p{L}\\p{N}_])`;
+export const says = (text, n) => String(n ?? "").trim() !== "" && new RegExp(whole(n), "u").test(fold(text));
+export const wordsOf = (s) => fold(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 // The same word in another form or in the other language: "correlatie" and "correlation", "flipper" and "flippers".
-function alike(a, b) {
+export function alike(a, b) {
   if (a === b) return true;
   let n = 0;
   while (n < a.length && a[n] === b[n]) n++;
   return n >= 4 && n >= 0.75 * Math.max(a.length, b.length);
 }
 const FEW = new Set(PACKS.flatMap((p) => [...(p.words.article ?? []), ...(p.small_words ?? [])]).map(fold));
-const telling = (s) => wordsOf(s).filter((w) => w.length > 2 && !FEW.has(w));
+export const telling = (s) => wordsOf(s).filter((w) => w.length > 2 && !FEW.has(w));
 // The words of a request; "temperature step" written as one word gives its first part as well.
-function wordsIn(text) {
+export function wordsIn(text) {
   return telling(text).flatMap((w) => { const m = rx("^(\\p{L}{3,}?){step_word}$", "iu").exec(w); return m ? [w, m[1]] : [w]; });
 }
 const shares = (names, words) => names.flatMap(telling).some((n) => words.some((w) => alike(n, w)));
@@ -60,11 +60,11 @@ function strangeStep(text, steps, defs) {
 }
 
 // ------------------------------------------------------------ the setting
-const settingSaid = (def, key, text, words) => says(text, key) || shares([key.replace(/_/g, " "), nameOf(def, key) ?? ""], words)
+export const settingSaid = (def, key, text, words) => says(text, key) || shares([key.replace(/_/g, " "), nameOf(def, key) ?? ""], words)
   || PACKS.some((p) => (p.setting_words?.[key] ?? []).some((w) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${w})(?![\\p{L}\\p{N}])`, "iu").test(text)));
 
 // ------------------------------------------------------------ the value
-const near = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+export const near = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
 // The numbers a person wrote, the small ones in words too.
 export function numbersSaid(text) {
   const out = [];
@@ -76,7 +76,7 @@ export function numbersSaid(text) {
 }
 // A number is the person's when they wrote it, or when it is the old one changed as they wrote: "double", "10 more",
 // "20 % less", or the same length of time in another unit ("8 hours" for 480 minutes).
-function numberSaid(v, was, text) {
+export function numberSaid(v, was, text) {
   const said = numbersSaid(text);
   if (said.some((n) => near(n, v)) || (v === 0 && rx("(?<![\\p{L}]){no_value}(?![\\p{L}])", "iu").test(text))) return true;
   if (rx("(?<![\\p{L}]){time_length}(?![\\p{L}])", "iu").test(text) && said.some((n) => [60, 24, 7, 12, 3600, 1440].some((k) => near(n * k, v) || near(n / k, v)))) return true;
@@ -85,8 +85,8 @@ function numberSaid(v, was, text) {
   if (rx("(?<![\\p{L}]){half_of}(?![\\p{L}])", "iu").test(text) && near(was / 2, v)) return true;
   return rx("(?<![\\p{L}]){by_much}(?![\\p{L}])", "iu").test(text) && said.some((n) => [was + n, was - n, was * n, was / n, was * (1 + n), was * (1 - n)].some((x) => near(x, v)));
 }
-const textSaid = (v, text, words) => says(text, v) || (telling(v).length > 0 && telling(v).every((x) => words.some((w) => alike(x, w))));
-const choiceSaid = (def, key, v, text, words) => textSaid(v, text, words) || telling(v).some((x) => words.some((w) => w.length > 4 && x.length > 2 && w.startsWith(x)))
+export const textSaid = (v, text, words) => says(text, v) || (telling(v).length > 0 && telling(v).every((x) => words.some((w) => alike(x, w))));
+export const choiceSaid = (def, key, v, text, words) => textSaid(v, text, words) || telling(v).some((x) => words.some((w) => w.length > 4 && x.length > 2 && w.startsWith(x)))
   || PACKS.some((p) => [`${def.id}.${key}`, `*.${key}`, "*"].some((k) => (p.step_options?.[k]?.[v] ?? []).some((w) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${w})(?![\\p{L}\\p{N}])`, "iu").test(text))))
   || PACKS.some((p) => (p.choice_words?.[v] ?? []).some((w) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${w})(?![\\p{L}\\p{N}])`, "iu").test(text)));
 // A list of names in a setting that is not named: each name that comes in, else one that goes out, must be in the
@@ -109,7 +109,7 @@ function insides(now, was) {
 }
 
 // Settings that say the same as now, an empty one that was empty included, are no change.
-const empty = (v) => v === null || v === undefined || v === "" || (typeof v === "object" && !Object.keys(v).length);
+export const empty = (v) => v === null || v === undefined || v === "" || (typeof v === "object" && !Object.keys(v).length);
 export const sameSetting = (now, was, p) => JSON.stringify(now) === JSON.stringify(was ?? null) || (empty(now) && empty(was)) || (was === undefined && p?.default !== undefined && JSON.stringify(now) === JSON.stringify(p.default));
 
 // The names of columns in the settings that are not among names: the setting looks for a column that is not there.

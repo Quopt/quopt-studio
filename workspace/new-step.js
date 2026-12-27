@@ -1,0 +1,259 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// This file is part of Quopt Studio. It is dual licensed. You may use it
+// under the terms of:
+//   - the GNU Affero General Public License, version 3, as published by the
+//     Free Software Foundation (see the LICENSE file), or
+//   - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+//
+// A request for a new step (owner, 2026-12-27). Size S called add_step without the settings and without the step to
+// read from, and then said that they were set: "takes the first 10 rows" while n stood at 20. So the app reads from
+// the request which kind of step it is and which step it reads (newStep), so that the form of add_step can show the
+// settings of that kind. Before the person is asked, every number, choice, column and quoted text of the request
+// must be in the settings (lost), and what the request does not say is left out or marked (fitted). The same for
+// every size. Pure, no DOM; tested in Node: tests/new-step.test.mjs.
+import { PACKS, rx } from "../locales/index.js";
+import { stepLabel } from "./layout.js";
+import { MAIN, holds, nameOf } from "./step-options.js";
+import { numbersIn } from "./number-check.js";
+import { fold, whole, says, alike, telling, wordsOf, wordsIn, settingSaid, near, numberSaid, textSaid, choiceSaid, empty, asksWhether } from "./change-check.js";
+
+const edge = (key) => rx(`(?<![\\p{L}\\p{N}_])(?:{${key}})(?![\\p{L}\\p{N}_])`, "iu");
+const quoted = /["“”„«]([^"“”„«»]+)["”“»]|(?<![\p{L}\p{N}])['‘]([^'‘’]+)['’](?![\p{L}\p{N}])/gu;
+const wipe = (t, at, end) => t.slice(0, at) + " ".repeat(end - at) + t.slice(end);
+const props = (def) => def?.params?.properties ?? {};
+const main = (p) => (p?.anyOf ? { ...p, ...(p.anyOf.find((x) => x.type !== "null") ?? {}) } : p ?? {});
+const typesOf = (p) => [main(p).type ?? []].flat();
+const isNumber = (p) => !p?.enum && typesOf(p).some((t) => t === "number" || t === "integer");
+
+// ------------------------------------------------------------ which kind of step
+const escaped = (s) => fold(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[\s_-]+/g, "[\\s_-]?");
+let kindsOf = null, kindsFor = null; // the patterns per step type, made once per list of types
+function kinds(defs) {
+  if (kindsFor === defs) return kindsOf;
+  kindsFor = defs;
+  return (kindsOf = defs.map((d) => {
+    const last = d.id.split(".").pop(), names = [d.id, d.title, ...(d.aliases ?? []), ...(last.length > 3 ? [last] : [])].filter((x) => x.length > 2).map(escaped);
+    const own = PACKS.flatMap((p) => [...(p.add_words?.[d.id] ?? []), ...(p.step_words?.[d.id] ?? [])]);
+    return { d, re: rx(`(?<![\\p{L}\\p{N}_])(?:${[...names, ...own].join("|")})(?=$|[^\\p{L}\\p{N}_]|s?-?{step_word}(?![\\p{L}\\p{N}_]))`, "giu") };
+  }));
+}
+// The step types a text names, the likeliest first: the one that stands with the word step ("a sample step") or right after the verb ("Add a histogram"), then the longest name, then the first.
+export function kindsNamed(text, defs) {
+  const t = fold(text), out = [], head = rx("^\\W*(?:(?:{change_lead}|{asks_you})[ ,]+)*(?:{add_verb}\\s+)?(?:{article}\\s+)?(?:(?:{after_word}|{from_word})\\s+\\S+\\s+)?(?:{article}\\s+)?$", "iu");
+  for (const { d, re } of kinds(defs)) {
+    let best = null;
+    for (const m of t.matchAll(re)) {
+      const after = t.slice(m.index + m[0].length), before = t.slice(0, m.index);
+      const at = { d, at: m.index, len: m[0].length, s: m[0].length + (rx("^s?[\\s-]?{step_word}(?![\\p{L}\\p{N}_])", "iu").test(after) ? 40 : 0) + (head.test(before) ? 30 : 0) };
+      if (!best || at.s > best.s) best = at;
+    }
+    if (best) out.push(best);
+  }
+  return out.sort((a, b) => b.s - a.s || a.at - b.at).map((x) => x.d);
+}
+
+// ------------------------------------------------------------ which step it reads
+const namesOf = (s) => [...new Set([s.title, stepLabel(s), s.id].filter(Boolean))].sort((a, b) => b.length - a.length);
+// Where the text names steps: [{s, at, end, sure}]. sure: "after X" or "the step X"; else "from X", which may also be a column.
+function mentions(text, steps, columns) {
+  const out = [], q = fold(text), quote = "[\"“”„‘’']?";
+  for (const s of steps) for (const n of namesOf(s)) {
+    const it = `${quote}${whole(n)}${quote}`;
+    const forms = [[`(?<![\\p{L}\\p{N}_])(?:{after_word})\\s+(?:{article}\\s+)?(?:{step_word}\\s+)?${it}(?:\\s+{step_word}(?![\\p{L}\\p{N}_]))?`, 2], [`(?<![\\p{L}\\p{N}_]){step_word}\\s+${it}`, 1], [`(?<![\\p{L}\\p{N}_]){article}\\s+${it}\\s+{step_word}(?![\\p{L}\\p{N}_])`, 1]];
+    if (!columns.some((c) => fold(c) === fold(n)) && !PLAIN(n)) forms.push([`(?<![\\p{L}\\p{N}_])(?:{from_word})\\s+${it}`, 0]);
+    for (const [f, sure] of forms) for (const m of q.matchAll(rx(f, "giu"))) out.push({ s, sure, at: m.index, end: m.index + m[0].length });
+  }
+  return out.sort((a, b) => b.sure - a.sure || (b.end - b.at) - (a.end - a.at));
+}
+// A name that is also an ordinary word ("total", "count", "chart") names a step only next to "step" or "after".
+const PLAIN = (n) => PACKS.some((p) => [...Object.values(p.choice_words ?? {}), ...Object.values(p.step_words ?? {}), ...Object.values(p.add_words ?? {})].flat().some((w) => new RegExp(`^(?:${w})$`, "iu").test(fold(n)))) || rx("^(?:{calc_small}|{small_word_any})$", "iu").test(fold(n));
+export function readsStep(text, steps, columns = []) {
+  const all = mentions(text, steps, columns);
+  if (!all.length) return null;
+  const top = all.filter((m) => m.sure === all[0].sure), longest = top.filter((m) => !top.some((o) => o.s !== m.s && o.at <= m.at && o.end >= m.end && o.end - o.at > m.end - m.at)), found = [...new Set(longest.map((m) => m.s))];
+  return found.length === 1 ? found[0] : null;
+}
+
+// ------------------------------------------------------------ is a new step asked?
+// The parts of a request that asks for more than one thing: "add a sort step and rename X", "… and a sample step".
+export function partsOf(q) {
+  const text = String(q ?? ""), cut = [0], hidden = text.replace(quoted, (m) => "x".repeat(m.length));
+  for (const m of hidden.matchAll(rx("(?:[,;.]\\s*)?(?<![\\p{L}\\p{N}_])(?:{and_also}|{then_word})\\s+(?:{then_word}\\s+|{also_word}\\s+)?(?=(?:{change_verb}|{add_verb}|{rename_verb}|{set_word})(?![\\p{L}\\p{N}_])|{a_step}(?![\\p{L}\\p{N}_]))|[.;]\\s+(?=(?:{change_lead}\\s+)*(?:{change_verb}|{add_verb})(?![\\p{L}\\p{N}_]))", "giu"))) if (m.index > cut.at(-1)) cut.push(m.index);
+  return cut.map((at, i) => text.slice(at, cut[i + 1]).trim()).filter(Boolean);
+}
+// Null when the request asks for no new step; else { parts, kinds: [step type], after: step or null }.
+// "Add body_mass_g to the step chart" is about a step that is there.
+export function newStep(q, steps, defs) {
+  const text = String(q ?? "").trim(), polite = rx("^(?:{change_lead}|{asks_you})(?![\\p{L}\\p{N}_])", "iu").test(text);
+  if (!text || !defs?.length || asksWhether(text) || (/\?\s*$/.test(text) && !polite)) return null;
+  const starts = rx("^\\W*(?:(?:{change_lead}|{asks_you})[ ,]+)*(?:{add_verb})(?![\\p{L}\\p{N}_])", "iu").test(text), says = edge("new_step").test(text) && (starts || polite || edge("wish").test(text) || rx("^(?:{no_verb_start}|{ask_start}|{tell_start})(?![\\p{L}\\p{N}_])", "iu").test(text) === false);
+  if (!starts && !says) return null;
+  const parts = partsOf(text), first = parts.find((x) => edge("a_step").test(x) || edge("new_step").test(x) || edge("add_verb").test(x)) ?? text;
+  let t = fold(first).replace(quoted, (m) => " ".repeat(m.length));
+  for (const m of mentions(t, steps, [])) t = wipe(t, m.at, m.end);
+  t = t.replace(rx("(?<![\\p{L}\\p{N}_])(?:{add_into})\\s+{definite}\\s+[\\p{L}\\p{N}_-]+", "giu"), (m) => " ".repeat(m.length)); // "add X to the chart" is about the chart that is there
+  const named = kindsNamed(t, defs), aStep = edge("a_step").test(first) || edge("new_step").test(first);
+  if (!named.length && !aStep) return null;
+  // "… to the chart", "… to the step X": added to something that is there.
+  if (!aStep && steps.some((s) => [...namesOf(s)].some((n) => rx(`(?<![\\p{L}\\p{N}_])(?:{add_into})\\s+(?:{definite}\\s+)(?:{step_word}\\s+)?["“‘']?${whole(n)}`, "iu").test(fold(first))))) return null;
+  return { parts, kinds: named, after: readsStep(first, steps) };
+}
+// The part of the request that is about this kind of step; the whole when that is not clear.
+export function partFor(q, def, defs) {
+  const parts = partsOf(q);
+  if (parts.length < 2) return String(q ?? "");
+  const own = parts.filter((x) => kindsNamed(x, defs)[0]?.id === def.id);
+  return own.length === 1 ? own[0] : String(q ?? "");
+}
+
+// ------------------------------------------------------------ what the settings hold
+function values(v, out = { n: [], s: [] }) {
+  if (Array.isArray(v)) v.forEach((x) => values(x, out));
+  else if (v && typeof v === "object") Object.values(v).forEach((x) => values(x, out));
+  else if (typeof v === "number") out.n.push(v);
+  else if (typeof v === "string" && v !== "") { out.s.push(v); for (const n of numbersIn(v)) for (const r of n.reads) out.n.push(r.v * (n.sign ?? 1)); }
+  return out;
+}
+const withDefaults = (def, params) => ({ ...Object.fromEntries(Object.entries(props(def)).filter(([, p]) => main(p).default !== undefined && main(p).default !== null).map(([k, p]) => [k, main(p).default])), ...Object.fromEntries(Object.entries(params ?? {}).filter(([, v]) => v !== null && v !== undefined)) });
+const packWords = (key) => PACKS.flatMap((p) => [...(p.setting_words?.[key] ?? []), ...(p.add_setting_words?.[key] ?? [])]);
+// Is this piece of text the name of the setting, in one of its words?
+function isKey(def, key, piece) {
+  const t = fold(piece);
+  return says(t, key) || says(t, key.replace(/_/g, " ")) || packWords(key).some((w) => new RegExp(`(?<![\\p{L}\\p{N}_])(?:${w})(?![\\p{L}\\p{N}_])`, "iu").test(t)) || telling(`${key.replace(/_/g, " ")} ${nameOf(def, key) ?? ""}`).some((k) => wordsIn(t).some((w) => alike(k, w)));
+}
+const inside = (def, w) => telling([def.title, ...(def.aliases ?? []), def.description, ...Object.entries(props(def)).flatMap(([k, p]) => [k.replace(/_/g, " "), p.description, ...(main(p).enum ?? [])])].join(" ")).some((x) => alike(x, fold(w)));
+const CHOICES = /^(?:method|type|function|action|format|fn|to|how|show|algorithm|rotation)$/;
+const chosen = (def, key) => (MAIN[def.id] ?? []).includes(key) || CHOICES.test(key);
+// The choices of a setting that a text names. Without a choice that is part of a longer one ("bar" in "stacked bar").
+const saidChoices = (def, key, opts, text) => opts.filter((v) => typeof v === "string" && v.length > 1 && choiceSaid(def, key, v.replace(/_/g, " "), text, wordsIn(text)) || (typeof v === "string" && v.length > 1 && choiceSaid(def, key, v, text, wordsIn(text))));
+
+// What the request says for this new step and its settings do not hold: { missing: [{ word, key? }], unused: [word] }.
+// unused: this kind of step has no setting that could take it, such as a number that is none.
+// columns: names of the columns it reads (null: not known); steps: those of the pipeline; tried: columns of an
+// earlier call that are not there: when the request says them, another column may not take their place.
+export function lost({ q, def, params = {}, columns = null, steps = [], defs = [def], tried = [] }) {
+  const missing = [], unused = [], P = props(def), all = withDefaults(def, params), has = values(all), given = values(params ?? {});
+  const add = (word, key) => { if (!missing.some((m) => m.word === word)) missing.push({ word, ...(key ? { key } : {}) }); };
+  const numeric = Object.keys(P).filter((k) => isNumber(P[k])), nested = JSON.stringify(P).match(/"type":\s*(?:"(?:number|integer)"|\[[^\]]*"(?:number|integer)")/g)?.length > numeric.length;
+  const texts = Object.keys(P).filter((k) => typesOf(P[k]).includes("string") && !main(P[k]).enum && !holds(def, k)), takesText = texts.length > 0 || "where" in P;
+  const takesColumn = Object.keys(P).some((k) => ["column", "columns"].includes(holds(def, k)) || /"column"/.test(JSON.stringify(P[k]))) || ["expr", "query", "code", "x"].some((k) => k in P);
+  let t = partFor(q, def, defs);
+  for (const m of mentions(t, steps, columns ?? [])) t = wipe(t, m.at, m.end);
+  // Texts between quotes, and a name after "called".
+  const inText = (x) => has.s.some((v) => fold(v).includes(fold(x)));
+  for (const m of [...t.matchAll(quoted)]) {
+    const x = (m[1] ?? m[2]).trim(), isKind = kindsNamed(x, [def]).length > 0;
+    t = wipe(t, m.index, m.index + m[0].length);
+    if (!isKind && !inText(x)) (takesText ? add(`“${x}”`) : unused.push(`“${x}”`));
+  }
+  const named = rx("(?<![\\p{L}\\p{N}_])(?:{pr_named})\\s+([\\p{L}\\p{N}_.-]*[\\p{L}\\p{N}_])", "iu").exec(t);
+  if (named) { if (!inText(named[1])) (["name", "into", "filename", "title", "sheet"].some((k) => k in P) ? add(named[1]) : unused.push(named[1])); t = wipe(t, named.index, named.index + named[0].length); }
+  // Columns, the longest name first, so that "mass" is not found in "body_mass_g".
+  const said = [];
+  for (const c of [...(columns ?? [])].sort((a, b) => b.length - a.length)) {
+    const plain = c.length < 2 ? false : rx("^(?:{change_verb}|{add_verb}|{article}|{and_also})$", "iu").test(c) || PLAIN(c);
+    const re = plain ? rx(`(?<![\\p{L}\\p{N}_])(?:{column_word}|{per_word}|{from_word})\\s+${whole(c)}`, "giu") : new RegExp(whole(c), c.length < 2 ? "gu" : "giu"), src = c.length < 2 ? t : fold(t);
+    const hits = [...src.matchAll(c.length < 2 ? new RegExp(`(?<![\\p{L}\\p{N}_])${c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_])`, "gu") : re)].filter((m) => !(c.length < 2 && edge("any_number").test(c)));
+    if (hits.length) said.push(c);
+    for (const m of hits) t = wipe(t, m.index, m.index + m[0].length);
+  }
+  for (const c of said) if (!has.s.some((v) => v === c || (/[^\p{L}\p{N}_ ]/u.test(v) && says(v, c)))) (takesColumn ? add(c) : unused.push(c));
+  if (columns) {
+    for (const c of tried) if (says(t, c)) add(c);
+    const no = rx("(?<![\\p{L}\\p{N}_]){column_word}\\s+([\\p{L}\\p{N}_]*[\\p{L}\\p{N}])", "iu").exec(t);
+    if (no && no[1].length > 2 && !has.s.includes(no[1]) && !rx("^(?:{value_link}|{with_word}|{from_word}|{and_also}|{small_word_any}|{article})$", "iu").test(no[1]) && !inside(def, no[1]) && takesColumn && !said.length) add(no[1]);
+  }
+  // Numbers. One that stands with the name of a setting belongs there; any other must be somewhere.
+  t = t.replace(rx("(?<![\\p{L}\\p{N}_])(?:{any_number}|\\d+)\\s+(?:\\p{L}+\\s+)?{step_word}(?![\\p{L}\\p{N}_])", "giu"), (m) => (/\d/.test(m) ? " ".repeat(m.length) : m));
+  const nums = numbersIn(t).filter((n) => n.reads.length);
+  for (const [i, n] of nums.entries()) {
+    const vs = n.reads.flatMap((r) => { const v = r.v * (n.sign ?? 1) * (n.scale ?? 1); return n.percent ? [v, v / 100] : [v]; }), is = (list) => list.some((x) => typeof x === "number" && vs.some((v) => near(x, v)));
+    const from = Math.max(i ? nums[i - 1].end : 0, 0), left = t.slice(from, n.at), right = t.slice(n.end, nums[i + 1]?.at ?? t.length);
+    const before = left.split(/[,;.]\s/).pop().trim().split(/\s+/).slice(-3).join(" "), after = right.split(/[,;.](?:\s|$)/)[0].trim().split(/\s+/).slice(0, 2).join(" ");
+    const linked = rx("(?<![\\p{L}\\p{N}_])(?:{with_word})\\s+(?:{article}\\s+)?([\\p{L}_-]{3,})\\s+(?:{value_link})?\\s*[-–]?$", "iu").exec(left)?.[1];
+    let keys = numeric.filter((k) => isKey(def, k, before.replace(/[-–]$/, "")));
+    if (!keys.length) keys = numeric.filter((k) => isKey(def, k, after));
+    const label = `${before && linked ? `${linked} ` : ""}${n.sign < 0 ? "-" : ""}${n.raw}${n.percent && !/%/.test(n.raw) ? " %" : ""}`;
+    if (keys.length) { if (!is(keys.map((k) => all[k])) && !is(given.n.filter((x) => !numeric.some((k) => params?.[k] === x)))) add(label, keys[0]); }
+    // "with a temperature of 5": a setting this step does not have, so 5 may not go to another one.
+    else if (linked && !inside(def, linked) && !rx("^(?:{column_word}|{row_word})$", "iu").test(linked)) add(label);
+    else if (!is(has.n)) (numeric.length || nested ? add(label) : unused.push(label));
+  }
+  // Choices: "with the spearman method"; and a setting called by its name with a choice it does not have.
+  for (const [k, p] of Object.entries(P)) {
+    const opts = main(p).enum;
+    if (!opts || !chosen(def, k)) continue;
+    const saidOpts = saidChoices(def, k, opts, t), own = telling(k.replace(/_/g, " ")).filter((w) => w.length > 3);
+    if (saidOpts.length) { if (!saidOpts.includes(all[k])) add(saidOpts.map((v) => v.replace(/_/g, " ")).join(" / "), k); }
+    else {
+      const words = wordsOf(t), at = own.length ? words.findIndex((w) => own.some((o) => alike(o, w))) : -1;
+      const next = at < 0 ? null : words.slice(at + 1).find((w) => !rx("^(?:{value_link}|{article}|{with_word}|{from_word})$", "iu").test(w));
+      if (next && next.length > 2 && !telling(def.title).some((x) => alike(x, next)) && !Object.keys(P).some((o) => o !== k && isKey(def, o, next))) add(`${k.replace(/_/g, " ")} ${next}`, k);
+    }
+  }
+  // What is calculated per group: "the total of", "the average of".
+  const fns = P.aggregates && main(P.aggregates).items?.properties?.fn?.enum;
+  if (fns) { const f = saidChoices(def, "fn", fns.filter((x) => ["sum", "mean", "median", "min", "max", "std"].includes(x)), t); if (f.length && !f.some((x) => (all.aggregates ?? []).some((a) => a?.fn === x))) add(f.join(" / "), "aggregates"); }
+  // The order: "highest first", "aflopend".
+  const down = edge("pr_down").test(t), deep = JSON.stringify(all);
+  if (down && ("descending" in P ? all.descending !== true : P.by && /"descending"/.test(JSON.stringify(P.by)) && !/"descending":true/.test(deep))) add(edge("pr_down").exec(t)[0], "descending" in P ? "descending" : "by");
+  if ("largest" in P && edge("pr_low_end").test(t) && all.largest !== false) add(edge("pr_low_end").exec(t)[0], "largest");
+  return { missing, unused: [...new Set(unused)] };
+}
+
+// The settings of a new step that go into it: { params, own: [setting] }. A setting that says the same as its default
+// and that nobody asked for is left out, and so is one that nobody asked for and the step can do without. own: what
+// the step cannot do without or what the request may mean in other words, filled in by the language model.
+export function fitted({ q, def, params = {}, columns = null, defs = [def] }) {
+  const text = partFor(q, def, defs), words = wordsIn(text), P = props(def), must = new Set(def?.params?.required ?? []), out = {}, own = [];
+  const cols = columns ?? [], colSaid = (c) => says(text, c) || textSaid(c, text, words) || telling(c).some((x) => words.some((w) => w.length > 3 && alike(x, w)));
+  for (const [k, v] of Object.entries(params ?? {})) {
+    const p = main(P[k]), asDefault = p.default !== undefined && JSON.stringify(p.default) === JSON.stringify(v), named = settingSaid(def, k, text, words) || isKey(def, k, text);
+    if (!P[k] || (empty(v) && !must.has(k)) || (empty(v) && must.has(k))) continue;
+    const keep = () => { out[k] = v; }, mine = () => { out[k] = v; if (!asDefault) own.push(k); }, drop = () => { if (must.has(k)) mine(); };
+    if (typeof v === "boolean") { const order = (k === "descending" && edge("pr_down").test(text)) || (k === "largest" && edge("pr_low_end").test(text)); if (order || (named && !asDefault)) keep(); else drop(); continue; }
+    if (typeof v === "number") { if (numberSaid(v, null, text)) keep(); else drop(); continue; }
+    if (p.enum) { if (choiceSaid(def, k, v, text, words) || saidChoices(def, k, [v], text).length) keep(); else if (asDefault) drop(); else mine(); continue; }
+    if (asDefault) { drop(); continue; }
+    if (typeof v === "string") {
+      const what = holds(def, k);
+      if (textSaid(v, text, words) || (what === "column" && colSaid(v)) || (/^(?:expr|query|code)$/.test(k) && (cols.some((c) => says(v, c) && colSaid(c)) || !cols.length))) keep(); else drop();
+      continue;
+    }
+    if (Array.isArray(v) && v.every((x) => typeof x === "string")) {
+      const yes = v.filter(colSaid);
+      if (yes.length) out[k] = ["column", "columns"].includes(holds(def, k)) ? yes : v; else if (named && !must.has(k)) mine(); else drop();
+      continue;
+    }
+    const inner = values(v), said = inner.n.every((x) => numberSaid(x, null, text)) && (!inner.s.length || inner.s.some((x) => colSaid(x)));
+    if (said) keep(); else if (named) mine(); else drop();
+  }
+  return { params: out, own };
+}
+
+// ------------------------------------------------------------ what the tool loop is told, and how often a kind is asked
+// "Add 2 sample steps": 2; else 1. The same step is not added twice for one request.
+export function howMany(q) {
+  const t = String(q ?? ""), n = numbersIn(t).find((x) => rx("^\\s+(?:[\\p{L}-]+\\s+){0,2}[\\p{L}-]*{step_word}(?![\\p{L}\\p{N}_])", "iu").test(t.slice(x.end)));
+  return Math.max(1, n?.reads[0]?.v ?? 1);
+}
+// { tools, text } for the tool loop. settings: def -> its settings as text; columns: those the new step reads, or null.
+export function newStepHints(asked, { steps, defs, settings, source = null, columns = null }) {
+  const kinds = asked.kinds.slice(0, 2), title = (s) => (stepLabel(s) === s.id ? s.id : `${s.id} (${stepLabel(s)})`);
+  return {
+    tools: ["add_step", ...(asked.parts.length > 1 ? ["set_params", "rename_step"] : [])],
+    text: [
+      "This asks for a new step: call add_step with module, after (the id of the step it reads) and params, which holds every setting the request gives. Leave out what the request does not say; those settings keep their defaults.",
+      kinds.length ? `${kinds.length > 1 ? "Modules that fit" : "Module"}: ${kinds.map((d) => `${d.id} (${d.title}), settings: ${settings(d)}`).join(". ")}.` : `Modules: ${defs.map((d) => d.id).join(", ")}.`,
+      steps.length ? `Steps: ${steps.slice(-12).map(title).join(", ")}.${asked.after ? ` The new step reads ${asked.after.id}: after is ${JSON.stringify(asked.after.id)}.` : " Without after it reads the last step."}` : "",
+      columns?.length ? `Columns of ${source.id}: ${columns.slice(0, 25).join(", ")}.` : "",
+      asked.parts.length > 1 ? "The request asks for more than this step: do the other part too, with its own call." : "",
+    ].filter(Boolean).join("\n"),
+  };
+}

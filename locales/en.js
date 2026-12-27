@@ -135,6 +135,10 @@ export default {
     setting_in: ["of", "in", "for", "from", "at"], no_value: ["no", "none", "without", "off", "zero"], time_length: ["seconds?", "minutes?", "hours?", "days?", "weeks?", "months?", "years?"],
     twice: ["twice", "doubles?"], half_of: ["half", "halve"], by_much: ["more", "less", "higher", "lower", "longer", "shorter", "by", "times", "increase", "decrease", "raise", "reduce"],
     step_word: ["steps?"], step_name: ["name", "title", "label"], step_id: ["id", "identifier"], step_of: ["of", "for"],
+    // A request for a new step (workspace/new-step.js): how it starts, what it calls the step, and which step it reads.
+    add_verb: ["add", "insert", "append", "put in", "include"], new_step: ["(?:a |an )?(?:new|extra|another|additional|separate) (?:[\\p{L}-]+ ){0,2}steps?", "as (?:a|an) (?:[\\p{L}-]+ ){0,2}step"], a_step: ["(?:an?|one|another|1) (?:[\\p{L}\\p{N}-]+ ){0,5}step"],
+    after_word: ["(?:right |directly |just )?(?:after|behind|following|below)"], from_word: ["from", "of", "on", "in", "for", "reads?", "uses?", "using", "takes?", "sorts?", "filters?", "splits?", "to"], add_into: ["to", "into", "in"],
+    with_word: ["with", "and", "using", "at"], value_link: ["of", "is", "at", "to", "=", ":", "as", "equal to"], any_number: ["one", "a", "an"], per_word: ["per", "by", "for each"], set_word: ["set", "make", "give", "call"], small_word_any: ["all", "both", "new", "now", "rest", "result", "data", "source", "table", "page"],
     of_model: ["(?:of|for|in) (?:the|this|my) model", "(?:the|this|my) model(?:'s)?"],
     text_to: ["to", "into", "as", "with", "by"],
     other_part: ["steps?", "charts?", "graphs?", "axis", "axes", "columns?", "tables?", "variables?", "scenarios?", "variants?", "tour", "dashboards?", "reports?", "cells?", "data(?:sets?)?", "sources?", "legends?", "runs?", "loops?"],
@@ -380,6 +384,21 @@ export default {
     "data.top_n": ["top \\d+"],
     "data.join": ["joins?"],
   },
+  // What a person calls a new step of a kind (workspace/new-step.js), next to its title, its aliases and step_words.
+  add_words: {
+    "data.head": ["first (?:\\S+ )?(?:rows?|records?|lines?)", "top rows"], "data.sample": ["sampl(?:e|es|ing)", "(?:random|arbitrary) (?:rows|records|selection|\\d+)", "\\d+ random (?:rows|records)"],
+    "data.top_n": ["(?:top|best|largest|highest|biggest|smallest|lowest) \\d+", "\\d+ (?:\\S+ )?(?:with the )?(?:best|largest|highest|biggest|smallest|lowest)"],
+    "data.window": ["(?:moving|rolling|running) (?:averages?|means?|totals?|sums?)", "cumulative (?:total|sum)", "previous (?:row|value|year|month)", "year.on.year"],
+    "data.bin": ["bin(?:s|ned|ning)", "(?:into|in) (?:\\S+ )?(?:classes|bins|intervals)"], "data.rank": ["rank(?:s|ed|ing)?"], "data.missing": ["fill(?:s|ed)? (?:in )?(?:the )?(?:empty|missing|blank)", "(?:empty|missing|blank) (?:cells|values|rows)"],
+    "data.select": ["renames? (?:the )?columns?", "(?:select|choose)s? (?:the )?columns?"], "data.compute": ["(?:new|extra) column"], "data.cast": ["(?:to|into) (?:numbers|text|dates)", "types? of (?:the )?columns?"], "data.recode": ["recod(?:e|es|ing)"],
+    "data.split": ["splits?", "train(?:ing)? and (?:a )?test"], "data.pivot": ["pivot(?:s|ed)?", "pivot table", "cross table"], "data.unpivot": ["unpivot(?:s|ed)?", "to long format"], "data.stack": ["stack(?:s|ed)?", "one under the other"], "data.distinct": ["(?:removes?|without|drops?|deletes?) (?:the )?(?:duplicates?|double)", "(?:unique|distinct) rows", "duplicate rows"],
+    "stats.describe": ["describ(?:e|es|ing)", "descriptives?(?: statistics)?", "summary (?:statistics|table)", "summari[sz]es?"], "stats.frequencies": ["frequenc(?:y|ies)(?: table)?", "counts? how often"], "stats.outliers": ["outliers?"], "stats.correlation": ["correlat(?:e|es|ion|ions)"],
+    "stats.normality": ["normality(?: test)?", "tests? (?:for )?normality", "normally distributed"], "stats.aggregate": ["(?:totals?|sums?|averages?|means?|counts?|medians?) (?:\\S+ ){0,4}(?:per|by|for each)"], "stats.crosstab": ["cross.?tab(?:s|ulation)?"], "stats.linear_regression": ["(?:linear )?regressions?"],
+    "ts.forecast": ["forecast(?:s|ing)?"], "ts.decompose": ["decompos(?:e|es|ition)"], "ts.resample": ["(?:to|per) (?:year|quarter|month|week)s?"], "ml.cluster": ["cluster(?:s|ing)?", "k.?means"], "ml.train": ["trains? (?:a )?(?:model|classifier)"],
+    "viz.table": ["tables?"], "viz.chart": ["(?:(?:line|bar|column|area|pie|scatter|radar|bubble|stacked)s? )?(?:charts?|graphs?|plots?)"], "viz.distribution": ["histograms?", "box ?plots?", "density plots?", "distributions?"], "viz.map": ["maps?"], "out.export": ["exports?", "(?:csv|excel|xlsx) file"], "out.report": ["reports?"],
+  },
+  // The settings of a new step in other words than their name; only for new steps, next to setting_words.
+  add_setting_words: { size: ["window", "rows", "periods?", "length", "wide"], k: ["groups?", "clusters?"], bins: ["classes", "groups?", "intervals?"], components: ["dimensions?", "factors?"], threshold: ["limit", "cut.?off"], horizon: ["ahead", "periods?", "steps", "years?", "months?"], test_share: ["test"], folds: ["folds?"], max_rows: ["rows"], n: ["random", "records", "lines", "groups?", "best", "highest", "largest", "lowest", "smallest"], filename: ["called", "named"] },
   // Words that point to a tool of the assistant's tool loop (owner, 2026-12-20):
   // concept -> words; the loop ranks its tools with them (workspace/agent.js).
   tool_words: {
@@ -468,6 +487,16 @@ export default {
     which_setting: "Nothing was changed yet. Which setting of the step “{step}” do you want to change, and what must it become? You can choose from: {settings}.",
     only_answers: "Nothing was changed: the assistant in size {size} answers questions and searches the internet, but does not change your model. Choose S or M in the size menu next to the command bar and ask again, or change it yourself on the page where it stands.",
     not_changed: "Nothing was changed: the language model did not carry out this request. Say exactly what to change and what it must become, or change it yourself on the page where it stands.",
+    step_added: "Added to the pipeline: the step “{step}” ({id}), which reads {source}.",
+    step_added_alone: "Added to the pipeline: the step “{step}” ({id}).",
+    add_settings: "Settings from your request: {settings}.",
+    add_own: "Not in your request, filled in by the assistant: {settings}.",
+    add_defaults: "All its settings are at their defaults.",
+    add_unused: "Not used, because this step has no setting for it: {words}.",
+    add_not_set: "Not set, although your request says it: {words}. Set it on the Model page.",
+    add_not_ready: "This step is not ready yet: {problems}",
+    add_part_left: "The rest of your request was not carried out. Ask it once more, on its own.",
+    add_which: "The step “{step}” was not added yet. I could not place this part of your request: {words}. The settings of this step are: {settings}. Say which one you mean, or ask it without that part.",
     steps_deleted: "Deleted from the pipeline: {steps}. Nothing else was deleted. Undo above the pipeline on the Model page puts it back.",
     steps_left: "Still in the pipeline: {steps}.",
     no_steps_left: "The pipeline has no steps left.",
