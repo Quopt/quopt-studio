@@ -142,6 +142,9 @@ export default {
     // Where the name of a kind of step ends: "a Poisson regression | that explains …"; and words in such a name that say nothing of the kind.
     kind_end: ["of", "for", "on", "onto", "to", "from", "after", "behind", "with", "without", "that", "which", "who", "using", "by", "per", "in", "into", "at", "between", "over", "against", "as", "and", "or", "right", "next", "so", "where", "showing", "called", "named", "based", "is", "are", "please", "there", "then", "when", "about", "before", "through", "via", "here", "it", "along", "under", "out", "above", "below"],
     as_word: ["as", "for"],
+    soft_word: ["please", "kindly", "just", "maybe", "perhaps", "possibly", "would", "could", "like"],
+    rename_to: ["to", "into", "as"],
+    set_at: ["with", "set", "its"],
     small_end: ["let"],
     choice_by: ["with", "using", "by", "via", "through", "following", "according to", "based on"],
     any_kind: ["simple", "nice", "small", "quick", "short", "basic", "plain", "little", "big", "clear", "good", "proper", "single", "separate", "additional", "second", "other", "further", "more", "analy[sz]\\w*", "calculation", "check", "overview", "picture", "summary", "view", "visual", "statistic(?:s|al)?", "data", "rows?", "values?", "columns?", "numbers?", "results?", "output", "model", "chart", "graph", "plot", "diagram", "figure", "table", "test", "report", "list", "line", "look", "way", "thing", "kind", "sort", "type", "version", "copy", "piece", "block", "set", "part", "bit", "little"], just_these: ["only", "just", "nothing but"], one_of: ["an?", "one", "as"], new_adj: ["new", "extra", "another", "additional", "separate"], add_there: ["next to it"],

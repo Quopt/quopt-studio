@@ -185,9 +185,12 @@ const choiceStems = (d) => Object.values(props(d)).flatMap((p) => main(p).enum ?
 const kindRe = (d, defs) => kinds(defs).find((x) => x.d === d)?.re;
 export function phrasesOf(text, defs) {
   const out = [], word = "[\\p{L}\\p{N}][\\p{L}\\p{N}'’-]*", re = rx(`(?<![\\p{L}\\p{N}_])(?:(?:{one_of}|{new_adj})\\s+|(?:{add_verb}|{add_any}|{make_new})\\s+(?!{article}\\s|{from_word}\\s|{after_word}\\s|{kind_end}\\s))((?:(?!{kind_end}(?![\\p{L}\\p{N}_]))${word})(?:\\s+(?!{kind_end}(?![\\p{L}\\p{N}_]))${word}){0,4})`, "giu");
+  const names = (x) => rx("(?:{step_word}|{kind_tail})$", "iu").test(x) || kinds(defs).some(({ re: k }) => x.search(k) >= 0);
   const later = []; // "with a window of 10" is a setting; "extend src with a regression" names the kind
-  for (const m of text.matchAll(re)) { const before = text.slice(0, m.index); if (/,{2}\s*$/.test(before)) continue; (rx("(?:{with_word}|{value_link}|{column_word})\\s+$", "iu").test(before) ? later : out).push(m[1]); }
-  return [...out, ...later.filter((x) => rx("(?:{step_word}|{kind_tail})$", "iu").test(x) || kinds(defs).some(({ re: k }) => x.search(k) >= 0))];
+  for (const m of text.matchAll(re)) { const before = text.slice(0, m.index); if (/,{2}\s*$/.test(before)) continue;
+    const given = rx("(?:{one_of}|{new_adj})\\s+$", "iu").test(m[0].slice(0, m[0].length - m[1].length)); // without "a" before it only when it is a kind of step
+    if (given || names(m[1])) (rx("(?:{with_word}|{value_link}|{column_word})\\s+$", "iu").test(before) ? later : out).push(m[1]); }
+  return [...out, ...later.filter(names)];
 }
 export function strangeKind({ q, def, params = {}, columns = [], steps = [], defs }) {
   let t = fold(partFor(q, def, defs)).replace(quoted, (m) => " ".repeat(m.length));
@@ -201,9 +204,9 @@ export function strangeKind({ q, def, params = {}, columns = [], steps = [], def
   for (const phrase of phrasesOf(t, defs)) {
     // "Knikkerdiagram": any word that ends in chart, but no chart that is known.
     const odd = phrase.split(/\s+/).filter((w) => { const m = rx("^(\\p{L}{4,}?)(?:s|en)?(?:{kind_tail})$", "iu").exec(w); return m && re && w.search(re) === 0 && !kindWords(def).test(w) && !isChart(w) && !own.some((x) => alike(x, m[1]) || x === w) && !stems.some((x) => m[1].startsWith(x)) && !step.test(m[1]); });
-    const rest = re ? phrase.replace(re, (m) => (odd.includes(m) ? m : " ".repeat(m.length))) : phrase, words = rest.split(/[\s-]+/).filter((w) => /^\p{L}{4,}$/u.test(w) && !step.test(w) && !rx("^(?:{small_word_any}|{calc_small}|{new_adj}|{article}|{any_number})$", "iu").test(w));
+    const rest = re ? phrase.replace(re, (m) => (odd.includes(m) ? m : " ".repeat(m.length))) : phrase, words = rest.split(/[\s-]+/).filter((w) => /^\p{L}{4,}$/u.test(w) && !step.test(w) && !rx("^(?:{small_word_any}|{calc_small}|{new_adj}|{article}|{any_number}|{soft_word}|{make_new}|{add_verb}|{add_any})$", "iu").test(w));
     if (!words.length && rest === phrase) continue; // "a step", "a chart": look further
-    const strange = words.filter((w) => odd.includes(w) || !isChart(w) && !stems.some((x) => w.startsWith(x)) && !bits(w).some((b) => step.test(b) || (re && b.search(re) === 0) || own.some((x) => alike(x, b) || (b.length > 4 && (x.includes(b) || (x.length > 3 && b.startsWith(x)) || (x.length > 4 && b.includes(x) && !step.test(x)))))) && !given.some((v) => v.includes(w)) && !Object.keys(props(def)).some((k) => isKey(def, k, w) || (main(props(def)[k]).enum ?? []).some((v) => saidChoices(def, k, [v], w).length)));
+    const strange = words.filter((w) => odd.includes(w) || !isChart(w) && !stems.some((x) => w.startsWith(x)) && !bits(w).some((b) => step.test(b) || (re && b.search(re) === 0) || own.some((x) => alike(x, b) || kin(x, b) || (b.length > 4 && (x.includes(b) || (x.length > 3 && b.startsWith(x)) || (x.length > 4 && b.includes(x) && !step.test(x)))))) && !given.some((v) => v.includes(w)) && !Object.keys(props(def)).some((k) => isKey(def, k, w) || (main(props(def)[k]).enum ?? []).some((v) => saidChoices(def, k, [v], w).length)));
     if (!strange.length) return { words: [], of: [] };
     if (re && t.replace(phrase, (m) => " ".repeat(m.length)).search(re) >= 0) continue; // "a count per island, as a frequency table"
     const named = defs.filter((d) => d !== def && phrase.search(kindRe(d, defs)) >= 0), knowing = defs.filter((d) => d !== def && strange.some((w) => knows(d, w) || (kindRe(d, defs) && w.search(kindRe(d, defs)) === 0))), of = [...new Set([...knowing.filter((d) => named.includes(d)), ...knowing, ...named])];
@@ -213,11 +216,13 @@ export function strangeKind({ q, def, params = {}, columns = [], steps = [], def
   return { words: [], of: [] };
 }
 
+// The same word in two languages: "netwerk" and "network" (at most three in ten letters differ).
+const kin = (a, b) => { if (Math.min(a.length, b.length) < 5 || a[0] !== b[0]) return false; let row = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; } return row[b.length] / Math.max(a.length, b.length) <= 0.3; };
 const small = (w) => { const m = rx("^(\\p{L}{3,}?)(?:{small_end})$", "iu").exec(w); return m ? [w, m[1]] : [w]; }; // "tabelletje": a small "tabel"
 // Is a word one that this step, its settings, the columns or the packs explain?
 function knownWord({ def, params = {}, columns = [], defs = [def] }) {
   const given = values(params).s.map(fold), kind = kindRe(def, defs);
-  const plain = rx("^(?:{value_link}|{article}|{with_word}|{from_word}|{and_also}|{small_word_any}|{calc_small}|{after_word}|{step_word}|{column_word}|{row_word}|{kind_tail}|{any_kind}|{kind_end}|{new_adj}|{choice_lead}|{choice_by}|{any_number}|{per_word}|{pr_down}|{label_word}|{add_verb}|{add_any}|{make_new}|{change_verb}|{change_lead}|{asks_you}|{set_word}|{also_word}|{then_word})$", "iu");
+  const plain = rx("^(?:{value_link}|{article}|{with_word}|{from_word}|{and_also}|{small_word_any}|{calc_small}|{after_word}|{step_word}|{column_word}|{row_word}|{kind_tail}|{any_kind}|{kind_end}|{new_adj}|{choice_lead}|{choice_by}|{any_number}|{per_word}|{pr_down}|{label_word}|{add_verb}|{add_any}|{make_new}|{change_verb}|{change_lead}|{asks_you}|{set_word}|{also_word}|{then_word}|{soft_word})$", "iu");
   const options = Object.entries(props(def)).map(([k, p]) => { const o = main(p).enum ?? main(main(p).items).enum ?? main(main(p).items).properties?.fn?.enum ?? []; return [k, o]; }), stems = choiceStems(def);
   const one = (w) => plain.test(w) || numbersIn(w).length > 0 || (kind && w.search(kind) === 0) || PACKS.some((p) => Object.values(p.choice_words ?? {}).flat().some((x) => new RegExp(`^(?:${x})$`, "iu").test(w))) || given.some((v) => v.includes(w)) || stems.some((x) => w.startsWith(x)) || inside(def, w) || kindsNamed(w, defs).length > 0 || options.some(([k, o]) => isKey(def, k, w) || saidChoices(def, k, o, w).length) || (columns ?? []).some((c) => telling(c.replace(/_/g, " ")).some((x) => alike(x, w)));
   return (w) => small(w).some(one) || (w.includes("-") && w.split("-").filter((x) => x.length > 1).some((x) => given.some((v) => v === x))) || (w.includes("-") && w.split("-").filter((x) => x.length > 3).every((x) => small(x).some(one)));
@@ -247,7 +252,7 @@ export function strangeChoices({ q, def, params = {}, columns = [], steps = [], 
 // earlier call that are not there: when the request says them, another column may not take their place.
 export function lost({ q, def, params = {}, columns = null, steps = [], defs = [def], tried = [] }) {
   const missing = [], unused = [], P = props(def), all = withDefaults(def, params), has = values(all), given = values(params ?? {});
-  const add = (word, key) => { if (!missing.some((m) => m.word === word)) missing.push({ word, ...(key ? { key } : {}) }); };
+  const add = (word, key, loose) => { if (!missing.some((m) => m.word === word)) missing.push({ word, ...(key ? { key } : {}), ...(loose ? { loose } : {}) }); }; // loose: asked for once more, and then only said
   const numeric = Object.keys(P).filter((k) => isNumber(P[k])), nested = JSON.stringify(P).match(/"type":\s*(?:"(?:number|integer)"|\[[^\]]*"(?:number|integer)")/g)?.length > numeric.length;
   const texts = Object.keys(P).filter((k) => typesOf(P[k]).includes("string") && !main(P[k]).enum && !holds(def, k)), takesText = texts.length > 0 || "where" in P;
   const takesColumn = Object.keys(P).some((k) => ["column", "columns"].includes(holds(def, k)) || /"column"/.test(JSON.stringify(P[k]))) || ["expr", "query", "code", "x"].some((k) => k in P);
@@ -322,7 +327,20 @@ export function lost({ q, def, params = {}, columns = null, steps = [], defs = [
     const w = fold(m[1]), known = has.s.some((v) => alike(fold(v), w) || fold(v).includes(w)) || Object.entries(P).some(([k, p]) => (main(p).enum ?? []).includes(all[k]) && saidChoices(def, k, [all[k]], w).length) || kindsNamed(w, defs).length || rx("^(?:{value_link}|{article}|{with_word}|{from_word}|{and_also}|{small_word_any}|{after_word}|{step_word}|{column_word}|{kind_tail})$", "iu").test(w) || telling(def.title).some((x) => alike(x, w));
     if (!known && !missing.some((x) => fold(x.word).includes(w))) add(m[1]);
   }
-  for (const w of strangeChoices({ q, def, params: all, columns: columns ?? [], steps, defs })) if (!missing.some((x) => fold(x.word).includes(w))) add(w);
+  for (const w of strangeChoices({ q, def, params: all, columns: columns ?? [], steps, defs })) if (!missing.some((x) => fold(x.word).includes(fold(w)))) add(w, null, w !== fold(w));
+  // Another calculation than the one that was asked: "the moving median" and a moving average.
+  const calcs = Object.entries(PACKS.reduce((o, p) => { for (const [k, v] of Object.entries(p.choice_words ?? {})) if (["mean", "sum", "median", "min", "max"].includes(k)) (o[k] ??= []).push(...v); return o; }, {})), calcIn = (x) => calcs.filter(([k, v]) => wordsOf(x).some((w) => w === k || v.some((r) => new RegExp(`^(?:${r})$`, "iu").test(w)))).map(([k]) => k);
+  for (const [k, p] of Object.entries(P)) if (main(p).enum && typeof all[k] === "string" && all[k].includes("_")) {
+    const does = calcIn(all[k].replace(/_/g, " ")), want = calcIn(t);
+    if (does.length && want.length && !does.some((x) => want.includes(x))) add(wordsOf(t).find((w) => calcIn(w).length) ?? want[0], k, true);
+  }
+  // "Per school type" while the step groups by a column that the request does not say.
+  if (columns?.length && (params?.group_by?.length || params?.by?.length)) for (const m of t.matchAll(rx("(?<![\\p{L}\\p{N}_]){per_word}\\s+(?:{article}\\s+)?(\\p{L}{4,})", "giu"))) if (!has.s.some((v) => alike(fold(v), m[1]) || kin(fold(v), m[1])) && !columns.some((c) => alike(fold(c), m[1])) && !rx("^(?:{time_col}|{date_col}|{step_word}|{row_word}|{column_word}|{any_kind}|{small_word_any})$", "iu").test(m[1]) && !said.some((c) => [params.group_by, params.by].flat().some((g) => (g?.column ?? g) === c))) add(m[1], "group_by" in P ? "group_by" : "by", true);
+  // "Renames it to households".
+  const renamed = rx("(?<![\\p{L}\\p{N}_])(?:{rename_verb})\\p{L}*\\s+(?:\\S+\\s+){0,4}?(?:{rename_to})\\s+([\\p{L}\\p{N}_]{3,})", "iu").exec(t);
+  if (renamed && (takesText || JSON.stringify(P).includes("\"rename\"")) && !inText(renamed[1])) add(renamed[1]);
+  // "Set its patience to 9": a setting with a value that this step does not have.
+  for (const m of t.matchAll(rx("(?<![\\p{L}\\p{N}_])(?:{set_at})\\s+(\\p{L}{4,})\\s+(?:{value_link})\\s+(?=\\d)", "giu"))) if (!inside(def, m[1]) && !numeric.some((k) => isKey(def, k, m[1])) && !rx("^(?:{column_word}|{row_word}|{any_kind}|{label_word}|{time_col}|{date_col})$", "iu").test(m[1]) && !missing.some((x) => fold(x.word).includes(m[1]))) add(`${m[1]} ${/^[\d.,]+/.exec(t.slice(m.index + m[0].length))?.[0].replace(/[.,]$/, "") ?? ""}`.trim(), null, true);
   // What is calculated per group: "the total of", "the average of".
   const fns = P.aggregates && main(P.aggregates).items?.properties?.fn?.enum;
   if (fns) { const f = saidChoices(def, "fn", fns.filter((x) => ["sum", "mean", "median", "min", "max", "std"].includes(x)), t); if (f.length && !f.some((x) => (all.aggregates ?? []).some((a) => a?.fn === x))) add(f.join(" / "), "aggregates"); }
@@ -363,6 +381,8 @@ export function fitted({ q, def, params = {}, columns = null, defs = [def] }) {
     const inner = values(v), said = inner.n.every((x) => numberSaid(x, null, text)) && (!inner.s.length || inner.s.some((x) => colSaid(x)));
     if (said) keep(); else if (named || k === "aggregates") mine(); else drop(); // what is calculated never goes in silence
   }
+  // A setting that only works with a choice of the same name: "a share of 0.1" also sets the method to share.
+  for (const k of Object.keys(out)) if (!own.includes(k)) for (const [o, p] of Object.entries(P)) if (o !== k && main(p).enum?.includes(k) && (out[o] === undefined || own.includes(o))) { out[o] = k; const at = own.indexOf(o); if (at >= 0) own.splice(at, 1); }
   if (def.id === "data.select" && out.columns && edge("just_these").test(text)) out.others = "drop"; // "only time and stock"
   if (def.id === "viz.chart" && out.y2 && empty(out.primary)) { out.primary = out.y2; delete out.y2; } // the second axis without a first one
   // "Bars of income per region": region goes along the axis, not among the bars.

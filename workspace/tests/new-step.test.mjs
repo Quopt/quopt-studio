@@ -124,4 +124,15 @@ assert.ok(odd("Zet na src een knikkerdiagram van year", "viz.chart").words.lengt
 for (const w of ["staafdiagram", "bellendiagram", "tabelletje"]) assert.deepEqual(odd(`Zet na src een ${w} van year`, w === "tabelletje" ? "viz.table" : "viz.chart").words, [], w);
 assert.deepEqual(odd("Attach a stepped line chart of year to src", "viz.chart").words, []);
 assert.equal(lost({ q: "Add a panel regression with random effects of year on sex", def: def("stats.panel_regression"), columns, defs, params: { dependent: "year", predictors: ["sex"] } }).missing[0]?.key, "effects");
+// Ordinary words around a request are no kind of step; Dutch names of steps are known, and so is the same word in two languages.
+for (const [q, id] of [["Voeg aan src alsjeblieft een bellendiagram toe van year", "viz.chart"], ["Zou je achter src een stap willen zetten die per sex het maximum van year geeft?", "stats.aggregate"], ["Voeg aan src een netwerkanalyse toe", "net.analyse"]]) assert.deepEqual(odd(q, id).words, [], q);
+// What the step does otherwise than asked is said: asked for once more, and never a reason to refuse.
+const miss = (q, id, params) => lost({ q, def: def(id), columns, defs, params }).missing;
+assert.deepEqual(miss("Voeg na src een stap toe die de voortschrijdende mediaan van body_mass_g neemt, op volgorde van year", "data.window", { column: "body_mass_g", order_by: "year", function: "moving_average" }), [{ word: "mediaan", key: "function", loose: true }]);
+assert.deepEqual(miss("Voeg na src een stap toe die de voortschrijdende gemiddelden van body_mass_g neemt, op volgorde van year", "data.window", { column: "body_mass_g", order_by: "year", function: "moving_average" }), []);
+assert.deepEqual(miss("Voeg na src een stap toe die het gemiddelde van year per schooltype berekent", "stats.aggregate", { group_by: ["sex"], aggregates: [{ fn: "mean", column: "year" }] }).map((m) => [m.word, m.loose]), [["schooltype", true]]);
+assert.ok(miss("Please put a table after src, and set its patience to 9 while you are at it", "viz.table", { max_rows: 9 }).some((m) => m.word === "patience 9" && m.loose));
+assert.ok(miss("Add a step after src that renames it to households", "data.select", {}).some((m) => m.word === "households"));
+// A share asks for the method that uses it.
+assert.equal(fitted({ q: "Voeg na src een steekproef toe met een aandeel van 0,1", def: def("data.sample"), columns, defs, params: { share: 0.1 } }).params.method, "share");
 console.log("new-step: ok");

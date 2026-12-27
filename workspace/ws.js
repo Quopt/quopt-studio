@@ -2196,7 +2196,7 @@ async function askOrder(c, q) {
 async function askAgent(c, q, web = null) {
   cellStatus(c, "The language model is choosing tools…");
   S.webUsed = false; S.webSources = [];
-  S.agentSteps = new Set(["model", "analysis"].flatMap((k) => wfOf(k)?.steps ?? []).map((s) => s.id)); S.agentDid = false; S.agentNew = agentOn() ? newAsked(q) : null; S.agentTries = 0; S.agentOwn = {}; S.agentStrange = []; S.agentBare = S.agentOdd = false; // what was there before the assistant did anything
+  S.agentSteps = new Set(["model", "analysis"].flatMap((k) => wfOf(k)?.steps ?? []).map((s) => s.id)); S.agentDid = false; S.agentNew = agentOn() ? newAsked(q) : null; S.agentTries = 0; S.agentOwn = {}; S.agentDoubt = {}; S.agentStrange = []; S.agentBare = S.agentOdd = false; // what was there before the assistant did anything
   S.agentQuestion = q; // a tool finds the row the question names when the call leaves it out
   const size = S.size, only = lookupOnly(size), prefer = web && !web.known ? web.tools : null, change = asksChange(q), before = change ? modelSnap() : ""; // S.size changes when the GPU stops
   const hasChanged = () => change && modelSnap() !== before;
@@ -4681,6 +4681,7 @@ async function fitAdd(params) {
   const { missing, unused } = lost({ q, def, params: set, columns, steps: wf.steps, defs: S.latest, tried: S.agentStrange }), better = asked.kinds.filter((d) => d.id !== def.id).slice(0, 2);
   if (unused.length && better.length && asked.kinds[0].id !== def.id && S.agentTries < 1) throw back(`module ${def.id} has no setting for ${unused.map((w) => `“${w.replace(/[“”]/g, "")}”`).join(", ")}. ${better.map((d) => `Module ${d.id} (${d.title}) may fit better, settings: ${settingsText(d)}`).join(". ")}. When ${def.id} is right, call add_step again as it was.`, unused);
   // A number that no setting is named for, and that the language model finds no place for when asked again: the app says that it was not used.
+  const doubt = missing.filter((m) => m.loose).map((m) => m.word);
   if (missing.length && S.agentTries > 0 && missing.every((m) => m.loose)) missing.length = 0;
   // "The median per island" cannot go into a step without groups: name those that calculate per group.
   const groups = "group_by" in props ? [] : S.latest.filter((d) => "group_by" in (d.params?.properties ?? {}) && "aggregates" in d.params.properties).slice(0, 1), perGroup = groups.length > 0 && missing.some((m) => rx(`(?<![\\p{L}\\p{N}_]){per_word}\\s+(?:{article}\\s+)?${m.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "iu").test(q));
@@ -4688,7 +4689,7 @@ async function fitAdd(params) {
   // A setting the step cannot do without is empty: once more, perhaps as another kind of step. After that it is added and the app says that it is not ready.
   const bare = (def.params?.required ?? []).filter((k) => isEmpty(set[k]) && isEmpty(props[k]?.default)), other = asked.kinds.find((d) => d.id !== def.id);
   if (bare.length && !S.agentBare && (S.agentBare = true) && S.agentTries < ADD_TRIES) throw back(`module ${def.id} needs ${bare.join(", ")}, and params does not hold it.${other ? ` Module ${other.id} (${other.title}) may fit better, settings: ${settingsText(other)}.` : ""} Settings of ${def.id}: ${settingsText(def)}. When the request does not say it, call add_step again as it was.`, bare);
-  S.agentOwn[def.id] = fit.own;
+  S.agentOwn[def.id] = fit.own; S.agentDoubt[def.id] = doubt;
   return { ...params, module: def.id, ...(after ? { after } : {}), params: set };
 }
 // What was added, told by the app from the step itself, in place of what the language model says of it.
@@ -4702,10 +4703,10 @@ function addedReport(c, q, a) {
     const named = (keys) => keys.map((k) => `${nameOf(def, k)}: ${show(s.params[k])}`).join("; "), fit = fitted({ q, def, params: s.params ?? {}, columns, defs: S.latest });
     const said = Object.keys(fit.params).filter((k) => !fit.own.includes(k));
     const mine = Object.keys(s.params ?? {}).filter((k) => !said.includes(k) && !isEmpty(s.params[k]) && !sameSetting(s.params[k], props[k]?.default, props[k]));
-    const { missing, unused } = lost({ q, def, params: s.params, columns, steps: wf.steps.filter((x) => x.id !== s.id), defs: S.latest }), quote = (l) => l.map((w) => `“${w.replace(/[“”]/g, "")}”`).join(", ");
+    const { missing, unused } = lost({ q, def, params: s.params, columns, steps: wf.steps.filter((x) => x.id !== s.id), defs: S.latest }), rest = missing.filter((m) => m.loose && !m.key), quote = (l) => l.map((w) => `“${w.replace(/[“”]/g, "")}”`).join(", ");
     return [[src ? say("step_added", { step: stepLabel(s), id: s.id, source: `“${stepLabel(src)}”` }) : say("step_added_alone", { step: stepLabel(s), id: s.id }),
       said.length ? say("add_settings", { settings: named(said) }) : "", mine.length ? say("add_own", { settings: named(mine) }) : "", !said.length && !mine.length ? say("add_defaults") : "",
-      missing.length ? say("add_not_set", { words: quote(missing.map((m) => m.word)) }) : "", unused.length ? say("add_unused", { words: quote(unused) }) : "", problems.length ? say("add_not_ready", { problems: problems.join(" ") }) : ""].filter(Boolean).join(" ")];
+      missing.length > rest.length ? say("add_not_set", { words: quote(missing.filter((m) => !rest.includes(m)).map((m) => m.word)) }) : "", unused.length || rest.length ? say("add_unused", { words: quote([...unused, ...rest.map((m) => m.word)]) }) : "", problems.length ? say("add_not_ready", { problems: problems.join(" ") }) : ""].filter(Boolean).join(" ")];
   });
   const did = (a?.steps ?? []).filter((x) => !x.error && META[x.tool]?.kind === "W"), parts = S.agentNew.parts;
   if (did.length < parts.length && !did.some((x) => x.tool === "build_pipeline") && !a?.asked) lines.push(say("add_part_left"));
@@ -4756,7 +4757,7 @@ function askPermission(id, params, cell) {
   if (S.autoAllow) return Promise.resolve(true);
   return new Promise((resolve) => {
     const t = $("toast");
-    const f = permissionFacts(id, params, { model: S.model, defs: S.latest, own: id === "add_step" && S.agentNew ? S.agentOwn[params.module] ?? [] : [] });
+    const f = permissionFacts(id, params, { model: S.model, defs: S.latest, own: id === "add_step" && S.agentNew ? S.agentOwn[params.module] ?? [] : [], doubt: id === "add_step" && S.agentNew ? S.agentDoubt[params.module] ?? [] : [] });
     const value = (v) => (v === null ? "<i>empty</i>" : v.length > FOLD ? `<details><summary>${esc(v.slice(0, FOLD))}…</summary>${esc(v)}</details>` : esc(v));
     t.innerHTML = `<div class="permit"><span>The assistant wants to ${esc(f.what)}.</span>${f.rows.length ? `<dl>${f.rows.map((r) => `<dt>${esc(r.name)}</dt><dd>${r.has ? `<span class="was">${value(r.was)}</span> <span aria-hidden="true">→</span><span class="sr-only"> becomes </span> ` : ""}<b>${value(r.now)}</b></dd>`).join("")}</dl>` : ""}</div><button data-y>Allow</button><button data-n>Don't allow</button>`;
     t.hidden = false;
