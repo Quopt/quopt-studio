@@ -44,6 +44,8 @@ A screen is about a thousand pixels wide, so a line with a million points draws 
 
 A column with dates (2025-01-31, or 20250131) can go straight on the x axis: the rows are put in time order and the axis shows months or years. *One point per* gives one point per day, week, month, quarter or year, and *calculate* says how the values in it become one: the mean, the sum, the lowest, the highest, the middle one or how many there are. The mean suits a temperature, the sum suits rain or sales.
 
+A table of a statistics office often has the year and the quarters as rows beside the months. A chart shows one kind of period, because the longer ones are totals of the same figures: the kind you choose at *One point per*, else the shortest.
+
 ### Your own names, colours and axis
 
 *Own names* gives a column a readable title. *Own colours* gives a series or a category a colour from a fixed set that is readable in light and dark. The *legend* can be hidden, and the y axis can start at zero or at the data. All of these change only how the chart looks, so no new run is needed.

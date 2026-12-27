@@ -174,7 +174,8 @@ export class DataCache {
       }
       await w.close();
       w = null;
-      if (need && done !== need) throw new Error(`got ${done} bytes, expected ${need}`);
+      // More bytes than stated is no fault: a host that compresses states the compressed size (raw.githubusercontent.com).
+      if (need && done < need) throw new Error(`got ${done} bytes, expected ${need}`);
       const got = stated ? "" : versionOf(r.headers); // the source stated its version elsewhere (source-version.js)
       await this.#removeFile(old);
       this.index[url] = { ...(old?.titles ? { titles: old.titles } : {}), key: url, file, bytes: done, fingerprint: got || fingerprint, stored: true, evicted: false,
