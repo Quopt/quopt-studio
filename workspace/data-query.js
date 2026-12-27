@@ -280,6 +280,7 @@ export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation 
   }
   if (simulation && !names.length) return null;
   if (!names.length && rx("{outliers}").test(q)) return { tools: ["compare_row", "query_data", "find_data"], text: "The question is about the rows that deviate: call compare_row without row for those." };
+  if (rx("{from_where}").test(q) && app.some((t) => t.id === "data_sources")) return { tools: ["query_data", "find_data"], text: 'Where the data comes from stands in the table data_sources: call query_data with {"table":"data_sources","columns":["title","source","licence"]}.' };
   if (rx("{about_pipeline}").test(q) && app.length) return { tools: ["query_data", "find_data"], text: `The question may be about the pipeline itself: these are tables for query_data too: ${app.map((t) => `${t.id} (${t.columns.join(", ")})`).join("; ")}.` };
   if (rx("{is_missing}").test(q)) return { tools: ["query_data", "find_data"], text: 'The question is about values that are not there: query_data with the filter "<column> is empty" gives those rows, with calculate count their number.' };
   const top = scoredTables(tables, q, about, labels)[0];
