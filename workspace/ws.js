@@ -32,7 +32,7 @@ import { stepHints, textHints, nameHints, settingsText, settingsNow, settingsSch
 import { removal, wrongDeletion } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint, fittingTables, tableNamed, namedRows, rowsNamed, bareWords } from "./result-lookup.js";
-import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn } from "./data-query.js";
+import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, namedFigures } from "./data-query.js";
 import { compareRows, compareText, mostUnlike, unlikeText, measures, onePeriod } from "./compare-row.js";
 import { questionKind } from "./question-kind.js";
 import { twoQuestions } from "./one-question.js";
@@ -3012,7 +3012,7 @@ async function ask(q, obj = null) {
     if (!sparked && !choices && !WHY_RE.test(q) && await askCalculation(c, q)) return;
     if (answersOnly) { c.text = fixedAnswer("only_answers", q).replace("{size}", S.size); return; }
     // In free words ("what do these cars cost?"): the language model says what to calculate, the app does it (calc-order.js).
-    if (!sparked && !choices && !change && !termsQ && !term && !helpT && !WHY_RE.test(q) && !asksMainResult(q) && await askOrder(c, q)) return;
+    if (!sparked && !choices && !change && !termsQ && !term && !helpT && !WHY_RE.test(q) && !asksMainResult(q) && !(!obj && readsRather(q)) && await askOrder(c, q)) return;
     if (choices) {
       const facts = await choicesFacts(choices);
       if (!assistant.modelId) { Object.assign(c, facts); return; }
@@ -3142,6 +3142,8 @@ async function ask(q, obj = null) {
     else if (!obj && agentOn() && await askAgent(c, q, webOn() ? web : null)) return;
     // The data tools are there for every size: a size without the other tools gets those alone.
     else if (!obj && !agentOn() && canLookUp()) { const about = hintsForData(q); if (about && await askAgent(c, q, null, about)) return; }
+    // No usable answer about a row that the question names: the app reads what was asked of it.
+    if (!obj && readNamed(c, q)) return;
     // A chart of a model without a why-analysis (a discrete event model, say):
     // answer from the run, the scenarios and the step results, not from a data source.
     if (obj?.type === "chart") {
@@ -3882,12 +3884,29 @@ const shownNumber = (x) => (typeof x === "number" ? String(Number.isInteger(x) ?
 const readable = (rows) => rows.map((r) => r.map((v) => (typeof v === "number" ? Number(shownNumber(v)) : v)));
 // The best tables for a question first; those that hold a row it names count for more (result-lookup.js).
 const tablesFor = (q) => fittingTables(S.results.model?.tables ?? {}, q, aboutTables(), labelsOf(S.results.model?.tables, { ...resultNames("model"), ...variableTitles() }));
-const hintsForData = (q) => (S.results.model?.tables && !S.results.model.errors ? dataHints(q, { tables: S.results.model.tables, about: aboutTables(), labels: labelsOf(S.results.model.tables, { ...resultNames("model"), ...variableTitles() }), simulation: isSimulation(), app: appTables().filter((t) => t.rows.length) }) : null);
+const hintsForData = (q) => (S.results.model?.tables && !S.results.model.errors ? dataHints(q, { tables: S.results.model.tables, about: aboutTables(), labels: labelsOf(S.results.model.tables, { ...resultNames("model"), ...variableTitles() }), simulation: isSimulation(), app: appTables().filter((t) => t.rows.length), form: rowForm(q) }) : null);
 // A name of the data that has no table of its own, because a step fetches it: the table of that step.
 function sourceOrTable(tables, name) {
   const data = S.model.data ?? {}, k = tables.some((t) => t.id === name) ? null : Object.keys(data).find((x) => lc(x) === lc(name) || lc(data[x].title) === lc(name));
   const s = k && !tables.some((t) => t.id === k) ? S.model.pipeline.steps.find((x) => x.params?.data === k) : null;
   return (s && tables.find((t) => t.id.startsWith(`${s.id}.`))) ?? findTable(tables, name);
+}
+// The figures the question asks of one row that it names, as a form for query_data; null without one.
+const rowForm = (q) => (S.results.model?.tables && !S.results.model.errors ? namedFigures(q, dataTables().filter((t) => t.rows), tablesFor(q)) : null);
+// A text of a row ("Welk type is Utrecht?") and a question about the pipeline itself are read, not calculated: no order for a calculation.
+function readsRather(q) {
+  if (isSimulation() || !canLookUp()) return false;
+  if (rowForm(q)?.text) return true;
+  return rx("{about_pipeline}").test(q) && !Object.keys(namedRows(S.results.model?.tables ?? {}, q)).length && !tablesFor(q).length;
+}
+function readNamed(c, q) {
+  const form = rowForm(q), t = form && dataTables().find((x) => x.id === form.table);
+  if (!t) return false;
+  const out = queryTable(t, form, { show: shownNumber });
+  if (out.rows.length !== 1) return false;
+  c.text = `${out.rows[0].map((v, i) => `${t.names?.[out.columns[i]] ?? out.columns[i]}: ${typeof v === "number" ? shownNumber(v) : v ?? "–"}`).join("; ")} (${t.title}).`;
+  log("INFO", "assistant", `read by the app: ${form.columns.join(", ")} of ${form.where[0].value} in ${t.id}`);
+  return true;
 }
 // The table a form is about. When it lacks a column that was asked for and another has them all, that one, and it is said.
 function tableForForm(tables, name, columns) {
@@ -3913,7 +3932,7 @@ const AGENT_HANDLERS = {
   },
   query_data: async (form = {}) => {
     const tables = allTables(), scenario = form.scenario && !/^(?:base|basis|none)$/i.test(form.scenario) ? String(form.scenario) : null;
-    const wanted = [...[form.columns ?? []].flat(), ...[form.group_by ?? []].flat(), ...[form.where ?? []].flat().map((f) => f?.column)].filter((x) => typeof x === "string");
+    const wanted = [...[form.columns ?? []].flat(), ...[form.group_by ?? []].flat(), ...[form.where ?? []].flat().map((f) => { try { return readFilter(f).column; } catch { return null; } })].filter((x) => typeof x === "string");
     const { t, note } = form.join ? { t: findTable(tables, form.table) } : tableForForm(tables, form.table, wanted), other = form.join ? findTable(tables, form.join) : null;
     let model = S.model, which = null;
     if (scenario) {

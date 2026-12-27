@@ -149,11 +149,13 @@ export function readOrder(list, out, question, again = false) {
   // figure itself next to the row that has it ("name = sensitivity, value = 0.95"), choose no rows.
   if (c && conds.some((w) => w.at?.table !== c.table && text(w.value).trim() === text(c.column.name).trim())) conds = conds.filter((w) => w.at?.table === c.table);
   if (c?.column.number && conds.some((w) => w.at && !w.at.column.number && String(w.is ?? "=").trim() === "=")) conds = conds.filter((w) => w.at?.column !== c.column || String(w.is ?? "=").trim() !== "=" || parts(question).includes(text(w.value).trim()));
-  const homes = named(out.column) ? list.tables.filter((t) => inTable(t, named(out.column))).map((t) => t.no) : []; // in other tables: say which, so that the next order can be right
-  if (!c && act !== "count") return { fault: homes.length ? `“${out.column}” is not in table ${out.table ?? "?"}; it is in table ${homes.slice(0, 4).join(" and ")}` : `“${out.column ?? ""}” is no column in the list${known}` };
-  if (grouped && !per) return { fault: `per: “${out.per}” is no column in the list${known}` };
+  // A column that this table does not have, while other tables have all that the order names: say which, so that the next order can be right.
+  const asks = [out.column, out.per, ...where.map((w) => w.column)].filter(named), homes = list.tables.filter((t) => t !== said && asks.every((n) => inTable(t, named(n)))).map((t) => t.no).slice(0, 4);
+  const lacks = (n) => (homes.length ? `“${n}” is no column of table ${out.table ?? "?"}; table ${homes.join(" and table ")} ${homes.length > 1 ? "have" : "has"} ${[...new Set(asks)].join(", ")}` : `“${n ?? ""}” is no column in the list${known}`);
+  if (!c && act !== "count") return { fault: lacks(out.column) };
+  if (grouped && !per) return { fault: `per: ${lacks(out.per)}` };
   const bad = conds.find((w) => !w.at);
-  if (bad) return { fault: `where: “${bad.column}” is no column in the list${known}` };
+  if (bad) return { fault: `where: ${lacks(bad.column)}` };
   let table = c?.table ?? per?.table ?? conds[0]?.at.table ?? said;
   if (!table) return { fault: "say which table to count" };
   // A question that names a table is about that one, and about no other.
@@ -401,6 +403,7 @@ function describes(t, where) {
 }
 const SMALL = () => ["calc_filler", "calc_small"].flatMap((k) => phrases(k)).filter((w) => /^\p{L}{5,}$/u.test(w));
 export function leftOver(list, calc, question) {
+  question = String(question).replace(/(?<![\d.])\d{1,3}(?:\.\d{3})+(?![\d.]*\d)/g, (w) => { const v = w.replace(/\./g, ""); return calc.where.some((f) => f.value === Number(v)) ? v : w; }); // “100.000 inwoners”, which the filter holds
   question = String(question).replace(rx("(?<![\\p{L}\\p{N}]){calc_per}\\s+[\\p{L}]+", "giu"), " "); // "per month" says how it is counted
   if (calc.where.some((f) => typeof f.value === "number")) question = question.replace(rx("[\\p{L}]+(?=\\s+{calc_than}\\s+[\\d])", "giu"), " "); // "older than 60" is in the filter already
   for (const f of calc.where) if (typeof f.value === "number" && !["=", "not"].includes(f.is)) question = question.replace(new RegExp(`[\\p{L}]+(?=\\s+${String(f.value).replace(".", "\\.")}(?![\\d]))`, "giu"), " "); // "above 73.7" too

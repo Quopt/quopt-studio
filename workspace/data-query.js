@@ -67,12 +67,14 @@ export function labelColumn(t) {
 // "bevolking > 20000" as a text is read too: a small model writes a filter that way.
 export function readFilter(f) {
   if (typeof f !== "string") return { column: f?.column, is: IS_WORDS[String(f?.is ?? "=").toLowerCase()] ?? f?.is ?? "=", value: f?.value };
-  const m = /^\s*(.+?)\s*(>=|<=|<>|!=|==|=|>|<|\bnot empty\b|\bempty\b|\bcontains\b|\bnot\b|\bis\b)\s*(.*)$/i.exec(f);
+  const m = /^\s*(.+?)\s*(>=|<=|<>|!=|==|=|>|<|\bis not empty\b|\bnot empty\b|\bis empty\b|\bempty\b|\bcontains\b|\bis not\b|\bnot\b|\bis\b)\s*(.*)$/i.exec(f);
   if (!m) throw fault(`the filter “${f}” is not understood: give column, is and value`);
   const raw = m[3].trim().replace(/^["'“]+|["'”]+$/g, "");
   return { column: m[1].replace(/^["'“]+|["'”]+$/g, ""), is: IS_WORDS[m[2].toLowerCase()] ?? m[2].toLowerCase(), value: /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw };
 }
-const IS_WORDS = { "==": "=", is: "=", "!=": "not", "<>": "not", like: "contains", "is empty": "empty", "is not empty": "not empty" };
+// The filters of a form. "a = 1 and b = 2" in one text is two filters.
+export const filtersOf = (where) => list(where).flatMap((f) => (typeof f === "string" && f.split(/\s+and\s+/i).every((x) => /[=<>]|\b(?:is|not|empty|contains)\b/i.test(x)) ? f.split(/\s+and\s+/i) : [f])).map(readFilter);
+const IS_WORDS = { "==": "=", is: "=", "is not": "not", "!=": "not", "<>": "not", like: "contains", "is empty": "empty", "is not empty": "not empty" };
 
 // How the text a person or a language model gives for a value finds the values of a column: as written,
 // without capitals and dots ("Laren (NH)" is Laren (NH.)), else the only value that starts with it or holds its words.
@@ -101,7 +103,7 @@ function keeper(t, f, show) {
   }
   if (is === "=" || is === "not") {
     // several values at once: ["Laren", "Blaricum"]
-    const asked = list(value), hits = asked.map((v) => valueMeant(vals, v)), none = asked.filter((_, i) => !hits[i].length);
+    const whole = list(value), parts = whole.length === 1 && !valueMeant(vals, whole[0]).length ? String(whole[0]).split(/\s+or\s+|\s*,\s*/i).filter(Boolean) : whole, asked = parts.length > 1 && parts.every((v) => valueMeant(vals, v).length) ? parts : whole, hits = asked.map((v) => valueMeant(vals, v)), none = asked.filter((_, i) => !hits[i].length);
     if (none.length) { const near = nearNames([...new Set(vals.map(String))], String(none[0])); throw fault(`no row of ${t.id} has ${quote(none[0])} in ${c}. ${near.length ? `Closest: ${near.join(", ")}.` : `It holds, for example, ${[...new Set(vals.map(String))].slice(0, 6).join(", ")}.`}`); }
     const set = new Set(hits.flat());
     return { keep: (r) => (is === "=" ? set.has(r[j]) : !isEmpty(r[j]) && !set.has(r[j])), text: `${name} ${is === "not" ? "is not" : "="} ${[...set].slice(0, 5).join(" or ")}`, column: c, one: is === "=" && set.size === 1 };
@@ -154,7 +156,7 @@ const compare = (a, b, way) => (isEmpty(a) ? (isEmpty(b) ? 0 : 1) : isEmpty(b) ?
 // The columns a form needs of its first table, so that only those are read of a large one; null: all.
 export function columnsUsed(t, form) {
   if (form.join || (!list(form.columns).length && !list(form.calculate).length)) return null;
-  const names = [...list(form.columns), ...list(form.group_by), ...list(form.where).map((f) => readFilter(f).column), form.sort].filter((x) => typeof x === "string").map((n) => findColumn(t, n)).filter(Boolean);
+  const names = [...list(form.columns), ...list(form.group_by), ...filtersOf(form.where).map((f) => f.column), form.sort].filter((x) => typeof x === "string").map((n) => findColumn(t, n)).filter(Boolean);
   return [...new Set(names)];
 }
 
@@ -163,7 +165,7 @@ export function columnsUsed(t, form) {
 export function queryTable(t, form = {}, { other = null, show = String } = {}) {
   const notes = [], said = [];
   if (other) { const j = joinTables(t, other, form.join_on); t = j.table; notes.push(...j.notes); said.push(`joined with ${other.id} on ${j.on}`); }
-  const all = t.rows.length, filters = list(form.where).map((f) => keeper(t, readFilter(f), show));
+  const all = t.rows.length, filters = filtersOf(form.where).map((f) => keeper(t, f, show));
   const rows = filters.length ? t.rows.filter((r) => filters.every((f) => f.keep(r))) : t.rows, at = (c) => t.columns.indexOf(c);
   if (filters.length) said.push(`only ${filters.map((f) => f.text).join(" and ")}`);
   const from = `${t.id}${said.length ? ` (${said.join("; ")})` : ""}: ${filters.length ? `${show(rows.length)} of ${show(all)}` : show(all)} row${(filters.length ? all : rows.length) === 1 ? "" : "s"}`;
@@ -244,11 +246,27 @@ export function listTables(tables, words, { order = [], max = 6, show = String }
   return { text: words ? `${pick.length} table${pick.length === 1 ? "" : "s"} fit “${words}”, best first:` : `${tables.length} tables:`, notes: [...pick.slice(0, max).map(line), ...(pick.length > max ? [`Also: ${pick.slice(max, max + 30).join(", ")}${pick.length > max + 30 ? ", …" : ""}`] : [])] };
 }
 
+// The figures or texts a question asks of one row it names ("Welk type is Utrecht?"): the form that reads them, without a
+// language model; null when it names no row, more than one, or no column. order: the ids of the tables, best first.
+export function namedFigures(q, tables, order = []) {
+  const ids = order.length ? order : tables.map((t) => t.id), of = Object.fromEntries(tables.filter((t) => t.rows?.length).map((t) => [t.id, t]));
+  const names = Object.keys(namedRows(of, q));
+  if (names.length !== 1) return null;
+  const said = ` ${bareWords(q).join(" ")} `, inName = new Set(bareWords(names[0]));
+  for (const id of ids) {
+    const t = of[id], label = t && labelColumn(t);
+    if (!label || t.rows.filter((r) => valueMeant([r[t.columns.indexOf(label)]], names[0]).length).length !== 1) continue;
+    const cols = t.columns.filter((c) => c !== label && [c, t.names?.[c]].some((n) => { const w = bareWords(String(n ?? "").replace(/_/g, " ").replace(/\([^)]*\)/g, " ")).filter((x) => !inName.has(x)); return w.length > 0 && w.join("").length > 2 && said.includes(` ${w.join(" ")} `); }));
+    if (cols.length) return { table: id, columns: cols.slice(0, 4), where: [{ column: label, is: "=", value: names[0] }], text: cols.every((c) => t.rows.every((r) => typeof r[t.columns.indexOf(c)] !== "number")) };
+  }
+  return null;
+}
+
 // ------------------------------------------------------------ which question is for these tools
 // A question about the data or the pipeline: the tools that answer it and, in words for the language model,
 // where to look; null for any other question. tables: {id: {columns or schema, rows}}; about: as for
 // fittingTables; simulation: its own tools read a variable over time and say why it changes.
-export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation = false, app = [] } = {}) {
+export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation = false, app = [], form = null } = {}) {
   const named = namedRows(tables, q), at = (n) => { const i = fold(q).indexOf(bareWords(n)[0]); return i < 0 ? Infinity : i; }, names = Object.keys(named).sort((a, b) => at(a) - at(b) || a.localeCompare(b)), why = rx("{why}").test(q);
   if (names.length && (names.length > 1 || why || rx("{outliers}").test(q)) && (why || rx("{deviates}").test(q))) {
     const [a, b] = names, both = names.length > 1 ? named[a].filter((t) => named[b].includes(t)) : named[a];
@@ -258,5 +276,5 @@ export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation 
   if (!names.length && rx("{outliers}").test(q)) return { tools: ["compare_row", "query_data", "find_data"], text: "The question is about the rows that deviate: call compare_row without row for those." };
   if (rx("{about_pipeline}").test(q) && app.length) return { tools: ["query_data", "find_data"], text: `The question may be about the pipeline itself: these are tables for query_data too: ${app.map((t) => `${t.id} (${t.columns.join(", ")})`).join("; ")}.` };
   const top = scoredTables(tables, q, about, labels)[0];
-  return names.length || (top && top.score >= 1) ? { tools: ["query_data", "find_data", "compare_row"], text: "" } : null;
+  return names.length || (top && top.score >= 1) ? { tools: ["query_data", "find_data", "compare_row"], text: form ? `The question names a row and what to read of it: query_data ${JSON.stringify({ table: form.table, columns: form.columns, where: form.where.map((f) => `${f.column} ${f.is} ${f.value}`) })}, when that is all it asks.` : "" } : null;
 }

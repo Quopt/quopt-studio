@@ -315,6 +315,7 @@ export async function runAgent(ctx) {
     const { args, problems } = checkArgs(t, nested ?? (Object.keys(beside).length ? beside : nested)), invented = problems.length ? [] : madeUp(t.name, args, !!t.changes, seen);
     if (invented.length) problems.push(`${invented.slice(0, 6).join(", ")} ${invented.length > 1 ? "are" : "is"} not in the question or in a tool result; first get the figure with a tool, or leave it out`);
     calls += 1;
+    invalid = 0; // a call that can be read: the count of those that cannot starts again
     let body, error = null, nothing = false, back = null;
     if (problems.length) { body = `Not run: ${problems.join("; ")}.`; error = body; }
     else {

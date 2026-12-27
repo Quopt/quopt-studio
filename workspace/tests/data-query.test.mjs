@@ -13,7 +13,7 @@
 //
 // Run: node app/workspace/tests/data-query.test.mjs
 import assert from "node:assert/strict";
-import { findTable, findColumn, readFilter, valueMeant, joinTables, queryTable, describeTable, listTables, dataHints, columnsUsed } from "../data-query.js";
+import { findTable, findColumn, readFilter, valueMeant, joinTables, queryTable, describeTable, listTables, dataHints, columnsUsed, namedFigures } from "../data-query.js";
 
 const towns = { id: "breed.data", title: "Towns", columns: ["code", "gemeente", "provincie", "inkomen", "woz"], names: { woz: "Value of a home (1 000 euro)" },
   rows: [["G1", "Laren (NH.)", "Noord", 215.3, 886], ["G2", "Blaricum", "Noord", 154.1, 840], ["G3", "Urk", "Flevo", 60, 300], ["G4", "Pekela", "Oost", 44, null], ["G5", "Bergen (NH.)", "Noord", 80, 500], ["G6", "Bergen (L.)", "Zuid", 60, 250]] };
@@ -33,6 +33,10 @@ says(() => queryTable(towns, { columns: ["inkomn"] }), /no column “inkomn”.*
 // filters: as an object and as a text, a name as a person writes it
 assert.deepEqual(readFilter("inkomen > 80"), { column: "inkomen", is: ">", value: 80 });
 assert.deepEqual(readFilter({ column: "woz", is: "is empty" }), { column: "woz", is: "empty", value: undefined });
+assert.deepEqual(readFilter("woz is empty"), { column: "woz", is: "empty", value: "" });
+assert.deepEqual(readFilter("woz is not empty").is, "not empty");
+assert.equal(queryTable(towns, { calculate: ["count"], where: ["inkomen > 70 and provincie = Noord"] }).rows[0][0], 3, "two conditions in one text");
+assert.equal(queryTable(towns, { calculate: ["count"], where: ["gemeente = Laren or Urk"] }).rows[0][0], 2);
 assert.deepEqual(valueMeant(["Laren (NH.)", "Urk"], "laren nh"), ["Laren (NH.)"]);
 assert.deepEqual(valueMeant(["Laren (NH.)", "Urk"], "Laren"), ["Laren (NH.)"]);
 assert.deepEqual(valueMeant(["Bergen (NH.)", "Bergen (L.)"], "Bergen"), ["Bergen (NH.)", "Bergen (L.)"]);
@@ -75,6 +79,11 @@ assert.match(d.notes.join("\n"), /woz = Value of a home \(1 000 euro\): number, 
 assert.match(listTables([towns, kinds], "").text, /^2 tables/);
 assert.match(listTables([towns, kinds], "Laren").notes[0], /^breed\.data.*has the row Laren \(NH\.\)/);
 assert.match(listTables([towns, kinds], "hospital").text, /No table fits “hospital”.*breed\.data, typen\.data/);
+
+// a row and a column that the question names, without a language model
+assert.deepEqual(namedFigures("Welk type is Urk?", [towns, { ...kinds, columns: ["gemeente", "type"], rows: [["Urk", "young"], ["Laren (NH.)", "rich"]] }]), { table: "typen.data", columns: ["type"], where: [{ column: "gemeente", is: "=", value: "Urk" }], text: true });
+assert.deepEqual(namedFigures("Wat is het inkomen van Laren?", [towns]).columns, ["inkomen"]);
+assert.equal(namedFigures("Wat is het inkomen?", [towns]), null);
 
 // which question is for these tools
 const tables = Object.fromEntries([towns, kinds].map((t) => [t.id, t])), app = [{ id: "steps", columns: ["step", "seconds"] }];
