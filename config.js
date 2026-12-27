@@ -92,6 +92,8 @@ export const llmConfig = {
 export const abilityOf = (model) => (model?.tools === "internet" ? "Answers questions and searches the internet. For changes to your model by the assistant, choose S or M."
   : model?.tools ? "Answers questions, searches the internet and changes your model when you allow it." : "Answers questions.");
 export const scoreOf = ({ test } = {}) => (test ? `Right answers in our test: ${test.right}% (${test.questions} questions, ${new Date(`${test.date}T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })})` : "Right answers in our test: not measured yet");
+// The same in few words for the tool: the language model reads at most 300 tokens of a result.
+export const factsOf = (m) => `${m?.tools === true ? "questions, internet, changes the model" : m?.tools ? "questions and internet, no changes to the model" : "questions"}; ${m?.test ? `${m.test.right}% right of ${m.test.questions} test questions, ${scoreOf(m).match(/, ([^,]+)\)$/)[1]}` : "not measured yet"}`;
 
 // Where the browser gets the file of a LiteRT-LM model: from this server, or, when the site says so
 // (site.json weights: "huggingface"), from Hugging Face. GitHub Pages has no room for gigabytes

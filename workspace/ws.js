@@ -17,7 +17,7 @@
 // No inline styles (CSP style-src 'self'): classes only, widths through the DOM.
 
 import "./storage-keys.js"; // first: moves old "statsnow.*" settings to "qs.*" (A29)
-import { config, llmConfig, abilityOf, scoreOf, APP_VERSION, SITE } from "../config.js";
+import { config, llmConfig, abilityOf, scoreOf, factsOf, APP_VERSION, SITE } from "../config.js";
 import { pruneWeights, weightsCached } from "../llm/weights-cache.js";
 import { termsOf, termsOfSource, termsText, adapterOf } from "./data-terms.js";
 import { TOPICS, topicOf, helpTopicFor, helpText, helpPlain, licenceName } from "./help.js";
@@ -3429,10 +3429,11 @@ const HANDLERS = {
     return openChartZoom(hit.key);
   },
   set_chart_size: ({ size, step = null, pipeline = null } = {}) => setChartSize(size, step, pipeline),
-  read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, removed: Object.values(GONE).join("; "), changed: changedText(), no_language_model: assistant.gpuInfo?.ok === false ? { cause: assistant.gpuInfo.cause === "gpu" ? "graphics card" : "browser", why: assistant.gpuInfo.reason } : modelOff() ? { cause: "graphics card", why: modelOff() } : null, recommended: recommendedText(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: assistant.gpuInfo?.ok === false ? null : S.gate?.why ?? null, // no_language_model says why; the text for the language model is short
-    // Per size one line: the language model behind it; may it be chosen here, and if not why; a warning; measured speed.
+  read_assistant_size: () => ({ size: S.size,
+    // Per size one line: the language model behind it; may it be chosen here, and if not why; a warning; measured speed. It stands first: the language model reads only the start of a long result.
     sizes: Object.fromEntries(SIZES.map((z) => { const x = S.gate?.sizes?.[z] ?? {}, off = sizeOff(z);
-      return [z, [modelName(modelAt(z)), abilityOf(modelAt(z)).replace(/\.$/, ""), scoreOf(modelAt(z)), `${modelAt(z).downloadGB} GB to download`, off ? (assistant.gpuInfo?.ok === false && !S.sizesOff?.[z] ? "disabled" : `disabled: ${off}`) : z === recommendedText() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, gpu_blocked_by_browser: !!S.gpuBlocked, context_tokens: assistant.contextTokens ?? null }),
+      return [z, [modelName(modelAt(z)), factsOf(modelAt(z)), `${modelAt(z).downloadGB} GB to download`, off ? (assistant.gpuInfo?.ok === false && !S.sizesOff?.[z] ? "disabled" : `disabled: ${off}`) : z === recommendedText() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), max_on_this_computer: S.hwMax ?? null, removed: Object.values(GONE).join("; "), no_language_model: assistant.gpuInfo?.ok === false ? { cause: assistant.gpuInfo.cause === "gpu" ? "graphics card" : "browser", why: assistant.gpuInfo.reason } : modelOff() ? { cause: "graphics card", why: modelOff() } : null, recommended: recommendedText(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: assistant.gpuInfo?.ok === false ? null : S.gate?.why ?? null, // no_language_model says why; the text for the language model is short
+    load_at_start: autoLoadOn(), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, gpu_blocked_by_browser: !!S.gpuBlocked, context_tokens: assistant.contextTokens ?? null, changed: changedText() }),
   set_load_at_start: ({ on = true } = {}) => {
     try { localStorage.setItem("qs.autoload", on ? "1" : "0"); } catch { /* private mode */ }
     $("set-autoload").checked = !!on;
