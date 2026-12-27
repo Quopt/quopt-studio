@@ -190,12 +190,17 @@ export function queryTable(t, form = {}, { other = null, show = String } = {}) {
     if (n && some.length) { rows = [...some, ...rows.filter(bare)]; notes.push(`${show(n)} of these rows have no figure at all, in no column. Only ${gap.column} is missing in ${show(some.length)}${own ? `: ${some.slice(0, 8).map((r) => r[at(own)]).join(", ")}${some.length > 8 ? ", …" : ""}` : ""}.`); }
   }
   form = readForm(form);
-  const stats = form.calculate;
+  let stats = form.calculate;
   for (const s of stats) if (!CALCULATE.includes(s)) throw fault(`calculate must be one of ${CALCULATE.join(", ")}, not ${quote(s)}`);
-  const groups = [...new Set(list(form.group_by).map((c) => column(t, c)))], cols = [...new Set(list(form.columns).map((c) => column(t, c)))];
+  const groups = [...new Set(list(form.group_by).map((c) => column(t, c)))], own = labelColumn(t);
+  let cols = [...new Set(list(form.columns).map((c) => column(t, c)))];
   const way = form.order ? ORDER[String(form.order).toLowerCase()] : null;
   if (form.order && !way) throw fault("order is highest or lowest");
-  const limit = Math.max(1, Math.min(MAX_SHOWN, Math.round(Number(form.limit)) || 10));
+  // "Per province the highest value, and of which town": groups, an order and a figure ask for the highest of each group.
+  const isFigure = (c) => c && !groups.includes(c) && rows.some((r) => isNum(r[at(c)]));
+  if (groups.length && !stats.length && way) { const c = cols.find(isFigure) ?? (form.sort ? [findColumn(t, form.sort)].find(isFigure) : null); if (c) { stats = [way < 0 ? "max" : "min"]; cols = [c]; } }
+  if (groups.length && stats.length === 1 && ["max", "min"].includes(stats[0])) cols = cols.filter((c) => c !== own || cols.length === 1); // the name of the row comes with it
+  const limit = Math.max(1, Math.min(MAX_SHOWN, Math.round(Number(form.limit)) || (groups.length ? 15 : 10)));
   if (!rows.length) return { text: `${from}. No row fits, so there is no figure.`, notes, columns: [], rows: [], total: 0 };
   let columns, out, what;
   if (stats.length || groups.length) {
@@ -211,7 +216,12 @@ export function queryTable(t, form = {}, { other = null, show = String } = {}) {
     out = [...by.entries()].map(([k, rs]) => [...JSON.parse(k), ...figs.map((f) => (f.c === null ? rs.length : calculate(f.s, rs.map((r) => r[at(f.c)])))), ...(groups.length && !figs.some((f) => f.name === "rows") ? [rs.length] : [])]);
     what = `${figs.map((f) => (f.c === null ? "number of rows" : `${f.s === "std" ? "standard deviation" : f.s === "different" ? "number of different values" : f.s === "count" ? "number of values" : f.s} of ${f.c}`)).join(", ")}${groups.length ? ` per ${groups.join(" and ")}, ${show(out.length)} group${out.length === 1 ? "" : "s"}` : ""}`;
     // The highest or lowest of all rows: in which row it stands, for "which step took longest".
-    const own = labelColumn(t);
+    const one = groups.length && figs.length === 1 && ["max", "min"].includes(figs[0].s) && own && !groups.includes(own) && figs[0].c !== own && by.size < rows.length ? figs[0] : null;
+    if (one) { // of every group, too
+      const each = [...by.values()], n = groups.length;
+      columns.splice(n, 0, own);
+      out = out.map((x, i) => [...x.slice(0, n), x[n] === null ? null : each[i].filter((r) => r[at(one.c)] === x[n]).map((r) => r[at(own)]).slice(0, 3).join(", "), ...x.slice(n)]);
+    }
     if (!groups.length && own) for (const f of figs.filter((x) => ["max", "min"].includes(x.s) && x.c !== own)) {
       const best = out[0][columns.indexOf(f.name)], hit = best === null ? [] : rows.filter((r) => r[at(f.c)] === best).map((r) => r[at(own)]);
       if (figs.length === 1 && hit.length === 1) { columns = [own, ...columns]; out = [[hit[0], ...out[0]]]; } else if (hit.length) notes.push(`${f.name} stands at ${own} = ${hit.slice(0, 5).join(", ")}${hit.length > 5 ? ` and ${hit.length - 5} more` : ""}.`);
@@ -219,7 +229,7 @@ export function queryTable(t, form = {}, { other = null, show = String } = {}) {
     const gaps = cols.map((c) => [c, rows.filter((r) => isEmpty(r[at(c)])).length]).filter(([, n]) => n);
     if (gaps.length) notes.push(`Empty and not counted: ${gaps.map(([c, n]) => `${n} in ${c}`).join(", ")}.`);
     // the groups in order of the figure, unless a column is named
-    const key = form.sort ? sortKey(columns, form.sort, () => { const c = findColumn(t, form.sort); return c && groups.includes(c) ? c : figs.find((f) => f.c === c)?.name ?? null; }) : groups.length && way ? columns[groups.length] : null;
+    const key = form.sort ? sortKey(columns, form.sort, () => { const c = findColumn(t, form.sort); return c && groups.includes(c) ? c : figs.find((f) => f.c === c)?.name ?? null; }) : groups.length && way ? figs[0].name : null;
     if (key) { const j = columns.indexOf(key), w = way ?? (groups.includes(key) ? 1 : -1); out.sort((a, b) => compare(a[j], b[j], w)); what += `, ${orderWords(out, j, w)} ${key} first`; }
     else if (groups.length) out.sort((a, b) => compare(a[0], b[0], 1));
   } else {
@@ -336,11 +346,11 @@ const colsHere = (t) => t.columns ?? t.schema.map((x) => x.name);
 export function countsGroups(q, tables) {
   const m = rx("{count_groups}", "iu").exec(q);
   if (!m) return false;
-  const [group, one] = m.slice(1).filter(Boolean); // the words of the language that fits
+  const words = m[0].split(/\s+/), one = words.pop();
   const is = (c, w) => { const a = bareWords(String(c)).join(" "), b = bareWords(w).join(" "); return a.length > 3 && b.startsWith(a.slice(0, Math.max(4, a.length - 1))) && b.length <= a.length + 3; };
   return Object.values(tables).some((t) => {
     if (!(t.rows?.length > 9)) return false;
-    const cols = colsHere(t), of = (w) => cols.findIndex((c) => is(c, w)), g = of(group), n = of(one);
+    const cols = colsHere(t), of = (w) => cols.findIndex((c) => is(c, w)), g = words.map(of).find((i) => i >= 0) ?? -1, n = of(one);
     return g >= 0 && n >= 0 && g !== n && new Set(t.rows.map((r) => r[g])).size < t.rows.length / 2 && new Set(t.rows.map((r) => r[n])).size > t.rows.length / 2;
   });
 }

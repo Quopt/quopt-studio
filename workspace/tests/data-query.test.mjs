@@ -121,3 +121,10 @@ console.log("data query tests passed");
   for (const q of ["Hoeveel gemeenten hebben een hogere woz dan het gemiddelde?", "Welke gemeente heeft per provincie de hoogste woz?", "Hoeveel provincies hebben meer dan 5 gemeenten?", "What is the difference between the highest and the lowest woz?"]) { const h = dataHints(q, { tables: T }); assert.equal(h.tools[0], "query_sql", q); assert.match(h.text, /Tables: all \(gemeente, provincie, woz\)/); }
   for (const q of ["Welke gemeente heeft de hoogste woz?", "Wat is de gemiddelde woz per provincie?", "Welke provincie heeft gemiddeld de hoogste woz?"]) assert.notEqual(dataHints(q, { tables: T })?.tools[0], "query_sql", q);
 }
+{
+  const t = { id: "t", title: "t", names: {}, columns: ["town", "province", "woz"], rows: [["A", "N", 1], ["B", "N", 3], ["C", "Z", 9], ["D", "Z", 4]] };
+  let r = queryTable(t, { columns: ["town", "woz"], group_by: ["province"], order: "highest" });
+  assert.deepEqual(r.columns, ["province", "town", "max_woz", "rows"]); assert.deepEqual(r.rows, [["Z", "C", 9, 2], ["N", "B", 3, 2]]);
+  r = queryTable(t, { columns: ["woz"], group_by: ["province"], calculate: ["min"] }); assert.deepEqual(r.rows, [["N", "A", 1, 2], ["Z", "D", 4, 2]]);
+  r = queryTable(t, { columns: ["woz"], group_by: ["province"], calculate: ["mean"] }); assert.deepEqual(r.columns, ["province", "mean_woz", "rows"]);
+}
