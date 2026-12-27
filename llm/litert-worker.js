@@ -44,6 +44,21 @@ function flushUploads(queue) {
   count("writeBuffer", (b, at, data, from = 0, size) => (size ?? data.byteLength / (data.BYTES_PER_ELEMENT ?? 1) - from) * (data.BYTES_PER_ELEMENT ?? 1));
   count("writeTexture", (to, data, layout, size) => (layout.bytesPerRow ?? 0) * (layout.rowsPerImage ?? size.height ?? size[1] ?? 1) * (size.depthOrArrayLayers ?? size[2] ?? 1));
 }
+// The library hands a long question to the GPU in pieces of about 250 submits at once, and then only waits:
+// half a minute with M on a built-in GPU, longer when something else uses it too, close to the time after
+// which llm-client.js ends a request (2026-12-27). So work that the GPU finishes is a sign of life too: every
+// 8th submit is followed, over the whole piece. A GPU that hangs finishes nothing, and is still noticed.
+const FOLLOW_EVERY = 8, FOLLOW_MOST = 512;
+function followWork(queue) {
+  const submit = queue.submit.bind(queue);
+  let n = 0, open = 0;
+  queue.submit = (...a) => {
+    submit(...a);
+    if (n++ % FOLLOW_EVERY || open >= FOLLOW_MOST || !queue.onSubmittedWorkDone) return;
+    open++;
+    queue.onSubmittedWorkDone().then(() => { open--; beat(); }, () => { open--; });
+  };
+}
 const adapterProto = self.GPUAdapter?.prototype;
 if (adapterProto?.requestDevice) {
   const requestDevice = adapterProto.requestDevice;
@@ -54,6 +69,7 @@ if (adapterProto?.requestDevice) {
     for (const name of ["submit", "writeBuffer"]) watch(device.queue, name);
     for (const name of ["createComputePipeline", "createComputePipelineAsync"]) watch(device, name);
     flushUploads(device.queue);
+    followWork(device.queue);
     device.lost.then((info) => self.postMessage({ kind: "qs-gpu-lost", reason: String(info?.reason ?? "unknown"), message: String(info?.message ?? "") }));
     return device;
   };

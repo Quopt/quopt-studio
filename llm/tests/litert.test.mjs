@@ -193,4 +193,18 @@ assert.match(errorOf({ message: "INVALID_ARGUMENT: Input token ids are too long.
   on({ data: { kind: "qs-litert", id: 1, op: "load", lib: "", model: "m", maxNumTokens: 3072 } });
   const m = await done; assert.equal(m.error, undefined); assert.ok(submits.length >= 1 && submits.every((x) => x.length === 0));
   const n = submits.length; upload(); upload(); upload(); assert.equal(submits.length, n, "no submit of its own after the load"); }
+// A long question goes to the GPU at once; then only finished work shows that the model is busy. Each piece
+// the GPU finishes is a sign of life, at most one a second; work that hangs or fails gives none.
+{ const { readFileSync } = await import("node:fs"), beats = [], ends = []; let clock = 5000, asked = 0;
+  class GPUAdapter { async requestDevice() { return { queue: { submit() {}, writeBuffer() {}, writeTexture() {}, onSubmittedWorkDone: () => { asked++; return new Promise((ok, no) => ends.push({ ok, no })); } }, createComputePipeline() {}, createComputePipelineAsync() {}, lost: new Promise(() => {}) }; } }
+  const self = { GPUAdapter, postMessage: (m) => { if (m.kind === "qs-beat") beats.push(clock); }, addEventListener() {}, close() {}, navigator: {} };
+  new Function("self", "performance", readFileSync(new URL("../litert-worker.js", import.meta.url), "utf8").replace(/await import\(/g, "await self.lib("))(self, { now: () => clock });
+  const { queue } = await new GPUAdapter().requestDevice(), turn = () => new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 250; i++) queue.submit([]);
+  assert.equal(beats.length, 1, "handing over: one sign"); assert.equal(asked, 32, "every 8th is followed, to the end of the piece");
+  clock += 60000; await turn(); assert.equal(beats.length, 1, "nothing finished: no sign of life");
+  ends[0].ok(); await turn(); assert.equal(beats.length, 2, "a finished piece is one");
+  clock += 1500; ends[1].no(new Error("lost")); await turn(); assert.equal(beats.length, 2, "failed work is not");
+  for (const e of ends.slice(2)) { clock += 1500; e.ok(); await turn(); } assert.equal(beats.length, 32, "signs of life to the end of the piece");
+  for (let i = 0; i < 8000; i++) queue.submit([]); assert.equal(asked, 32 + 512, "not without end when nothing finishes"); }
 console.log("litert: ok");
