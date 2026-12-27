@@ -32,7 +32,7 @@ import { stepHints, textHints, nameHints, settingsText, settingsNow, settingsSch
 import { removal, wrongDeletion } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint, fittingTables, tableNamed, namedRows, rowsNamed, bareWords } from "./result-lookup.js";
-import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, namedFigures } from "./data-query.js";
+import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, readForm as queryForm, namedFigures } from "./data-query.js";
 import { compareRows, compareText, mostUnlike, unlikeText, measures, onePeriod } from "./compare-row.js";
 import { questionKind } from "./question-kind.js";
 import { twoQuestions } from "./one-question.js";
@@ -3903,9 +3903,9 @@ function readsRather(q) {
   const hint = isSimulation() || !canLookUp() ? null : hintsForData(q);
   if (!hint) return false;
   if (hint.tools[0] === "compare_row") return true; // what two rows differ in, or why one is unlike the others
-  if (rowForm(q)?.text || rx("{is_missing}").test(q) || rx("{from_where}").test(q) || rx("{which_step}").test(q) || rx("{log_level}").test(q)) return true;
+  if (rowForm(q)?.text || rx("{is_missing}").test(q) || rx("{from_where}").test(q) || rx("{which_step}").test(q) || rx("{which_table}").test(q) || rx("{log_level}").test(q)) return true;
   // a word such as step or source that is a column of the data too is about the data
-  const said = [...q.matchAll(new RegExp(rx("{about_pipeline}").source, "gi"))].map((m) => lc(m[0]).slice(0, 4)), cols = dataTables().flatMap((t) => [...t.columns, ...Object.values(t.names ?? {})]).flatMap((n) => bareWords(n));
+  const said = [...q.matchAll(new RegExp(rx("{about_pipeline}").source, "gi"))].map((m) => lc(m[0]).slice(0, 4)).filter((w) => !rx("^{table_words}", "i").test(w)), cols = dataTables().flatMap((t) => [...t.columns, ...Object.values(t.names ?? {})]).flatMap((n) => bareWords(n));
   return said.length > 0 && !said.some((w) => cols.some((n) => n.startsWith(w)));
 }
 function readNamed(c, q) {
@@ -3941,6 +3941,7 @@ const AGENT_HANDLERS = {
     return listTables(readableRows, words, { order: words ? tablesFor(words) : [], show: shownNumber });
   },
   query_data: async (form = {}) => {
+    form = queryForm(form);
     const tables = allTables(), scenario = form.scenario && !/^(?:base|basis|none)$/i.test(form.scenario) ? String(form.scenario) : null;
     const wanted = [...[form.columns ?? []].flat(), ...[form.group_by ?? []].flat(), ...[form.where ?? []].flat().map((f) => { try { return readFilter(f).column; } catch { return null; } })].filter((x) => typeof x === "string");
     const { t, note } = form.join ? { t: findTable(tables, form.table) } : tableForForm(tables, form.table, wanted, [form.calculate ?? []].flat().some((x) => !/^(?:count|different)$/i.test(x)) ? [form.columns ?? []].flat().filter((x) => typeof x === "string") : []), other = form.join ? findTable(tables, form.join) : null;
@@ -3960,13 +3961,14 @@ const AGENT_HANDLERS = {
     const meant = nameOf(row) === null ? Object.keys(namedRows(askedTables(), q)) : [], a = nameOf(row) ?? (meant.length <= 2 ? meant[0] ?? null : null), b = nameOf(other) ?? (meant.length === 2 ? meant[1] : null);
     const named = table ? findTable(tables, table) : null, when = isWhenColumn;
     const inRows = (t, x) => rowsNamed({ rows: t.rows ?? [] }, x), whole = (t) => !!t.rows && t.rows.length >= (t.num_rows ?? 0);
-    const has = (t) => !!t.rows && (a === null || inRows(t, a).length > 0) && (b === null || inRows(t, b).length > 0);
+    const once = (t, x) => { const n = inRows(t, x).length; return n === 1 || (n > 1 && t.columns.some((name) => when({ name }))); }; // one row per name, or one per name and moment
+    const has = (t) => !!t.rows && (a === null || once(t, a)) && (b === null || once(t, b));
     // Without a table, or with one that does not hold the row or hardly a figure of it: the table that says most of it.
     const count = new Map(), wealth = (t) => { if (!count.has(t.id)) count.set(t.id, t.rows.length > 4 && labelColumn(t) ? measures(t, { when }).length : 0); return count.get(t.id); };
     const best = () => tables.filter((t) => t.id.includes(".") && t.rows && has(t) && wealth(t) > 1).sort((x, y) => wealth(y) - wealth(x) || (order.indexOf(x.id) + 1 || 999) - (order.indexOf(y.id) + 1 || 999))[0] ?? tables.find((t) => t.rows && has(t) && wealth(t) > 0) ?? null;
     // A table that the model chose, not the person, and with far fewer figures than another gives a thin reason ("its distance is large").
     const said = named && ` ${bareWords(q).join(" ")} `.includes(` ${bareWords(named.id.replace(/\.data$/, "")).join(" ")} `), thin = (x) => wealth(x) < 2 || (!said && wealth(best() ?? x) > 2 * wealth(x));
-    let t = named && (!named.rows || (has(named) && !thin(named))) ? named : best() ?? named, note = named && t !== named ? `${named.id} ${has(named) ? "has few figures to compare" : `has no row ${[a, b].filter((x) => x !== null && !inRows(named, x).length).join(" or ")}`}; compared in ${t.id}.` : null;
+    let t = named && (!named.rows || (has(named) && !thin(named))) ? named : best() ?? named, note = named && t !== named ? `${named.id} ${has(named) ? "has few figures to compare" : `has not one row for ${[a, b].filter((x) => x !== null && !once(named, x)).join(" or ")}`}; compared in ${t.id}.` : null;
     if (!t) throw new Error(a === null ? "no table has rows with a name and number columns to compare" : `no table has a row “${a}”${b !== null ? ` and a row “${b}”` : ""}; find_data with words finds names in the data`);
     if (!whole(t)) t = await everyRow(t);
     const label = labelColumn(t) ?? t.columns[0], at = t.columns.indexOf(label), show = shownNumber, called = (c) => (t.names?.[c] ? `${c} (${t.names[c]})` : c);

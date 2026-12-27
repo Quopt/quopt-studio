@@ -60,6 +60,9 @@ assert.deepEqual(queryTable(towns, { calculate: ["count"], where: ["inkomen >= 8
 says(() => queryTable(towns, { columns: ["gemeente"], calculate: ["mean"] }), /holds text/);
 says(() => queryTable(towns, { columns: ["woz"], calculate: ["mode"] }), /calculate must be one of/);
 
+assert.deepEqual(queryTable(towns, { calculate: ["max", "inkomen"] }).rows, [["Laren (NH.)", 215.3]], "a column among the statistics, and the row it stands in");
+assert.deepEqual(queryTable(towns, { calculate: ["avg(woz)"], where: ["provincie = Zuid"] }).rows, [[250]]);
+
 // two tables: lost and added rows are said
 let j = joinTables(towns, kinds);
 assert.deepEqual([j.on, j.table.rows.length], ["code", 6]);

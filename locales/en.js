@@ -59,6 +59,7 @@ export default {
     from_where: ["\\b(?:data ?)?sources?\\b", "\\bdata\\b.*\\b(?:come|comes|came) from\\b"],
     which_step: ["\\bwhich steps?\\b", "\\bhow many rows\\b.*\\bstep\\b", "\\bwhat (?:type|kind|sort)\\b.*\\bstep\\b"],
     log_level: ["\\bwarnings?\\b", "\\berrors?\\b.*\\b(?:log|run|pipeline)\\b"],
+    which_table: ["\\b(?:which|what) (?:tables?|columns?)\\b"], table_words: ["tabl", "colu"], // table_words: the first four letters, for “the average of the column price”
     about_pipeline: ["\\bpipeline\\b", "\\bsteps?\\b", "\\blast run\\b", "\\bwarnings?\\b", "\\bdata ?(?:sources?|sets?)\\b", "\\bscenarios?\\b", "\\bvariants?\\b", "\\btables?\\b", "\\bcolumns?\\b"],
     figure_ask: ["what", "what's", "whats", "how (?!(?:do|does|did|can|could|should|would|to|come|about)\\b)\\S+", "which", "who", "whose", "when", "(?:at|in|for|on|from|to|by|with) (?:which|what)", "by how much", "give", "show", "tell", "find", "count", "calculate", "compute", "work out"],
     pick_lead: ["the", "i mean", "i meant", "take", "use", "number", "option", "choose", "please"], pick_tail: ["one", "column", "option", "please"],
