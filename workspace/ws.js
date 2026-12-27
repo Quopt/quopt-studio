@@ -2895,7 +2895,7 @@ const hasAnswer = (c) => !!(c.text?.trim() || c.lead?.trim() || c.answer?.before
 const asksChange = (q) => agentOn() && (changeAsked(q, S.model.pipeline, S.latest) || !!newAsked(q));
 // A request for a new step in the pipeline on screen (new-step.js); null when it is none.
 const addKind = () => (S.tab === "analysis" ? "analysis" : "model");
-const newAsked = (q) => { const steps = wfOf(addKind())?.steps ?? []; return steps.length ? newStep(q, steps, S.latest) : null; };
+const newAsked = (q) => { const steps = wfOf(addKind())?.steps ?? []; if (!steps.length || !newStep(q, steps, S.latest)) return null; const ctx = colCtx(addKind()); return newStep(q, steps, S.latest, [...new Set(steps.flatMap((s) => (s.inputs && Object.keys(s.inputs).length ? choicesFor(s, ctx).columns : columnsOfRef(`${s.id}.${findDef(S.defs, s.module, s.version)?.outputs?.[0]?.name ?? "data"}`, ctx)?.columns ?? []).map((c) => c.name)))]); };
 // "Which settings does the chart step have, which columns can I choose?": the pipeline and the step it names (owner, 2026-12-24).
 function choicesAsked(q) {
   for (const kind of [S.tab === "analysis" ? "analysis" : "model", S.tab === "analysis" ? "model" : "analysis"]) { const s = asksChoices(q, wfOf(kind)); if (s) return { kind, id: s.id, label: stepLabel(s) }; }
@@ -4661,6 +4661,9 @@ async function fitAdd(params) {
   }
   const { missing } = lost({ q, def, params: set, columns, steps: wf.steps, defs: S.latest, tried: S.agentStrange });
   if (missing.length) throw back(`the request also says ${missing.map((m) => `“${m.word.replace(/[“”]/g, "")}”${m.key ? ` (setting ${m.key})` : ""}`).join(", ")}, and params does not hold it. Call add_step again with module ${JSON.stringify(def.id)}${after ? `, after ${JSON.stringify(after)}` : ""} and in params every setting the request gives. Settings: ${settingsText(def)}.`, missing.map((m) => m.word));
+  // A setting the step cannot do without is empty: once more, perhaps as another kind of step. After that it is added and the app says that it is not ready.
+  const bare = (def.params?.required ?? []).filter((k) => isEmpty(set[k]) && isEmpty(props[k]?.default)), other = asked.kinds.find((d) => d.id !== def.id);
+  if (bare.length && S.agentTries < 1) throw back(`module ${def.id} needs ${bare.join(", ")}, and params does not hold it.${other ? ` Module ${other.id} (${other.title}) may fit better, settings: ${settingsText(other)}.` : ""} Settings of ${def.id}: ${settingsText(def)}. When the request does not say it, call add_step again as it was.`, bare);
   S.agentOwn[def.id] = fit.own;
   return { ...params, module: def.id, ...(after ? { after } : {}), params: set };
 }

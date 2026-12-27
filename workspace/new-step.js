@@ -66,10 +66,12 @@ function mentions(text, steps, columns) {
   for (const s of steps) for (const n of namesOf(s)) {
     const it = `${quote}${whole(n)}${quote}`;
     const forms = [[`(?<![\\p{L}\\p{N}_])(?:{after_word})\\s+(?:{article}\\s+)?(?:{step_word}\\s+)?${it}(?:\\s+{step_word}(?![\\p{L}\\p{N}_]))?`, 2], [`(?<![\\p{L}\\p{N}_]){step_word}\\s+${it}`, 1], [`(?<![\\p{L}\\p{N}_]){article}\\s+${it}\\s+{step_word}(?![\\p{L}\\p{N}_])`, 1]];
-    if (!columns.some((c) => fold(c) === fold(n)) && !PLAIN(n)) forms.push([`(?<![\\p{L}\\p{N}_])(?:{from_word})\\s+${it}`, 0]);
+    if (!columns.some((c) => (n === s.id ? fold(c) === fold(n) : c.length > 1 && says(n, c))) && !PLAIN(n)) forms.push([`(?<![\\p{L}\\p{N}_])(?:{from_word})\\s+${it}`, 0]);
     for (const [f, sure] of forms) for (const m of q.matchAll(rx(f, "giu"))) out.push({ s, sure, at: m.index, end: m.index + m[0].length });
   }
-  return out.sort((a, b) => b.sure - a.sure || (b.end - b.at) - (a.end - a.at));
+  // "the total of applicants per department" does not name the step "Applicants per department" when another one is
+  // named for certain, or when that name holds a column.
+  return (out.some((m) => m.sure) ? out.filter((m) => m.sure) : out).sort((a, b) => b.sure - a.sure || (b.end - b.at) - (a.end - a.at));
 }
 // A name that is also an ordinary word ("total", "count", "chart") names a step only next to "step" or "after".
 const PLAIN = (n) => PACKS.some((p) => [...Object.values(p.choice_words ?? {}), ...Object.values(p.step_words ?? {}), ...Object.values(p.add_words ?? {})].flat().some((w) => new RegExp(`^(?:${w})$`, "iu").test(fold(n)))) || rx("^(?:{calc_small}|{small_word_any})$", "iu").test(fold(n));
@@ -99,20 +101,20 @@ export function partsOf(q) {
 }
 // Null when the request asks for no new step; else { parts, kinds: [step type], after: step or null }.
 // "Add body_mass_g to the step chart" is about a step that is there.
-export function newStep(q, steps, defs) {
+export function newStep(q, steps, defs, columns = []) {
   const text = String(q ?? "").trim(), polite = rx("^(?:{change_lead}|{asks_you})(?![\\p{L}\\p{N}_])", "iu").test(text);
   if (!text || !defs?.length || asksWhether(text) || (/\?\s*$/.test(text) && !polite)) return null;
   const starts = rx("^\\W*(?:(?:{change_lead}|{asks_you})[ ,]+)*(?:{add_verb})(?![\\p{L}\\p{N}_])", "iu").test(text), says = edge("new_step").test(text) && (starts || polite || edge("wish").test(text) || rx("^(?:{no_verb_start}|{ask_start}|{tell_start})(?![\\p{L}\\p{N}_])", "iu").test(text) === false);
   if (!starts && !says) return null;
   const parts = partsOf(text), first = parts.find((x) => edge("a_step").test(x) || edge("new_step").test(x) || edge("add_verb").test(x)) ?? text;
   let t = fold(first).replace(quoted, (m) => " ".repeat(m.length));
-  for (const m of mentions(t, steps, [])) t = wipe(t, m.at, m.end);
+  for (const m of mentions(t, steps, columns)) t = wipe(t, m.at, m.end);
   t = t.replace(rx("(?<![\\p{L}\\p{N}_])(?:{add_into})\\s+{definite}\\s+[\\p{L}\\p{N}_-]+", "giu"), (m) => " ".repeat(m.length)); // "add X to the chart" is about the chart that is there
   const named = kindsNamed(t, defs), aStep = edge("a_step").test(first) || edge("new_step").test(first);
   if (!named.length && !aStep) return null;
   // "… to the chart", "… to the step X": added to something that is there.
   if (!aStep && steps.some((s) => [...namesOf(s)].some((n) => rx(`(?<![\\p{L}\\p{N}_])(?:{add_into})\\s+(?:{definite}\\s+)(?:{step_word}\\s+)?["“‘']?${whole(n)}`, "iu").test(fold(first))))) return null;
-  return { parts, kinds: named, after: readsStep(first, steps) };
+  return { parts, kinds: named, after: readsStep(first, steps, columns) };
 }
 // The part of the request that is about this kind of step; the whole when that is not clear.
 export function partFor(q, def, defs) {

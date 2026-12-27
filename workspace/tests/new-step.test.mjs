@@ -63,4 +63,9 @@ assert.equal(newStep("Add a sort step after the source on year", steps, defs).af
 const have = [{ s: steps[0], columns }, { s: steps[2], columns: ["r", "p"] }];
 assert.equal(sourceFor("Add a histogram of body_mass_g", have).id, "src");
 assert.equal(sourceFor("Add a table step", have).id, "totals");
+// A step whose name is made of columns is not meant by a request that names those columns.
+const mean = [...steps, { id: "mean", module: "data.pivot", title: "Body_mass_g per species" }], say = "Add a step after src with the total of body_mass_g per species";
+assert.equal(newStep(say, mean, defs).after?.id, "src");
+assert.equal(newStep("Add a step with the total of body_mass_g per species", mean, defs, columns).after, null);
+assert.ok(lost({ q: say, def: def("stats.aggregate"), params: {}, columns, steps: mean, defs }).missing.some((m) => m.word === "species"));
 console.log("new-step: ok");
