@@ -228,6 +228,12 @@ function rowsNamed(sentence, nums, t) {
   return out;
 }
 
+// "In Noord-Holland 925, then Rozendaal in Gelderland with 747": the sentence names several rows by one column, and
+// this row is one of them. Another column that names only one of those rows is no reason to refuse the others.
+function severalRows(sentence, t, row) {
+  const w = ` ${wordsOf(sentence).join(" ")} `, said = (v) => typeof v === "string" && v.length > 2 && wordsOf(v).length > 0 && w.includes(` ${wordsOf(v).join(" ")} `);
+  return t.cols.some((_, j) => said(t.rows[row][j]) && new Set(t.rows.map((r) => r[j])).size === t.rows.length && t.rows.filter((r) => said(r[j])).length > 1);
+}
 // "Torgersen has the most penguins, 123": the sentence names a row of one table, and the number stands in another table,
 // at a row with a name (Gentoo) that neither the sentence nor the question has.
 function elsewhere(f, sentence, facts) {
@@ -246,11 +252,11 @@ function notTheMost(sentence, nums, seen, facts) {
   for (const x of seen) for (const f of x.found) {
     if (f.from !== "cell") return null;
     const t = facts.tables[f.table], named = rowsNamed(sentence, nums, t).filter((r) => typeof r.value === "string" && t.rows.filter((y) => y[r.col] === r.value).length === 1), col = t.rows.map((r) => r[f.col]);
-    if (t.rows.length < 2 || t.rows.length !== t.n || !col.every((v) => typeof v === "number") || !named.some((r) => t.rows[f.row][r.col] === r.value)) continue;
+    if (t.rows.length < 2 || t.rows.length !== t.n || !col.every((v) => typeof v === "number") || (!named.some((r) => t.rows[f.row][r.col] === r.value) && !severalRows(sentence, t, f.row))) continue;
     const max = Math.max(...col), min = Math.min(...col);
     if ((!down || up) && f.v === max) return null;
     if ((!up || down) && f.v === min) return null;
-    hit ??= { raw: x.n.raw, row: String(named[0].value) };
+    hit ??= { raw: x.n.raw, row: String(named[0]?.value ?? t.rows[f.row].find((v) => typeof v === "string")) };
   }
   return hit;
 }
@@ -278,7 +284,7 @@ export function traceNumbers(text, facts) {
       if (!x.found.length || x.found.some((f) => f.from !== "cell") || has("num_compare", s.text)) continue;
       // it stands in tables only: in the row the sentence speaks of?
       const wrong = (f) => rowsNamed(s.text, nums, facts.tables[f.table]).find((r) => r.col !== f.col && facts.tables[f.table].rows[f.row][r.col] !== r.value && !(facts.tables[f.table].told && typeof r.value === "number")); // a tool gives a few moments of a run: "since 2000 it grew to 7.9"
-      const off = x.found.map((f) => wrong(f) ?? elsewhere(f, s.text, facts));
+      const off = x.found.map((f) => (severalRows(s.text, facts.tables[f.table], f.row) ? null : wrong(f)) ?? elsewhere(f, s.text, facts));
       if (off.every(Boolean)) { s.bad.push(x.n.raw); misplaced.push({ raw: x.n.raw, row: String(off[0].value) }); }
     }
     const not = notTheMost(s.text, nums, seen, facts);
