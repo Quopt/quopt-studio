@@ -249,7 +249,12 @@ export function queryTable(t, form = {}, { other = null, show = String } = {}) {
     // without columns: the name of the row, what was asked for, then the first others
     const wanted = cols.length ? [...new Set([label, ...cols, key].filter(Boolean))] : [...new Set([label, key, ...filters.map((f) => f.column), ...t.columns].filter(Boolean))].slice(0, rows.length === 1 ? 24 : 8);
     columns = wanted;
-    const sorted = key ? [...rows].sort((a, b) => compare(a[at(key)], b[at(key)], w)) : rows;
+    let sorted = key ? [...rows].sort((a, b) => compare(a[at(key)], b[at(key)], w)) : rows;
+    // The first rows of a table can be the ones without a figure; read like that the column looks empty. Those come last.
+    if (!key && cols.length && !gap) {
+      const bare = (r) => cols.filter((c) => c !== label).every((c) => isEmpty(r[at(c)])), n = cols.some((c) => c !== label) ? sorted.filter(bare).length : 0;
+      if (n && n < sorted.length) { sorted = [...sorted.filter((r) => !bare(r)), ...sorted.filter(bare)]; notes.push(`${show(sorted.length - n)} rows have a value in ${cols.filter((c) => c !== label).join(" or ")}; the ${show(n)} without one come last.`); }
+    }
     out = sorted.map((r) => wanted.map((c) => r[at(c)] ?? null));
     what = `${key ? `${orderWords(sorted, at(key), w)} ${key} first` : "in the order of the table"}`;
     if (!cols.length && wanted.length < t.columns.length) notes.push(`Not shown: ${t.columns.filter((c) => !wanted.includes(c)).slice(0, 20).join(", ")}. Name them in columns.`);

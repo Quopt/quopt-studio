@@ -144,3 +144,7 @@ console.log("data query tests passed");
   r = queryTable(t, { where: ["woz > 2"], calculate: ["count"] }); assert.match(r.text, /2 of 4 rows \(66\.67% of the 3 with a value in woz\)/);
 }
 assert.equal(countsGroups("How many islands have more than 100 penguins?", { penguins: { columns: ["island", "mass"], rows: Array.from({ length: 20 }, (_, i) => ["AB"[i % 2], i]) } })?.column, "island");
+{
+  const r = queryTable({ id: "t", title: "t", names: {}, columns: ["town", "a"], rows: [["Old", null], ["New", 3], ["Far", 4]] }, { columns: ["a"] });
+  assert.deepEqual(r.rows.map((x) => x[0]), ["New", "Far", "Old"]); assert.match(r.notes.join(), /2 rows have a value in a; the 1 without one come last/);
+}
