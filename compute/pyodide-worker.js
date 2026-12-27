@@ -78,7 +78,7 @@ async function retry(fn, tries = 3) {
     try {
       return await fn();
     } catch (err) {
-      if (i >= tries) throw err;
+      if (i >= tries || err.final) throw err; // final: it was tried again already
       await new Promise((res) => setTimeout(res, 500 * 2 ** i + Math.random() * 300));
     }
   }
@@ -89,6 +89,39 @@ async function inBatches(items, n, fn) {
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
     while (next < items.length) await fn(items[next++]);
   }));
+}
+
+// Python itself. When its program file does not come through (a dropped connection, or two Workers
+// that write it to the browser's cache at once), Pyodide only logs that and waits for ever. So the
+// file is then fetched again, past the cache, and if that fails too the start fails with a message.
+async function startPython(loadPyodide, indexURL) {
+  const own = WebAssembly.instantiateStreaming;
+  let fail;
+  const failed = new Promise((_, reject) => { fail = reject; });
+  failed.catch(() => {});
+  WebAssembly.instantiateStreaming = async (response, imports) => {
+    try {
+      return await own.call(WebAssembly, response, imports);
+    } catch (first) {
+      try {
+        const loaded = await retry(async () => {
+          const r = await fetch(`${indexURL}pyodide.asm.wasm`, { cache: "no-store" });
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return WebAssembly.instantiate(await r.arrayBuffer(), imports);
+        });
+        postMessage({ type: "log", text: `[info] Python was loaded at a second attempt (${first.message})` });
+        return loaded;
+      } catch (err) {
+        fail(Object.assign(new Error(`Python could not be loaded (${err.message}). Check your connection and run again.`), { final: true }));
+        throw err;
+      }
+    }
+  };
+  try {
+    return await Promise.race([loadPyodide({ indexURL }), failed]);
+  } finally {
+    WebAssembly.instantiateStreaming = own;
+  }
 }
 
 async function init({ id, indexURL }) {
@@ -103,7 +136,7 @@ async function init({ id, indexURL }) {
   const here = await fetchRetry(`${indexURL}pyodide.mjs`, { method: "HEAD" }).catch(() => null);
   if (!here?.ok) throw new Error(`Pyodide is not at ${indexURL} on this server. Run python app/tools/fetch_vendor.py once, then reload.`);
   const { loadPyodide } = await retry(() => import(`${indexURL}pyodide.mjs`));
-  pyodide = await retry(() => loadPyodide({ indexURL }));
+  pyodide = await retry(() => startPython(loadPyodide, indexURL));
   pyodide.setStdout({ batched: (text) => postMessage({ type: "log", text }) });
   pyodide.setStderr({ batched: (text) => postMessage({ type: "log", text: `[stderr] ${text}` }) });
   phase("pyodide");

@@ -54,6 +54,7 @@ import { httpDatasetResolver, workflowFingerprints } from "./fingerprint.js";
 const WORKSPACE_URL = new URL("../../", import.meta.url).href;
 const MAX_STARTING = 4;
 const START_RETRY_MS = 1500;
+const NO_PYTHON = /Python could not be loaded/; // the message of pyodide-worker.js
 
 // What a kept reply is found by. The fingerprint says which calculation it is and leaves the step
 // names out (ADR-0007), but a reply names its tables after the steps and holds at most table_rows rows.
@@ -80,6 +81,7 @@ export class WorkerPool {
   #inflight = new Map(); // key (cacheKey) -> Promise<reply>
   #nextTask = 1;
   #info = null;
+  #startError = ""; // why the last Worker did not start
   #startPromise = null;
   #admitChain = Promise.resolve();
   #loading = 0;
@@ -343,21 +345,24 @@ export class WorkerPool {
   async #startSlot(s, onStatus = () => {}) {
     if (s.state === "starting" || s.state === "idle" || s.state === "busy") return s.ready;
     s.client ??= this.createWorker(s.index);
+    s.noPython = null;
     this.#setSlot(s, "starting");
+    const gaveUp = () => { if (s.noPython) throw s.noPython; }; // another Worker found that Python does not load
     s.ready = (async () => {
       try {
         await this.#startGate();
         let info;
         try {
-          if (s.state !== "starting") return;
+          if (s.state !== "starting") return gaveUp();
           try {
             info = await s.client.start({ onStatus });
           } catch (err) {
-            if (s.state !== "starting") return;
+            if (s.state !== "starting") return gaveUp();
+            if (NO_PYTHON.test(err.message)) throw err; // the Worker tried it several times already
             this.onLog(`[W${s.index}] start failed (${err.message}); trying once more`);
             s.client.stop();
             await new Promise((res) => setTimeout(res, START_RETRY_MS));
-            if (s.state !== "starting") return;
+            if (s.state !== "starting") return gaveUp();
             info = await s.client.start({ onStatus });
           }
         } finally {
@@ -370,13 +375,37 @@ export class WorkerPool {
         if (s.index > this.size) this.#stopSlot(s);
         this.#pump();
       } catch (err) {
+        if (NO_PYTHON.test(err.message) && !this.#slots.some((x) => x.state === "idle" || x.state === "busy")) {
+          if (!s.noPython) this.#noPython(err);
+          if (s.index === 1) throw err;
+          return;
+        }
         this.#setSlot(s, "error");
+        this.#startError = err.message;
         this.onLog(`[W${s.index}] failed to start: ${err.message}`);
         if (s.index === 1) throw err;
         this.#pump();
       }
     })();
     return s.ready;
+  }
+
+  // Python does not load and no Worker runs: the others would fail the same way, one after the
+  // other. So stop them and fail what waits; the next run starts afresh.
+  #noPython(err) {
+    this.#startError = err.message;
+    this.onLog(`[pool] ${err.message}`);
+    for (const s of this.#slots) {
+      if (s.state !== "starting") continue;
+      s.noPython = err;
+      this.#stopSlot(s);
+    }
+    this.#failQueue();
+  }
+
+  #failQueue() {
+    const message = `no compute Worker could start${this.#startError ? `: ${this.#startError}` : ""}`;
+    for (const t of this.#queue.splice(0)) this.#finish(t, "error", { message }, null, new Error(message));
   }
 
   #stopSlot(s) {
@@ -407,7 +436,7 @@ export class WorkerPool {
     }
     if (this.#queue.length && !this.#slots.some((s) => s.index <= this.size && ["idle", "busy", "starting"].includes(s.state))) {
       // No Worker can start: fail what waits rather than hang.
-      for (const t of this.#queue.splice(0)) this.#finish(t, "error", { message: "no compute Worker could start" }, null, new Error("no compute Worker could start"));
+      this.#failQueue();
     }
   }
 

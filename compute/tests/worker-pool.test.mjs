@@ -211,6 +211,22 @@ test("a Worker that cannot start does not block the others", async () => {
   assert.equal(pool.stats().workers.find((w) => w.worker === 2).state, "error");
 });
 
+test("Python that does not load is said at once, not once per Worker, and the next run tries again", async () => {
+  const f = fakeFactory();
+  let broken = true, starts = 0;
+  const pool = new WorkerPool({ size: 7, maxSize: 7, datasetFp: async (p) => `sha256:${p}`, createWorker: (i) => {
+    const w = f.create(i), start = w.start;
+    return { ...w, get started() { return w.started; }, async start() { starts += 1; if (!broken) return start(); await sleep(5); throw new Error("Python could not be loaded (HTTP 503)."); } };
+  } });
+  await assert.rejects(pool.start(), /Python could not be loaded/);
+  const all = await Promise.allSettled([1, 2, 3, 4, 5, 6, 7, 8].map((y) => pool.runWorkflow(world3(2000 + y))));
+  assert.ok(all.every((r) => r.status === "rejected" && /Python could not be loaded/.test(r.reason.message)));
+  assert.ok(starts <= 6, `${starts} starts`); // 1, then the 4 that load at the same time and at most the next in line, not 1 + 7
+  broken = false;
+  assert.ok((await pool.runWorkflow(world3(2000 + 9))).tables);
+  assert.ok(await pool.start(), "start() gives the module registry again");
+});
+
 test("a Worker whose first start fails is tried once more", async () => {
   const { pool, live } = makePool({ size: 3, failOnce: new Set([2, 3]) });
   assert.equal(await pool.startAll(), 3);

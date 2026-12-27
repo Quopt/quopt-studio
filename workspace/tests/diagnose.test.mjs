@@ -19,6 +19,7 @@ import { explainError, diagnosticsText, redact, ERROR_KINDS } from "../diagnose.
 const k = (e, o) => explainError(e, o).kind;
 assert.equal(k(new Error("Worker error: killed by a test")), "worker_crash");
 assert.equal(k(new Error("no compute Worker could start")), "worker_crash");
+assert.equal(k(new Error("no compute Worker could start: Python could not be loaded (HTTP 404). Check your connection and run again.")), "python_missing");
 assert.equal(k(new Error("MemoryError")), "out_of_memory");
 assert.equal(k(new RangeError("Array buffer allocation failed")), "out_of_memory");
 assert.equal(k(new Error("Aborted(OOM)")), "out_of_memory");
@@ -31,7 +32,7 @@ assert.equal(k(new TypeError("x is undefined")), "bug");
 assert.equal(k("a plain string"), "bug");
 assert.equal(k({ reason: { message: "Worker error: boom" } }), "worker_crash");
 for (const kind of ERROR_KINDS) {
-  const e = { out_of_memory: "MemoryError", worker_crash: "Worker error", gpu_lost: "device lost", offline: "Failed to fetch", storage_full: "quota", bug: "oops" }[kind];
+  const e = { out_of_memory: "MemoryError", worker_crash: "Worker error", python_missing: "Python could not be loaded", gpu_lost: "device lost", offline: "Failed to fetch", storage_full: "quota", bug: "oops" }[kind];
   const x = explainError(new Error(e));
   assert.ok(x.title && x.text && x.fix, `${kind}: title, text and what to do`);
   assert.ok(!/undefined|null/.test(`${x.title}${x.text}${x.fix}`));
