@@ -172,4 +172,13 @@ assert.match(errorOf({ message: "INVALID_ARGUMENT: Input token ids are too long.
   assert.deepEqual(wasm, ["wasm/"], "the library picks the build for this browser");
   const n = said(); await new Promise((r) => setTimeout(r, 1100)); assert.equal(said(), n, "quiet once it is loaded");
   on({ data: { kind: "qs-end" } }); assert.equal(closed, 1); }
+// The model file never comes from or goes into the browser's HTTP cache, which cut it off at 2^31 - 1
+// bytes (2026-12-27); other files, and what the library asks for with a request, stay as they are.
+{ const { readFileSync } = await import("node:fs"), asked = [];
+  const self = { postMessage() {}, addEventListener() {}, close() {}, navigator: {}, fetch: async (url, init) => { asked.push([url, init]); } };
+  new Function("self", readFileSync(new URL("../litert-worker.js", import.meta.url), "utf8").replace(/await import\(/g, "await self.lib("))(self);
+  const init = { headers: { Range: "bytes=0-9" }, credentials: "same-origin" };
+  await self.fetch("https://x.test/vendor/models/a/b-gpu.litertlm", init); await self.fetch(new URL("https://huggingface.co/a/b.litertlm?download=1")); await self.fetch("https://x.test/vendor/a.wasm", init);
+  assert.deepEqual(asked.map(([, i]) => i?.cache), ["no-store", "no-store", undefined]);
+  assert.deepEqual(asked[0][1], { ...init, cache: "no-store" }); assert.equal(asked[2][1], init); }
 console.log("litert: ok");
