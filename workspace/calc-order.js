@@ -126,7 +126,7 @@ export function readOrder(list, out, question, again = false) {
   // A name as it stands in the list, or the only column with this name or label in another table.
   const no = Number(out.table), said = list.tables.find((t) => t.no === no) ?? (list.tables.length === 1 ? list.tables[0] : null);
   const named = (n) => { const v = String(n ?? "").trim(); return /^(?:0|none|null|-)?$/i.test(v) ? null : v; };
-  const inTable = (t, n) => t.cols.find((c) => c.name === n) ?? t.cols.find((c) => text(c.name).trim() === text(n).trim() || (c.label && text(c.label).trim() === text(n).trim())) ?? null;
+  const inTable = (t, n) => t.cols.find((c) => c.name === n) ?? t.cols.find((c) => text(c.name).trim() === text(n).trim() || (c.label && text(c.label).trim() === text(n).trim())) ?? (/\S = \S/.test(n) ? inTable(t, n.split(" = ")[0].trim()) : null); // “population = Population [million]”: the name with its label, as the list shows them
   const at = (n, home = said) => { // first in the table of the column that is calculated
     if (!named(n)) return null;
     for (const t of new Set([home, said])) { const here = t && inTable(t, named(n)); if (here) return { table: t, column: here }; }

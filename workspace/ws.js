@@ -2187,7 +2187,7 @@ async function askOrder(c, q) {
       log("INFO", "assistant", `calculation order: ${fault}`);
     }
     const same = `${JSON.stringify(out)} ${fault}`; // the same order with the same fault again: a third time gives no other
-    if (stuck === same) break;
+    if (stuck === same && canLookUp() && !isSimulation() && hintsForData(q)) break; // the tools that read the data take it from here
     stuck = same;
     msgs.push({ role: "assistant", content: JSON.stringify(out) }, { role: "user", content: `That order cannot be calculated: ${fault}. Write the corrected order, or do “none” when no column here answers the question.` });
   }

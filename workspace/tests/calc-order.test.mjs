@@ -309,6 +309,9 @@ test("a new question is not the choice that was asked for, and a count in words 
   assert.equal(three.calc.top.n, 3); assert.ok(!leftOver(orderList(q, [cars]), three.calc, q).includes("drie"));
   assert.ok(leftOver(orderList(q, [cars]), { ...three.calc, top: { ...three.calc.top, n: 2 } }, q).includes("drie"));
 });
+test("a column named with its label, as the list shows it", () => {
+  assert.deepEqual(read({ column: "price = Price [EUR]" }, "What do these cars cost on average?").calc.columns, ["price"]);
+});
 test("a no about a word is asked once more in other words (2026-12-26)", () => {
   const list = orderList("q", [cars]), calc = { source: "cars", columns: ["price"], stats: ["mean"], where: [] };
   assert.match(wordMessage(list, calc, "wage", "q")[1].content, /\nThe word “wage” stands nowhere in the data\. Can “wage” be/);
