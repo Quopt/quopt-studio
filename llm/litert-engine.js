@@ -75,10 +75,12 @@ export async function createLiteRTEngine(worker, { lib, model, maxNumTokens, onP
   function form(response_format) {
     const schema = JSON.parse(response_format.schema), tools = schemaTools(schema), choice = isToolChoice(schema);
     const read = (r) => {
-      const call = tools && callText(tools, r.toolCalls), raw = call ?? jsonInText(r.text), text = raw === null || choice ? raw : JSON.stringify(filled(schema, JSON.parse(raw)));
+      const call = tools && callText(tools, r.toolCalls), raw = call ?? jsonInText(r.text) ?? plainAnswer(r), text = raw === null || choice ? raw : JSON.stringify(filled(schema, JSON.parse(raw)));
       const bad = text === null ? "it is not one JSON object" : choice ? null : misfit(schema, JSON.parse(text));
       return { text, bad, way: call ? "tool" : "text" };
     };
+    // A sentence instead of the tool answer: handed on as that, marked plain; agent.js takes it once a tool gave something.
+    const plainAnswer = (r) => { const t = withoutThoughts(r.text); return choice && tools?.some((x) => x.tool.name === "answer") && r.finishReason === "stop" && t.length > 20 && !/[{}<>]|```/.test(t) ? JSON.stringify({ tool: "answer", text: t, plain: true }) : null; };
     return { tools, choice, read };
   }
   const plainly = (messages) => messages.map((m, i) => (i === messages.length - 1 ? { ...m, content: `${m.content}\n\n${PLAIN}` } : m));

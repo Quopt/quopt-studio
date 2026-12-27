@@ -149,7 +149,8 @@ export function readOrder(list, out, question, again = false) {
   // figure itself next to the row that has it ("name = sensitivity, value = 0.95"), choose no rows.
   if (c && conds.some((w) => w.at?.table !== c.table && text(w.value).trim() === text(c.column.name).trim())) conds = conds.filter((w) => w.at?.table === c.table);
   if (c?.column.number && conds.some((w) => w.at && !w.at.column.number && String(w.is ?? "=").trim() === "=")) conds = conds.filter((w) => w.at?.column !== c.column || String(w.is ?? "=").trim() !== "=" || parts(question).includes(text(w.value).trim()));
-  if (!c && act !== "count") return { fault: `“${out.column ?? ""}” is no column in the list${known}` };
+  const homes = named(out.column) ? list.tables.filter((t) => inTable(t, named(out.column))).map((t) => t.no) : []; // in other tables: say which, so that the next order can be right
+  if (!c && act !== "count") return { fault: homes.length ? `“${out.column}” is not in table ${out.table ?? "?"}; it is in table ${homes.slice(0, 4).join(" and ")}` : `“${out.column ?? ""}” is no column in the list${known}` };
   if (grouped && !per) return { fault: `per: “${out.per}” is no column in the list${known}` };
   const bad = conds.find((w) => !w.at);
   if (bad) return { fault: `where: “${bad.column}” is no column in the list${known}` };
@@ -191,6 +192,7 @@ export function readOrder(list, out, question, again = false) {
   // "The glucose at the end of the run" is the figure of that moment, not the highest of the run.
   if (moment !== null && c?.column.number && ["max", "min", "row"].includes(act) && !asksExtreme(question, c.column)) act = "value";
   const q = parts(question), digits = parts(String(question).replace(/(?<=\d)[,](?=\d{3}(?!\d))/g, "")).filter((w) => /^\d/.test(w)).map(Number), filters = [];
+  for (const [w] of String(question).matchAll(/(?<![\d.])\d{1,3}(?:\.\d{3})+(?![\d.]*\d)/g)) digits.push(Number(w.replace(/\./g, ""))); // “100.000 inwoners”: a dot as the thousands mark
   for (const w of conds) {
     const col = w.at.column, is = SAME_IS[String(w.is ?? "=").trim()] ?? String(w.is).trim(), raw = String(w.value ?? "").trim();
     if (!IS.includes(is)) return { fault: `where: is must be one of ${IS.join(", ")}` };

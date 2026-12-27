@@ -38,6 +38,7 @@ test("an order that does not fit says why", () => {
   assert.match(read({}, "What does the Fiat cost on average?").fault, /names “Fiat”.*brand/, "a name in the question that the order leaves out");
   assert.match(read({}, "What did cars cost on average in 2018?").fault, /names 2018|build_year/);
   assert.match(read({ where: [{ column: "build_year", is: ">", value: "2017" }] }, "What do newer cars cost on average?").fault, /2017 is not in the question/);
+  assert.equal(read({ where: [{ column: "price", is: ">", value: "10000" }] }, "Hoeveel kosten auto's boven 10.000 euro gemiddeld?").fault, undefined, "a dot as the thousands mark");
   assert.match(read({}, "What is the median price?").fault, /asks for the median, not the mean/);
   assert.match(read({ limits: ["newer"] }, "What do newer cars cost?").fault, /limits names “newer”/);
   assert.ok(readOrder(orderList("What do newer cars cost?", [cars]), order({ limits: ["newer"] }), "What do newer cars cost?", true).calc, "heard, and written again");

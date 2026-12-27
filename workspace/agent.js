@@ -248,7 +248,7 @@ export async function runAgent(ctx) {
     const out = await ask(msgs.map(({ role, content }) => ({ role, content })), schema, calls >= maxSteps ? "answer" : "tool");
     const call = parseCall(out.text);
     msgs.push({ role: "assistant", content: String(out.text ?? "").trim() });
-    if (!call?.tool) {
+    if (!call?.tool || (call.plain && !steps.some((s) => !s.error))) {
       if (++invalid > 1) break;
       msgs.push({ role: "user", content: 'That was not one JSON object with "tool". Try again.' });
       continue;

@@ -2092,7 +2092,7 @@ async function askOrder(c, q) {
   };
   let lost = null; // an order with a condition the table does not hold, without that condition
   const limited = new Set(); // words that an order of the model called a limit, also when a later order left them out
-  for (let go = 0, heard = null, one = false; go < 3; go++) {
+  for (let go = 0, heard = null, one = false, stuck = null; go < 3; go++) {
     cellStatus(c, "The language model is choosing what to calculate…");
     const t0 = performance.now();
     let out = null;
@@ -2186,6 +2186,9 @@ async function askOrder(c, q) {
       fault = did.fault;
       log("INFO", "assistant", `calculation order: ${fault}`);
     }
+    const same = `${JSON.stringify(out)} ${fault}`; // the same order with the same fault again: a third time gives no other
+    if (stuck === same) break;
+    stuck = same;
     msgs.push({ role: "assistant", content: JSON.stringify(out) }, { role: "user", content: `That order cannot be calculated: ${fault}. Write the corrected order, or do “none” when no column here answers the question.` });
   }
   if (lost) return askRows(lost.calc, lost.words);

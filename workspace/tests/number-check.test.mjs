@@ -49,6 +49,8 @@ assert.deepEqual(cut.bad, ["99.9"]);
 assert.equal(onlyKnown("  It is 200.  ", facts).text, "It is 200.");
 assert.equal(sentencesOf("It is ca. 5.5 m. Then 3.\nEnd").join(""), "It is ca. 5.5 m. Then 3.\nEnd");
 assert.equal(sentencesOf("It is approx. 5 now. Next.").length, 2);
+assert.equal(sentencesOf("Bloemendaal has 925, Laren (NH.) 886 and Blaricum 840. Next.").length, 2, "a dot inside brackets ends no sentence");
+assert.equal(sentencesOf("Laren (NH.) met 886 en Blaricum met 840.").length, 1);
 assert.deepEqual(numbersIn("12:30").map((x) => x.time), ["12:30"]);
 
 // Links: only those a source gave.

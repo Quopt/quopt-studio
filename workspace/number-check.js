@@ -205,9 +205,11 @@ const NO_END = /(?:\b(?:ca|approx|e\.g|i\.e|bijv|nr|no|st|dr|vs|incl|excl|max|mi
 export function sentencesOf(text) {
   const out = [];
   let cur = "";
-  for (const p of String(text ?? "").split(/(?<=[.!?][”"')\]]?\s+)|(?<=\n)/u)) {
+  const pieces = String(text ?? "").split(/(?<=[.!?][”"')\]]?\s+)|(?<=\n)/u);
+  for (const [i, p] of pieces.entries()) {
     cur += p;
-    if (/\n\s*$/.test(p) || (/[.!?][”"')\]]?\s*$/u.test(p) && !NO_END.test(cur.trim()) && !/(?:^|\n)\s*\d{1,2}[.)]\s*$/.test(cur))) { out.push(cur); cur = ""; }
+    // “Laren (NH.) met 886”: what goes on in small letters or a number after a bracket is the same sentence
+    if (/\n\s*$/.test(p) || (!(/[.!?][)\]]\s*$/.test(p) && /^[\p{Ll}\d]/u.test(pieces[i + 1] ?? "")) && /[.!?][”"')\]]?\s*$/u.test(p) && !NO_END.test(cur.trim()) && !/(?:^|\n)\s*\d{1,2}[.)]\s*$/.test(cur))) { out.push(cur); cur = ""; }
   }
   if (cur) out.push(cur);
   return out;

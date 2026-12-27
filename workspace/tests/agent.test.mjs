@@ -171,6 +171,12 @@ const script = (outs, seen = []) => async (msgs, schema, opts) => { seen.push({ 
   assert.equal(full.text, says.text);
   const kept = await runAgent({ question: "What can you find online about the bicycle?", tools, prefer: ["search_reference"], asksLookup: true, lookups: ["search_reference"], complete: script([look, empty, "x", "y"], []), runTool: page });
   assert.equal(kept.text, empty.text, "its first answer stands when nothing better comes");
+  // A sentence without JSON (litert-engine.js marks it plain) counts once a tool gave something, and not before.
+  const plain = { tool: "answer", text: "A bicycle has two wheels.", plain: true };
+  assert.equal((await go([look, plain])).text, plain.text);
+  assert.equal((await go([plain, look, says])).steps.length, 1, "before a tool: asked again");
+  // the parameters next to the name instead of in args
+  assert.deepEqual((await go([{ tool: "search_reference", query: "bicycle" }, says])).steps[0].args, look.args);
   const paper = { tool: "check_paper", args: { doi: "10.1038/171737a0" } }, yes = { tool: "answer", text: "Yes, it exists." };
   const doi = await runAgent({ question: "Does the publication with doi 10.1038/171737a0 exist?", tools, prefer: ["check_paper"], asksLookup: true, lookups: ["check_paper"], complete: script([paper, yes], []), runTool: async () => ({ text: "DOI exists (Crossref): Molecular Structure of Nucleic Acids, Watson, Crick, Nature, cited often, address" }) });
   assert.equal(doi.text, yes.text, "a short answer about a publication is an answer");
