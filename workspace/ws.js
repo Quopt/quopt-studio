@@ -3964,7 +3964,7 @@ const AGENT_HANDLERS = {
     const once = (t, x) => { const n = inRows(t, x).length; return n === 1 || (n > 1 && t.columns.some((name) => when({ name }))); }; // one row per name, or one per name and moment
     const has = (t) => !!t.rows && (a === null || once(t, a)) && (b === null || once(t, b));
     // Without a table, or with one that does not hold the row or hardly a figure of it: the table that says most of it.
-    const count = new Map(), wealth = (t) => { if (!count.has(t.id)) count.set(t.id, t.rows.length > 4 && labelColumn(t) ? measures(t, { when }).length : 0); return count.get(t.id); };
+    const count = new Map(), wealth = (t) => { if (!count.has(t.id)) count.set(t.id, t.rows.length > (b === null ? 4 : 2) && labelColumn(t) ? measures(t, { when }).length : 0); return count.get(t.id); };
     const best = () => tables.filter((t) => t.id.includes(".") && t.rows && has(t) && wealth(t) > 1).sort((x, y) => wealth(y) - wealth(x) || (order.indexOf(x.id) + 1 || 999) - (order.indexOf(y.id) + 1 || 999))[0] ?? tables.find((t) => t.rows && has(t) && wealth(t) > 0) ?? null;
     // A table that the model chose, not the person, and with far fewer figures than another gives a thin reason ("its distance is large").
     const said = named && ` ${bareWords(q).join(" ")} `.includes(` ${bareWords(named.id.replace(/\.data$/, "")).join(" ")} `), thin = (x) => wealth(x) < 2 || (!said && wealth(best() ?? x) > 2 * wealth(x));
