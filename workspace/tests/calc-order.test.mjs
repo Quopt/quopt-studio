@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { numbersIn } from "../number-check.js";
-import { asksFigure, orderList, orderMessages, readOrder, doubles, chosen, findValue, filterWhere, filterText, leftOver, wordChoices, readWords, rowChoices, guessed, baseless, notInData, sameMessages, wordMessage, otherNamed, namesFigure, countedWord, strangeWords, cellsWith, figureName, aboutMessages, totalRow, vague, amounts, amountMessages, amountOf, ORDER_SCHEMA } from "../calc-order.js";
+import { isUnit, asksFigure, orderList, orderMessages, readOrder, doubles, chosen, findValue, filterWhere, filterText, leftOver, wordChoices, readWords, rowChoices, guessed, baseless, notInData, sameMessages, wordMessage, otherNamed, namesFigure, countedWord, strangeWords, cellsWith, figureName, aboutMessages, totalRow, vague, amounts, amountMessages, amountOf, ORDER_SCHEMA } from "../calc-order.js";
 import { aggregateParams, figuresOf } from "../calc-once.js";
 
 const col = (name, values, extra = {}) => ({ name, label: "", number: values.every((v) => typeof v === "number"), values: [...new Set(values)], all: true, ...extra });
@@ -95,6 +95,8 @@ test("words of the question that the order leaves out", () => {
     assert.deepEqual(leftOver(l, of("body_mass_g"), "Wat is de gemiddelde body mass in gram?"), []);
     assert.deepEqual(leftOver(l, of("wing"), "What is the average wing in millimeters?"), []);
     assert.deepEqual(leftOver(l, of("body_mass_g"), "What is the average body mass in kilograms?"), ["kilograms"]);
+    assert.ok(isUnit("kilograms") && isUnit("gram") && !isUnit("grade"));
+    assert.deepEqual(leftOver(l, of("body_mass_g"), "On which island do these birds live?"), ["island"]);
     assert.deepEqual(leftOver(l, { source: "birds", columns: [], stats: ["count"], group: null, where: [{ column: "body_mass_g", is: ">", value: 3750 }], by: "count" }, "How many birds are above 3750 grams?"), []);
   }
   assert.deepEqual(leftOver(list, calc, "What is the average price after 2,015?"), ["2015"], "a number has no place yet; the word beside it needs none");

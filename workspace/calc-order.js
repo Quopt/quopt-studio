@@ -404,6 +404,8 @@ function describes(t, where) {
 // "In grams" for a column in g is its unit and limits nothing. In kilograms is something else: that word stays.
 const UNITS = { g: /^gram(s|men)?$/, kg: /^kilo(s|gram(s|men)?)?$/, mm: /^milli?met(er|re)s?$/, cm: /^centimet(er|re)s?$/, m: /^met(er|re)s?$/, km: /^kilomet(er|re)s?$/, l: /^lit(er|re)s?$/, ml: /^millilit(er|re)s?$/ };
 const unitOf = (cols) => { const own = cols.flatMap((c) => [parts(c.name).at(-1), ...parts(/[[(]([^\])]*)[\])]\s*$/.exec(c.label ?? "")?.[1])]); return (w) => Object.entries(UNITS).some(([u, re]) => own.includes(u) && re.test(w)); };
+// A word for a unit; after leftOver one that is not known to be the unit of the column.
+export const isUnit = (w) => Object.values(UNITS).some((re) => re.test(w));
 const SMALL = () => ["calc_filler", "calc_small"].flatMap((k) => phrases(k)).filter((w) => /^\p{L}{5,}$/u.test(w));
 export function leftOver(list, calc, question) {
   question = String(question).replace(/(?<![\d.])\d{1,3}(?:\.\d{3})+(?![\d.]*\d)/g, (w) => { const v = w.replace(/\./g, ""); return calc.where.some((f) => f.value === Number(v)) ? v : w; }); // “100.000 inwoners”, which the filter holds
