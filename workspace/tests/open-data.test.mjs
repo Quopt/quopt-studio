@@ -100,4 +100,15 @@ assert.equal((await O.search("BLS", "unemployment", io))[0].id, "LNS14000000");
   assert.equal(got.rows, 90000);
   assert.ok(rows.every((r) => Number(r[4]) === r[0] * 1000 + Number(r[2])), "every figure keeps its codes");
 }
+
+// A table of Statistics Canada with one variable is asked for by coordinate (its SDMX service refuses the key; 2026-12-27).
+{
+  let body;
+  const meta = [{ status: "SUCCESS", object: { cubeTitleEn: "Population", releaseTime: "r1", dimension: [{ dimensionPositionId: 1, dimensionNameEn: "Geography", member: [{ memberId: 1, memberNameEn: "Canada" }, { memberId: 2, memberNameEn: "Ontario" }] }] } }];
+  const point = (refPer, value) => ({ refPer, value, scalarFactorCode: 0, frequencyCode: 9 });
+  const one = { ...io, json: async (u, opts) => (/getCubeMetadata/.test(u) ? meta : ((body = JSON.parse(opts.body)), [{ status: "SUCCESS", object: { coordinate: "1.0.0.0.0.0.0.0.0.0", vectorDataPoint: [point("2025-10-01", 1), point("2026-04-01", 41)] } }])) };
+  const got = await O.fetchCsv(O.dataUrl({ source: "STATCAN", table: "17100009", filter: { Geography: ["1"], start: ["2026"] } }), one);
+  assert.equal(got.csv, "Geography,Geography_title,period,value,scalar_factor\n1,Canada,2026-Q2,41,0\n");
+  assert.deepEqual(body.map((x) => x.coordinate), ["1.0.0.0.0.0.0.0.0.0"]);
+}
 console.log("open-data tests passed");

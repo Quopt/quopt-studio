@@ -27,8 +27,8 @@ import { byTitle } from "./table-list.js";
 export const JSONSTAT_HINT = "#json-stat";
 export const isJsonStat = (url) => String(url).endsWith(JSONSTAT_HINT);
 export const JSONSTAT_OFFICES = {
-  SSB: { name: "Statistics Norway", kind: "pxweb2", base: "https://data.ssb.no/api/pxwebapi/v2", licence: "CC BY 4.0", attribution: "Source: Statistics Norway", notes: ["At most 30 queries a minute; at most 800,000 figures per query."] },
-  SCB: { name: "Statistics Sweden", kind: "pxweb2", base: "https://statistikdatabasen.scb.se/api/v2", licence: "CC0", attribution: "Source: Statistics Sweden", notes: ["At most 30 queries per 10 seconds and 150,000 figures per query. Tables of other agencies name that agency as the source."] },
+  SSB: { name: "Statistics Norway", kind: "pxweb2", own: "no", base: "https://data.ssb.no/api/pxwebapi/v2", licence: "CC BY 4.0", attribution: "Source: Statistics Norway", notes: ["At most 30 queries a minute; at most 800,000 figures per query."] },
+  SCB: { name: "Statistics Sweden", kind: "pxweb2", own: "sv", base: "https://statistikdatabasen.scb.se/api/v2", licence: "CC0", attribution: "Source: Statistics Sweden", notes: ["At most 30 queries per 10 seconds and 150,000 figures per query. Tables of other agencies name that agency as the source."] },
   DST: { name: "Statistics Denmark", kind: "dst", base: "https://api.statbank.dk/v1", licence: "CC BY 4.0", attribution: "Source: Statistics Denmark", notes: ["Free use, also commercial, with the source named; processed figures: “own calculations based on data from Statistics Denmark” (dst.dk, checked 2026-12-19).", "A variable not chosen is asked for whole."] },
   CSO: { name: "CSO Ireland", kind: "pxstat", base: "https://ws.cso.ie/public/api.restful", licence: "CC BY 4.0", attribution: "Source: CSO Ireland", notes: ["A table is read whole."] },
 };
@@ -67,12 +67,12 @@ export function metadataUrl(office, table) {
 // Without words: every table. The offices give up to 10,000 tables in one answer (measured
 // 2026-12-26: Norway 3,795, Sweden 2,843); PxStat (Ireland) has no search, only its whole list.
 export const PAGE_SIZE = 10000;
-export function searchUrl(office, words, { page = 1 } = {}) {
+export function searchUrl(office, words, { page = 1, lang = "en" } = {}) {
   const o = officeOf(office);
   const w = encodeURIComponent(String(words ?? "").trim());
   if (o.kind === "dst") return `${o.base}/tables?lang=en&format=JSON${w ? `&searchText=${w}` : ""}`;
   if (o.kind !== "pxweb2") return `${o.base}/PxStat.Data.Cube_API.ReadCollection`;
-  return `${o.base}/tables?lang=en${w ? `&query=${w}` : ""}&pageSize=${PAGE_SIZE}${page > 1 ? `&pageNumber=${page}` : ""}`;
+  return `${o.base}/tables?lang=${lang}${w ? `&query=${w}` : ""}&pageSize=${PAGE_SIZE}${page > 1 ? `&pageNumber=${page}` : ""}`;
 }
 // {office, table} back from an address.
 export function refOf(url) {
@@ -113,9 +113,18 @@ export async function search(office, words, getJSON) {
     found = (await kept.get(office)).filter((t) => { const s = `${t.id} ${t.label}`.toLowerCase(); return ws.every((x) => s.includes(x)); });
     if (w) found.sort((a, b) => a.label.length - b.label.length);
   } else {
-    const first = await getJSON(searchUrl(office, w));
-    found = searchResults(office, first);
-    for (let page = 2; page <= (first?.page?.totalPages ?? 1); page++) found.push(...searchResults(office, await getJSON(searchUrl(office, w, { page }))));
+    const all = async (words, lang) => {
+      const first = await getJSON(searchUrl(office, words, { lang })), out = searchResults(office, first);
+      for (let page = 2; page <= (first?.page?.totalPages ?? 1); page++) out.push(...searchResults(office, await getJSON(searchUrl(office, words, { page, lang }))));
+      return out;
+    };
+    found = await all(w, "en");
+    // Words in the office's own language (arbeidsledighet): the same tables, with their English titles.
+    if (!found.length && w && o.own) {
+      const own = await all(w, o.own);
+      const english = own.length ? new Map((await all("", "en")).map((t) => [t.id, t])) : new Map();
+      found = own.flatMap((t) => english.get(t.id) ?? []);
+    }
   }
   return w ? found : byTitle(found, (t) => t.label);
 }
@@ -133,6 +142,10 @@ export function variablesOf(js) {
     return { id, title: d.label ?? id, codes: codes.map((c) => ({ id: c, title: d.category?.label?.[c] ?? c })) };
   });
 }
+// A list of figures has one for every cell; an answer with fewer is broken, and its figures would end up in the wrong rows.
+export function wholeAnswer(js, total) {
+  if (Array.isArray(js.value) && js.value.length !== total) throw new Error(`the source sent ${js.value.length.toLocaleString("en")} figures for ${total.toLocaleString("en")} cells; this answer is not used`);
+}
 const csvCell = (v) => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 // One long CSV from a JSON-stat 2.0 dataset; values in row-major order (the last variable runs fastest).
 // titles: what the office calls the columns, for the readable names (column-names.js). The figures have
@@ -142,6 +155,7 @@ export function toCsv(js, { maxRows = 500000 } = {}) {
   const vars = variablesOf(js), size = vars.map((v) => v.codes.length);
   const total = size.reduce((a, b) => a * b, 1);
   if (total > maxRows) throw new Error(`this selection has ${total.toLocaleString("en")} figures; choose fewer codes (at most ${maxRows.toLocaleString("en")})`);
+  wholeAnswer(js, total);
   const value = js.value ?? [], status = js.status ?? {};
   // A missing figure stays empty (a number column); its reason (such as "..") goes in a status column.
   const hasStatus = Array.isArray(status) ? status.length > 0 : Object.keys(status).length > 0;

@@ -45,6 +45,7 @@ export const HEADLINES = {
   births: ["SP.DYN.TFRT.IN"],
   households: ["71486ned"],
   moves: ["84547NED", "60048ned"],
+  forecast: ["proj_23np", "proj_19np", "86474NED"],
   population: ["demo_pjan", "OECD.ELS.SAE,DSD_POPULATION@DF_POP_ALL,1.0", "85496NED", "ERP_Q", "SP.POP.TOTL"],
 };
 const PHRASES = CONCEPTS.map(([, w]) => w.split("|"));
@@ -53,7 +54,10 @@ const RE = PHRASES.map((ps) => new RegExp(`(^|[^a-z0-9])(${ps.map((p) => (p.ends
 // In a question: also inside a compound word, for phrases of 4 letters or more.
 // A question word may start with a phrase (loon in loongroei) or end with it
 // (groei in loongroei), so Dutch compounds are understood.
-const RE_Q = PHRASES.map((ps) => new RegExp(ps.map((p) => { const b = esc(p.replace(/\*$/, "")); return b.length >= 4 ? `(^|[^a-z0-9])${b}|${b}(?![a-z0-9])` : `(^|[^a-z0-9])${b}(?![a-z0-9])`; }).join("|")));
+const questionRe = (ps) => new RegExp(ps.map((p) => { const b = esc(p.replace(/\*$/, "")); return b.length >= 4 ? `(^|[^a-z0-9])${b}|${b}(?![a-z0-9])` : `(^|[^a-z0-9])${b}(?![a-z0-9])`; }).join("|"));
+const RE_Q = PHRASES.map(questionRe);
+// The office of a language's own country, for a question in that language alone: "huizenprijzen", not "house prices".
+const HOME = PACKS.map((p) => ({ home: p.discover?.home, re: questionRe(Object.values(p.discover?.concepts ?? {}).flat()) }));
 
 // Words that name an area (from the phrase packs), and the providers that cover it best.
 const area = (key) => new RegExp(`\\b(${PACKS.flatMap((p) => p.discover?.areas?.[key] ?? []).join("|")})\\b`, "i");
@@ -110,13 +114,19 @@ export function discover(index, question, { extraWords = [], perProvider = 5, li
   const idf = new Map([...df].map(([c, n]) => [c, Math.log((items.length + 1) / (n + 1))]));
   const area = { ABS: 0.4, STATCAN: 0.3, MALAYSIA: 0.3, SINGAPORE: 0.3, ILCBS: 0.3, UAE: 0.3 }; // one country: in front only when that country is asked for
   for (const [re, w] of AREAS) if (re.test(question)) for (const [p, x] of Object.entries(w)) area[p] = Math.max(area[p] ?? 1, x);
+  const spoken = HOME.filter((h) => h.re.test(norm(question)));
+  if (spoken.length === 1 && spoken[0].home && !AREAS.some(([re]) => re.test(question))) for (const [p, x] of Object.entries(spoken[0].home)) area[p] = Math.max(area[p] ?? 1, x);
+  const asked = norm(question).split(/[\s,;:()"'?]+/).filter((w) => w.length > 3 && /\d/.test(w) && !/^(19|20)\d\d$/.test(w)), whole = norm(question).trim(); // a table number, or a title copied from the source
+  const exact = words.filter((w) => !STOP.has(w)).map((w) => new RegExp(`(^|[^a-z0-9])${w}(?![a-z0-9-])`));
   const scored = [];
   for (const [r, t, cs] of rows) {
     if (providers && !providers.includes(r[0])) continue;
     if (r[1].includes("$")) continue; // Eurostat's derived views of a dataset
     let s = cs.reduce((a, c) => a + idf.get(c), 0);
     s += [...words, ...near].filter((w) => !STOP.has(w) && has(t, w)).length * (want.length ? 0.3 : 1); // other words of the question
-    s += words.filter((w) => !STOP.has(w) && new RegExp(`(^|[^a-z0-9])${w}(?![a-z0-9-])`).test(t)).length * 0.1; // the very word: "inkomen" before "inkomensbeoordeling"
+    s += exact.filter((re) => re.test(t)).length * 0.1; // the very word: "inkomen" before "inkomensbeoordeling"
+    if (whole.length > 11 && whole.includes(" ") && t.trim() === whole) s += 100;
+    if (asked.length && asked.includes(r[1].toLowerCase())) s += 200;
     if (cs.length && RE[cs[0]].test(t.slice(0, 30))) s *= 1.3; // the title starts with what is asked
     if (cs.some((c) => main(CONCEPTS[c][0]) && HEADLINES[CONCEPTS[c][0]]?.includes(r[1]))) s *= 4; // a main table of what is asked (2.5 let a narrow table win once ILO was in the index)
     if (/^\s*caribisch n/.test(t) && !/caribi|bonaire|saba|eustatius/i.test(question)) s *= 0.6; // the Caribbean Netherlands: a part of the country, behind the table of the whole

@@ -344,6 +344,10 @@ export default {
       women: ["women", "female", "gender"],
       households: ["household*"],
       moves: ["moving house", "moved house", "house move", "relocat*"],
+      farming: ["agricultur*", "farming", "livestock", "cattle"],
+      cars: ["passenger car*", "cars", "motor vehicle*"],
+      mortgages: ["mortgage"],
+      forecast: ["projection*", "forecast*"],
     },
     areas: {
       world: ["global", "world", "worldwide", "international", "countries"],

@@ -58,4 +58,14 @@ assert.deepEqual(searchResults("DST", [{ id: "FOLK1A", text: "Population at the 
 const ti = tableOf("DST", { text: "Population", updated: "2026-11-10T08:00:00", variables: [{ id: "KØN", text: "sex", values: [{ id: "1", text: "Men" }, { id: "2", text: "Women" }] }] });
 assert.deepEqual(ti.vars, [{ id: "KØN", title: "sex", codes: [{ id: "1", title: "Men" }, { id: "2", title: "Women" }] }]);
 assert.equal(jsonstatEntry({ office: "dst", table: "FOLK1A" }).licence, "CC BY 4.0");
+
+// An answer with fewer figures than cells is refused (the Philippines' json-stat2 held one figure, 1; 2026-12-27).
+{
+  const J = await import("../jsonstat.js"), js = { id: ["a"], size: [2], dimension: { a: { category: { index: ["x", "y"] } } } };
+  assert.throws(() => J.toCsv({ ...js, value: [1] }), /1 figures for 2 cells/);
+  assert.equal(J.toCsv({ ...js, value: { 1: 5 } }).csv, "a,a_title,value\nx,x,\ny,y,5\n", "a sparse answer names its cells");
+  // Words in the office's own language find the same tables, with their English titles.
+  const get = async (u) => (/lang=no/.test(u) ? { tables: [{ id: "1", label: "Ledige" }, { id: "9", label: "Bare norsk" }] } : /query=/.test(u) ? { tables: [] } : { tables: [{ id: "1", label: "Unemployed" }, { id: "2", label: "Other" }] });
+  assert.deepEqual((await J.search("SSB", "arbeidsledighet", get)).map((t) => t.label), ["Unemployed"]);
+}
 console.log("jsonstat: PxWebApi 2, PxStat and StatBank (Denmark) addresses, escaping refused, and JSON-stat as one long CSV");

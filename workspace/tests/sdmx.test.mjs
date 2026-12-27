@@ -13,7 +13,7 @@
 //
 // SDMX profiles and references (ROADMAP 7p, ADR-0032). Run: node app/workspace/tests/sdmx.test.mjs
 import assert from "node:assert/strict";
-import { PROFILES, dataUrl, catalogueUrl, structureUrl, dimensionsOf, buildKey, sdmxEntry, definitionDiffs, SDMX_HINT } from "../sdmx.js";
+import { tableOf as X_tableOf, PROFILES, dataUrl, catalogueUrl, structureUrl, dimensionsOf, buildKey, sdmxEntry, definitionDiffs, SDMX_HINT } from "../sdmx.js";
 import { checkModel, newModel, runnable } from "../model-file.js";
 
 assert.deepEqual(Object.keys(PROFILES), ["ESTAT", "OECD", "ECB", "ABS", "ILO", "UNICEF", "UAE"]);
@@ -151,5 +151,7 @@ assert.equal(structureUrl({ provider: "ESTAT", flow: "une_rt_a" }), "https://ec.
   const au = tableOf(attrUnit);
   assert.deepEqual(au.dims.map((d) => d.id), ["freq", "geo"]);
   assert.equal(describeSeries(seriesOf("freq,geo,TIME_PERIOD,OBS_VALUE,UNIT_MEASURE,UNIT_MULT\nM,NL,2026-11,9.8,PC_ACT,3\n", ["freq", "geo"]), au)[0].unit, "thousands, Percentage of labour force");
-  console.log("sdmx: codes and names of Eurostat, the OECD, the ILO and the ABS");
+  
+assert.throws(() => X_tableOf('<s:Dataflow id="A" isExternalReference="true"><c:Name>Productivity levels</c:Name></s:Dataflow>'), /'Productivity levels' but keeps its figures elsewhere/);
+console.log("sdmx: codes and names of Eurostat, the OECD, the ILO and the ABS");
 }

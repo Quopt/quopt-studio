@@ -73,8 +73,8 @@ import { parseTableText, MAX_TABLE_ROWS } from "./table-text.js";
 import { addTourStep, editTourStep, deleteTourStep, moveTourStep, TOUR_PAGES, aboutOf } from "./tour-edit.js";
 import { discover, PROVIDERS as DISCOVER_PROVIDERS } from "./discover.js";
 import { isPaged, isOData, fetchPages, ODATA_HINT } from "./json-pages.js";
-import { isCbs, refOf as cbsRefOf, versionUrl as cbsVersionUrl, fetchCsv as cbsFetchCsv, searchUrl as cbsSearchUrl, dimensionsUrl as cbsDimensionsUrl, codesUrl as cbsCodesUrl, cbsEntry } from "./cbs.js";
-import { request, explainFetch, matchesSource, isSdmx } from "./source-fetch.js";
+import { isCbs, refOf as cbsRefOf, versionUrl as cbsVersionUrl, fetchCsv as cbsFetchCsv, checkSelection as cbsCheckSelection, searchUrl as cbsSearchUrl, dimensionsUrl as cbsDimensionsUrl, codesUrl as cbsCodesUrl, hasCodeList as cbsHasCodeList, cbsEntry } from "./cbs.js";
+import { request, explainFetch, matchesSource, isSdmx, askSdmx } from "./source-fetch.js";
 import { toMarkdown, toHTML, scenarioTable, stepToolName, toReport, toReportMarkdown, toDashboard, filterParts, filterValues, toPublication } from "./notebook-export.js";
 import { isOpenData, OPEN_SOURCES, hasOpenSource, refOf as openRefOf, search as openSearch, table as openTable, withDefaults, openDataEntry, fetchCsv as openFetchCsv, versionOf as openVersionOf, statesVersion } from "./open-data.js";
 import { DATA_SOURCES, dataSource, findDataSource, sourceOfUrl, offText } from "./data-sources.js";
@@ -5689,8 +5689,9 @@ async function fetchSource(url, opts = {}) {
   if (source) needDataSource(source.id);
   await needHost(url);
   let r;
-  try { r = await fetch(q.url, { cache: "no-store", ...q.init, ...opts, headers: { ...(q.init.headers ?? {}), ...(opts.headers ?? {}) } }); }
-  catch (e) { const x = explainFetch(e, { url, online: navigator.onLine }); throw Object.assign(new Error(x.message), { kind: x.kind }); }
+  const ask = () => fetch(q.url, { cache: "no-store", ...q.init, ...opts, headers: { ...(q.init.headers ?? {}), ...(opts.headers ?? {}) } });
+  try { r = await (source?.adapter.startsWith("sdmx:") ? askSdmx(ask, { url, onWait: () => S.sourceAnswered?.() }) : ask()); }
+  catch (e) { if (e.kind === "late") throw e; const x = explainFetch(e, { url, online: navigator.onLine }); throw Object.assign(new Error(x.message), { kind: x.kind }); }
   S.sourceAnswered?.(); // quietLimit: the source still answers
   return r;
 }
@@ -5749,8 +5750,8 @@ async function makeFile(d, onTitles = (titles) => { if (titles) TITLES.set(d.url
   }
   const js = isJsonStat(url) ? jsRefOf(url) : null, wb = isWorldBank(url);
   const got = isPaged(url) ? await fetchPages(url, getSourceJSON, { onPage: (n, rows) => { $("run-state").textContent = `fetching ${d.name}: page ${n}, ${rows.toLocaleString("en")} records`; prepBar(`Fetching ${d.title || d.name} · page ${n}, ${rows.toLocaleString("en")} records`); } }).then((x) => ({ csv: x.json, rows: x.rows, version: null, name: `${d.name}.json`, type: "application/json" }))
-    : js ? await getSourceJSON(url.split("#")[0]).then((x) => { const r = jsToCsv(x); return { ...r, version: r.version ? `jsonstat:${js.office}:${js.table}:${r.version}` : null }; })
-      : wb ? await wbFetchCsv(url, getSourceJSON) : isOwid(url) ? await owidFetchCsv(url, getSourceText, getSourceJSON).then((x) => ({ ...x, name: `${owidRefOf(url).chart}.csv` })) : await cbsFetchCsv(url, getSourceJSON);
+    : js ? await openIo.json(url.split("#")[0]).then((x) => { const r = jsToCsv(x); return { ...r, version: r.version ? `jsonstat:${js.office}:${js.table}:${r.version}` : null }; })
+      : wb ? await wbFetchCsv(url, openIo.json) : isOwid(url) ? await owidFetchCsv(url, openIo.text, openIo.json).then((x) => ({ ...x, name: `${owidRefOf(url).chart}.csv` })) : await cbsFetchCsv(url, cbsJSON);
   onTitles(got.titles);
   return { file: new File([got.csv], got.name ?? `${wb ? wbRefOf(url).indicator : (js ?? cbsRefOf(url)).table}.csv`, { type: got.type ?? "text/csv" }), rows: got.rows, version: got.version };
 }
@@ -5972,7 +5973,7 @@ async function prepareRun(wf, { quiet = false, own = null } = {}) {
       const poke = () => { clearTimeout(idle); idle = setTimeout(() => ac.abort(), SOURCE_IDLE_S * 1000); };
       poke();
       S.runStop?.signal.addEventListener("abort", () => ac.abort(), { once: true });
-      const got = await S.cache.store(d.url, { fingerprint: e.fingerprint, bytes: isSdmx(d.url) ? undefined : e.bytes, keep, fetchURL: q.url, init: { ...q.init, signal: ac.signal }, onProgress: poke, stated: /^sdmx:/.test(e.fingerprint ?? "") })
+      const got = await S.cache.store(d.url, { fingerprint: e.fingerprint, bytes: isSdmx(d.url) ? undefined : e.bytes, keep, fetchURL: q.url, init: { ...q.init, signal: ac.signal }, onProgress: poke, ...(isSdmx(d.url) ? { through: (ask) => askSdmx(ask, { url: d.url, onWait: poke }) } : {}), stated: /^sdmx:/.test(e.fingerprint ?? "") })
         .finally(() => clearTimeout(idle));
       if (!got.ok && ac.signal.aborted) throw Object.assign(new Error(`data '${d.name}': ${hostOf(d.url)} sent no answer for ${SOURCE_IDLE_S} seconds. The service is probably busy or down; try again later.`), { blocked: d.name });
       if (!got.ok && got.network) {
@@ -6442,9 +6443,11 @@ function addCell(kind, wf, reply, secs, into = null) {
 }
 // A column as a person reads it: its readable name, with the name of the column itself behind it.
 const bothNames = (column, name) => (typeof name === "string" && name ? `${esc(name)}${name.includes(`(${column})`) ? "" : ` <span class="cname mono">${esc(column)}</span>`}` : esc(column));
+// A year is written without a thousands mark: 2024, not 2,024. Also in a column such as Perioden_title of the CBS or first_year, when it holds a year.
+const isYear = (column) => { const plain = rx("(?:^|\\s){time_col}$").test(column), wide = rx("(?:^|_|\\s){time_col}(?:s|n|en)?(?:_title|_label)?$").test(column); return (v) => v !== null && (plain || (wide && Number.isInteger(v) && v >= 1500 && v <= 2500)); };
 function tableHTML(t, maxRows, names = {}) {
-  const yr = t.columns.map((c) => rx("(?:^|\\s){time_col}$").test(c));
-  return `<div class="tblwrap" tabindex="0" role="region" aria-label="Table: ${esc(t.columns.slice(0, 4).join(", "))}"><table class="prev"><tr>${t.columns.map((c) => `<th>${bothNames(c, names[c])}</th>`).join("")}</tr>${t.rows.slice(0, maxRows).map((r) => `<tr>${r.map((v, k) => `<td>${yr[k] && v !== null ? esc(v) : fmtNum(v)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  const yr = t.columns.map(isYear);
+  return `<div class="tblwrap" tabindex="0" role="region" aria-label="Table: ${esc(t.columns.slice(0, 4).join(", "))}"><table class="prev"><tr>${t.columns.map((c) => `<th>${bothNames(c, names[c])}</th>`).join("")}</tr>${t.rows.slice(0, maxRows).map((r) => `<tr>${r.map((v, k) => `<td>${yr[k](v) ? esc(v) : fmtNum(v)}</td>`).join("")}</tr>`).join("")}</table></div>`;
 }
 // A cell made from a question keeps the question and the explanation in words.
 // The link from an answer to the pipeline that computed it (owner, 2026-12-20: no separate
@@ -7882,30 +7885,31 @@ function cbsForm() {
   return `<h3>A CBS table</h3><div class="addform"><input id="cbs-q" type="search" placeholder="words in the title (Dutch), or a table id such as 86161NED" aria-label="Search CBS tables" value="${esc(c.q)}"><button id="cbs-find">Search</button></div>
     ${foundList(c, cbsRows(c))}
     ${c.table ? `<h4>${esc(c.table.title)} <span class="mono small">${esc(c.table.id)}</span></h4><p class="small muted">Choose codes per dimension; none chosen means all. Hold Ctrl or Shift to choose more.</p>
-      <div class="cbsdims">${c.table.dims.map(dimSel).join("")}</div>
+      <div class="cbsdims">${c.table.dims.filter((d) => d.codes.length).map(dimSel).join("")}</div>
       <div class="addform"><input id="cbs-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(c.name ?? `cbs_${c.table.id.toLowerCase()}`)}"><button id="cbs-preview">Preview</button><button id="cbs-add">Add</button></div>
       <div id="cbs-prev">${c.preview ?? ""}</div><p class="small">Licence: CC BY 4.0, Source: CBS.</p>${termsBox(termsOf({ licence: "CC BY 4.0" }, "cbs"))}` : ""}`;
 }
 const cbsSelection = () => {
   const sel = {};
-  document.querySelectorAll("[data-dim]").forEach((s) => { const v = [...s.selectedOptions].map((o) => o.value); if (v.length) sel[s.dataset.dim] = v; });
+  document.querySelectorAll("[data-dim]").forEach((s) => { const v = [...s.selectedOptions].map((o) => o.value); if (v.length && v.length < s.options.length) sel[s.dataset.dim] = v; }); // all codes: no filter
   const { Measure: measures, ...filter } = sel;
   return { table: S.cbsForm.table.id, filter, ...(measures ? { measures } : {}) };
 };
+const cbsJSON = (url) => patiently(() => getSourceJSON(url)); // CBS too drops a question now and then
 async function cbsSearch(words) {
   const all = [];
-  for (let next = cbsSearchUrl(words); next;) { const r = await getSourceJSON(next); all.push(...(r.value ?? [])); next = r["@odata.nextLink"]; }
+  for (let next = cbsSearchUrl(words); next;) { const r = await cbsJSON(next); all.push(...(r.value ?? [])); next = r["@odata.nextLink"]; }
   const found = all.map(({ Identifier, Title, Modified, Language }) => ({ Identifier, Title, Modified, Language }));
   return String(words ?? "").trim() ? found : byTitle(found, (x) => x.Title);
 }
 async function cbsTable(table) {
   const id = String(table);
-  const dims = (await getSourceJSON(cbsDimensionsUrl(table))).value ?? [];
+  const dims = (await cbsJSON(cbsDimensionsUrl(table))).value ?? [];
   const out = [];
   for (const d of [{ Identifier: "Measure", Title: "Measure (Onderwerp)" }, ...dims]) {
     const codes = [];
-    let next = cbsCodesUrl(table, d.Identifier);
-    while (next) { const r = await getSourceJSON(next); codes.push(...(r.value ?? []).map((x) => ({ id: x.Identifier, title: x.Title, ...(x.Unit ? { unit: x.Unit } : {}) }))); next = r["@odata.nextLink"]; }
+    let next = cbsHasCodeList(d) ? cbsCodesUrl(table, d.Identifier) : null;
+    while (next) { const r = await cbsJSON(next); codes.push(...(r.value ?? []).map((x) => ({ id: x.Identifier, title: x.Title, ...(x.Unit ? { unit: x.Unit } : {}) }))); next = r["@odata.nextLink"]; }
     out.push({ id: d.Identifier, title: d.Title, codes });
   }
   const info = (await getSourceJSON(cbsSearchUrl(table)).catch(() => ({}))).value?.[0];
@@ -7913,7 +7917,7 @@ async function cbsTable(table) {
 }
 async function cbsPreview(ref, n = 10) {
   const base = cbsEntry(ref).source.split("#")[0];
-  const r = await getSourceJSON(`${base}${base.includes("?") ? "&" : "?"}$top=${n}`);
+  const r = await cbsJSON(`${base}${base.includes("?") ? "&" : "?"}$top=${n}`).catch((e) => { throw e.status === 404 ? new Error(`CBS lists table ${ref.table} but gives no figures for it.`) : e; });
   return r.value ?? [];
 }
 function wireCbsForm() {
@@ -8023,7 +8027,9 @@ async function addJsonstatData({ name, office, table, filter = {}, title }) {
 }
 async function addCbsData({ name, table, filter = {}, measures, title }) {
   const ref = { table, filter, ...(measures?.length ? { measures } : {}) };
-  return addData(name, null, cbsEntry(ref, { title: title || `CBS ${table}` }), { lenient: true });
+  const entry = cbsEntry(ref, { title: title || `CBS ${table}` });
+  await cbsCheckSelection(entry.source, cbsJSON);
+  return addData(name, null, entry, { lenient: true });
 }
 // --- World Bank: search an indicator in the index, choose countries and years, preview, add.
 async function wbSearch(words) {
@@ -8210,8 +8216,8 @@ async function sdmxText(url, what, { none = false } = {}) {
   catch (e) { if (e.kind === "blocked" && i < again.length) { await new Promise((res) => setTimeout(res, again[i])); continue; } if (e.kind === "blocked") throw Object.assign(new Error(`${what}: no answer. The institute has nothing under this dataflow or key, or it did not answer this time.`), { kind: "blocked" }); throw e; }
   if (!r.ok) {
     const why = none || r.status === 413 ? await r.text().catch(() => "") : "";
-    // OECD, ILO and ABS: 404 NoRecordsFound or NoResultsFound; Eurostat: 400 with this fault.
-    if (none && ((r.status === 404 && /^No(Records|Results)Found/i.test(why.trim())) || /INVALID_QUERY_DIMENSION_VALUE/.test(why))) return null;
+    // OECD, ILO and ABS: 404 NoRecordsFound or NoResultsFound; the ECB and UNICEF: 404 with these words; Eurostat: 400 with this fault.
+    if (none && ((r.status === 404 && /^No(Records|Results)Found|No Series was returned|No data for data query/i.test(why.trim())) || /INVALID_QUERY_DIMENSION_VALUE/.test(why))) return null;
     if (r.status === 413 || /ASYNCHRONOUS_RESPONSE/.test(why)) throw new Error(`${what}: too much to give at once. Choose codes for more dimensions.`);
     if (r.status === 429) throw new Error(`${what}: the institute allows no more requests for now (HTTP 429). Try again later.`);
     throw new Error(`${what}: ${explainFetch(null, { url, status: r.status }).message}`);
@@ -8741,11 +8747,11 @@ function mountGrid(d) {
   const view = S.dataView;
   grid = rowGrid($("rows-grid"), {
     read: rowsReader(d, vn), view,
-    head: (schema) => { cols = schema.map((c) => c.name); yr = cols.map((c) => rx("^{time_col}$").test(c)); marks(); return headCells(schema, d); },
+    head: (schema) => { cols = schema.map((c) => c.name); yr = cols.map(isYear); marks(); return headCells(schema, d); },
     cells: (r, i, isHit) => r.map((x, k) => {
       const chg = changed.has(`${i}:${k}`), cls = `${chg ? "chg" : ""}${isHit(x) ? " found" : ""}`;
       if (v()) return `<td class="${cls}"><input class="cellin" data-r="${i}" data-c="${k}" value="${esc(x ?? "")}" aria-label="${esc(cols[k])}, row ${i + 1}${chg ? `, changed from ${esc(base.rows[i]?.[k] ?? "")}` : ""}"></td>`;
-      return `<td class="${cls}${typeof x === "number" ? " n" : ""}">${yr[k] && x !== null ? esc(x) : fmtNum(x)}</td>`;
+      return `<td class="${cls}${typeof x === "number" ? " n" : ""}">${yr[k](x) ? esc(x) : fmtNum(x)}</td>`;
     }).join(""),
     afterDraw: (host) => {
       host.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => {
