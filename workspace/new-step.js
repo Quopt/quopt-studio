@@ -114,10 +114,11 @@ function asksNew(part, steps, defs, columns) {
   const aStep = edge("a_step").test(blank), named = kindsIn(blank, all, defs).length > 0, start = rx("^\\W*(?:(?:{change_lead}|{asks_you})[ ,]+)*(?:{add_verb})(?![\\p{L}\\p{N}_])", "iu").test(blank);
   if (aStep) return true;
   if (!named) return false;
-  return start || edge("add_any").test(blank) || edge("add_there").test(blank) || (all.length > 0 && (edge("make_new").test(blank) || newKind(blank, defs) || rx("^\\W*{article}\\s", "iu").test(blank))) || newKind(blank, defs);
+  return start || edge("add_any").test(blank) || edge("add_there").test(blank) || (edge("make_new").test(blank) && all.some((m) => m.sure === 2)) || (all.length > 0 && newKind(blank, defs, "one_of")) || newKind(blank, defs);
 }
 // "In a new chart", "an extra table": the word new right before the name of a kind of step.
-const newKind = (t, defs) => [...t.matchAll(rx("(?<![\\p{L}\\p{N}_])(?:{new_adj})\\s+", "giu"))].some((m) => { const rest = t.slice(m.index + m[0].length); return kinds(defs).some(({ re }) => { re.lastIndex = 0; return re.exec(rest)?.index === 0; }); });
+// And "a chart of src", "as a csv file": one of a kind, and not the one that is there ("the chart").
+const newKind = (t, defs, lead = "new_adj") => [...t.matchAll(rx(`(?<![\\p{L}\\p{N}_])(?:{${lead}})\\s+`, "giu"))].some((m) => { const rest = t.slice(m.index + m[0].length); return kinds(defs).some(({ re }) => { re.lastIndex = 0; return re.exec(rest)?.index === 0; }); });
 const kindsIn = (t, all, defs) => { for (const m of all) t = wipe(t, m.sure ? m.at : m.name, m.end); return kindsNamed(t.replace(rx("(?<![\\p{L}\\p{N}_])(?:{add_into})\\s+{definite}\\s+[\\p{L}\\p{N}_-]+", "giu"), (m) => " ".repeat(m.length)), defs); }; // "add X to the chart" is about the chart that is there
 // Null when the request asks for no new step; else { parts, kinds: [step type], after: step or null }.
 // "Add body_mass_g to the step chart" is about a step that is there.
@@ -255,8 +256,10 @@ export function lost({ q, def, params = {}, columns = null, steps = [], defs = [
 export function fitted({ q, def, params = {}, columns = null, defs = [def] }) {
   const text = String(q ?? ""), words = wordsIn(text), P = props(def), must = new Set(def?.params?.required ?? []), out = {}, own = [];
   const cols = columns ?? [], colSaid = (c) => says(text, c) || textSaid(c, text, words) || telling(c).some((x) => words.some((w) => w.length > 3 && alike(x, w)));
-  for (const [k, v] of Object.entries(params ?? {})) {
-    const p = main(P[k]), asDefault = p.default !== undefined && JSON.stringify(p.default) === JSON.stringify(v), named = settingSaid(def, k, text, words) || isKey(def, k, text);
+  for (const [k, given] of Object.entries(params ?? {})) {
+    // A list of columns as plain names, where this step wants { column: name }.
+    const p = main(P[k]), item = main(p.items), v = Array.isArray(given) && item.properties?.column && given.length && given.every((x) => typeof x === "string") ? given.map((column) => ({ column })) : given;
+    const asDefault = p.default !== undefined && JSON.stringify(p.default) === JSON.stringify(v), named = settingSaid(def, k, text, words) || isKey(def, k, text);
     if (!P[k] || (empty(v) && !must.has(k)) || (empty(v) && must.has(k))) continue;
     const keep = () => { out[k] = v; }, mine = () => { out[k] = v; if (!asDefault) own.push(k); }, drop = () => { if (must.has(k)) mine(); };
     if (typeof v === "boolean") { const order = (k === "descending" && edge("pr_down").test(text)) || (k === "largest" && edge("pr_low_end").test(text)); if (order || (named && !asDefault)) keep(); else drop(); continue; }
@@ -276,6 +279,7 @@ export function fitted({ q, def, params = {}, columns = null, defs = [def] }) {
     const inner = values(v), said = inner.n.every((x) => numberSaid(x, null, text)) && (!inner.s.length || inner.s.some((x) => colSaid(x)));
     if (said) keep(); else if (named) mine(); else drop();
   }
+  if (def.id === "data.select" && out.columns && edge("just_these").test(text)) out.others = "drop"; // "only time and stock"
   if (def.id === "viz.chart" && out.y2 && empty(out.primary)) { out.primary = out.y2; delete out.y2; } // the second axis without a first one
   // A column that the request says once has one place: not on the x axis and among the lines as well.
   const once = (c) => [...fold(text).matchAll(new RegExp(whole(c), "gu"))].length < 2, taken = new Set(Object.keys(out).filter((k) => holds(def, k) === "column" && typeof out[k] === "string").map((k) => out[k]));
