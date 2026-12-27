@@ -182,7 +182,9 @@ export function parseCall(text) {
 // Check a call against the tool's schema: required parameters and types.
 export function checkArgs(t, args) {
   const p = t.parameters ?? {}, problems = [];
-  const a = args && typeof args === "object" && !Array.isArray(args) ? args : {};
+  const a = args && typeof args === "object" && !Array.isArray(args) ? { ...args } : {};
+  // {"words": ["hbo"]} for a text: the words in the list are that text.
+  for (const [k, v] of Object.entries(a)) if (p.properties?.[k]?.type === "string" && !p.properties[k].enum && Array.isArray(v) && v.length && v.every((x) => typeof x === "string")) a[k] = v.join(" ");
   for (const k of p.required ?? []) if (a[k] === undefined || a[k] === null || a[k] === "") problems.push(`${k} is required`);
   for (const [k, v] of Object.entries(a)) {
     const s = p.properties?.[k];

@@ -47,6 +47,7 @@ export default {
     outliers: ["\\bafwijk\\w*", "\\bwijk(?:t|en)\\b.*\\baf\\b", "\\buitschieters?\\b", "\\bopval\\w*", "\\bval(?:t|len)\\b.*\\bop\\b", "\\bspringen (?:er ?uit|eruit)\\b", "\\buitzonderlijk\\b", "\\bminst op\\b"],
     is_missing: ["\\bontbre(?:ekt|ken|kend|kende)\\b", "\\bmist\\b", "\\bmissen\\b", "\\blege?\\b", "\\bgeen (?:waarde|gegevens)\\b"],
     from_where: ["\\b(?:data|gegevens)?bron(?:nen)?\\b", "\\b(?:data|gegevens|cijfers)\\b.*\\bvandaan\\b"],
+    ask_sql: ["\\bsql\\b", "\\bquery\\b", "\\b(?:boven|onder|dan) (?:het |de )?(?:gemiddelde?|mediaan)\\b", "\\b(?:welk|wat voor|hoeveel) (?:percentage|procent|deel|aandeel)\\b", "\\bverschil tussen (?:het|de) (?:hoogste|laagste|grootste|kleinste)\\b"],
     step_count: ["\\bhoeveel stappen\\b(?=.*\\b(?:pipeline|model)\\b)", "\\baantal stappen\\b(?=.*\\b(?:pipeline|model)\\b)"],
     which_step: ["\\bwelke stap(?:pen)?\\b", "\\bhoeveel rijen\\b.*\\bstap\\b", "\\b(?:wat voor|welk) (?:type|soort)\\b.*\\bstap\\b"],
     log_level: ["\\bwaarschuwing(?:en)?\\b", "\\b(?:fout(?:en|meldingen|melding)?)\\b.*\\b(?:log|run|pipeline)\\b"],

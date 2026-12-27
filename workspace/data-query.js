@@ -346,6 +346,10 @@ export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation 
   if (rx("{log_level}").test(q) && app.some((t) => t.id === "messages")) return { tools: ["query_data", "find_data"], text: 'The log is the table messages (at, level, source, step, message); level is INFO, WARN or ERROR. For the warnings call query_data with {"table":"messages","where":["level = WARN"]}, for the errors with level = ERROR.' };
   if (rx("{which_step}").test(q) && app.some((t) => t.id === "steps")) return { tools: ["query_data", "find_data"], text: `The steps of the pipeline are the table steps (${app.find((t) => t.id === "steps").columns.join(", ")}): query_data on it, sorted on a column (seconds, highest) or with a filter such as "name contains fill".` };
   if (rx("{is_missing}").test(q)) return { tools: ["query_data", "find_data"], text: 'The question is about values that are not there: query_data with the filter "<column> is empty" gives those rows, with calculate count their number.' };
-  const top = scoredTables(tables, q, about, labels)[0];
+  const best = scoredTables(tables, q, about, labels), top = best[0];
+  if (rx("{ask_sql}").test(q)) {
+    const some = (best.length ? best.slice(0, 3).map((x) => x.id ?? x) : Object.keys(tables).slice(0, 3)).map((id) => `${id.replace(/\.data$/, "")} (${(tables[id].columns ?? tables[id].schema.map((x) => x.name)).slice(0, 30).join(", ")})`);
+    return { tools: ["query_sql", "query_data", "find_data"], text: `One SELECT of query_sql can calculate this. Tables: ${some.join("; ")}. A value beside an average: {"sql":"SELECT count(*) FROM t WHERE x > (SELECT avg(x) FROM t)"}; a percentage: {"sql":"SELECT 100.0 * count(*) FILTER (WHERE x > 5) / count(*) FROM t"}; a difference: {"sql":"SELECT max(x) - min(x) FROM t"}. Use the real names of the table and the columns.` };
+  }
   return names.length || (top && top.score >= 1) ? { tools: ["query_data", "find_data", "compare_row"], text: form ? `The question names a row and what to read of it: query_data ${JSON.stringify({ table: form.table, columns: form.columns, where: form.where.map((f) => `${f.column} ${f.is} ${f.value}`) })}, when that is all it asks.` : "" } : null;
 }

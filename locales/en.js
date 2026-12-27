@@ -57,6 +57,7 @@ export default {
     outliers: ["\\bdeviat\\w*", "\\bunlike\\b", "\\boutliers?\\b", "\\bstands? out\\b", "\\bunusual\\b", "\\bexceptional\\b", "\\bleast (?:like|similar)\\b"],
     is_missing: ["\\bmissing\\b", "\\bempty\\b", "\\bno value\\b"],
     from_where: ["\\b(?:data ?)?sources?\\b", "\\bdata\\b.*\\b(?:come|comes|came) from\\b"],
+    ask_sql: ["\\bsql\\b", "\\bquery\\b", "\\b(?:above|below|over|under|than) (?:the )?(?:average|mean|median)\\b", "\\b(?:what|which) (?:percentage|share|part|percent) of\\b", "\\bdifference between the (?:highest|lowest|largest|smallest)\\b"],
     step_count: ["\\bhow many steps\\b(?=.*\\b(?:pipeline|model)\\b)", "\\bnumber of steps\\b(?=.*\\b(?:pipeline|model)\\b)"],
     which_step: ["\\bwhich steps?\\b", "\\bhow many rows\\b.*\\bstep\\b", "\\bwhat (?:type|kind|sort)\\b.*\\bstep\\b"],
     log_level: ["\\bwarnings?\\b", "\\berrors?\\b.*\\b(?:log|run|pipeline)\\b"],

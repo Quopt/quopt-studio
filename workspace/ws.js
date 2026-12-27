@@ -3009,6 +3009,8 @@ async function ask(q, obj = null) {
       log("INFO", "assistant", `two things in one question: “${two[0]}” and “${two[1]}”; asked for one at a time`);
       return;
     }
+    // A statement that the person writes: the app runs it as it stands, for every size and without a language model.
+    if (!sparked && !choices && await runWritten(c, q)) return;
     // "Which columns does the table orders have?" names a dataset, but asks for what the data tools read.
     const reads = !sparked && !choices && !change && !termsQ && !term && !helpT && !web && (!obj || obj.type === "dataset" || (obj.type === "pipeline" && rx("{which_step}").test(q))) && readsRather(q);
     if (reads) obj = null;
@@ -3909,10 +3911,19 @@ function readsRather(q) {
   const hint = isSimulation() || !canLookUp() ? null : hintsForData(q);
   if (!hint) return false;
   if (hint.tools[0] === "compare_row") return true; // what two rows differ in, or why one is unlike the others
+  if (rx("{ask_sql}").test(q)) return true; // a calculation that takes a statement: above the average, a percentage, a difference
   if (rowForm(q)?.text || rx("{is_missing}").test(q) || rx("{from_where}").test(q) || rx("{which_step}").test(q) || rx("{which_table}").test(q) || rx("{log_level}").test(q)) return true;
   // a word such as step or source that is a column of the data too is about the data
   const said = [...q.matchAll(new RegExp(rx("{about_pipeline}").source, "gi"))].map((m) => lc(m[0]).slice(0, 4)).filter((w) => !rx("^{table_words}", "i").test(w)), cols = dataTables().flatMap((t) => [...t.columns, ...Object.values(t.names ?? {})]).flatMap((n) => bareWords(n));
   return said.length > 0 && !said.some((w) => cols.some((n) => n.startsWith(w)));
+}
+async function runWritten(c, q) {
+  if (!/^\s*(?:select\b[\s\S]*\bfrom\b|with\s+[\s\S]*\bas\s*\([\s\S]*\bselect\b|(?:show\s+tables|describe\s+\S+|summarize\s+\S+)\s*;?\s*$)/i.test(q)) return false;
+  try { const read = readSql(q); if (read.kind === "select") sqlTables(read, allTables()); else if (read.kind === "describe") findTable(allTables(), read.table); } catch { return false; } // words that only look like a statement
+  c.object = null;
+  try { const out = await AGENT_HANDLERS.query_sql({ sql: q }); Object.assign(c, { text: out.text, notes: out.notes, tables: out.tables }); } catch (e) { c.text = String(e?.message ?? e); }
+  log("INFO", "assistant", "a statement of the person was run; it only read");
+  return true;
 }
 function readNamed(c, q) {
   const form = rowForm(q), t = form && dataTables().find((x) => x.id === form.table);
