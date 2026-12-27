@@ -60,11 +60,13 @@ export const llmConfig = {
   // enable_thinking: false).
   // repo and revision: where the file is on Hugging Face, for a copy of the site without weights of its
   // own (weightsURL below). The same as LITERT_MODELS in app/tools/fetch_vendor.py (tests/weights-source.test.mjs).
+  // test: the share of right answers (%) in our own test, of how many questions and when. A new
+  // measurement is an edit here only (owner, 2026-12-27); without it the app says "not measured yet".
   models: [
     // gpuGB of the Gemma models measured on an RTX 4060 (2026-12-24): E2B and E4B with 4096 tokens, 12B with 3072.
-    { id: "gemma-4-E2B-it-litert-lm", tier: 1, format: "simple", label: "XS · Gemma 4 E2B: choose a dataset, short question", downloadGB: 2.4, gpuGB: 1.3, noThinking: true, tools: "internet", litert: { file: "gemma-4-E2B-it-gpu.litertlm", repo: "litert-community/gemma-4-E2B-it-litert-lm", revision: "c6a1202a829ddd234650c1adaebfa7215c935c8b" } },
-    { id: "gemma-4-E4B-it-litert-lm", tier: 2, format: "form", label: "S · Gemma 4 E4B: free question (default)", downloadGB: 3.4, gpuGB: 2.9, noThinking: true, tools: true, litert: { file: "gemma-4-E4B-it-gpu.litertlm", repo: "litert-community/gemma-4-E4B-it-litert-lm", revision: "b36a48015f01c40eb6f973fc4dd3b7e67d1f734e" } },
-    { id: "gemma-4-12B-it-litert-lm", tier: 3, format: "form", label: "M · Gemma 4 12B: free question (dedicated GPU, more than 8 GB)", downloadGB: 6.4, gpuGB: 7.4, noThinking: true, tools: true, litert: { file: "gemma-4-12B-it-gpu.litertlm", repo: "litert-community/gemma-4-12B-it-litert-lm", revision: "605165c0f60f56592983fdf2a4a46af608ff37a0" } },
+    { id: "gemma-4-E2B-it-litert-lm", tier: 1, format: "simple", test: { right: 78, questions: 293, date: "2026-12-26" }, label: "XS · Gemma 4 E2B: choose a dataset, short question", downloadGB: 2.4, gpuGB: 1.3, noThinking: true, tools: "internet", litert: { file: "gemma-4-E2B-it-gpu.litertlm", repo: "litert-community/gemma-4-E2B-it-litert-lm", revision: "c6a1202a829ddd234650c1adaebfa7215c935c8b" } },
+    { id: "gemma-4-E4B-it-litert-lm", tier: 2, format: "form", test: { right: 86, questions: 293, date: "2026-12-26" }, label: "S · Gemma 4 E4B: free question (default)", downloadGB: 3.4, gpuGB: 2.9, noThinking: true, tools: true, litert: { file: "gemma-4-E4B-it-gpu.litertlm", repo: "litert-community/gemma-4-E4B-it-litert-lm", revision: "b36a48015f01c40eb6f973fc4dd3b7e67d1f734e" } },
+    { id: "gemma-4-12B-it-litert-lm", tier: 3, format: "form", test: { right: 88, questions: 293, date: "2026-12-26" }, label: "M · Gemma 4 12B: free question (dedicated GPU, more than 8 GB)", downloadGB: 6.4, gpuGB: 7.4, noThinking: true, tools: true, litert: { file: "gemma-4-12B-it-gpu.litertlm", repo: "litert-community/gemma-4-12B-it-litert-lm", revision: "605165c0f60f56592983fdf2a4a46af608ff37a0" } },
     // (maxPromptTokens on a model hands a longer question to the next smaller size.)
     // ?advanced only: candidates to replace XS and S. Only Apache-2.0 models (ADR-0025).
     { id: "Qwen3.5-2B-q4f16_1-MLC", format: "simple", label: "Comparison: Qwen3.5 2B (candidate for XS)", downloadGB: 1.3, gpuGB: 2.2, needsF16: true, noThinking: true },
@@ -85,6 +87,11 @@ export const llmConfig = {
   contextTokens: { 1: 4096, 2: 4096, 3: 3072 },
   maxTokens: 1024, // a workflow is 300-500 tokens
 };
+
+// What a size can do and how good it is, in words: the size menu, Settings and read_assistant_size.
+export const abilityOf = (model) => (model?.tools === "internet" ? "Answers questions and searches the internet. For changes to your model by the assistant, choose S or M."
+  : model?.tools ? "Answers questions, searches the internet and changes your model when you allow it." : "Answers questions.");
+export const scoreOf = ({ test } = {}) => (test ? `Right answers in our test: ${test.right}% (${test.questions} questions, ${new Date(`${test.date}T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })})` : "Right answers in our test: not measured yet");
 
 // Where the browser gets the file of a LiteRT-LM model: from this server, or, when the site says so
 // (site.json weights: "huggingface"), from Hugging Face. GitHub Pages has no room for gigabytes

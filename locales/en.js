@@ -437,6 +437,7 @@ export default {
     web_failed: "I found nothing on the internet: the source could not be reached or gave no answer. Try again later.",
     web_unread: "Something was found on the internet, but the language model gave no usable answer about it. The sources are below; ask once more, or open them.",
     web_nothing: "The sources that are switched on gave no result for this question, so I cannot answer it. Try other words, or switch on more sources in Settings.",
+    only_answers: "Nothing was changed: the assistant in size {size} answers questions and searches the internet, but does not change your model. Choose S or M in the size menu next to the command bar and ask again, or change it yourself on the page where it stands.",
     not_changed: "Nothing was changed: the language model did not carry out this request. Say exactly what to change and what it must become, or change it yourself on the page where it stands.",
     steps_deleted: "Deleted from the pipeline: {steps}. Nothing else was deleted. Undo above the pipeline on the Model page puts it back.",
     steps_left: "Still in the pipeline: {steps}.",

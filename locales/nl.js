@@ -438,6 +438,7 @@ export default {
     web_failed: "Ik heb niets op internet gevonden: de bron was niet bereikbaar of gaf geen antwoord. Probeer het later nog eens.",
     web_unread: "Er is iets gevonden op internet, maar het taalmodel gaf er geen bruikbaar antwoord over. De bronnen staan hieronder; vraag het nog eens, of open ze.",
     web_nothing: "De bronnen die aanstaan gaven geen resultaat voor deze vraag, dus ik kan hem niet beantwoorden. Probeer andere woorden, of zet meer bronnen aan bij Settings.",
+    only_answers: "Er is niets gewijzigd: de assistent in maat {size} beantwoordt vragen en zoekt op internet, maar wijzigt je model niet. Kies S of M in het menu met de maten naast de opdrachtregel en vraag het opnieuw, of pas het zelf aan op de pagina waar het staat.",
     not_changed: "Er is niets gewijzigd: het taalmodel heeft dit verzoek niet uitgevoerd. Zeg precies wat er moet veranderen en wat het moet worden, of pas het zelf aan op de pagina waar het staat.",
     steps_deleted: "Verwijderd uit de pipeline: {steps}. Verder is er niets verwijderd. Met Undo boven de pipeline op de pagina Model zet je dit terug.",
     steps_left: "Nog in de pipeline: {steps}.",

@@ -17,7 +17,7 @@
 // No inline styles (CSP style-src 'self'): classes only, widths through the DOM.
 
 import "./storage-keys.js"; // first: moves old "statsnow.*" settings to "qs.*" (A29)
-import { config, llmConfig, APP_VERSION, SITE } from "../config.js";
+import { config, llmConfig, abilityOf, scoreOf, APP_VERSION, SITE } from "../config.js";
 import { pruneWeights, weightsCached } from "../llm/weights-cache.js";
 import { termsOf, termsOfSource, termsText, adapterOf } from "./data-terms.js";
 import { TOPICS, topicOf, helpTopicFor, helpText, helpPlain, licenceName } from "./help.js";
@@ -1071,6 +1071,7 @@ function renderOverview() {
     const warn = S.gate?.sizes?.[b.dataset.s]?.warn;
     b.title = off || (b.dataset.s === recommendedText() ? "Recommended for this computer" : warn ? `You can try it. ${warn[0].toUpperCase()}${warn.slice(1)}.` : "");
   });
+  $("sizes-can").innerHTML = SIZES.map((z) => `<li><b>${z}</b> ${esc(abilityOf(modelAt(z)))} ${esc(scoreOf(modelAt(z)))}.</li>`).join("");
   $("sizes-rec").textContent = `Recommended for this computer: ${recommendedText()}.`;
   $("sizes").title = "Assistant size: decides what the assistant may do; it belongs to this computer, not to the model";
   renderDataBlock();
@@ -2967,6 +2968,8 @@ async function ask(q, obj = null) {
       return;
     }
     if (!sparked && !choices && !WHY_RE.test(q) && await askCalculation(c, q)) return;
+    // This size only answers and looks things up (config.js tools: "internet"): say so, and which size does change the model.
+    if (!obj && modelHere() && lookupOnly(S.size) && changeAsked(q, S.model.pipeline) && !rx("^(?:{change_lead}\\s+)*{data_verb}\\b").test(q)) { c.text = fixedAnswer("only_answers", q).replace("{size}", S.size); return; }
     // In free words ("what do these cars cost?"): the language model says what to calculate, the app does it (calc-order.js).
     if (!sparked && !choices && !change && !termsQ && !term && !helpT && !WHY_RE.test(q) && !asksMainResult(q) && await askOrder(c, q)) return;
     if (choices) {
@@ -3427,7 +3430,7 @@ const HANDLERS = {
   read_assistant_size: () => ({ size: S.size, max_on_this_computer: S.hwMax ?? null, removed: Object.values(GONE).join("; "), changed: changedText(), no_language_model: assistant.gpuInfo?.ok === false ? { cause: assistant.gpuInfo.cause === "gpu" ? "graphics card" : "browser", why: assistant.gpuInfo.reason } : modelOff() ? { cause: "graphics card", why: modelOff() } : null, recommended: recommendedText(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: assistant.gpuInfo?.ok === false ? null : S.gate?.why ?? null, // no_language_model says why; the text for the language model is short
     // Per size one line: the language model behind it; may it be chosen here, and if not why; a warning; measured speed.
     sizes: Object.fromEntries(SIZES.map((z) => { const x = S.gate?.sizes?.[z] ?? {}, off = sizeOff(z);
-      return [z, [modelName(modelAt(z)), `${modelAt(z).downloadGB} GB to download`, off ? (assistant.gpuInfo?.ok === false && !S.sizesOff?.[z] ? "disabled" : `disabled: ${off}`) : z === recommendedText() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, gpu_blocked_by_browser: !!S.gpuBlocked, context_tokens: assistant.contextTokens ?? null }),
+      return [z, [modelName(modelAt(z)), abilityOf(modelAt(z)).replace(/\.$/, ""), scoreOf(modelAt(z)), `${modelAt(z).downloadGB} GB to download`, off ? (assistant.gpuInfo?.ok === false && !S.sizesOff?.[z] ? "disabled" : `disabled: ${off}`) : z === recommendedText() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, load_at_start: autoLoadOn(), graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, gpu_blocked_by_browser: !!S.gpuBlocked, context_tokens: assistant.contextTokens ?? null }),
   set_load_at_start: ({ on = true } = {}) => {
     try { localStorage.setItem("qs.autoload", on ? "1" : "0"); } catch { /* private mode */ }
     $("set-autoload").checked = !!on;
@@ -5208,12 +5211,12 @@ function openSizeMenu() {
       if (b.dataset.size) chooseSize(b.dataset.size); else if (modelOff()) chooseSize(S.size); else preload(S.size);
     });
   }
-  const label = { XS: "short questions about one dataset", S: "free questions", M: "free questions, slower and slightly better than S (GPU with more than 8 GB)" };
+  const label = (z) => `${abilityOf(modelAt(z))}${z === "M" ? " Slower than S; for a GPU with more than 8 GB." : ""}`;
   const canLoad = S.llm.state === "idle" || (S.llm.state === "error" && assistant.gpuInfo?.ok);
   m.innerHTML = SIZES.map((z) => {
     const off = sizeOff(z), gz = S.gate?.sizes?.[z];
     const extra = off ? ` · ${off}` : z === recommendedText() ? " · recommended for this computer" : z === S.gate?.offer ? ` · ${S.size} runs smoothly here: you can try this one` : gz?.warn ? ` · ${gz.warn}${gz.slow ? ` (${gz.tps} tokens/s)` : ""}` : "";
-    return `<button role="menuitemradio" aria-checked="${z === S.size}" data-size="${z}"${off ? ` disabled title="${esc(off)}"` : ""}><b>${z}</b> <span class="small muted"><span class="llmname">${esc(modelName(modelAt(z)))}</span> · ${esc(label[z])}${esc(extra)}</span></button>`;
+    return `<button role="menuitemradio" aria-checked="${z === S.size}" data-size="${z}"${off ? ` disabled title="${esc(off)}"` : ""}><b>${z}</b> <span class="small muted"><span class="llmname">${esc(modelName(modelAt(z)))}</span> · ${esc(label(z))}${esc(extra)}<span class="llmscore">${esc(scoreOf(modelAt(z)))}</span></span></button>`;
   }).join("") + (canLoad ? `<button role="menuitem" class="llmload">Load ${esc(S.size)} now</button>` : "")
     + `<p class="small muted">${deviceSize() ? "Your choice, kept on this computer for every model" : `Not chosen yet: the recommended size (${esc(recommendedText())})${S.storageQuotaGB ? `, with ${S.storageQuotaGB.toFixed(1)} GB of browser storage for this site` : ""}`}; also under ⚙ Settings.</p>${assistant.gpuInfo?.ok === false ? `<p class="small">${esc(assistant.gpuInfo.reason)}</p>` : ""}`;
   m.hidden = false;

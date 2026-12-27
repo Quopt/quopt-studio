@@ -1127,6 +1127,9 @@ dialog.exdlg{width:min(1180px,95vw);height:86vh;overflow:hidden}
 .llmmenu button[aria-checked="true"]{background:var(--accent-soft)}
 .llmmenu button[aria-checked="true"] b::after{content:" ✓"}
 .llmmenu .llmname{color:var(--ink)}
+.llmmenu .llmscore{display:block}
+.sizefacts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;color:var(--muted)}
+.sizefacts b{color:var(--ink)}
 .llmmenu button b{white-space:nowrap}
 .llmmenu button[disabled]{opacity:.45;cursor:default}
 .llmmenu .llmload{color:var(--accent);border-top:1px solid var(--line);border-radius:0 0 6px 6px;margin-top:2px}
