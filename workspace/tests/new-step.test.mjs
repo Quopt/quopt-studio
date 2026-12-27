@@ -94,4 +94,9 @@ for (const q of ["Run a logistic regression on src with sex as the outcome", "I'
 assert.deepEqual(fitted({ q: "Van clean heb ik alleen de kolommen year en sex nodig, kun je daar een stap voor maken?", def: def("data.select"), params: { columns: ["year", "sex"] }, columns, defs }).params, { columns: [{ column: "year" }, { column: "sex" }], others: "drop" });
 assert.equal(newStep("Train a decision tree on src that predicts sex from year", steps, defs, columns).kinds[0].id, "ml.train");
 assert.deepEqual(fitted({ q: "Tel in een nieuwe stap body_mass_g uit src op per sex", def: def("stats.aggregate"), params: { group_by: ["sex"], aggregates: [{ fn: "sum", name: "x" }] }, columns, defs }).params.aggregates, [{ fn: "sum", name: "x" }]);
+// A choice that this step does not have, and a number that belongs to the story.
+assert.deepEqual(missed("Insert a linear regression after clean that explains body_mass_g from year, with errors of the type HC9", "stats.linear_regression", { dependent: "body_mass_g", predictors: ["year"], errors: "HC3" }), ["HC9"]);
+assert.deepEqual(missed("Voeg na clean een stap toe die lege waarden van year opvult volgens de methode sterrenwichelarij", "data.missing", { columns: ["year"], action: "previous" }), ["sterrenwichelarij"]);
+assert.deepEqual(missed("Koppel aan clean een correlatiestap voor year en body_mass_g, methode spearman", "stats.correlation", { columns: ["year", "body_mass_g"], method: "spearman" }), []);
+assert.deepEqual(lost({ q: "De 202 rijen van clean verdienen een plaatje: voeg er een boxplot van year aan toe", def: def("viz.distribution"), params: { column: "year", type: "box" }, columns, steps, defs }).missing, [{ word: "202", loose: true }]);
 console.log("new-step: ok");

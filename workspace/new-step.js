@@ -168,7 +168,9 @@ const inside = (def, w) => telling([def.title, ...(def.aliases ?? []), def.descr
 const CHOICES = /^(?:method|type|function|action|format|fn|to|how|show|algorithm|rotation)$/;
 const chosen = (def, key) => (MAIN[def.id] ?? []).includes(key) || CHOICES.test(key);
 // The choices of a setting that a text names. Without a choice that is part of a longer one ("bar" in "stacked bar").
-const saidChoices = (def, key, opts, text) => opts.filter((v) => typeof v === "string" && v.length > 1 && choiceSaid(def, key, v.replace(/_/g, " "), text, wordsIn(text)) || (typeof v === "string" && v.length > 1 && choiceSaid(def, key, v, text, wordsIn(text))));
+// "q05 in the columns" is about the setting columns, and does not choose "column_percent" for another one.
+const byOther = (def, key, v, text) => { const parts = String(v).split("_").filter((x) => x.length > 2), said = parts.filter((x) => wordsIn(text).some((w) => alike(x, w))); return parts.length > 1 && said.length > 0 && said.length < parts.length && said.every((x) => Object.keys(props(def)).some((k) => k !== key && alike(k, x))); };
+const saidChoices = (def, key, opts, text) => opts.filter((v) => !byOther(def, key, v, text) && (typeof v === "string" && v.length > 1 && choiceSaid(def, key, v.replace(/_/g, " "), text, wordsIn(text)) || (typeof v === "string" && v.length > 1 && choiceSaid(def, key, v, text, wordsIn(text)))));
 
 // What the request says for this new step and its settings do not hold: { missing: [{ word, key? }], unused: [word] }.
 // unused: this kind of step has no setting that could take it, such as a number that is none.
@@ -226,7 +228,7 @@ export function lost({ q, def, params = {}, columns = null, steps = [], defs = [
     else if (linked && telling(linked).length && !inside(def, linked) && !rx("^(?:{column_word}|{row_word})$", "iu").test(linked)) add(label);
     // "for year 2", "task 3": the number of something, and no setting. "The year 2008" may be a value.
     else if (!is(has.n) && rx("(?<![\\p{L}\\p{N}_]){label_word}\\s*$", "iu").test(left) && vs.every((v) => Math.abs(v) < 100)) unused.push(label);
-    else if (!is(has.n)) (numeric.length || nested ? add(label) : unused.push(label));
+    else if (!is(has.n)) { if (numeric.length || nested) { add(label); if (!linked) missing.find((m) => m.word === label).loose = true; } else unused.push(label); } // loose: a number without a word that says what it is
   }
   // Choices: "with the spearman method"; and a setting called by its name with a choice it does not have.
   for (const [k, p] of Object.entries(P)) {
@@ -239,6 +241,11 @@ export function lost({ q, def, params = {}, columns = null, steps = [], defs = [
       const next = at < 0 ? null : words.slice(at + 1).find((w) => !rx("^(?:{value_link}|{article}|{with_word}|{from_word})$", "iu").test(w));
       if (next && next.length > 2 && !telling(def.title).some((x) => alike(x, next)) && !Object.keys(P).some((o) => o !== k && isKey(def, o, next))) add(`${k.replace(/_/g, " ")} ${next}`, k);
     }
+  }
+  // "By the method X", "errors of the type HC9": X must be somewhere, or this step does not know it.
+  for (const m of t.matchAll(rx("(?<![\\p{L}\\p{N}_]){choice_lead}\\s{1,2}(?:(?:{value_link}|{article})\\s{1,2})*([\\p{L}\\p{N}_-]{3,})", "giu"))) {
+    const w = fold(m[1]), known = has.s.some((v) => alike(fold(v), w) || fold(v).includes(w)) || Object.entries(P).some(([k, p]) => (main(p).enum ?? []).includes(all[k]) && saidChoices(def, k, [all[k]], w).length) || kindsNamed(w, defs).length || rx("^(?:{value_link}|{article}|{with_word}|{from_word}|{and_also}|{small_word_any}|{after_word}|{step_word}|{column_word}|{kind_tail})$", "iu").test(w) || telling(def.title).some((x) => alike(x, w));
+    if (!known && !missing.some((x) => fold(x.word).includes(w))) add(m[1]);
   }
   // What is calculated per group: "the total of", "the average of".
   const fns = P.aggregates && main(P.aggregates).items?.properties?.fn?.enum;
@@ -264,7 +271,7 @@ export function fitted({ q, def, params = {}, columns = null, defs = [def] }) {
     const keep = () => { out[k] = v; }, mine = () => { out[k] = v; if (!asDefault) own.push(k); }, drop = () => { if (must.has(k)) mine(); };
     if (typeof v === "boolean") { const order = (k === "descending" && edge("pr_down").test(text)) || (k === "largest" && edge("pr_low_end").test(text)); if (order || (named && !asDefault)) keep(); else drop(); continue; }
     if (typeof v === "number") { if (numberSaid(v, null, text)) keep(); else drop(); continue; }
-    if (p.enum) { if (choiceSaid(def, k, v, text, words) || saidChoices(def, k, [v], text).length) keep(); else if (asDefault) drop(); else mine(); continue; }
+    if (p.enum) { if ((choiceSaid(def, k, v, text, words) && !byOther(def, k, v, text)) || saidChoices(def, k, [v], text).length) keep(); else if (asDefault) drop(); else mine(); continue; }
     if (asDefault) { drop(); continue; }
     if (typeof v === "string") {
       const what = holds(def, k);

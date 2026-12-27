@@ -4580,7 +4580,7 @@ async function fitChange(id, params) {
     const about = def && S.agentQuestion && notNew(S.agentQuestion, def.id, there.filter((x) => S.agentSteps?.has(x.id)), def);
     if (about) throw new Error(`nothing changed: the request is about the step ${about.map((x) => x.id).join(" and ")}, which is there, and asks for no new step. Change that step, or tell the person that it cannot be done.`);
     // Not recognised as a request for a new step, but the language model proposes one: checked in the same way.
-    if (S.agentQuestion && there.length && (asksChange(S.agentQuestion) || newStep(S.agentQuestion, there, S.latest)) && !removal(S.agentQuestion, S.model, S.tab)) { S.agentNew = lateStep(S.agentQuestion, there, S.latest); return fitAdd(params); }
+    if (S.agentQuestion && there.length && !removal(S.agentQuestion, S.model, S.tab)) { S.agentNew = lateStep(S.agentQuestion, there, S.latest); return fitAdd(params); }
   }
   if (!STEP_TOOLS.has(id)) return params;
   const pipeline = params.pipeline ?? "model", steps = wfOf(pipeline)?.steps ?? [], byName = steps.filter((x) => lc(stepLabel(x)) === lc(params.step));
@@ -4669,7 +4669,9 @@ async function fitAdd(params) {
   }
   const { missing, unused } = lost({ q, def, params: set, columns, steps: wf.steps, defs: S.latest, tried: S.agentStrange }), better = asked.kinds.filter((d) => d.id !== def.id).slice(0, 2);
   if (unused.length && better.length && asked.kinds[0].id !== def.id && S.agentTries < 1) throw back(`module ${def.id} has no setting for ${unused.map((w) => `“${w.replace(/[“”]/g, "")}”`).join(", ")}. ${better.map((d) => `Module ${d.id} (${d.title}) may fit better, settings: ${settingsText(d)}`).join(". ")}. When ${def.id} is right, call add_step again as it was.`, unused);
-  if (missing.length) throw back(`the request also says ${missing.map((m) => `“${m.word.replace(/[“”]/g, "")}”${m.key ? ` (setting ${m.key})` : ""}`).join(", ")}, and params does not hold it. Call add_step again with module ${JSON.stringify(def.id)}${after ? `, after ${JSON.stringify(after)}` : ""} and in params every setting the request gives. Settings: ${settingsText(def)}.`, missing.map((m) => m.word));
+  // A number that no setting is named for, and that the language model finds no place for when asked again: the app says that it was not used.
+  if (missing.length && S.agentTries > 0 && missing.every((m) => m.loose)) missing.length = 0;
+  if (missing.length) throw back(`the request also says ${missing.map((m) => `“${m.word.replace(/[“”]/g, "")}”${m.key ? ` (setting ${m.key})` : ""}`).join(", ")}, and params does not hold it. Call add_step again with module ${JSON.stringify(def.id)}${after ? `, after ${JSON.stringify(after)}` : ""} and in params every setting the request gives.${missing.every((m) => m.loose) ? " When this number is no setting of the step, call add_step again as it was; do not ask the person." : ""} Settings: ${settingsText(def)}.`, missing.map((m) => m.word));
   // A setting the step cannot do without is empty: once more, perhaps as another kind of step. After that it is added and the app says that it is not ready.
   const bare = (def.params?.required ?? []).filter((k) => isEmpty(set[k]) && isEmpty(props[k]?.default)), other = asked.kinds.find((d) => d.id !== def.id);
   if (bare.length && !S.agentBare && (S.agentBare = true) && S.agentTries < ADD_TRIES) throw back(`module ${def.id} needs ${bare.join(", ")}, and params does not hold it.${other ? ` Module ${other.id} (${other.title}) may fit better, settings: ${settingsText(other)}.` : ""} Settings of ${def.id}: ${settingsText(def)}. When the request does not say it, call add_step again as it was.`, bare);
