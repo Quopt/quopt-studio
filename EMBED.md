@@ -8,6 +8,8 @@ You can show a Quopt Studio model on any website. Put the `.qs` file on your web
 <script async src="https://studio.quopt.com/app/q-studio.js"></script>
 ```
 
+See it work: [an example page](https://community.quopt.com/embed-example.html).
+
 The visitor sees the model in Quopt Studio, inside your page. It is calculated in the visitor's own browser: your website only serves the file, and the model and its data are not sent to Quopt.
 
 In Quopt Studio you can also ask the assistant for these lines: *give me the HTML to show this model on my website, without the pipeline*.

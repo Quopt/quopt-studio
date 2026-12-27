@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md. -->
+<!-- An ordinary web page with a model in it: the example of README.md and EMBED.md, to look at and to test with. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
+<title>A Quopt Studio model on a web page: who does the work in 2050?</title>
+<meta name="description" content="An example of a working statistical model inside an ordinary web page, and the two lines of HTML that put it there.">
+<link rel="stylesheet" href="pages.css">
+<link rel="icon" href="app/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="hero"><div class="w"><header><a class="logo" href="./" aria-label="Quopt Studio"><b>Q</b><span><b>QUOPT</b><i>STUDIO</i></span></a><span class="edition">Community Edition</span>
+<nav><a href="./#examples">Examples</a><a href="https://github.com/Quopt/quopt-studio/blob/main/EMBED.md">All options</a></nav></header></div></div>
+<main class="w page"><h1>A working model on a web page</h1>
+<p>This is an ordinary web page with a Quopt Studio model in it. The model calculates in your browser, from figures of Statistics Netherlands (CBS). Drag the bar with the years, or press play, and the village of one hundred people grows older.</p>
+<q-studio qs="models/institutes/cbs-work-in-2050.qs" sidebar="off" topbar="off" run="auto" height="900" title="Who does the work in 2050?"></q-studio>
+<h2>Put it on your own page</h2>
+<p>These two lines are all it takes:</p>
+<pre tabindex="0"><code>&lt;q-studio qs="https://raw.githubusercontent.com/Quopt/quopt-studio-examples/main/institutes/cbs-work-in-2050.qs" sidebar="off" topbar="off" run="auto" height="900"&gt;&lt;/q-studio&gt;
+&lt;script async src="https://community.quopt.com/app/q-studio.js"&gt;&lt;/script&gt;</code></pre>
+<p>For a model of your own, change the address in <code>qs</code>. <a href="https://github.com/Quopt/quopt-studio/blob/main/EMBED.md">The guide</a> explains every option, and <a href="app/workspace.html?model=models/institutes/cbs-work-in-2050.qs">Quopt Studio opens this model</a> so that you can see how it is made.</p>
+</main>
+<footer class="w"><p><a href="app/workspace.html?help=privacy">Privacy</a>, <a href="app/workspace.html?help=terms">terms</a> and <a href="app/workspace.html?help=imprint">imprint</a></p></footer>
+<script async src="app/q-studio.js"></script>
+</body>
+</html>

@@ -23,10 +23,12 @@ A model is one `.qs` file, so you can save it, share it and open it again.
 
 ## Show a model on your own website
 
-Paste these two lines in a page of your website:
+[![A web page with a working model in it: a village of one hundred people, a bar to choose the year, and a chart to 2050](.github/embed-example.png)](https://community.quopt.com/embed-example.html)
+
+**[See this page work](https://community.quopt.com/embed-example.html).** The model on it is *Who does the work in 2050?* It takes these two lines of HTML:
 
 ```html
-<q-studio qs="https://raw.githubusercontent.com/Quopt/quopt-studio-examples/main/rabbits_foxes_sd.qs" start="notebook"></q-studio>
+<q-studio qs="https://raw.githubusercontent.com/Quopt/quopt-studio-examples/main/institutes/cbs-work-in-2050.qs" sidebar="off" topbar="off" run="auto" height="900"></q-studio>
 <script async src="https://community.quopt.com/app/q-studio.js"></script>
 ```
 

@@ -165,7 +165,7 @@ def top_of_site(out, name):
     for f in (new / "app").iterdir():
         if f.is_file():
             shutil.copy2(f, out / "app" / f.name)
-    for page, to in (("index.html", f"{name}/"), ("app/workspace.html", f"../{name}/app/"), ("app/embed.html", f"../{name}/app/")):
+    for page, to in (("index.html", f"{name}/"), ("embed-example.html", f"{name}/"), ("app/workspace.html", f"../{name}/app/"), ("app/embed.html", f"../{name}/app/")):
         text, n = re.subn(r'(<(?:script|link)\b[^>]*\b(?:src|href)=")(?=[a-z])', rf"\g<1>{to}", (out / page).read_text(encoding="utf-8"))
         if not n:
             raise SystemExit(f"{page} names no script or style")
