@@ -17,6 +17,8 @@
 // and read_variable and read_series when the name is no variable of a simulation).
 // Pure, no DOM; tested in Node: tests/result-lookup.test.mjs.
 
+// Words without the dot at the end of an abbreviation: “Laren (NH.)” is asked for as “Laren (NH)”.
+const bareWords = (s) => words(s).map((w) => w.replace(/^\.+|\.+$/g, "")).filter(Boolean);
 const words = (s) => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").split(/[^\p{L}\p{N}.]+/u).filter(Boolean);
 const same = (a, b) => a.length > 0 && a.join(" ") === b.join(" ");
 const within = (a, b) => a.length > 0 && a.every((w) => b.includes(w));
@@ -41,13 +43,71 @@ export function labelsOf(tables, titles = {}) {
 }
 
 // One line per result table: what there is to read. At most `max` tables of `maxCols` columns.
-export function resultCard(tables, { max = 8, maxCols = 8 } = {}) {
-  const keys = Object.keys(tables ?? {}).filter((k) => !HIDDEN.test(k) && colsOf(tables[k]).length);
-  if (!keys.length) return "";
+// question: the tables that fit it come first (fittingTables); titles: what those are, by table.
+export function resultCard(tables, { max = 8, maxCols = 8, question = "", about = {} } = {}) {
+  const all = Object.keys(tables ?? {}).filter((k) => !HIDDEN.test(k) && colsOf(tables[k]).length);
+  if (!all.length) return "";
+  const fit = question && all.length > max ? fittingTables(tables, question, about).filter((k) => all.includes(k)) : [], keys = [...fit, ...all.filter((k) => !fit.includes(k))];
   // Rows in order of time (0, 10, 20): from where to where, so that a number of rows is not taken for a time.
   const span = (k) => { const x = tables[k].rows.map((r) => r[0]); return x.length > 2 && x.length === (tables[k].num_rows ?? x.length) && x.every((v, i) => typeof v === "number" && (!i || v > x[i - 1])) ? `, ${colsOf(tables[k])[0]} ${x[0]} to ${x.at(-1)}` : ""; };
-  const line = (k) => { const c = colsOf(tables[k]), n = tables[k].num_rows ?? tables[k].rows.length; return `${k} (${n} row${n === 1 ? "" : "s"}${span(k)}: ${c.slice(0, maxCols).join(", ")}${c.length > maxCols ? `, … ${c.length - maxCols} more columns, found by name` : ""})`; };
-  return `Result tables of the last run, for read_result: ${keys.slice(0, max).map(line).join("; ")}${keys.length > max ? `; … ${keys.length - max} more` : ""}.`;
+  const line = (k) => { const c = colsOf(tables[k]), n = tables[k].num_rows ?? tables[k].rows.length, title = fit.includes(k) && about[k]?.title ? ` “${about[k].title}”` : ""; return `${k}${title} (${n} row${n === 1 ? "" : "s"}${span(k)}: ${c.slice(0, maxCols).join(", ")}${c.length > maxCols ? `, … ${c.length - maxCols} more columns, found by name` : ""})`; };
+  return `Result tables of the last run, for read_result${fit.length ? ", those that fit the question first" : ""}: ${keys.slice(0, max).map(line).join("; ")}${keys.length > max ? `; … ${keys.length - max} more` : ""}.`;
+}
+
+// The names in the text columns of a table, for a question that names one; kept per table.
+const NAMES = new WeakMap();
+function namesOf(t) {
+  if (NAMES.has(t)) return NAMES.get(t);
+  const out = new Map(), cols = colsOf(t);
+  cols.forEach((_, j) => {
+    const v = new Set(t.rows.map((r) => r[j]).filter((x) => typeof x === "string" && x.length > 2 && x.length <= 60 && /\p{L}/u.test(x)));
+    // A column of names, a different one in most rows: “yes” and “Rome” of a kind column name no row.
+    if (v.size > 2 && v.size > t.rows.length / 2) for (const x of v) {
+      const full = bareWords(x).join(" "), short = bareWords(x.replace(/\([^)]*\)/g, " ")).join(" ");
+      if (full) out.set(full, x);
+      if (short && short !== full) out.set(short, out.has(short) ? null : x); // “Laren” is Laren (NH.) while there is one
+    }
+  });
+  NAMES.set(t, out);
+  return out;
+}
+// The row names a question holds, written with a capital there as in the table: {name: [tables]}.
+export function namedRows(tables, question) {
+  const said = String(question ?? ""), q = ` ${bareWords(said).join(" ")} `, out = {};
+  for (const [key, t] of Object.entries(tables ?? {})) {
+    if (HIDDEN.test(key)) continue;
+    const hits = [...namesOf(t)].filter(([w, x]) => x && q.includes(` ${w} `) && (/^\P{Lu}/u.test(x) || said.includes(x.split(/[\s(]/)[0])));
+    for (const [w, x] of hits) if (!hits.some(([v]) => v !== w && v.length > w.length && ` ${v} `.includes(` ${w} `))) (out[x] ??= []).includes(key) || out[x].push(key);
+  }
+  return out;
+}
+
+// The tables that fit a question, best first: its words in the title, the columns or what the notebook
+// says with the figures of the table (a word that few tables have counts for more), a row it names, and
+// the tables that a fitting one was made from. about: {table: {title, text, from: [tables]}}.
+export function fittingTables(tables, question, about = {}, labels = {}) {
+  const keys = Object.keys(tables ?? {}).filter((k) => !HIDDEN.test(k)), stem = (w) => (w.length > 5 ? w.slice(0, Math.max(5, Math.ceil(w.length * 0.75))) : w);
+  const asked = [...new Set(bareWords(question).filter((w) => w.length > 2).map(stem))];
+  const docs = Object.fromEntries(keys.map((k) => { const a = about[k] ?? {}, c = colsOf(tables[k]); const set = (x) => new Set(bareWords(String(x).replace(/_/g, " ")).map(stem)); return [k, { name: set([k.replace(/\./g, " "), a.title ?? "", ...c, ...c.flatMap((x) => labels[x] ?? [])].join(" ")), text: set(a.text ?? "") }]; }));
+  const has = (k, w) => (docs[k].name.has(w) ? 1 : docs[k].text.has(w) ? 0.8 : 0), rare = Object.fromEntries(asked.map((w) => [w, Math.log(1 + keys.length / (1 + keys.filter((k) => has(k, w)).length))]));
+  const named = new Set(Object.values(namedRows(tables, question)).flat());
+  const own = Object.fromEntries(keys.map((k) => [k, asked.reduce((s, w) => s + has(k, w) * rare[w], 0) + (named.has(k) ? 1.5 : 0)]));
+  const score = Object.fromEntries(keys.map((k) => [k, own[k] + Math.max(0, ...keys.filter((x) => (about[x]?.from ?? []).includes(k)).map((x) => own[x] / 2))]));
+  return keys.map((k, i) => ({ k, i, s: score[k] })).filter((x) => x.s > 0.5).sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.k);
+}
+
+// The table a name means: “breed.data”, “breed” (the only or the main result of that step) or its title.
+export function tableNamed(ids, name, titles = {}) {
+  const n = String(name ?? "").trim().toLowerCase();
+  if (!n) return null;
+  const by = (f) => ids.filter(f);
+  return by((id) => id.toLowerCase() === n)[0] ?? by((id) => id.toLowerCase() === `${n}.data`)[0] ?? ((x) => (x.length === 1 ? x[0] : null))(by((id) => id.toLowerCase().startsWith(`${n}.`)))
+    ?? ((x) => (x.length === 1 ? x[0] : null))(by((id) => String(titles[id] ?? "").trim().toLowerCase() === n));
+}
+// The names closest to one that is not there, for an error that helps.
+export function nearNames(all, name, max = 4) {
+  const n = String(name ?? "").toLowerCase(), pairs = (s) => { const x = ` ${s.toLowerCase()} `; return new Set([...x].map((c, i) => x.slice(i, i + 2)).slice(0, -1)); }, a = pairs(n);
+  return [...new Set(all)].map((x) => { const b = pairs(x); return { x, s: (2 * [...a].filter((p) => b.has(p)).length) / (a.size + b.size) }; }).filter((x) => x.s >= 0.4).sort((p, q) => q.s - p.s).slice(0, max).map((x) => x.x);
 }
 
 function rowsNamed(t, row) {
@@ -71,8 +131,8 @@ function rowsNamed(t, row) {
 // spend?” names BEST3. Only a name in the text columns of the table counts, as whole words;
 // null when there is none or more than one.
 export function rowInQuestion(t, question) {
-  const q = ` ${words(question).join(" ").replace(/\.(?= |$)/g, "")} `, named = new Set();
-  for (const r of t.rows) for (const v of r) if (typeof v === "string" && words(v).length && q.includes(` ${words(v).join(" ")} `)) named.add(v);
+  const q = ` ${bareWords(question).join(" ")} `, named = new Set();
+  for (const r of t.rows) for (const v of r) if (typeof v === "string" && bareWords(v).length && q.includes(` ${bareWords(v).join(" ")} `)) named.add(v);
   const longest = [...named].filter((a) => ![...named].some((b) => b !== a && within(words(a), words(b))));
   return longest.length === 1 ? longest[0] : null;
 }
