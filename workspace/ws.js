@@ -6325,9 +6325,11 @@ function addCell(kind, wf, reply, secs, into = null) {
 }
 // A column as a person reads it: its readable name, with the name of the column itself behind it.
 const bothNames = (column, name) => (typeof name === "string" && name ? `${esc(name)}${name.includes(`(${column})`) ? "" : ` <span class="cname mono">${esc(column)}</span>`}` : esc(column));
+// A year is written without a thousands mark: 2024, not 2,024. Also in a column such as Perioden_title of the CBS or first_year, when it holds a year.
+const isYear = (column) => { const plain = rx("(?:^|\\s){time_col}$").test(column), wide = rx("(?:^|_|\\s){time_col}(?:s|n|en)?(?:_title|_label)?$").test(column); return (v) => v !== null && (plain || (wide && Number.isInteger(v) && v >= 1500 && v <= 2500)); };
 function tableHTML(t, maxRows, names = {}) {
-  const yr = t.columns.map((c) => rx("(?:^|\\s){time_col}$").test(c));
-  return `<div class="tblwrap" tabindex="0" role="region" aria-label="Table: ${esc(t.columns.slice(0, 4).join(", "))}"><table class="prev"><tr>${t.columns.map((c) => `<th>${bothNames(c, names[c])}</th>`).join("")}</tr>${t.rows.slice(0, maxRows).map((r) => `<tr>${r.map((v, k) => `<td>${yr[k] && v !== null ? esc(v) : fmtNum(v)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  const yr = t.columns.map(isYear);
+  return `<div class="tblwrap" tabindex="0" role="region" aria-label="Table: ${esc(t.columns.slice(0, 4).join(", "))}"><table class="prev"><tr>${t.columns.map((c) => `<th>${bothNames(c, names[c])}</th>`).join("")}</tr>${t.rows.slice(0, maxRows).map((r) => `<tr>${r.map((v, k) => `<td>${yr[k](v) ? esc(v) : fmtNum(v)}</td>`).join("")}</tr>`).join("")}</table></div>`;
 }
 // A cell made from a question keeps the question and the explanation in words.
 // The link from an answer to the pipeline that computed it (owner, 2026-12-20: no separate
@@ -8627,11 +8629,11 @@ function mountGrid(d) {
   const view = S.dataView;
   grid = rowGrid($("rows-grid"), {
     read: rowsReader(d, vn), view,
-    head: (schema) => { cols = schema.map((c) => c.name); yr = cols.map((c) => rx("^{time_col}$").test(c)); marks(); return headCells(schema, d); },
+    head: (schema) => { cols = schema.map((c) => c.name); yr = cols.map(isYear); marks(); return headCells(schema, d); },
     cells: (r, i, isHit) => r.map((x, k) => {
       const chg = changed.has(`${i}:${k}`), cls = `${chg ? "chg" : ""}${isHit(x) ? " found" : ""}`;
       if (v()) return `<td class="${cls}"><input class="cellin" data-r="${i}" data-c="${k}" value="${esc(x ?? "")}" aria-label="${esc(cols[k])}, row ${i + 1}${chg ? `, changed from ${esc(base.rows[i]?.[k] ?? "")}` : ""}"></td>`;
-      return `<td class="${cls}${typeof x === "number" ? " n" : ""}">${yr[k] && x !== null ? esc(x) : fmtNum(x)}</td>`;
+      return `<td class="${cls}${typeof x === "number" ? " n" : ""}">${yr[k](x) ? esc(x) : fmtNum(x)}</td>`;
     }).join(""),
     afterDraw: (host) => {
       host.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => {
