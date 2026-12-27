@@ -1,3 +1,5 @@
+# Made by the local server and by the publication (tools/bundle_step_types.py)
+/python/step-types.json
 __pycache__/
 *.pyc
 .DS_Store
