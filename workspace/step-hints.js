@@ -21,6 +21,7 @@ import { PACKS, rx } from "../locales/index.js";
 import { latestDefs } from "../editor/model.js";
 import { editableTexts } from "./model-edit.js";
 import { stepLabel } from "./layout.js";
+import { changeOfStep, asksWhether } from "./change-check.js";
 
 const typeName = (p) => {
   if (p?.enum) return p.enum.map((e) => JSON.stringify(e)).join("|");
@@ -120,7 +121,23 @@ export function wholeVerb(q) {
 // A request to change something, at the start of a text. "Make the chart a column chart" only
 // when it names a step that is there: "make a chart" and "make a summary" are not a change (owner, 2026-12-24).
 const makes = (q, wf) => rx("^(?:{change_lead}\\s+)*{make_verb}\\s+{definite}\\s").test(q) && !!stepNamed(q, wf);
-export const asksChange = (q, wf) => rx("^(?:{change_lead}\\s+)*{change_verb}\\b").test(wholeVerb(q)) || makes(q, wf);
+// defs: the step types; with them any other verb counts too when the text names a step and what changes in it.
+export const asksChange = (q, wf, defs = null) => rx("^(?:{change_lead}\\s+)*{change_verb}\\b").test(wholeVerb(q)) || makes(q, wf) || (!!defs && !!changeOfStep(q, wf?.steps ?? [], defs));
+// What the tool loop is told for such a text: the tool, the step and its settings; else null.
+export function changeHints(q, { wf, defs }) {
+  const c = changeOfStep(q, wf?.steps ?? [], defs), def = c && defs.find((d) => d.id === c.step.module);
+  if (!c) return null;
+  const about = `the step ${JSON.stringify(c.step.id)} (“${stepLabel(c.step)}”)`;
+  if (c.what === "remove") return { tools: ["remove_step"], text: `This asks to delete ${about}: call remove_step.` };
+  if (c.what === "rename") return { tools: ["rename_step", "set_params"], text: `This asks for another name of ${about}: call rename_step with title, the new name exactly as asked; leave id out.` };
+  return { tools: ["set_params"], text: `This asks for a change of ${about}: call set_params with step and params. ${def ? settingsNow(def, c.step, q) : ""}` };
+}
+// "Can I …?", "How do I …?" about a pipeline that is there: explained, not carried out (owner, 2026-12-27).
+export function whetherHints(q, { wf, defs }) {
+  if (!asksWhether(q) || !wf?.steps?.length) return null;
+  const s = stepNamed(q, wf), def = s && defs.find((d) => d.id === s.module);
+  return { text: `The person asks whether or how something can be done. Explain it in a few sentences; change nothing, and say that nothing was changed. You may offer to do it when they ask for it. By hand: a step and its settings are on the Model page: choose the step, then change its settings, its name, or delete it.${def ? ` ${settingsNow(def, s, q)}` : ""}` };
+}
 // The step whose settings a question asks for ("which columns can I choose for the chart?"); else null.
 export const asksChoices = (q, wf) => (rx("\\b{settings_q}\\b").test(q) && !rx("{why}").test(q) && !asksChange(q, wf) ? stepNamed(q, wf) : null);
 

@@ -28,7 +28,7 @@ import { rx, PACKS, words, language, fixedAnswer } from "../locales/index.js";
 import { META, loopAllows, loopFits, looksUp, mustLookUp } from "./tool-meta.js";
 import { webQuestion } from "./web-question.js";
 import { formulaWarnings, powerWarnings, signedPowers } from "./power-sign.js";
-import { stepHints, textHints, nameHints, settingsText, settingsNow, settingsSchema, withNumbers, stepNamed, unknownSettings, asksChange as changeAsked, asksChoices } from "./step-hints.js";
+import { stepHints, textHints, nameHints, settingsText, settingsNow, settingsSchema, withNumbers, stepNamed, unknownSettings, asksChange as changeAsked, asksChoices, changeHints, whetherHints } from "./step-hints.js";
 import { removal, wrongDeletion } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
@@ -47,7 +47,7 @@ import { createPool } from "../editor/pool.js";
 import { latestDefs, findDef, addStep, removeStep, moveStep, defaultParams, uniqueId, renameStep } from "../editor/model.js";
 import { explainPipeline, contributionStep, predictionStep, spreadStep, SPREAD_MODULES, scenarioSpread, toolTable, importanceText } from "./explain-tools.js";
 import { stepProblems, paramFields, readParams, valueProblem } from "./step-check.js";
-import { notAsked, sameSetting, strangeColumns } from "./change-check.js";
+import { notAsked, notNew, asksWhether, sameSetting, strangeColumns } from "./change-check.js";
 import { layout, GOALS, goalOf, chartSlots, chartGroups, chartStart, human, nameOf, needed, isEmpty, INPUT_NAMES } from "./step-options.js";
 import { traceHTML, traceFacts, startAt } from "./code-steps.js";
 import { formHTML, readForm, valueText, firstLine, keepUntouched } from "./step-form.js";
@@ -2211,8 +2211,9 @@ async function askAgent(c, q, web = null) {
     if (asked) log("INFO", "assistant", `kind of question: ${asked.kind} (${asked.why})`);
     const fit = plain || only || prefer ? null : await recipes.chooseFor(q).catch((e) => { if (["gpu_memory", "other_tab", "reloaded", "stalled", "gpu_blocked"].includes(e?.cause)) throw e; log("WARN", "recipe", `no recipe was chosen for this question: ${e.message}`); return null; });
     if (fit?.recipe) { clearTries(); await askRecipe(c, q, fit); return true; }
-    const hints = prefer ? { tools: prefer } : only ? null : doomed ?? nameHints(q, S.model) ?? textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // the name of a step, a text of the model, or a step to add or change: its settings and columns
-    a = await assistant.agent(q, { size, tools: loopTools(size).filter((t) => !plain || !BUILDS.has(t.name)), card: prefer ? "The question is about something outside the open model." : [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, asksLookup: !!web, hasChanged, recent: recentAnswers(), shape: (t, steps) => shapeTool(t, steps, q), askInstead: (id, args) => askSetting(id, args, q),
+    const whether = !change && !doomed && !!S.model.pipeline?.steps?.length && asksWhether(q); // "Can I …?", "How do I …?": explained, and no change is offered to the model (owner, 2026-12-27)
+    const hints = prefer ? { tools: prefer } : only ? null : doomed ?? nameHints(q, S.model) ?? textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }) ?? changeHints(q, { wf: S.model.pipeline, defs: S.latest }) ?? (whether ? whetherHints(q, { wf: S.model.pipeline, defs: S.latest }) : null); // the name of a step, a text of the model, or a step to add or change: its settings and columns
+    a = await assistant.agent(q, { size, tools: loopTools(size).filter((t) => (!plain || !BUILDS.has(t.name)) && !(whether && needsConfirmation(t.name, "assistant"))), card: prefer ? "The question is about something outside the open model." : [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, asksLookup: !!web, hasChanged, recent: recentAnswers(), shape: (t, steps) => shapeTool(t, steps, q), askInstead: (id, args) => askSetting(id, args, q),
       runTool: (id, args) => { const wrong = wrongDeletion(q, doomed, id, args); if (wrong) throw new Error(wrong);
         if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c, only }).then((r) => { if (META[id]?.kind === "W") S.agentDid = true; return r; }); },
       onStatus: (x) => cellStatus(c, x),
@@ -2888,7 +2889,7 @@ function appAnswer(o, q = "") {
   return { text: `The app has no explanation of its own for ${o.label ? `“${o.label}”` : "this part of the page"}. Ask your question about it in the command bar at the top, or look in Help.`, notes: [], errors: null };
 }
 const hasAnswer = (c) => !!(c.text?.trim() || c.lead?.trim() || c.answer?.before?.trim() || c.chain?.length);
-const asksChange = (q) => agentOn() && changeAsked(q, S.model.pipeline);
+const asksChange = (q) => agentOn() && changeAsked(q, S.model.pipeline, S.latest);
 // "Which settings does the chart step have, which columns can I choose?": the pipeline and the step it names (owner, 2026-12-24).
 function choicesAsked(q) {
   for (const kind of [S.tab === "analysis" ? "analysis" : "model", S.tab === "analysis" ? "model" : "analysis"]) { const s = asksChoices(q, wfOf(kind)); if (s) return { kind, id: s.id, label: stepLabel(s) }; }
@@ -2958,9 +2959,9 @@ async function ask(q, obj = null) {
   if (obj?.type === "chart" && obj.variable && !WHY_RE.test(q)) noteUse(obj.variable, obj.label);
   // A question about the pipeline or the run without an object is about the pipeline on screen.
   // "Add a step that sorts the regions": a change for the tool loop, although it names a step, rows or columns.
-  const web = obj || changeAsked(q, S.model.pipeline) ? null : webQuestion(q, S.model); // asks for the internet
+  const web = obj || changeAsked(q, S.model.pipeline, S.latest) ? null : webQuestion(q, S.model); // asks for the internet
   // This size only answers and looks things up (config.js tools: "internet"): it says so, and which size does change the model (owner, 2026-12-27).
-  const answersOnly = !obj && modelHere() && lookupOnly(S.size) && changeAsked(q, S.model.pipeline) && !rx("^(?:{change_lead}\\s+)*{data_verb}\\b").test(q);
+  const answersOnly = !obj && modelHere() && lookupOnly(S.size) && changeAsked(q, S.model.pipeline, S.latest) && !rx("^(?:{change_lead}\\s+)*{data_verb}\\b").test(q);
   const change = !obj && (answersOnly || asksChange(q)), choices = !obj || ["step", "pipeline"].includes(obj.type) ? choicesAsked(q) : null;
   // Typed as a person would click ✦: "what does this model do?" is about the model;
   // rows, columns or a summary of data the question names are about that dataset.
@@ -2981,7 +2982,7 @@ async function ask(q, obj = null) {
   if (!obj && (sdmxSources().length > 1 || relationsFacts().pairs.length) && pattern("sources").test(q)) obj = { type: "sources", id: "sources", label: "External sources" };
   if (!obj && pattern("dominance").test(q) && S.cells.some((x) => x.dominance?.periods?.length)) { const dc = S.cells.find((x) => x.dominance?.periods?.length); obj = { type: "dominance", id: `cell${dc.n}`, cell: dc.n, label: "Loop dominance" }; }
   if (!obj && !change && pattern("scenarios").test(q) && S.cells.some((x) => x.scenarios?.length)) { const sc = S.cells.find((x) => x.scenarios?.length); obj = { type: "scenarios", id: `cell${sc.n}`, cell: sc.n, label: "Scenarios compared" }; }
-  if (!obj && !change && !choices && pattern("pipeline").test(q) && !WHY_RE.test(q)) obj = { type: "pipeline", id: S.tab, kind: S.tab, label: S.tab === "analysis" ? "Answer pipeline" : "Model pipeline" };
+  if (!obj && !change && !choices && pattern("pipeline").test(q) && !WHY_RE.test(q) && !(modelHere() && asksWhether(q))) obj = { type: "pipeline", id: S.tab, kind: S.tab, label: S.tab === "analysis" ? "Answer pipeline" : "Model pipeline" };
   if (!obj && !change && pattern("runbook").test(q)) obj = { type: "runbook", id: "runbook", label: "Runbook" };
   else if (!obj && !change && pattern("notebook").test(q) && !WHY_RE.test(q)) obj = { type: "notebook", id: "notebook", label: "Notebook" };
   if (obj && !c.object) { c.object = obj; renderNotebooks(); }
@@ -2997,7 +2998,7 @@ async function ask(q, obj = null) {
     // "Calculate the standard deviation of the price": the app calculates it once (calc-once.js).
     if (!sparked && !choices && await askWhich(c, q)) return;
     // Two different things in one question: the person asks them one at a time, no half answer (owner, 2026-12-27).
-    const two = !sparked && !choices && !change && !web && !changeAsked(q, S.model.pipeline) ? twoQuestions(q) : null;
+    const two = !sparked && !choices && !change && !web && !changeAsked(q, S.model.pipeline, S.latest) ? twoQuestions(q) : null;
     if (two) {
       c.object = null; c.text = fixedAnswer("one_thing", q).replace("{first}", () => two[0]);
       log("INFO", "assistant", `two things in one question: “${two[0]}” and “${two[1]}”; asked for one at a time`);
@@ -4557,7 +4558,7 @@ async function runIntent(id, params = {}, { origin = "user", cell = null, only =
   if (only) mustLookUp(id); // before anything else: whatever the list offered
   if (!HANDLERS[id]) throw new Error(`no tool "${id}"; QuoptStudio.intents() lists them`);
   if (S.readOnly && META[id]?.kind === "W" && !READ_ONLY_OK.has(id)) throw new Error(READ_ONLY_MSG);
-  if (needsConfirmation(id, origin)) params = fitChange(id, params);
+  if (needsConfirmation(id, origin)) params = await fitChange(id, params);
   if (needsConfirmation(id, origin) && !(await askPermission(id, params, cell))) throw Object.assign(new Error(`the person did not allow ${id}`), { cause: "refused" });
   const isChange = META[id]?.kind === "W" && !NO_UNDO.has(id);
   return isChange ? withUndo(id, () => HANDLERS[id](params)) : HANDLERS[id](params);
@@ -4566,14 +4567,19 @@ async function runIntent(id, params = {}, { origin = "user", cell = null, only =
 // a setting that is not there, or one that changes nothing goes back to the language model with what there is.
 // And the change must come from the request (change-check.js): else the app asks back.
 const STEP_TOOLS = new Set(["set_params", "rename_step", "remove_step", "move_step"]);
-function fitChange(id, params) {
+async function fitChange(id, params) {
+  if (id === "add_step") {
+    const def = findModule(S.latest, params.module), there = wfOf(params.pipeline ?? (S.tab === "analysis" ? "analysis" : "model"))?.steps ?? [];
+    const about = def && S.agentQuestion && notNew(S.agentQuestion, def.id, there.filter((x) => S.agentSteps?.has(x.id)), def);
+    if (about) throw new Error(`nothing changed: the request is about the step ${about.map((x) => x.id).join(" and ")}, which is there, and asks for no new step. Change that step, or tell the person that it cannot be done.`);
+  }
   if (!STEP_TOOLS.has(id)) return params;
   const pipeline = params.pipeline ?? "model", steps = wfOf(pipeline)?.steps ?? [], byName = steps.filter((x) => lc(stepLabel(x)) === lc(params.step));
   const s = steps.find((x) => x.id === params.step) ?? (byName.length === 1 ? byName[0] : null), no = (text) => Object.assign(new Error(text), { cause: "empty_change" });
   if (!s) throw new Error(`no step “${params.step}” in the ${pipeline} pipeline; steps, as id (name): ${steps.slice(0, 30).map((x) => `${x.id} (${stepLabel(x)})`).join(", ")}`);
   const def = findDef(S.defs, s.module, s.version), q = S.agentQuestion ?? "", props = def?.params?.properties ?? {};
   if (id === "rename_step" && (!params.title || params.title === stepLabel(s)) && (!params.id || params.id === s.id) && (params.title || params.id)) throw no(`nothing changed: step ${s.id} already has the name “${stepLabel(s)}”; give the new name`);
-  if (id !== "set_params") { mustBeAsked(id, s, steps, def); return params; }
+  if (id !== "set_params") { mustBeAsked(id, s, steps, def, id === "rename_step" && params.title ? { title: params.title } : {}); return params; }
   let set = Object.fromEntries(Object.entries(params.params ?? {}).map(([k, v]) => [k, withNumbers(props[k], v)]));
   if (!Object.keys(set).length) throw no(`nothing changed: params is empty. Call set_params again with step ${JSON.stringify(s.id)} and in params the setting to change with its new value. ${settingsNow(def, s, q)}`);
   checkSettings(def, Object.fromEntries(Object.entries(set).filter(([, v]) => v !== null)));
@@ -4583,7 +4589,15 @@ function fitChange(id, params) {
   const changes = Object.fromEntries(Object.entries(set).filter(([k, v]) => !sameSetting(v, s.params?.[k], props[k])));
   if (!Object.keys(changes).length) throw no(`nothing changed: ${Object.entries(set).map(([k, v]) => `${k} is already ${JSON.stringify(v)}`).join(" and ")}. ${settingsNow(def, s, q)}`);
   set = changes;
-  const cols = Object.keys(s.inputs ?? {}).length ? choicesFor(s, colCtx(pipeline === "analysis" ? "analysis" : "model")) : { columns: [] }, names = cols.known ? cols.columns.map((c) => c.name) : [], strange = names.length ? strangeColumns(def, set, names) : [];
+  const kind = pipeline === "analysis" ? "analysis" : "model", reads = Object.keys(s.inputs ?? {}).length > 0;
+  let cols = reads ? choicesFor(s, colCtx(kind)) : { columns: [] };
+  // The columns are not known before the steps above have run once: those run first, unless a simulation is among them.
+  const had = new Set(strangeColumns(def, s.params ?? {}, [])); // the columns that the step names already are not in question
+  if (reads && !cols.known && strangeColumns(def, set, []).some((x) => !had.has(x)) && !upstream(wfOf(kind), s.id).some((x) => x.module.startsWith("sim."))) {
+    await Promise.race([peekColumns(kind, s), sleep(30_000)]).catch(() => {});
+    cols = choicesFor(s, colCtx(kind));
+  }
+  const names = cols.known ? cols.columns.map((c) => c.name) : [], strange = names.length ? strangeColumns(def, set, names).filter((x) => !had.has(x)) : [];
   if (strange.length) throw new Error(`nothing changed: step ${s.id} reads no column ${strange.join(", ")}. Its columns: ${names.slice(0, 40).join(", ")}. Tell the person, do not choose another column yourself.`);
   mustBeAsked(id, s, steps, def, set);
   return { ...params, step: s.id, params: set };
@@ -4600,6 +4614,7 @@ function mustBeAsked(id, s, steps, def, set = {}) {
   const say = (key, x = {}) => Object.entries(x).reduce((t, [k, v]) => t.replaceAll(`{${k}}`, () => String(v)), fixedAnswer(key, q)), names = (list) => list.map((x) => `“${stepLabel(x)}”${stepLabel(x) === x.id ? "" : ` (${x.id})`}`).join(", ");
   const simple = miss.value !== null && miss.value !== undefined && typeof miss.value !== "object" && String(miss.value).length < 60, setting = miss.key && nameOf(def, miss.key);
   const question = miss.what === "step" ? say("ask_step", { steps: names(miss.steps.length ? miss.steps : steps.slice(0, 12)) })
+    : miss.what === "name" ? say("ask_name", { step: stepLabel(s) })
     : miss.what === "setting" && simple ? say("ask_setting", { step: stepLabel(s), setting, example: `“${say("ask_example", { key: miss.key, step: s.id, value: miss.value })}”` }) : say("ask_value", { step: stepLabel(s), setting });
   const nothing = !S.agentDid; // an earlier step of the same request may have been carried out
   throw Object.assign(new Error(`nothing changed: the request does not say which ${miss.what === "step" ? "step" : miss.what} ${miss.key ?? ""}`.trim()), { cause: "empty_change", asked: { question: nothing ? `${fixedAnswer("nothing_yet", q)} ${question}` : question, options: [] } });

@@ -5,7 +5,7 @@
 // node app/workspace/tests/change-check.test.mjs
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { notAsked, numbersSaid, sameSetting, strangeColumns } from "../change-check.js";
+import { notAsked, notNew, numbersSaid, sameSetting, strangeColumns, changeOfStep, asksWhether } from "../change-check.js";
 
 const dir = new URL("../../python/modules/", import.meta.url), defs = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8")));
 const S = (id, module, title, params = {}) => ({ id, module, title, params, inputs: {} });
@@ -72,4 +72,27 @@ assert.ok(numbersSaid("0,25 of -3 of twaalf of 10 %").filter((n) => [0.25, -3, 1
 assert.ok(sameSetting({}, undefined, {}) && sameSetting([], undefined, {}) && sameSetting(1, undefined, { default: 1 }) && !sameSetting(0, 1, {}) && !sameSetting([], ["a"], {}));
 assert.deepEqual(strangeColumns(def(at("order")), { by: [{ column: "colour" }, { column: "size" }] }, ["size", "turnover"]), ["colour"]);
 assert.deepEqual(strangeColumns(def(at("pic")), { title: "colour", x: "size" }, ["size"]), []);
+// A new name that is not in the request, unless a name is to be thought of.
+const name = (q, id, title) => notAsked({ q, tool: "rename_step", step: at(id), steps, set: { title }, def: def(at(id)), defs })?.what ?? null;
+assert.equal(name("Could the step few get another name?", "few", "few"), "name");
+assert.equal(name("Rename the step few", "few", "Shops at the top"), "name");
+assert.equal(name("Rename the step few to Top shops", "few", "Top shops"), null);
+assert.equal(name("Verzin een betere naam voor de stap few", "few", "Eerste winkels"), null);
+// One word does not stand for two names in a list.
+assert.equal(check("Paint the sizes of the step link red", "link", { columns: ["size_total", "size_mean"] })?.what, "setting");
+assert.equal(check("Take turnover and staff in the step link", "link", { columns: ["turnover", "staff"] }), null);
+// No new step for a request about a step that is there.
+const byId = (id) => defs.find((d) => d.id === id && !d.deprecated);
+assert.deepEqual(notNew("Paint the step few red", "viz.chart", steps, byId("viz.chart"))?.map((s) => s.id), ["few"]);
+assert.equal(notNew("Add a chart after the step few", "viz.chart", steps, byId("viz.chart")), null);
+assert.equal(notNew("Sort the step big by size", "data.sort", steps, byId("data.sort")), null);
+// A request for a change of a step, whatever its verb; a question about it is none (owner, 2026-12-27).
+const kind = (q) => changeOfStep(q, steps, defs)?.what ?? (asksWhether(q) ? "whether" : null);
+for (const [want, list] of Object.entries({
+  set: ["Start the step queue with seed 9", "Let the step queue go on until stop 800", "The warmup of the step queue ought to be 90", "Could you put save_every of the step queue at 2?", "Zou je stop van de stap queue op 700 willen zetten?", "Kun je n in de stap few 8 maken?", "De stap few moet n 12 hebben", "Voor de stap queue graag seed 4", "In the step few, use an n of 20", "Draw the step pic as a line"],
+  rename: ["The step few should be called Top shops", "Doop de stap few om tot Kopgroep"],
+  remove: ["The step few can go", "De stap few mag weg", "Discard the step few", "Kun je de stap few verwijderen?"],
+  whether: ["Can I set n of the step few to 9?", "How do I delete the step pic?", "Kan ik de seed van de stap queue aanpassen?", "Hoe hernoem ik de stap few?", "Is it OK to remove the step pic?", "Is het mogelijk om de stap queue langer te laten lopen?"],
+  null: ["What does the step queue do?", "Why is n 5 in the step few?", "How many shops are larger than 100?", "Use Germany: what was the inflation in 2020?", "Gebruik Duitsland: hoe hoog was de inflatie in 2020?", "Show me the settings of the step queue", "Can you explain the stop of the step queue?", "Kun je de warmup van de stap queue uitleggen?", "Laat de stap few zien", "The step queue stops at 600, is that right?", "Explain stop 600 in the step queue", "Show the first 10 rows of the step big", "Ik snap de stap queue met stop 600 niet", "Use the data of 2020"],
+})) for (const q of list) assert.equal(String(kind(q)), want, q);
 console.log("change check: what was not asked goes back to the person");

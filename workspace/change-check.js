@@ -89,6 +89,14 @@ const textSaid = (v, text, words) => says(text, v) || (telling(v).length > 0 && 
 const choiceSaid = (def, key, v, text, words) => textSaid(v, text, words) || telling(v).some((x) => words.some((w) => w.length > 4 && x.length > 2 && w.startsWith(x)))
   || PACKS.some((p) => [`${def.id}.${key}`, `*.${key}`, "*"].some((k) => (p.step_options?.[k]?.[v] ?? []).some((w) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${w})(?![\\p{L}\\p{N}])`, "iu").test(text))))
   || PACKS.some((p) => (p.choice_words?.[v] ?? []).some((w) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${w})(?![\\p{L}\\p{N}])`, "iu").test(text)));
+// A list of names in a setting that is not named: each name that comes in, else one that goes out, must be in the
+// request. A name counts by one of its words, but one word stands for one name: "the doctors" does not say which
+// of doctor_busy and doctor_queue.
+function listSaid(now, old, text, words) {
+  const come = now.filter((x) => !old.includes(x)), gone = old.filter((x) => !now.includes(x)), used = new Set();
+  const said = (x) => { if (textSaid(x, text, words)) return true; const w = words.find((y) => !used.has(y) && telling(x).some((z) => alike(z, y))); if (w) used.add(w); return !!w; };
+  return come.length ? come.every(said) : gone.some(said);
+}
 const typesOf = (p) => { const one = p?.anyOf ? p.anyOf.find((x) => x.type !== "null") ?? p : p; return [one?.type ?? []].flat(); };
 const numeric = (v) => typeof v === "number" || (typeof v === "string" && /^-?\d+(?:[.,]\d+)?$/.test(v.trim()));
 const num = (v) => (typeof v === "number" ? v : Number(v.trim().replace(",", ".")));
@@ -112,12 +120,19 @@ export function strangeColumns(def, set, names) {
     if (v && typeof v === "object") { for (const [k, x] of Object.entries(v)) look(p?.properties?.[k], x, k === "column" || p?.properties?.[k]?.format === "column"); return; }
     if (here && typeof v === "string" && v !== "" && !has.has(v)) out.push(v);
   };
-  for (const [k, v] of Object.entries(set)) look(props[k], v, ["column", "columns"].includes(holds(def, k)) && (props[k]?.format === "column" || props[k]?.items?.format === "column"));
+  for (const [k, v] of Object.entries(set)) look(props[k], v, ["column", "columns"].includes(holds(def, k)));
   return [...new Set(out)];
 }
 
+// The request without the first time it names the step: "Can the step chart have another name?" gives no new name.
+const withoutStep = (q, step, title) => (says(stepLabel(step), title) || says(step.id, title) ? fold(q).replace(new RegExp(whole(title), "u"), " ") : q);
+// A new step for a request about a step that is there, which asks for no new one: the step it is about, else null.
+export function notNew(q, module, steps, def) {
+  const said = stepsSaid(q, steps);
+  return said.length && !has("new_word", q) && !byKind({ module }, q) && !shares([def?.title ?? "", module.split(".").pop()], wordsIn(q).filter((w) => !said.some((s) => names(s).some((n) => telling(n).includes(w))))) ? said : null;
+}
 // What is not in the request: null when all is well, else { what: "step", steps, named: the request names them for certain } | { what: "setting", key, value }
-// | { what: "value", key }. q: the request; before: what the person asked just before; tool and args as called, with
+// | { what: "value", key } | { what: "name" }. q: the request; before: what the person asked just before; tool and args as called, with
 // the settings that change in set and what they were in was; steps: of the pipeline, step: the one to change.
 export function notAsked({ q, before = "", tool, step, steps, set = {}, was = {}, def, defs }) {
   const words = wordsIn(q), keys = Object.keys(set), said = stepsSaid(q, steps), meant = stepsMeant(q, steps, defs);
@@ -126,6 +141,8 @@ export function notAsked({ q, before = "", tool, step, steps, set = {}, was = {}
   const known = said.length ? said.includes(step) || says(q, step.id)
     : meant.includes(step) || (!strangeStep(q, steps, defs) && ((!meant.length && earlier.includes(step)) || (keys.length > 0 && keys.every(only) && keys.some((k) => settingSaid(def, k, q, words)))));
   if (!known) return { what: "step", named: said.length > 0, steps: (said.length ? said : meant).slice(0, 6) };
+  // A new name must be in the request, unless it asks to think of one.
+  if (tool === "rename_step") return !set.title || textSaid(String(set.title), withoutStep(q, step, set.title), wordsIn(withoutStep(q, step, set.title))) || has("own_idea", q) ? null : { what: "name" };
   if (tool !== "set_params") return null;
   // "Make that 100": the setting of the request before, only when this one names no step itself.
   const beforeWords = wordsIn(before), props = def?.params?.properties ?? {}, anySaid = Object.keys(props).some((k) => settingSaid(def, k, q, words));
@@ -142,10 +159,43 @@ export function notAsked({ q, before = "", tool, step, steps, set = {}, was = {}
     if (p?.enum) { if (!choiceSaid(def, key, v, q, words)) return { what: named ? "value" : "setting", key, value: v }; continue; }
     if (Array.isArray(v) || typeof v === "object") {
       for (const x of insides(v, old)) if (typeof x === "number" ? !numberSaid(x, null, q) : !textSaid(x, q, words) && !(numeric(x) && numberSaid(num(x), null, q))) return { what: "value", key };
-      if (!named && Array.isArray(v) && v.every((x) => typeof x === "string") && !v.some((x) => (old ?? []).includes?.(x) || telling(x).some((y) => words.some((w) => alike(y, w))))) return { what: "setting", key, value: v };
+      if (!named && Array.isArray(v) && v.every((x) => typeof x === "string") && !listSaid(v, Array.isArray(old) ? old : [], q, words)) return { what: "setting", key, value: v };
       continue;
     }
     if (types.includes("string") && !named && !textSaid(v, q, words)) return { what: "setting", key, value: v };
   }
   return null;
 }
+
+// ------------------------------------------------------------ is it a request for a change?
+const begins = (key, q) => rx(`^(?:(?:{change_lead}|{asks_you})[ ,]+)*{${key}}(?![\\p{L}\\p{N}])`, "iu").test(q), has = (key, q) => rx(`(?<![\\p{L}\\p{N}]){${key}}(?![\\p{L}\\p{N}])`, "iu").test(q);
+const polite = (q) => rx("^(?:{change_lead}|{asks_you})(?![\\p{L}\\p{N}])", "iu").test(q);
+const trimmed = (q) => String(q ?? "").trim().replace(/^[^\p{L}\p{N}"“'‘]+/u, "");
+// "Can I …?", "How do I …?", "Is it possible to …?": it wants to know whether or how, and nothing is to be done yet.
+// "Can you …?" is a polite request.
+export const asksWhether = (q) => { const t = trimmed(q); return !polite(t) && rx("^(?:{and_also}[ ,]+)?{can_ask}(?![\\p{L}\\p{N}])", "iu").test(t); };
+// A request to change a step that is there, whatever its verb: "Run the step chain for 60 periods", "The step des
+// should stop at 540" (owner, 2026-12-27). No list of verbs: the step must be named for certain, the sentence must be
+// an order or a wish and no question, and it must say what changes: a setting of that step, a choice or a number, a
+// new name, or that the step must go. Returns { what: "set" | "rename" | "remove", step } or null.
+export function changeOfStep(text, steps, defs) {
+  const q = trimmed(text), kind = polite(q);
+  if (!q || (!kind && (/\?\s*$/.test(q) || begins("ask_start", q) || asksWhether(q)))) return null;
+  // More than one sentence with a question at the end asks for an answer: "Use Germany: what was …?"
+  if (/[.:;]\s.*\?\s*$/.test(q)) return null;
+  const sure = stepsSaid(q, steps), step = sure[0] ?? steps.find((s) => says(q, s.id) && Object.keys(settingsOf(s, defs)).some((k) => /_/.test(k) && says(q, k)));
+  if (!step) return null;
+  const wish = has("wish", q) || has("no_need", q), order = kind || (!begins("no_verb_start", q) && !begins("where_start", q)), tells = begins("tell_start", q) || (kind && has("tell_end", q));
+  const rest = names(step).reduce((t, n) => t.replace(new RegExp(whole(n), "giu"), " "), fold(q)); // the name of the step says nothing about what changes
+  const props = settingsOf(step, defs), def = defOf(step, defs), words = wordsIn(rest), keys = Object.keys(props).filter((k) => !FEW.has(k) && (k.length > 2 || numbersIn(rest).length)); // "k" and "dt" only beside a number
+  const byName = keys.some((k) => says(rest, k) || says(rest, nameOf(def, k) ?? "")), number = numbersIn(rest).length > 0;
+  const choice = keys.some((k) => (props[k].enum ?? []).some((v) => typeof v === "string" && v.length > 2 && says(rest, v)));
+  const loose = keys.some((k) => settingSaid(def, k, rest, words));
+  if (tells) return step.module.startsWith("viz.") && has("only_word", rest) ? { what: "set", step } : null;
+  if (!wish && !order && !(begins("where_start", q) && (byName || loose) && (number || choice))) return null;
+  if (has("no_need", rest) || (has("gone_word", rest) && !byName)) return { what: "remove", step };
+  if (has("name_word", rest) && !byName) return { what: "rename", step };
+  return byName || number || choice || (loose && wish) || (step.module.startsWith("viz.") && has("only_word", rest)) ? { what: "set", step } : null;
+}
+const defOf = (s, defs) => defs.find((d) => d.id === s.module && (!s.version || d.version === s.version)) ?? defs.find((d) => d.id === s.module), settingsOf = (s, defs) => defOf(s, defs)?.params?.properties ?? {};
+const names = (s) => [...new Set([s.title, stepLabel(s), s.id].filter(Boolean))].sort((a, b) => b.length - a.length);
