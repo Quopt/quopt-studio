@@ -81,6 +81,7 @@ assert.match(d.text, /breed\.data “Towns”: 6 rows, 5 columns/);
 assert.match(d.notes.join("\n"), /woz = Value of a home \(1 000 euro\): number, 250 to 886, 1 empty/);
 assert.match(listTables([towns, kinds], "").text, /^2 tables/);
 assert.match(listTables([towns, kinds], "Laren").notes[0], /^breed\.data.*has the row Laren \(NH\.\)/);
+assert.match(listTables([towns, kinds], "which type").notes[0], /^typen\.data/, "a word of a column");
 assert.match(listTables([towns, kinds], "hospital").text, /No table fits “hospital”.*breed\.data, typen\.data/);
 
 // a row and a column that the question names, without a language model

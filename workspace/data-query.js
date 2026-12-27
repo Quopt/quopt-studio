@@ -260,7 +260,8 @@ export function describeTable(t, { show = String, max = 24 } = {}) {
 // The tables that fit words, best first (order: ids in that order), with where the words stand in the values.
 export function listTables(tables, words, { order = [], max = 6, show = String } = {}) {
   const ids = [...order.filter((id) => tables.some((t) => t.id === id)), ...(order.length || words ? [] : tables.map((t) => t.id))], rows = tables.map((t) => [t, words ? rowNames(t, words) : []]).filter(([, r]) => r.length);
-  const inRows = rows.map(([t]) => t.id), pick = [...new Set([...ids, ...inRows])];
+  const w = new Set(bareWords(words).filter((x) => x.length > 2)), inNames = words ? tables.filter((t) => [t.id, t.title, ...t.columns, ...Object.values(t.names ?? {})].some((n) => bareWords(String(n ?? "").replace(/[_.]/g, " ")).some((x) => w.has(x)))).map((t) => t.id) : [];
+  const inRows = rows.map(([t]) => t.id), pick = [...new Set([...ids, ...inRows, ...inNames])];
   if (!pick.length) return { text: `No table fits “${words}”. The model has ${tables.length} tables: ${tables.slice(0, 40).map((t) => t.id).join(", ")}${tables.length > 40 ? ", …" : ""}.`, notes: [] };
   const line = (id) => { const t = tables.find((x) => x.id === id), hit = rows.find(([x]) => x.id === id)?.[1]; return `${id}${t.title && t.title !== id ? ` “${t.title}”` : ""}: ${t.num_rows === null ? "" : `${show(t.num_rows ?? t.rows.length)} rows; `}${t.columns.slice(0, 14).join(", ")}${t.columns.length > 14 ? `, … ${t.columns.length - 14} more` : ""}${hit ? `; has the row ${hit.slice(0, 3).join(", ")}` : ""}`; };
   return { text: words ? `${pick.length} table${pick.length === 1 ? "" : "s"} fit “${words}”, best first:` : `${tables.length} tables:`, notes: [...pick.slice(0, max).map(line), ...(pick.length > max ? [`Also: ${pick.slice(max, max + 30).join(", ")}${pick.length > max + 30 ? ", …" : ""}`] : [])] };
