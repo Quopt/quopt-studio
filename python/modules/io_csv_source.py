@@ -36,6 +36,13 @@ from qstudio.table import NUMBER, STRING, Batch, Field, Schema
 
 
 
+def _number(v):
+    # Python also reads "1050010_2" as a number, 10500102: in a file it is a code.
+    if "_" in v:
+        raise ValueError(f"could not convert string to float: {v!r}")
+    return float(v)
+
+
 def _split_header(f, params):
     first = f.read(params["batch_bytes"])
     nl = first.find(b"\n")
@@ -56,7 +63,7 @@ def _infer(header, sample_lines, delimiter):
                 seen[i] = True
             if numeric[i] and v != "":
                 try:
-                    float(v)
+                    _number(v)
                 except ValueError:
                     numeric[i] = False
     return [Field(h, NUMBER if num and any_ else STRING) for h, num, any_ in zip(header, numeric, seen)]
@@ -118,7 +125,7 @@ def scan(params, ctx):
         for n in num_cols:
             i = idx[n]
             try:
-                cols[n] = np.array([float(r[i]) if r[i] != "" else np.nan for r in rows], dtype=float)
+                cols[n] = np.array([_number(r[i]) if r[i] != "" else np.nan for r in rows], dtype=float)
             except ValueError as e:
                 raise ValueError(f"column '{n}' was inferred as number but has a non-numeric value ({e})") from None
         for n in str_cols:

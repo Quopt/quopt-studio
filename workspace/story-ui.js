@@ -80,7 +80,7 @@ export function createStoryUI(host) {
   }
   function figures() {
     const run = shownRun();
-    return { chosen: time.chosen, tables: (scenario, mine) => (mine ? choices.tables() : !run ? null : !scenario || scenario === "base" ? run.res.tables : run.cell?.scenarios?.find((s) => s.name === scenario && !s.errors)?.figures ?? null) };
+    return { lang: S.model ? St.storyLanguage(S.model) : "en", chosen: time.chosen, tables: (scenario, mine) => (mine ? choices.tables() : !run ? null : !scenario || scenario === "base" ? run.res.tables : run.cell?.scenarios?.find((s) => s.name === scenario && !s.errors)?.figures ?? null) };
   }
   const fill = (text) => St.fillText(text, figures());
   // ------------------------------------------------------------ the choices of the reader (sliders)

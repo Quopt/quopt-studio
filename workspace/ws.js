@@ -4281,7 +4281,7 @@ Object.assign(HANDLERS, repairs.handlers);
 const examples = createExamplesUI({
   esc,
   index: async () => S.modelIndex ?? loadModelIndex(),
-  openModel: (file) => openFromURL(file).then(() => (location.hash = "#")).catch((e) => { log("ERROR", "model", e.message); toast(e.message); }),
+  openModel: (file) => openFromURL(file).then(() => (location.hash = shownFirst())).catch((e) => { log("ERROR", "model", e.message); toast(e.message); }),
 });
 // Build recipes, "Start your own pipeline" (owner, 2026-12-21; SPEC-006): the
 // window and the assistant's recipe tools share one session (recipe-ui.js).
@@ -8168,7 +8168,7 @@ function dataTools(d) {
     // A9b: a host that does not let a web page read it (no CORS): download it yourself and drop it here.
     if (!isUpload(d.url)) out += `<a class="btnlike" href="${esc(request(d.url).url)}" target="_blank" rel="noopener noreferrer" download title="Opens the exact source address; save the file">⇩ Direct download</a>
 `;
-    out += `<label class="btnlike">⇪ Use a downloaded file<input type="file" data-dropfile hidden accept=".csv,.txt,.json,.xlsx,.parquet,.xml"></label>`;
+    out += `<label class="btnlike">⇪ Use a downloaded file<input type="file" data-dropfile hidden accept=".csv,.txt,.json,.xlsx,.parquet,.sav,.zsav,.dta,.xml"></label>`;
   }
   return out + rm;
 }
@@ -9116,7 +9116,7 @@ function renderModel() {
   $("m-name")?.addEventListener("click", nameData);
   v.querySelectorAll("[data-loopname]").forEach((i) => (i.onchange = () => setLoopName(i.dataset.loopname, i.value.trim())));
   v.querySelectorAll("[data-loopdel]").forEach((b) => (b.onclick = () => setLoopName(b.dataset.loopdel, "")));
-  v.querySelectorAll("[data-ex]").forEach((a) => (a.onclick = () => openExample(a.dataset.ex).then(() => (location.hash = "#"))));
+  v.querySelectorAll("[data-ex]").forEach((a) => (a.onclick = () => openExample(a.dataset.ex).then(() => (location.hash = shownFirst()))));
   $("m-exopen").onclick = () => examples.open().catch((e) => toast(e.message));
 }
 // The example models by field (models/index.json, written by
@@ -9359,10 +9359,12 @@ async function reviewAct(b) {
   $("review-dlg")?.querySelector("[data-close]")?.focus();
 }
 const MODELS = [["models/world3.qs", "World3: the Limits to Growth model (1974)"], ["models/unemployment_sdmx.qs", "Unemployment: Eurostat, OECD and ILO compared (SDMX)"], ["models/epidemic_sd.qs", "Epidemic with a behavioural response (system dynamics)"], ["models/world3_sd.qs", "World3 as an equations table (system dynamics)"], ["models/clinic_des.qs", "Walk-in clinic: one day, and 20 days with a 95 % interval (discrete events)"], ["models/labour_market.qs", "The labour market as a Markov chain"], ["models/penguins.qs", "Palmer penguins: groups, tests and a paradox"], ["models/anscombe.qs", "Anscombe's quartet: same statistics, different data"], ["models/bathtub_sd.qs", "Bathtub: when is it full? (stocks and flows)"], ["models/rabbits_foxes_sd.qs", "Rabbits and foxes (stocks and flows)"], ["models/supermarket_des.qs", "Supermarket checkout on Saturday (discrete events)"], ["models/rich_and_poor.qs", "Rich and poor in the Netherlands (CBS income data)"]];
+// A model that opens with its story (notebook.view.open) stays on the notebook; any other goes to the page All.
+const shownFirst = () => (storyUI.startPage() === "#output" ? "#output" : "#");
 $("file-open").onchange = async (e) => {
   const f = e.target.files[0];
   if (!f) return;
-  try { openModelText(await f.text(), `file ${f.name} (relative data paths are read from the workspace root)`, ""); location.hash = "#"; }
+  try { openModelText(await f.text(), `file ${f.name} (relative data paths are read from the workspace root)`, ""); location.hash = shownFirst(); }
   catch (err) { log("ERROR", "model", `${f.name}: ${err.message}`); }
   e.target.value = "";
 };

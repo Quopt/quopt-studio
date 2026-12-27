@@ -32,6 +32,8 @@
 // number. This module is pure (no DOM): the page, the exports and the tools use
 // it, and the tests run it in Node.
 
+import { language } from "../locales/index.js";
+
 export const HIDEABLE = ["pipeline", "assistant", "run"];
 export const HIDE_TEXT = { pipeline: "the pipeline", assistant: "the assistant", run: "running the model" };
 export const BLOCK_TYPES = ["text", "chart", "questions", "calculation", "sliders"];
@@ -100,11 +102,12 @@ export function valueOf(ref, ctx) {
   if (v === null || v === undefined || (typeof v === "number" && !Number.isFinite(v))) return { ok: false, why: `${at.key} has no value of ${at.column} there` };
   return { ok: true, value: v, where: `${at.key}, ${at.column}${ref.rows.length ? `, ${ref.rows.map(([c, w]) => `${c} = ${w === "chosen" ? ctx.chosen(c) : w}`).join(", ")}` : ""}${ref.scenario ? `, scenario ${ref.scenario}` : ""}` };
 }
-export function formatValue(v, ref = {}) {
+// lang: the language of the story (a pack of locales/), so a Dutch story has 6,0% and 1.234.
+export function formatValue(v, ref = {}, lang = "en") {
   if (typeof v !== "number") return `${v}${ref.unit ? ` ${ref.unit}` : ""}`;
   const x = ref.percent ? v * 100 : v, whole = Number.isInteger(x);
   const max = ref.decimals ?? (whole ? 0 : 2);
-  let s = Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: ref.decimals ?? 0, maximumFractionDigits: max, useGrouping: !!ref.thousands });
+  let s = Math.abs(x).toLocaleString(lang === "en" ? "en-US" : lang, { minimumFractionDigits: ref.decimals ?? 0, maximumFractionDigits: max, useGrouping: !!ref.thousands });
   const zero = !/[1-9]/.test(s);
   s = `${x < 0 && !zero ? "−" : ref.sign && !zero ? "+" : ""}${s}`;
   return `${s}${ref.percent ? "%" : ""}${ref.unit ? `${/^[%°]/.test(ref.unit) ? "" : " "}${ref.unit}` : ""}`;
@@ -113,7 +116,7 @@ export function formatValue(v, ref = {}) {
 export function figure(x, ctx) {
   if (x.error) return { ok: false, text: MISSING, why: x.error };
   const v = valueOf(x.ref, ctx);
-  return v.ok ? { ok: true, text: formatValue(v.value, x.ref), where: v.where, mine: x.ref.choices } : { ok: false, text: MISSING, why: v.why };
+  return v.ok ? { ok: true, text: formatValue(v.value, x.ref, ctx.lang), where: v.where, mine: x.ref.choices } : { ok: false, text: MISSING, why: v.why };
 }
 // A text with its figures filled in, as plain text or Markdown (exports, reports, tools).
 export function fillText(text, ctx) {
@@ -145,6 +148,8 @@ export const PICTURES = ["viz.chart", "viz.map", "viz.distribution"];
 const rawBlocks = (model) => (Array.isArray(model?.notebook?.story) ? model.notebook.story : []);
 // The blocks that can be shown, with their place in the file (n from 1); wrong ones are left out (checkStory names them).
 export const storyBlocks = (model) => rawBlocks(model).map((b, i) => ({ ...(isObj(b) ? b : {}), n: i + 1, bad: blockProblem(b, model) })).filter((b) => !b.bad).map(({ bad, ...b }) => b);
+// The language the story is written in: the one with the most common words in its texts and questions.
+export const storyLanguage = (model) => language([...storyBlocks(model).map((b) => b.text), ...questionsOf(model).flatMap((q) => [q.question, q.answer])].filter((x) => typeof x === "string").join("\n")).id;
 export const hasStory = (model) => storyBlocks(model).length > 0;
 export function viewOf(model) {
   const v = isObj(model?.notebook?.view) ? model.notebook.view : {};

@@ -15,7 +15,7 @@
 // the checks of the file, changing blocks, and the exports.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseRef, refsIn, valueOf, formatValue, fillText, fillHTML, missingIn, checkStory, storyBlocks, viewOf, setView, addStoryBlock, editStoryBlock, deleteStoryBlock, scenarioFigures, MISSING, findQuestion, questionsOf, addQuestion, editQuestion, deleteQuestion, notesOf, setNote, calcRefusal } from "../story.js";
+import { parseRef, refsIn, valueOf, formatValue, storyLanguage, fillText, fillHTML, missingIn, checkStory, storyBlocks, viewOf, setView, addStoryBlock, editStoryBlock, deleteStoryBlock, scenarioFigures, MISSING, findQuestion, questionsOf, addQuestion, editQuestion, deleteQuestion, notesOf, setNote, calcRefusal } from "../story.js";
 import { parseModel, checkModel, serializeModel } from "../model-file.js";
 import { readText, editText, editableTexts } from "../model-edit.js";
 import { mdToHTML } from "../markdown.js";
@@ -39,6 +39,12 @@ assert.equal(f("result.share | year = last"), "1");
 assert.equal(f("one.n | thousands | decimals 0 | unit people"), "17,942 people");
 assert.equal(f("two.b.v"), "2");
 assert.equal(formatValue(-0.01, { decimals: 1, sign: true }), "0.0");
+// In the language of the story: a Dutch one writes 6,0% and 17.942.
+assert.equal(formatValue(0.06, { decimals: 1, percent: true }, "nl"), "6,0%");
+assert.equal(formatValue(17942.4, { decimals: 0, thousands: true, unit: "mensen" }, "nl"), "17.942 mensen");
+assert.equal(storyLanguage({ notebook: { story: [{ type: "text", text: "Het aandeel van de mensen die niet werken is {{result.share}}." }] } }), "nl");
+assert.equal(storyLanguage({ notebook: { story: [{ type: "text", text: "The share of the people is {{result.share}}." }] } }), "en");
+assert.equal(storyLanguage({}), "en");
 // Not there: the neutral mark and a reason, never another figure.
 for (const [x, why] of [["result.pct", /3 rows/], ["result.pct | year = 1999", /no row/], ["result.pct | year = 2051", /no value/], ["result.nope | year = 2050", /no column nope/], ["gone.x", /step gone/], ["result.pct | year = 2050 | scenario other", /scenario other/]]) {
   assert.equal(f(x), MISSING, x);
