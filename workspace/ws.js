@@ -2205,6 +2205,7 @@ async function askAgent(c, q, web = null, data = null) {
   const size = S.size, only = lookupOnly(size), prefer = web && !web.known ? web.tools : null, change = asksChange(q), before = change ? modelSnap() : ""; // S.size changes when the GPU stops
   const hasChanged = () => change && modelSnap() !== before;
   const doomed = removal(q, S.model, S.tab); // the steps the request wants deleted
+  let read = null; // the table that the last question to the data gave
   let noBuild = false; // a plain question about the data: say how to have a pipeline made
   let a;
   try {
@@ -2220,7 +2221,7 @@ async function askAgent(c, q, web = null, data = null) {
     const hints = prefer ? { tools: prefer } : only ? data : doomed ?? nameHints(q, S.model) ?? textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }) ?? changeHints(q, { wf: S.model.pipeline, defs: S.latest }) ?? (whether ? whetherHints(q, { wf: S.model.pipeline, defs: S.latest }) : null) ?? (web || change ? null : (data ??= hintsForData(q))); // the name of a step, a text of the model, or a step to add or change: its settings and columns
     a = await assistant.agent(q, { size, tools: loopTools(size).filter((t) => (!only || (data ? isDataTool : looksUp)(t.name)) && (!plain || !BUILDS.has(t.name)) && !(whether && needsConfirmation(t.name, "assistant"))), card: prefer ? "The question is about something outside the open model." : [workspaceCard(q), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, asksLookup: !!web, asksData: !!data && hints === data, hasChanged, recent: recentAnswers(), shape: (t, steps) => shapeTool(t, steps, q), askInstead: (id, args) => askSetting(id, args, q),
       runTool: (id, args) => { const wrong = wrongDeletion(q, doomed, id, args); if (wrong) throw new Error(wrong);
-        if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c, only }).then((r) => { if (META[id]?.kind === "W") S.agentDid = true; return r; }); },
+        if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c, only }).then((r) => { if (META[id]?.kind === "W") S.agentDid = true; if (["query_data", "query_sql"].includes(id)) read = Object.entries(r?.tables ?? {})[0] ?? null; return r; }); },
       onStatus: (x) => cellStatus(c, x),
       onStep: (st) => { log("INFO", "assistant", `tool ${st.tool} ${argLine(st.args)}${st.error ? `: ${st.error}` : ""}`); },
       // the loop's raw JSON is no text for a person: only that the model is at work
@@ -2281,6 +2282,8 @@ async function askAgent(c, q, web = null, data = null) {
   const ran = /\b(?:sql|query)\b/i.test(q) ? (a.steps ?? []).findLast((x) => x.tool === "query_sql" && !x.error)?.args?.sql : null;
   if (ran && !a.asked && !a.before.includes(ran)) a.before = `${a.before}\n\nSQL: ${ran}`;
   c.answer = a;
+  // Several rows are shown under the answer: a sentence names one or two of the twelve provinces.
+  if (read?.[1]?.rows?.length > 1 && !a.asked && !a.changed) c.tables = { [read[0]]: read[1] };
   if (a.asked) c.notes = ["The assistant asks you something back: answer it in the command bar."];
   if (noBuild && !a.asked) c.tip = fixedAnswer("to_build", q);
   // what came from outside is marked, with its sources
@@ -3987,8 +3990,9 @@ const AGENT_HANDLERS = {
     const model = { ...S.model, data, pipeline: { schema_version: "1.0", id: "sql", title: "SQL", steps } }, run = runnable(model.pipeline, model, S.baseDir);
     delete run.__defs;
     const reply = await runBeside(run, "SQL that only reads"), out = reply.tables?.["sql.data"];
-    const lacks = /column "([^"]+)" not found/i.exec(String(reply.errors?.[0] ?? ""))?.[1], has = lacks ? tables.filter((t) => findColumn(t, lacks) && !whole.some((x) => x.id === t.id)).sort((x, y) => (y.rows?.length ?? 0) - (x.rows?.length ?? 0)).slice(0, 3).map((t) => t.id.replace(/\.data$/, "")) : [];
-    if (reply.errors || !out) throw new Error(`the statement did not run: ${String(reply.errors?.[0] ?? "no result").replace(/^.*?query: /s, "").slice(0, 300)}.${has.length ? ` ${lacks} is a column of ${has.join(", ")}.` : ""} Tables: ${whole.map((t, i) => `${used[i].alias} (${t.columns.slice(0, 25).join(", ")})`).join("; ")}`);
+    const lacks = /column (?:named )?"([^"]+)"(?: not found|\.|$)/i.exec(String(reply.errors?.[0] ?? "").split("\n")[0])?.[1], has = lacks ? tables.filter((t) => findColumn(t, lacks) && !whole.some((x) => x.id === t.id)).sort((x, y) => (y.rows?.length ?? 0) - (x.rows?.length ?? 0)).slice(0, 3).map((t) => t.id.replace(/\.data$/, "")) : [];
+    const other = has.length && whole.length === 1 ? findTable(tables, has[0]) : null, both = other ? whole[0].columns.find((x) => other.columns.includes(x)) : null;
+    if (reply.errors || !out) throw new Error(`the statement did not run: ${String(reply.errors?.[0] ?? "no result").replace(/^.*?query: /s, "").slice(0, 300)}.${has.length ? ` ${lacks} is a column of ${has.join(", ")}.${both ? ` To use both: FROM ${used[0].alias} a JOIN ${has[0]} b ON a.${both} = b.${both}.` : ""}` : ""} Tables: ${whole.map((t, i) => `${used[i].alias} (${t.columns.slice(0, 25).join(", ")})`).join("; ")}`);
     const apart = whole.length > 1 ? emptyJoin(query, used.map((u, i) => ({ alias: u.alias, table: whole[i] }))) : null;
     if (apart) throw new Error(apart);
     const columns = colNames(out.schema), n = out.num_rows ?? out.rows.length;
