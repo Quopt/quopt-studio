@@ -91,7 +91,7 @@ export function valueMeant(values, asked) {
 function keeper(t, f, show) {
   const { is, value } = f, c = column(t, f.column), j = t.columns.indexOf(c), name = c;
   if (!COMPARE.includes(is)) throw fault(`is must be one of ${COMPARE.join(", ")}, not ${quote(is)}`);
-  if (is === "empty" || is === "not empty") return { keep: (r) => isEmpty(r[j]) === (is === "empty"), text: `${name} is ${is}`, column: c };
+  if (is === "empty" || is === "not empty") return { keep: (r) => isEmpty(r[j]) === (is === "empty"), text: `${name} is ${is}`, column: c, empty: is === "empty" };
   if (isEmpty(value)) throw fault(`the filter on ${c} needs a value`);
   const vals = t.rows.map((r) => r[j]).filter((v) => !isEmpty(v)), numeric = vals.length > 0 && vals.every((v) => typeof v === "number");
   if (is === "contains") { const w = fold(value); return { keep: (r) => !isEmpty(r[j]) && fold(r[j]).includes(w), text: `${name} contains ${quote(value)}`, column: c }; }
@@ -179,9 +179,16 @@ export function queryTable(t, form = {}, { other = null, show = String } = {}) {
   const notes = [], said = [];
   if (other) { const j = joinTables(t, other, form.join_on); t = j.table; notes.push(...j.notes); said.push(`joined with ${other.id} on ${j.on}`); }
   const all = t.rows.length, filters = filtersOf(form.where).map((f) => keeper(t, f, show));
-  const rows = filters.length ? t.rows.filter((r) => filters.every((f) => f.keep(r))) : t.rows, at = (c) => t.columns.indexOf(c);
+  const at = (c) => t.columns.indexOf(c);
+  let rows = filters.length ? t.rows.filter((r) => filters.every((f) => f.keep(r))) : t.rows;
   if (filters.length) said.push(`only ${filters.map((f) => f.text).join(" and ")}`);
   const from = `${t.id}${said.length ? ` (${said.join("; ")})` : ""}: ${filters.length ? `${show(rows.length)} of ${show(all)}` : show(all)} row${(filters.length ? all : rows.length) === 1 ? "" : "s"}`;
+  // Where one value is missing: rows without a single figure (a town that no longer exists) are told apart, and come last.
+  const gap = filters.find((f) => f.empty), nums = gap ? t.columns.map((c, j) => j).filter((j) => j !== at(gap.column) && t.rows.some((r) => isNum(r[j]))) : [];
+  if (nums.length > 1) {
+    const bare = (r) => nums.every((j) => isEmpty(r[j])), some = rows.filter((r) => !bare(r)), n = rows.length - some.length, own = labelColumn(t);
+    if (n && some.length) { rows = [...some, ...rows.filter(bare)]; notes.push(`${show(n)} of these rows have no figure at all, in no column. Only ${gap.column} is missing in ${show(some.length)}${own ? `: ${some.slice(0, 8).map((r) => r[at(own)]).join(", ")}${some.length > 8 ? ", …" : ""}` : ""}.`); }
+  }
   form = readForm(form);
   const stats = form.calculate;
   for (const s of stats) if (!CALCULATE.includes(s)) throw fault(`calculate must be one of ${CALCULATE.join(", ")}, not ${quote(s)}`);

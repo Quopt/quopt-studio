@@ -302,6 +302,13 @@ test("the question names another number column than the order (2026-12-26)", () 
   assert.deepEqual(go("How much came off after 60 litres?", "yield_kg"), [], "a unit behind a number is a limit");
   assert.deepEqual(go("How much was it in the last year?", "yield_kg"), [], "a moment is no figure");
 });
+test("a new question is not the choice that was asked for, and a count in words limits nothing", () => {
+  assert.equal(chosen("Welk type is Utrecht?", ["provincie = Groningen", "provincie = Utrecht"]), -1);
+  assert.equal(chosen("Utrecht", ["provincie = Groningen", "provincie = Utrecht"]), 1);
+  const q = "Welke drie merken zijn het duurst?", three = read({ do: "max", per: "brand", pick: "highest", n: 3 }, q);
+  assert.equal(three.calc.top.n, 3); assert.ok(!leftOver(orderList(q, [cars]), three.calc, q).includes("drie"));
+  assert.ok(leftOver(orderList(q, [cars]), { ...three.calc, top: { ...three.calc.top, n: 2 } }, q).includes("drie"));
+});
 test("a no about a word is asked once more in other words (2026-12-26)", () => {
   const list = orderList("q", [cars]), calc = { source: "cars", columns: ["price"], stats: ["mean"], where: [] };
   assert.match(wordMessage(list, calc, "wage", "q")[1].content, /\nThe word “wage” stands nowhere in the data\. Can “wage” be/);

@@ -63,6 +63,9 @@ says(() => queryTable(towns, { columns: ["woz"], calculate: ["mode"] }), /calcul
 assert.deepEqual(queryTable(towns, { calculate: ["max", "inkomen"] }).rows, [["Laren (NH.)", 215.3]], "a column among the statistics, and the row it stands in");
 assert.deepEqual(queryTable(towns, { calculate: ["avg(woz)"], where: ["provincie = Zuid"] }).rows, [[250]]);
 
+r = queryTable({ id: "g", title: "g", columns: ["town", "a", "b", "c"], names: {}, rows: [["Old", null, null, null], ["Isle", null, 2, 3], ["City", 1, 2, 3]] }, { where: ["a is empty"] });
+assert.match(r.notes.join(), /1 of these rows have no figure at all.*Only a is missing in 1: Isle/); assert.equal(r.rows[0][0], "Isle");
+
 // two tables: lost and added rows are said
 let j = joinTables(towns, kinds);
 assert.deepEqual([j.on, j.table.rows.length], ["code", 6]);
