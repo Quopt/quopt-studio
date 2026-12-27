@@ -5,7 +5,7 @@
 // (workspace/new-step.js; owner, 2026-12-27). node app/workspace/tests/new-step.test.mjs
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { newStep, sourceFor, kindsLike, strangeKind, strangeChoices, lost, fitted, howMany, newStepHints, partsOf } from "../new-step.js";
+import { newStep, sourceFor, kindsLike, strangeKind, strangeChoices, strangeSettings, lost, fitted, howMany, newStepHints, partsOf } from "../new-step.js";
 import { latestDefs } from "../../editor/model.js";
 import { permissionFacts } from "../permission.js";
 
@@ -135,4 +135,23 @@ assert.ok(miss("Please put a table after src, and set its patience to 9 while yo
 assert.ok(miss("Add a step after src that renames it to households", "data.select", {}).some((m) => m.word === "households"));
 // A share asks for the method that uses it.
 assert.equal(fitted({ q: "Voeg na src een steekproef toe met een aandeel van 0,1", def: def("data.sample"), columns, defs, params: { share: 0.1 } }).params.method, "share");
+// What the app or the language model leaves out or turns into something else is said (list 9, owner, 2026-12-27).
+// "Without standardising": off, also when the language model gives it in another language than the request.
+const raw = "Voeg aan src een clustering toe met 3 groepen op year, maar zonder te standaardiseren";
+assert.equal(fitted({ q: raw, def: def("ml.cluster"), columns, defs, params: { features: ["year"], k: 3, standardise: false } }).params.standardise, false);
+assert.deepEqual(miss(raw, "ml.cluster", { features: ["year"], k: 3, standardise: false }), []);
+assert.deepEqual(miss(raw, "ml.cluster", { features: ["year"], k: 3 }), [{ word: "zonder te standaardiseren", key: "standardise", loose: true }]);
+// A title or a value that repeats the request does not make the kind of chart or the method known.
+assert.deepEqual(strangeKind({ q: "Add a violin plot of year per sex to src", def: def("viz.chart"), columns, steps, defs, params: { type: "bubble", title: "Violin plot of year per sex" } }).words, ["violin"]);
+assert.deepEqual(strangeChoices({ q: "Add a step after src that fills the gaps in year by hot deck imputation", def: def("data.missing"), columns, steps, defs, params: { action: "constant", value: "hot deck imputation" } }), ["hot deck imputation"]);
+assert.deepEqual(strangeChoices({ q: "Add a step after src that fills the gaps in sex with not known", def: def("data.missing"), columns, steps, defs, params: { action: "constant", value: "not known" } }), []);
+// A setting that is not there does not give its number to another one.
+const sweet = "Voeg aan src een lijngrafiek toe van body_mass_g per year en zet de zoetheid op 12";
+assert.deepEqual(strangeSettings(sweet, def("viz.chart")), [{ word: "zoetheid 12", name: "zoetheid", n: [12] }]);
+assert.equal(fitted({ q: sweet, def: def("viz.chart"), columns, defs, params: { type: "line", x: "year", primary: ["body_mass_g"], max_points: 12 } }).params.max_points, undefined);
+assert.deepEqual(strangeSettings("Add a sample step and set the seed to 12", def("data.sample")), []);
+// Known kinds in Dutch, and a chart whose choice stands right behind it.
+assert.deepEqual(odd("Voeg na src een pooldiagram toe van year", "viz.chart").words, []);
+assert.deepEqual(strangeKind({ q: "Voeg na src een windroosdiagram (polar) toe van year", def: def("viz.chart"), columns, steps, defs, params: { type: "polar" } }).words, []);
+assert.equal(newStep("Voeg na src een rangnummer toe voor year", steps, defs)?.kinds[0]?.id, "data.rank");
 console.log("new-step: ok");

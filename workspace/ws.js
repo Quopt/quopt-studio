@@ -48,7 +48,7 @@ import { latestDefs, findDef, addStep, removeStep, moveStep, defaultParams, uniq
 import { explainPipeline, contributionStep, predictionStep, spreadStep, SPREAD_MODULES, scenarioSpread, toolTable, importanceText } from "./explain-tools.js";
 import { stepProblems, paramFields, readParams, valueProblem } from "./step-check.js";
 import { notAsked, notNew, asksWhether, sameSetting, strangeColumns } from "./change-check.js";
-import { newStep, lateStep, kindsLike, strangeKind, newStepHints, howMany, lost, fitted, sourceFor } from "./new-step.js";
+import { newStep, lateStep, kindsLike, strangeKind, strangeSettings, newStepHints, howMany, lost, fitted, sourceFor } from "./new-step.js";
 import { layout, GOALS, goalOf, chartSlots, chartGroups, chartStart, human, nameOf, needed, isEmpty, INPUT_NAMES } from "./step-options.js";
 import { traceHTML, traceFacts, startAt } from "./code-steps.js";
 import { formHTML, readForm, valueText, firstLine, keepUntouched } from "./step-form.js";
@@ -4601,6 +4601,9 @@ async function fitChange(id, params) {
   const changes = Object.fromEntries(Object.entries(set).filter(([k, v]) => !sameSetting(v, s.params?.[k], props[k])));
   if (!Object.keys(changes).length) throw no(`nothing changed: ${Object.entries(set).map(([k, v]) => `${k} is already ${JSON.stringify(v)}`).join(" and ")}. ${settingsNow(def, s, q)}`);
   set = changes;
+  // "And set the sweetness to 12" for a step that was just added and has no such setting: 12 goes into no other one.
+  const none = S.agentNew && !S.agentSteps?.has(s.id) ? strangeSettings(q, def).filter((x) => Object.values(set).some((v) => x.n.includes(v))) : [];
+  if (none.length) throw no(`nothing changed: step ${s.id} has no setting ${none.map((x) => `“${x.name}”`).join(", ")}. Do not put its value into another setting; tell the person that this step does not have it.`);
   const kind = pipeline === "analysis" ? "analysis" : "model", reads = Object.keys(s.inputs ?? {}).length > 0;
   let cols = reads ? choicesFor(s, colCtx(kind)) : { columns: [] };
   // The columns are not known before the steps above have run once: those run first, unless a simulation is among them.
@@ -4697,13 +4700,16 @@ function addedReport(c, q, a) {
   const list = S.agentNew ? addedSteps() : [];
   if (!list.length) return false;
   const say = (key, x = {}) => Object.entries(x).reduce((t, [k, v]) => t.replaceAll(`{${k}}`, () => String(v)), fixedAnswer(key, q)), show = (v) => (typeof v === "string" ? v : JSON.stringify(v));
-  const lines = list.flatMap(({ s, kind }) => {
+  // A setting that another part of the request names and that no added step has.
+  const nowhere = S.agentNew.parts.length > 1 ? list.map(({ s }) => strangeSettings(q, findDef(S.defs, s.module, s.version))).reduce((a, b) => a.filter((x) => b.some((y) => y.word === x.word))).map((x) => x.word) : [];
+  const lines = list.flatMap(({ s, kind }, at) => {
     const def = findDef(S.defs, s.module, s.version), wf = wfOf(kind), from = String(Object.values(s.inputs ?? {})[0] ?? "").split(".")[0], src = wf.steps.find((x) => x.id === from), props = def?.params?.properties ?? {};
     const columns = src ? newSource(wf, kind, src.id).columns : null, problems = stepProblems(wf, S.defs, S.model)[s.id] ?? [];
     const named = (keys) => keys.map((k) => `${nameOf(def, k)}: ${show(s.params[k])}`).join("; "), fit = fitted({ q, def, params: s.params ?? {}, columns, defs: S.latest });
     const said = Object.keys(fit.params).filter((k) => !fit.own.includes(k));
     const mine = Object.keys(s.params ?? {}).filter((k) => !said.includes(k) && !isEmpty(s.params[k]) && !sameSetting(s.params[k], props[k]?.default, props[k]));
     const { missing, unused } = lost({ q, def, params: s.params, columns, steps: wf.steps.filter((x) => x.id !== s.id), defs: S.latest }), rest = missing.filter((m) => m.loose && !m.key), quote = (l) => l.map((w) => `“${w.replace(/[“”]/g, "")}”`).join(", ");
+    if (!at) unused.push(...nowhere.filter((w) => !missing.some((m) => m.word === w)));
     return [[src ? say("step_added", { step: stepLabel(s), id: s.id, source: `“${stepLabel(src)}”` }) : say("step_added_alone", { step: stepLabel(s), id: s.id }),
       said.length ? say("add_settings", { settings: named(said) }) : "", mine.length ? say("add_own", { settings: named(mine) }) : "", !said.length && !mine.length ? say("add_defaults") : "",
       missing.length > rest.length ? say("add_not_set", { words: quote(missing.filter((m) => !rest.includes(m)).map((m) => m.word)) }) : "", unused.length || rest.length ? say("add_unused", { words: quote([...unused, ...rest.map((m) => m.word)]) }) : "", problems.length ? say("add_not_ready", { problems: problems.join(" ") }) : ""].filter(Boolean).join(" ")];

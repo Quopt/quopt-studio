@@ -144,6 +144,7 @@ export default {
     as_word: ["as", "for"],
     soft_word: ["please", "kindly", "just", "maybe", "perhaps", "possibly", "would", "could", "like"],
     rename_to: ["to", "into", "as"],
+    without_word: ["without"], inf_to: ["to", "any"],
     set_at: ["with", "set", "its"],
     small_end: ["let"],
     choice_by: ["with", "using", "by", "via", "through", "following", "according to", "based on"],

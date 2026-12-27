@@ -3,6 +3,10 @@
 
 Each release: its version, its date and what changed for the person using Quopt Studio. The newest comes first. Help › What's new shows this file.
 
+## 1.0.1 (2026-12-28)
+
+- **A new step gets the settings you ask for:** "add a step that takes the first 6 rows" could give a step with other settings, while the assistant said that it was done. Now the app checks the step before it asks for your approval: what is missing goes back to the language model, and what the app cannot do is not added. After that the app itself says what was added, with which settings, what the assistant filled in and what of your request is not in the step. Another kind of step or another method no longer comes in place of the one you asked for without being told.
+
 ## 1.0.0 — first release (2026-12-28)
 
 The first public version. Quopt Studio is experimental: check every number that matters.
@@ -179,4 +183,3 @@ The first public version. Quopt Studio is experimental: check every number that 
 - **Describe what you want to study, in Dutch:** a question in Dutch that names no country or region now gives the tables of the CBS first. Words such as *hypotheken*, *vergrijzing*, *bevolkingsprognose*, *veestapel*, *auto's* and *misdaad* find their tables.
 - **Years without a thousands mark:** tables show 2024 and not 2,024, also in a column such as *Perioden_title* of the CBS.
 - **Statistics sources that answer late or badly:** an answer that Eurostat is still preparing is waited for, and a source that is busy or fails for a moment is asked again. Figures of the Philippines are right, the population table of Canada (17100009) opens, and searching in Norwegian or Swedish finds tables of Norway and Sweden. Tables that have no figures at the source are no longer offered.
-- **A new step gets the settings you ask for:** "add a step that takes the first 6 rows" could give a step with other settings, while the assistant said that it was done. Now the app checks the step before it asks for your approval: what is missing goes back to the language model, and what the app cannot do is not added. After that the app itself says what was added, with which settings, what the assistant filled in and what of your request is not in the step. Another kind of step or another method no longer comes in place of the one you asked for without being told.
