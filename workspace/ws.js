@@ -38,7 +38,7 @@ import { questionKind } from "./question-kind.js";
 import { twoQuestions } from "./one-question.js";
 import { STATS, calculation, asksStatistic, asksToCalculate, aggregateParams, figuresOf, figureColumn } from "./calc-once.js";
 import { numbersIn, LEFT_OUT, saysLeftOut, cellToKeep, logWithoutRefused, knownFacts, traceNumbers } from "./number-check.js";
-import { aboutMessages, wordMessage, otherNamed, namesFigure, countedWord, strangeWords, cellsWith, figureName, OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
+import { isUnit, aboutMessages, wordMessage, otherNamed, namesFigure, countedWord, strangeWords, cellsWith, figureName, OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
 import { TRIES, estimateSize, roomToThink, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
@@ -2142,6 +2142,7 @@ async function askOrder(c, q) {
         if (strange.length) { c.text = notFound(q, strange); return true; }
         rest.unclear.push(...rest.unknown.splice(0).filter((w) => !rest.unclear.includes(w)));
       }
+      rest.unclear.push(...(rest.figure ?? []).filter((w) => isUnit(w) && !rest.unclear.includes(w))); // "in kilograms", and the table does not say so: named under the answer
       if (rest.unknown.length) { // no figure while a condition has no place: it would be the figure of something else
         return askRows(r.calc, rest.unknown);
       }
