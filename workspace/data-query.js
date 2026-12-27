@@ -218,7 +218,7 @@ export function queryTable(t, form = {}, { other = null, show = String } = {}) {
   if (groups.length && !stats.length && way) { const c = cols.find(isFigure) ?? (form.sort ? [findColumn(t, form.sort)].find(isFigure) : null); if (c) { stats = [way < 0 ? "max" : "min"]; cols = [c]; } }
   // Names and groups beside a figure are no columns to calculate with: the figure is meant.
   if (stats.some((s) => !["count", "different"].includes(s)) && cols.some(isFigure)) cols = cols.filter(isFigure);
-  const limit = Math.max(1, Math.min(MAX_SHOWN, Math.round(Number(form.limit)) || (groups.length ? 15 : 10)));
+  let limit = Math.max(1, Math.min(MAX_SHOWN, Math.round(Number(form.limit)) || (groups.length ? 15 : 10)));
   if (!rows.length) return { text: `${from}. No row fits, so there is no figure.`, notes, columns: [], rows: [], total: 0 };
   let columns, out, what;
   if (stats.length || groups.length) {
@@ -235,7 +235,8 @@ export function queryTable(t, form = {}, { other = null, show = String } = {}) {
     what = `${figs.map((f) => (f.c === null ? "number of rows" : `${f.s === "std" ? "standard deviation" : f.s === "different" ? "number of different values" : f.s === "count" ? "number of values" : f.s} of ${f.c}`)).join(", ")}${groups.length ? ` per ${groups.join(" and ")}, ${show(out.length)} group${out.length === 1 ? "" : "s"}` : ""}`;
     // The highest or lowest of all rows: in which row it stands, for "which step took longest".
     const one = groups.length && figs.length === 1 && ["max", "min"].includes(figs[0].s) && own && !groups.includes(own) && figs[0].c !== own && by.size < rows.length ? figs[0] : null;
-    if (one) { // of every group, too
+    if (one) { // of every group, too; “limit 1” would leave one of the twelve provinces
+      limit = Math.max(limit, 15);
       const each = [...by.values()], n = groups.length;
       if (by.size > 1) notes.push(`Every ${groups.join(" and ")} has its own ${own}: these ${show(by.size)} rows are the answer, not only the first. The person sees them in a table.`);
       columns.splice(n, 0, own);
@@ -421,7 +422,7 @@ export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation 
     const said = bareWords(q), fits = (id) => colsHere(pool[id]).filter((c) => [c, ...[labels[c] ?? []].flat()].some((n) => { const all = bareWords(String(n).replace(/_/g, " ")), w = all.some((x) => x.length > 2) ? all.filter((x) => x.length > 2) : all; return w.length > 0 && w.every((x) => said.some((y) => y === x || (x.length > 4 && y.startsWith(x)))); })).length;
     const colWords = new Set(Object.values(pool).flatMap((t) => colsHere(t).flatMap((c) => bareWords(String(c).replace(/_/g, " "))))), named = (id) => { const w = id.replace(/\.data$/, "").toLowerCase(); return said.includes(w) && !colWords.has(w); }; // “mass” is a column first
     const ids = Object.keys(pool).filter((id) => pool[id].rows?.length), place = (id) => { const k = best.findIndex((x) => x.id === id); return k < 0 ? 1e6 : k; };
-    const some = ids.map((id) => ({ id, n: fits(id), few: pool[id].rows.length < 30 ? 1 : 0, called: named(id) ? 1 : 0 })).sort((a, b) => b.called - a.called || a.few - b.few || b.n - a.n || place(a.id) - place(b.id)).filter((x, i, sorted) => x.called || sorted[0].n < 2 || x.n >= sorted[0].n).slice(0, 3); // a table that lacks a column of the question only misleads
+    const some = ids.map((id) => ({ id, n: fits(id), few: pool[id].rows.length < 30 ? 1 : 0, called: named(id) ? 1 : 0 })).sort((a, b) => b.called - a.called || a.few - b.few || b.n - a.n || place(a.id) - place(b.id)).filter((x, i, sorted) => x.called || sorted[0].n < 2 || x.n >= sorted[0].n).filter((x, i, left) => !x.few || !left.some((y) => !y.few)).slice(0, 3); // a table that lacks a column of the question only misleads
     const word = new RegExp(`(?<![\\p{L}\\p{N}])${rx("{calc_per}").source}\\s+([\\p{L}_]{3,})`, "iu").exec(q)?.at(-1), per = word && some[0] ? colsHere(pool[some[0].id]).find((c) => bareWords(c).join(" ") === bareWords(word).join(" ")) : null;
     // a value that the question names, such as a province: in which column it stands
     const kinds = [], first = some[0] ? pool[some[0].id] : null, text = ` ${said.join(" ")} `;

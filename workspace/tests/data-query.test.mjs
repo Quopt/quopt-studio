@@ -126,6 +126,7 @@ console.log("data query tests passed");
   const t = { id: "t", title: "t", names: {}, columns: ["town", "province", "woz"], rows: [["A", "N", 1], ["B", "N", 3], ["C", "Z", 9], ["D", "Z", 4]] };
   let r = queryTable(t, { columns: ["town", "woz"], group_by: ["province"], order: "highest" });
   assert.deepEqual(r.columns, ["province", "town", "max_woz", "rows"]); assert.deepEqual(r.rows, [["Z", "C", 9, 2], ["N", "B", 3, 2]]);
+  r = queryTable(t, { columns: ["town", "woz"], group_by: ["province"], sort: "highest", limit: 1 }); assert.equal(r.rows.length, 2);
   r = queryTable(t, { columns: ["woz"], group_by: ["province"], calculate: ["min"] }); assert.deepEqual(r.rows, [["N", "A", 1, 2], ["Z", "D", 4, 2]]);
   r = queryTable(t, { columns: ["woz"], group_by: ["province"], calculate: ["mean"] }); assert.deepEqual(r.columns, ["province", "mean_woz", "rows"]);
 }
