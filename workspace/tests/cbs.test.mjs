@@ -13,7 +13,7 @@
 //
 // Tests of the CBS OData v4 adapter (cbs.js), with a fake CBS.
 import assert from "node:assert/strict";
-import { dataUrl, refOf, searchUrl, cbsEntry, fetchCsv, isCbs } from "../cbs.js";
+import { dataUrl, refOf, searchUrl, cbsEntry, fetchCsv, checkSelection, isCbs } from "../cbs.js";
 
 const u = dataUrl({ table: "86161NED", filter: { RegioS: ["NL01", "PV20"], Perioden: "2024JJ00" }, measures: ["M000222"] });
 assert.ok(isCbs(u) && u.startsWith("https://datasets.cbs.nl/odata/v1/CBS/86161NED/Observations?$filter="));
@@ -23,7 +23,7 @@ assert.throws(() => dataUrl({ table: "86161NED') or 1 eq 1 --" }), /no CBS table
 assert.throws(() => dataUrl({ table: "86161NED", filter: { RegioS: ["NL01' or 'a' eq 'a"] } }), /characters/);
 assert.throws(() => dataUrl({ table: "86161NED", filter: { "Regio)S": ["NL01"] } }), /no dimension/);
 assert.match(decodeURIComponent(searchUrl("Werkloosheid  regio")), /contains\(tolower\(Title\),'werkloosheid'\) and contains\(tolower\(Title\),'regio'\)/);
-assert.match(searchUrl("86161ned"), /Identifier eq '86161NED'/);
+assert.match(searchUrl("71486NED"), /tolower\(Identifier\) eq '71486ned'/); // the catalogue writes 71486ned but 86161NED
 assert.deepEqual(cbsEntry({ table: "86161NED" }).cbs, { table: "86161NED" });
 assert.equal(cbsEntry({ table: "86161NED" }).licence, "CC BY 4.0");
 
@@ -44,4 +44,15 @@ assert.equal(r.rows, 2);
 assert.equal(r.version, "cbs:TEST01:202512010000");
 assert.equal(r.csv, 'RegioS,RegioS_title,Perioden,Perioden_title,Measure,Measure_title,Unit,Value\nNL01,Nederland,2024JJ00,2024,M1,"Income, average",1 000 euro,41.2\nPV20,"Groningen, ""Stad""",2024JJ00,2024,M1,"Income, average",1 000 euro,.\n');
 await assert.rejects(fetchCsv(`${B}/Observations#cbs-odata`, getJSON, { maxRows: 1 }), /more than 1 figures/);
+// Many codes, a table id with _, and the size of a choice, asked before it is fetched (2026-12-27).
+const many = Array.from({ length: 342 }, (_, i) => `GM${String(i).padStart(4, "0")}`), um = dataUrl({ table: "7052_95", filter: { RegioS: many } });
+assert.match(decodeURIComponent(um), /filter=RegioS in \('GM0000','GM0001',/);
+assert.deepEqual(refOf(um), { table: "7052_95" });
+assert.match(decodeURIComponent(searchUrl("huishoudens")), /Status ne 'Vervallen'/);
+const count = (n) => async (url) => { assert.match(url, /\$count=true&\$top=0$/); if (n instanceof Error) throw n; return { "@odata.count": n, value: [] }; };
+assert.equal(await checkSelection(um, count(12)), 12);
+await assert.rejects(checkSelection(um, count(0)), /no figures for this choice/);
+await assert.rejects(checkSelection(um, count(100741875)), /100,741,875 figures; at most 500,000/);
+await assert.rejects(checkSelection(um, count(Object.assign(new Error("HTTP 404"), { status: 404 }))), /gives no figures for it/);
+assert.equal(await checkSelection(um, count(new Error("no network"))), null);
 console.log("cbs: addresses, filters that cannot be escaped, search, and a paged answer as one long CSV");

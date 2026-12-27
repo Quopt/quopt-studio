@@ -25,7 +25,7 @@ export const CBS_BASE = "https://datasets.cbs.nl/odata/v1/CBS";
 export const CBS_HINT = "#cbs-odata";
 export const isCbs = (url) => String(url).endsWith(CBS_HINT);
 export const MAX_ROWS = 500000;
-const TABLE_RE = /^[A-Za-z0-9]{4,12}$/;
+const TABLE_RE = /^[A-Za-z0-9_-]{4,12}$/; // such as 86161NED, 71486ned and 7052_95
 const CODE_RE = /^[A-Za-z0-9_ .-]{1,40}$/;
 const DIM_RE = /^[A-Za-z][A-Za-z0-9_]{0,60}$/;
 const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
@@ -36,37 +36,41 @@ function checkTable(table) {
 }
 
 // Search the CBS catalogue: words in the title (all must occur), newest first; without words
-// every table. Discontinued tables are left out. A table id has a digit: "inkomen" is a word.
+// every table. Discontinued tables are left out, and withdrawn ones, which have no figures any more. A table id has a digit: "inkomen" is a word;
+// in the catalogue some end in NED and others in ned, and it tells these apart.
 export function searchUrl(words) {
   const ws = String(words ?? "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
-  const f = [...ws.map((w) => `contains(tolower(Title),${q(w)})`), "Status ne 'Gediscontinueerd'"];
-  if (/^(?=.*\d)[a-z0-9]{4,12}$/i.test(String(words).trim())) return `${CBS_BASE}/Datasets?$filter=Identifier eq ${q(String(words).trim().toUpperCase())}&$select=Identifier,Title,Language,Modified,Status,Version`;
+  const f = [...ws.map((w) => `contains(tolower(Title),${q(w)})`), "Status ne 'Gediscontinueerd'", "Status ne 'Vervallen'"];
+  if (/^(?=.*\d)[a-z0-9_-]{4,12}$/i.test(String(words).trim())) return `${CBS_BASE}/Datasets?$filter=tolower(Identifier) eq ${q(String(words).trim().toLowerCase())}&$select=Identifier,Title,Language,Modified,Status,Version`;
   return `${CBS_BASE}/Datasets?$filter=${encodeURIComponent(f.join(" and "))}&$select=Identifier,Title,Language,Modified,Status,Version&$orderby=Modified desc`;
 }
 export const versionUrl = (table) => `${CBS_BASE}/Datasets?$filter=Identifier eq ${q(checkTable(table))}&$select=Identifier,Title,Version,Modified`;
 export const dimensionsUrl = (table) => `${CBS_BASE}/${checkTable(table)}/Dimensions`;
 export const codesUrl = (table, dim) => `${CBS_BASE}/${checkTable(table)}/${dim === "Measure" ? "MeasureCodes" : `${dim}Codes`}`;
 
+// "in" for many codes: the CBS refuses "or" from some 200 codes on. Fewer keep the address that models already have.
+const oneOf = (dim, codes, many) => (codes.length === 1 ? `${dim} eq ${q(codes[0])}` : many ? `${dim} in (${codes.map(q).join(",")})` : `(${codes.map((c) => `${dim} eq ${q(c)}`).join(" or ")})`);
+
 // The address of a source: {table, filter: {Dim: [codes]}, measures?: [codes]}.
 export function dataUrl(ref) {
   const table = checkTable(ref?.table);
-  const parts = [];
+  const parts = [], many = [...Object.values(ref.filter ?? {}), ref.measures].flat().filter(Boolean).length > 150;
   for (const [dim, codes] of Object.entries(ref.filter ?? {})) {
     if (!DIM_RE.test(dim)) throw new Error(`'${dim}' is no dimension name`);
     const list = [].concat(codes ?? []).filter((c) => c !== "" && c != null);
     if (!list.length) continue;
     for (const c of list) if (!CODE_RE.test(String(c))) throw new Error(`code '${c}' of ${dim} has characters CBS codes do not have`);
-    parts.push(list.length === 1 ? `${dim} eq ${q(list[0])}` : `(${list.map((c) => `${dim} eq ${q(c)}`).join(" or ")})`);
+    parts.push(oneOf(dim, list, many));
   }
   const ms = [].concat(ref.measures ?? []).filter(Boolean);
   for (const c of ms) if (!CODE_RE.test(String(c))) throw new Error(`measure '${c}' has characters CBS codes do not have`);
-  if (ms.length) parts.push(ms.length === 1 ? `Measure eq ${q(ms[0])}` : `(${ms.map((c) => `Measure eq ${q(c)}`).join(" or ")})`);
+  if (ms.length) parts.push(oneOf("Measure", ms, many));
   return `${CBS_BASE}/${table}/Observations${parts.length ? `?$filter=${encodeURIComponent(parts.join(" and "))}` : ""}${CBS_HINT}`;
 }
 
 // {table, filter, measures} back from an address (for a model file's check).
 export function refOf(url) {
-  const m = /^https:\/\/datasets\.cbs\.nl\/odata\/v1\/CBS\/([A-Za-z0-9]+)\/Observations(?:\?\$filter=([^#]*))?#cbs-odata$/.exec(String(url));
+  const m = /^https:\/\/datasets\.cbs\.nl\/odata\/v1\/CBS\/([A-Za-z0-9_-]+)\/Observations(?:\?\$filter=([^#]*))?#cbs-odata$/.exec(String(url));
   return m ? { table: m[1] } : null;
 }
 
@@ -77,6 +81,21 @@ export function cbsEntry(ref, extra = {}) {
 }
 
 const csvCell = (v) => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+
+// How many figures a selection has, asked before it is fetched: the largest tables have hundreds
+// of millions, and reading up to the limit takes minutes. Throws when it cannot be used.
+export async function checkSelection(url, getJSON, { maxRows = MAX_ROWS } = {}) {
+  const table = refOf(url)?.table, base = url.split("#")[0];
+  const r = await getJSON(`${base}${base.includes("?") ? "&" : "?"}$count=true&$top=0`).catch((e) => {
+    if (e.status === 404) throw new Error(`CBS lists table ${table} but gives no figures for it.`);
+    if (e.status === 414) throw new Error("Too many codes are chosen for one question to CBS. Choose fewer codes, or none in a dimension: that means all.");
+    return null; // no answer now: the run asks again and says what is wrong
+  });
+  const n = r?.["@odata.count"];
+  if (n === 0) throw new Error(`CBS table ${table} has no figures for this choice of codes.`);
+  if (n > maxRows) throw new Error(`This choice has ${n.toLocaleString("en")} figures; at most ${maxRows.toLocaleString("en")} can be read. Choose codes in more dimensions, such as one region, a few periods or one measure.`);
+  return n ?? null;
+}
 
 // Fetch a source and return {csv, rows, version}. getJSON(url) -> parsed JSON
 // (the app passes its own fetch, so the same rules and messages hold).

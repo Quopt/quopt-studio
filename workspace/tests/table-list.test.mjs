@@ -39,7 +39,7 @@ assert.equal(pageOf(Object.assign([1], { total: 9 }), {}).total, 9, "a source th
 // CBS: all at once; a word of 4 to 12 letters is no table id.
 assert.ok(!/top=/.test(cbsSearchUrl("")) && !/contains/.test(cbsSearchUrl("")));
 assert.match(decodeURIComponent(cbsSearchUrl("inkomen")), /contains\(tolower\(Title\),'inkomen'\)/);
-assert.match(cbsSearchUrl("86161ned"), /Identifier eq '86161NED'/);
+assert.match(cbsSearchUrl("86161ned"), /tolower\(Identifier\) eq '86161ned'/);
 
 // Norway and Sweden: page after page; Ireland: its list once, then found in it.
 const urls = [];

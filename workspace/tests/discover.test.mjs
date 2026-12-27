@@ -60,6 +60,8 @@ for (const [q, re] of [["huishoudens", /^71486ned$/], ["eenpersoonshuishoudens p
   assert.ok(re.test(c[0]?.id), `"${q}": first is ${c[0]?.provider} ${c[0]?.id}`);
 }
 assert.notEqual(discover(idx, "households in Europe").candidates[0].provider, "CBS");
+// A table number, in capitals or not, and a title copied from the CBS (2026-12-27).
+for (const [q, id] of [["71486NED", "71486ned"], ["tabel 7233", "7233"], ["Bevolkingsontwikkeling; regio per maand", "37230ned"]]) assert.equal(discover(idx, q).candidates[0]?.id, id, q);
 // Compounds and synonyms.
 assert.deepEqual(conceptsOf("loongroei").map((i) => CONCEPTS[i][0]).sort(), ["growth", "wages"]);
 assert.deepEqual(conceptsOf("unemployment").map((i) => CONCEPTS[i][0]), ["unemployment"]);

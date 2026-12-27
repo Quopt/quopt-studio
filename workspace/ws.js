@@ -72,7 +72,7 @@ import { parseTableText, MAX_TABLE_ROWS } from "./table-text.js";
 import { addTourStep, editTourStep, deleteTourStep, moveTourStep, TOUR_PAGES, aboutOf } from "./tour-edit.js";
 import { discover, PROVIDERS as DISCOVER_PROVIDERS } from "./discover.js";
 import { isPaged, isOData, fetchPages, ODATA_HINT } from "./json-pages.js";
-import { isCbs, refOf as cbsRefOf, versionUrl as cbsVersionUrl, fetchCsv as cbsFetchCsv, searchUrl as cbsSearchUrl, dimensionsUrl as cbsDimensionsUrl, codesUrl as cbsCodesUrl, cbsEntry } from "./cbs.js";
+import { isCbs, refOf as cbsRefOf, versionUrl as cbsVersionUrl, fetchCsv as cbsFetchCsv, checkSelection as cbsCheckSelection, searchUrl as cbsSearchUrl, dimensionsUrl as cbsDimensionsUrl, codesUrl as cbsCodesUrl, cbsEntry } from "./cbs.js";
 import { request, explainFetch, matchesSource, isSdmx } from "./source-fetch.js";
 import { toMarkdown, toHTML, scenarioTable, stepToolName, toReport, toReportMarkdown, toDashboard, filterParts, filterValues, toPublication } from "./notebook-export.js";
 import { isOpenData, OPEN_SOURCES, hasOpenSource, refOf as openRefOf, search as openSearch, table as openTable, withDefaults, openDataEntry, fetchCsv as openFetchCsv, versionOf as openVersionOf, statesVersion } from "./open-data.js";
@@ -5633,7 +5633,7 @@ async function makeFile(d, onTitles = (titles) => { if (titles) TITLES.set(d.url
   const js = isJsonStat(url) ? jsRefOf(url) : null, wb = isWorldBank(url);
   const got = isPaged(url) ? await fetchPages(url, getSourceJSON, { onPage: (n, rows) => { $("run-state").textContent = `fetching ${d.name}: page ${n}, ${rows.toLocaleString("en")} records`; prepBar(`Fetching ${d.title || d.name} · page ${n}, ${rows.toLocaleString("en")} records`); } }).then((x) => ({ csv: x.json, rows: x.rows, version: null, name: `${d.name}.json`, type: "application/json" }))
     : js ? await getSourceJSON(url.split("#")[0]).then((x) => { const r = jsToCsv(x); return { ...r, version: r.version ? `jsonstat:${js.office}:${js.table}:${r.version}` : null }; })
-      : wb ? await wbFetchCsv(url, getSourceJSON) : isOwid(url) ? await owidFetchCsv(url, getSourceText, getSourceJSON).then((x) => ({ ...x, name: `${owidRefOf(url).chart}.csv` })) : await cbsFetchCsv(url, getSourceJSON);
+      : wb ? await wbFetchCsv(url, getSourceJSON) : isOwid(url) ? await owidFetchCsv(url, getSourceText, getSourceJSON).then((x) => ({ ...x, name: `${owidRefOf(url).chart}.csv` })) : await cbsFetchCsv(url, cbsJSON);
   onTitles(got.titles);
   return { file: new File([got.csv], got.name ?? `${wb ? wbRefOf(url).indicator : (js ?? cbsRefOf(url)).table}.csv`, { type: got.type ?? "text/csv" }), rows: got.rows, version: got.version };
 }
@@ -7771,24 +7771,25 @@ function cbsForm() {
 }
 const cbsSelection = () => {
   const sel = {};
-  document.querySelectorAll("[data-dim]").forEach((s) => { const v = [...s.selectedOptions].map((o) => o.value); if (v.length) sel[s.dataset.dim] = v; });
+  document.querySelectorAll("[data-dim]").forEach((s) => { const v = [...s.selectedOptions].map((o) => o.value); if (v.length && v.length < s.options.length) sel[s.dataset.dim] = v; }); // all codes: no filter
   const { Measure: measures, ...filter } = sel;
   return { table: S.cbsForm.table.id, filter, ...(measures ? { measures } : {}) };
 };
+const cbsJSON = (url) => patiently(() => getSourceJSON(url)); // CBS too drops a question now and then
 async function cbsSearch(words) {
   const all = [];
-  for (let next = cbsSearchUrl(words); next;) { const r = await getSourceJSON(next); all.push(...(r.value ?? [])); next = r["@odata.nextLink"]; }
+  for (let next = cbsSearchUrl(words); next;) { const r = await cbsJSON(next); all.push(...(r.value ?? [])); next = r["@odata.nextLink"]; }
   const found = all.map(({ Identifier, Title, Modified, Language }) => ({ Identifier, Title, Modified, Language }));
   return String(words ?? "").trim() ? found : byTitle(found, (x) => x.Title);
 }
 async function cbsTable(table) {
   const id = String(table);
-  const dims = (await getSourceJSON(cbsDimensionsUrl(table))).value ?? [];
+  const dims = (await cbsJSON(cbsDimensionsUrl(table))).value ?? [];
   const out = [];
   for (const d of [{ Identifier: "Measure", Title: "Measure (Onderwerp)" }, ...dims]) {
     const codes = [];
     let next = cbsCodesUrl(table, d.Identifier);
-    while (next) { const r = await getSourceJSON(next); codes.push(...(r.value ?? []).map((x) => ({ id: x.Identifier, title: x.Title, ...(x.Unit ? { unit: x.Unit } : {}) }))); next = r["@odata.nextLink"]; }
+    while (next) { const r = await cbsJSON(next); codes.push(...(r.value ?? []).map((x) => ({ id: x.Identifier, title: x.Title, ...(x.Unit ? { unit: x.Unit } : {}) }))); next = r["@odata.nextLink"]; }
     out.push({ id: d.Identifier, title: d.Title, codes });
   }
   const info = (await getSourceJSON(cbsSearchUrl(table)).catch(() => ({}))).value?.[0];
@@ -7796,7 +7797,7 @@ async function cbsTable(table) {
 }
 async function cbsPreview(ref, n = 10) {
   const base = cbsEntry(ref).source.split("#")[0];
-  const r = await getSourceJSON(`${base}${base.includes("?") ? "&" : "?"}$top=${n}`);
+  const r = await cbsJSON(`${base}${base.includes("?") ? "&" : "?"}$top=${n}`).catch((e) => { throw e.status === 404 ? new Error(`CBS lists table ${ref.table} but gives no figures for it.`) : e; });
   return r.value ?? [];
 }
 function wireCbsForm() {
@@ -7906,7 +7907,9 @@ async function addJsonstatData({ name, office, table, filter = {}, title }) {
 }
 async function addCbsData({ name, table, filter = {}, measures, title }) {
   const ref = { table, filter, ...(measures?.length ? { measures } : {}) };
-  return addData(name, null, cbsEntry(ref, { title: title || `CBS ${table}` }), { lenient: true });
+  const entry = cbsEntry(ref, { title: title || `CBS ${table}` });
+  await cbsCheckSelection(entry.source, cbsJSON);
+  return addData(name, null, entry, { lenient: true });
 }
 // --- World Bank: search an indicator in the index, choose countries and years, preview, add.
 async function wbSearch(words) {

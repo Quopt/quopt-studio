@@ -110,13 +110,17 @@ export function discover(index, question, { extraWords = [], perProvider = 5, li
   const idf = new Map([...df].map(([c, n]) => [c, Math.log((items.length + 1) / (n + 1))]));
   const area = { ABS: 0.4, STATCAN: 0.3, MALAYSIA: 0.3, SINGAPORE: 0.3, ILCBS: 0.3, UAE: 0.3 }; // one country: in front only when that country is asked for
   for (const [re, w] of AREAS) if (re.test(question)) for (const [p, x] of Object.entries(w)) area[p] = Math.max(area[p] ?? 1, x);
+  const asked = norm(question).split(/[\s,;:()"'?]+/).filter((w) => w.length > 3 && /\d/.test(w) && !/^(19|20)\d\d$/.test(w)), whole = norm(question).trim(); // a table number, or a title copied from the source
+  const exact = words.filter((w) => !STOP.has(w)).map((w) => new RegExp(`(^|[^a-z0-9])${w}(?![a-z0-9-])`));
   const scored = [];
   for (const [r, t, cs] of rows) {
     if (providers && !providers.includes(r[0])) continue;
     if (r[1].includes("$")) continue; // Eurostat's derived views of a dataset
     let s = cs.reduce((a, c) => a + idf.get(c), 0);
     s += [...words, ...near].filter((w) => !STOP.has(w) && has(t, w)).length * (want.length ? 0.3 : 1); // other words of the question
-    s += words.filter((w) => !STOP.has(w) && new RegExp(`(^|[^a-z0-9])${w}(?![a-z0-9-])`).test(t)).length * 0.1; // the very word: "inkomen" before "inkomensbeoordeling"
+    s += exact.filter((re) => re.test(t)).length * 0.1; // the very word: "inkomen" before "inkomensbeoordeling"
+    if (whole.length > 11 && whole.includes(" ") && t.trim() === whole) s += 100;
+    if (asked.length && asked.includes(r[1].toLowerCase())) s += 200;
     if (cs.length && RE[cs[0]].test(t.slice(0, 30))) s *= 1.3; // the title starts with what is asked
     if (cs.some((c) => main(CONCEPTS[c][0]) && HEADLINES[CONCEPTS[c][0]]?.includes(r[1]))) s *= 4; // a main table of what is asked (2.5 let a narrow table win once ILO was in the index)
     if (/^\s*caribisch n/.test(t) && !/caribi|bonaire|saba|eustatius/i.test(question)) s *= 0.6; // the Caribbean Netherlands: a part of the country, behind the table of the whole
