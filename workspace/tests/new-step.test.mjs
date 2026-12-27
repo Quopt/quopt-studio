@@ -175,4 +175,9 @@ assert.ok(lost({ q: "Add a left join of src with other on year", def: def("data.
 assert.deepEqual(fitted({ q: "Add a waterfall chart on src with sex along the bottom and year as the values", def: def("viz.chart"), columns, defs, params: { type: "waterfall", moment: "sex", primary: ["year"] } }).params, { type: "waterfall", primary: ["year"], x: "sex" });
 // Nor does the name of a new column (list 11).
 assert.deepEqual(strangeKind({ q: "Add a sentiment score of sex to src", def: def("ml.score"), columns, steps, defs, params: { into: "sentiment_score" } }).words, ["sentiment"]);
+// "The age of the students" is not the column student: asked for once more, and then said.
+const pupils = (q, column) => lost({ q, def: def("viz.distribution"), columns: ["student", "exam", "study_hours"], steps, defs, params: { type: "histogram", column } }).missing.map((m) => [m.word, m.loose]);
+assert.deepEqual(pupils("Voeg na src een histogram toe van de leeftijd van de studenten", "student"), [["leeftijd", true]]);
+assert.deepEqual(pupils("Add a histogram of the age of the students to src", "student"), [["age", true]]);
+for (const [q, c] of [["Add a histogram of the exams of the students to src", "exam"], ["Voeg na src een histogram toe van de examens", "exam"], ["Add a histogram of the study hours to src", "study_hours"], ["Voeg na src een histogram toe van exam", "exam"], ["Add a histogram of the distribution of students to src", "student"]]) assert.deepEqual(pupils(q, c), [], q);
 console.log("new-step: ok");

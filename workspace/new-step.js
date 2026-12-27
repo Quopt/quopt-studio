@@ -308,6 +308,11 @@ export function lost({ q, def, params = {}, columns = null, steps = [], defs = [
     const no = rx("(?<![\\p{L}\\p{N}_]){column_word}\\s+([\\p{L}\\p{N}_]*[\\p{L}\\p{N}])", "iu").exec(t);
     if (no && no[1].length > 2 && !has.s.includes(no[1]) && !rx("^(?:{value_link}|{with_word}|{from_word}|{and_also}|{small_word_any}|{article})$", "iu").test(no[1]) && !inside(def, no[1]) && takesColumn && !said.length) add(no[1]);
   }
+  // "The age of the students" is not the column student: what stands before it is no column and no known word.
+  if (columns) {
+    const known = knownWord({ q, def, params, columns, defs }), taken = values(Object.fromEntries(Object.entries(params ?? {}).filter(([k]) => holds(def, k) === "column" || holds(def, k) === "columns"))).s.filter((c) => columns.includes(c) && !says(fold(q), c));
+    for (const m of fold(partFor(q, def, defs)).matchAll(rx("(?<![\\p{L}\\p{N}_])(\\p{L}{3,})(?=\\s+(?:{value_link})\\s+(?:{definite}\\s+|{article}\\s+)?(\\p{L}{4,}))", "giu"))) if (taken.some((c) => telling(c).some((x) => alike(x, m[2]))) && !known(m[1]) && !columns.some((c) => telling(c).some((x) => alike(x, m[1])))) add(m[1], null, true);
+  }
   // A name written as a column ("eye_colour") that is no column, step or setting: it may not be left out in silence.
   for (const [w] of t.matchAll(/(?<![\p{L}\p{N}_])\p{L}[\p{L}\p{N}]*(?:_[\p{L}\p{N}]+)+(?![\p{L}\p{N}_])/gu)) if (!inText(w) && !steps.some((s) => fold(s.id) === fold(w)) && !JSON.stringify([def.id, P]).toLowerCase().includes(w)) add(w);
   // The method "time" without the column that holds the time.
