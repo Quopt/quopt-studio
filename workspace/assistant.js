@@ -456,9 +456,10 @@ export class Assistant {
     // Extra thinking (thinks()): room for the thoughts on top of the answer. Without it the request is opts itself.
     const think = schema && opts.thinks !== false && this.thinks() ? thinkingBudget(task, { budget: this.thinks().budget, context: this.contextTokens, prompt: fit.tokens + counter.text(form), answer: opts.maxTokens }) : 0;
     const request = think ? { ...opts, maxTokens: opts.maxTokens + think, thinking: think } : opts;
+    // After thinking the engine counts only the last part it read, so the token counter does not learn from that.
     if (think) this.onThinking?.(true);
     this.gpuTry.begin(this.#sizeOf(this.llm.modelId), "writing");
-    const learn = (res) => { if (res?.usage?.prompt_tokens) counter.calibrate(msgs.reduce((n, x) => n + String(x.content ?? "").length, form.length), res.usage.prompt_tokens, msgs.reduce((n, x) => n + digitsIn(x.content), digitsIn(form))); this.#speed(res?.usage?.extra?.decode_tokens_per_s, res?.usage?.completion_tokens); return res; };
+    const learn = (res) => { if (!think && res?.usage?.prompt_tokens) counter.calibrate(msgs.reduce((n, x) => n + String(x.content ?? "").length, form.length), res.usage.prompt_tokens, msgs.reduce((n, x) => n + digitsIn(x.content), digitsIn(form))); this.#speed(res?.usage?.extra?.decode_tokens_per_s, res?.usage?.completion_tokens); return res; };
     try {
       return learn(await this.#again(() => this.llm.complete(msgs, schema, request)));
     } catch (e) {

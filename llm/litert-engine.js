@@ -29,6 +29,27 @@ const BROKEN_CALL = /constraint|llguidance|parse .*tool call|tool call/i; // a c
 // are taken out: never part of an answer, never read as JSON.
 export const withoutThoughts = (text) => String(text ?? "").replace(/<\|channel>thought[\s\S]*?(<channel\|>|$)/g, "").replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
 
+// At the limit of its thoughts the model may go on thinking in the answer itself (seen with M, 2026-12-27).
+// So after thinking only one JSON object counts, bare or in a code block: anything before or after it is a
+// thought, and nothing of that text is read. Also right while the text is still coming in.
+export function strayThought(text) {
+  let t = String(text ?? "").trimStart();
+  if (t.startsWith("<|channel>")) { if (!t.includes("<channel|>")) return false; t = withoutThoughts(t); }
+  if (["<|channel>", "```json"].some((x) => x.startsWith(t))) return false;
+  t = t.replace(/^```(?:json)?\s*/, "");
+  if (!t) return false;
+  if (t[0] !== "{") return true;
+  let depth = 0, quoted = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (quoted) { if (c === "\\") i++; else if (c === '"') quoted = false; }
+    else if (c === '"') quoted = true;
+    else if (c === "{") depth++;
+    else if (c === "}" && --depth === 0) return !/^\s*`{0,3}\s*$/.test(t.slice(i + 1));
+  }
+  return /<\|channel>|<channel\|>/.test(t);
+}
+
 // Start the model in its Worker. onProgress({progress, text}) while it downloads and goes to the GPU.
 export async function createLiteRTEngine(worker, { lib, model, maxNumTokens, onProgress = () => {} }) {
   const waiting = new Map();
@@ -70,14 +91,18 @@ export async function createLiteRTEngine(worker, { lib, model, maxNumTokens, onP
     const without = { ...rest, max_tokens: max_tokens - n, extra_body: { enable_thinking: false } }, was = stops;
     if (!rest.response_format?.schema) return run(without, onText);
     const { tools, read } = form(rest.response_format);
-    let r = null, out = null;
+    let r = null, out = null, sofar = "", strayed = false;
+    const watch = (piece) => { // a thought in the answer: the rest is not waited for
+      sofar += piece;
+      if (!strayed && strayThought(sofar)) { strayed = true; worker.postMessage({ kind: "qs-litert", id: 0, op: "stop" }); }
+    };
     try {
-      r = await ask("chat", { messages: tools ? rest.messages : plainly(rest.messages), maxTokens: max_tokens, temperature: rest.temperature ?? 0, thinking: true, thinkingBudget: n, tools: tools?.map((x) => x.tool) ?? null });
-      out = read({ ...r, text: withoutThoughts(r.text) });
+      r = await ask("chat", { messages: tools ? rest.messages : plainly(rest.messages), maxTokens: max_tokens, temperature: rest.temperature ?? 0, thinking: true, thinkingBudget: n, tools: tools?.map((x) => x.tool) ?? null }, watch);
+      if (!strayed) out = read({ ...r, text: strayThought(r.text) ? "" : withoutThoughts(r.text) });
     } catch (e) {
       if (!BROKEN_CALL.test(e.message)) throw e;
     }
-    const stopped = r?.finishReason === "abort" || stops !== was;
+    const stopped = (r?.finishReason === "abort" && !strayed) || stops !== was;
     if (!stopped && (!out || out.bad)) return run(without, onText);
     const text = out && !out.bad ? out.text : "The answer cannot be used: it was stopped.";
     onText?.(text);

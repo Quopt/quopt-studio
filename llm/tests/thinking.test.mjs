@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { llmConfig } from "../../config.js";
 import { thinkingBudget, ANSWER_RESERVE } from "../context-budget.js";
-import { createLiteRTEngine, withoutThoughts } from "../litert-engine.js";
+import { createLiteRTEngine, withoutThoughts, strayThought } from "../litert-engine.js";
 import { estimateSize, roomToThink } from "../size-gate.js";
 import { Assistant } from "../../workspace/assistant.js";
 import { toolList } from "../../workspace/intents.js";
@@ -49,9 +49,12 @@ const schema = { type: "object", properties: { recipe: { type: "string", enum: [
 const messages = [{ role: "system", content: "s" }, { role: "user", content: "q" }];
 const usage = () => ({ prompt_tokens: 100, completion_tokens: 20, extra: {} });
 async function engineOf(...answers) {
-  const on = [], chats = [], w = { addEventListener: (_, f) => on.push(f), postMessage(m) {
-    if (m.op === "chat") chats.push(m);
+  let stopped = false; const on = [], chats = [], w = { addEventListener: (_, f) => on.push(f), postMessage(m) {
+    if (m.op === "stop") { stopped = true; return; }
+    if (m.op === "chat") { chats.push(m); stopped = false; }
     queueMicrotask(() => { const a = m.op === "chat" ? answers.shift() ?? {} : null; if (a?.during) a.during();
+      for (const delta of a?.pieces ?? []) { if (stopped) break; a.text = (a.text ?? "") + delta; on.forEach((f) => f({ data: { kind: "qs-litert", id: m.id, delta } })); }
+      if (a?.pieces && stopped) a.finish = "abort";
       on.forEach((f) => f({ data: { kind: "qs-litert", id: m.id, ...(a?.error ? { error: { message: a.error } } : { result: a ? { text: a.text ?? "", toolCalls: a.call ? [{ function: { name: "write_json", arguments: a.call } }] : [], finishReason: a.finish ?? "stop", usage: usage() } : true }) } })); });
   } };
   return { e: await createLiteRTEngine(w, { lib: "l/", model: "m", maxNumTokens: 3072 }), chats };
@@ -81,6 +84,15 @@ await assert.rejects(send(request(true), { error: "GPU device was lost" }), /dev
 assert.equal(withoutThoughts('<|channel>thought\nmaybe {"recipe":"none"}<channel|>{"recipe":"rfm"}'), '{"recipe":"rfm"}');
 assert.equal(withoutThoughts("<think>a</think> b"), "b"); assert.equal(withoutThoughts('{"a":1}'), '{"a":1}');
 { const r = await send(request(true), { text: '<|channel>thought\n{"recipe":"none"}<channel|>{"recipe":"rfm"}' }); assert.equal(r.text, '{"recipe":"rfm"}'); assert.equal(r.chats.length, 1); }
+
+// A thought that goes on in the answer, after the limit (M on an RTX 4060, 2026-12-27): stopped at once, nothing of it is read, once more without thinking.
+const J = '{"recipe":"none"}', late = [J, "</div>`", "\n\n * `recipe`: none (Correct).", "<channel|>", '{"recipe":"none"}'];
+{ const first = { pieces: [...late] }, r = await send(request(true), first, good);
+  assert.equal(r.text, '{"recipe":"rfm"}'); assert.equal(r.chats.length, 2); assert.deepEqual(bare(r.chats[1]), bare(off.chats[0]));
+  assert.equal(first.text, `${J}</div>\``, "stopped at the first piece that is no answer"); }
+for (const text of [late.join(""), `Is it rfm? ${J}`, `${J} or is it rfm?`, `hm<channel|>${J}`, `\`\`\`json\n${J}\n\`\`\`\nWait`]) { const r = await send(request(true), { text }, good); assert.equal(r.text, '{"recipe":"rfm"}', text); assert.equal(r.chats.length, 2, text); }
+{ const r = await send(request(true), { finish: "abort", during: null }, good); assert.equal(r.chats.length, 1, "a person's stop still ends it"); }
+for (const text of [J, `\`\`\`json\n${J}\n\`\`\``, '{"a":{"b":"} <x> {"},"c":"\\"}"}', `<|channel>thought\nhm<channel|>${J}`]) for (let i = 0; i <= text.length; i++) assert.equal(strayThought(text.slice(0, i)), false, text.slice(0, i));
 
 // ---- the Worker: what the library gets, and thoughts (channels) that it leaves out
 {
@@ -116,6 +128,13 @@ const job = (x, size, more = {}) => x.a.json(messages, schema, { size, ...more }
   assert.deepEqual(x.loads, [3072], "no reload: the same context on this computer");
   await job(x, "M", { thinks: false }); assert.equal(x.asked[2].opts.thinking, undefined, "a job that only words something"); assert.equal(x.asked[2].opts.maxTokens, 600);
   await job(x, "M", { task: "answer" }); assert.equal(x.asked[3].opts.thinking, undefined); }
+// The engine's count of the prompt is far too low after thinking: the token counter keeps its last estimate.
+{ const x = assistantWith(), long = [{ role: "user", content: "word ".repeat(400) }], ask = () => x.a.json(long, schema, { size: "M" });
+  x.a.llm.complete = async () => ({ text: '{"recipe":"rfm"}', seconds: 0.1, usage: { prompt_tokens: 500, completion_tokens: 20, extra: {} } });
+  await ask(); const learnt = x.a.counter().ratio; assert.notEqual(learnt, 3.2, "off: it learns, as before");
+  x.a.llm.complete = async () => ({ text: '{"recipe":"rfm"}', seconds: 0.1, usage: { prompt_tokens: 900, completion_tokens: 320, extra: {} } });
+  x.a.thinking = true; await ask(); assert.equal(x.a.counter().ratio, learnt); assert.equal(x.a.counter().samples, 1);
+  x.a.thinking = false; await ask(); assert.equal(x.a.counter().samples, 2); }
 for (const z of ["XS", "S"]) { const x = assistantWith(); await job(x, z); x.a.thinking = x.a.roomToThink = true; await job(x, z); assert.deepEqual(x.asked[1], x.asked[0], `${z} asks the same with the choice on`); assert.deepEqual(x.loads, [4096]); }
 // The longer context: where there is room, once more with the usual one when it fails, and back when it goes off.
 { const x = assistantWith(); x.a.thinking = x.a.roomToThink = true; await job(x, "M"); assert.deepEqual(x.loads, [8192]); x.a.thinking = false; await job(x, "M"); assert.deepEqual(x.loads, [8192, 3072]); await job(x, "M"); assert.equal(x.loads.length, 2); }
