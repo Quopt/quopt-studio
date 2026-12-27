@@ -38,6 +38,7 @@ test("an order that does not fit says why", () => {
   assert.match(read({}, "What does the Fiat cost on average?").fault, /names “Fiat”.*brand/, "a name in the question that the order leaves out");
   assert.match(read({}, "What did cars cost on average in 2018?").fault, /names 2018|build_year/);
   assert.match(read({ where: [{ column: "build_year", is: ">", value: "2017" }] }, "What do newer cars cost on average?").fault, /2017 is not in the question/);
+  assert.equal(read({ where: [{ column: "price", is: ">", value: "10000" }] }, "Hoeveel kosten auto's boven 10.000 euro gemiddeld?").fault, undefined, "a dot as the thousands mark");
   assert.match(read({}, "What is the median price?").fault, /asks for the median, not the mean/);
   assert.match(read({ limits: ["newer"] }, "What do newer cars cost?").fault, /limits names “newer”/);
   assert.ok(readOrder(orderList("What do newer cars cost?", [cars]), order({ limits: ["newer"] }), "What do newer cars cost?", true).calc, "heard, and written again");
@@ -300,6 +301,16 @@ test("the question names another number column than the order (2026-12-26)", () 
   assert.deepEqual(go("What was the yield in total after 60 litres?", "yield_kg"), []);
   assert.deepEqual(go("How much came off after 60 litres?", "yield_kg"), [], "a unit behind a number is a limit");
   assert.deepEqual(go("How much was it in the last year?", "yield_kg"), [], "a moment is no figure");
+});
+test("a new question is not the choice that was asked for, and a count in words limits nothing", () => {
+  assert.equal(chosen("Welk type is Utrecht?", ["provincie = Groningen", "provincie = Utrecht"]), -1);
+  assert.equal(chosen("Utrecht", ["provincie = Groningen", "provincie = Utrecht"]), 1);
+  const q = "Welke drie merken zijn het duurst?", three = read({ do: "max", per: "brand", pick: "highest", n: 3 }, q);
+  assert.equal(three.calc.top.n, 3); assert.ok(!leftOver(orderList(q, [cars]), three.calc, q).includes("drie"));
+  assert.ok(leftOver(orderList(q, [cars]), { ...three.calc, top: { ...three.calc.top, n: 2 } }, q).includes("drie"));
+});
+test("a column named with its label, as the list shows it", () => {
+  assert.deepEqual(read({ column: "price = Price [EUR]" }, "What do these cars cost on average?").calc.columns, ["price"]);
 });
 test("a no about a word is asked once more in other words (2026-12-26)", () => {
   const list = orderList("q", [cars]), calc = { source: "cars", columns: ["price"], stats: ["mean"], where: [] };

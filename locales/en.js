@@ -52,6 +52,16 @@ export default {
     num_rank: ["top", "first", "last", "next", "previous"], num_example: ["examples?", "made[- ]up", "dummy", "test data", "fictional"],
     give_each: ["give\\s+(?:every|each|all(?:\\s+the)?|the)\\s+\\S+\\s+(?:an?|their|its|his|her)\\s"], // "give every customer an RFM score" asks to make something, not for a figure
     figure_lead: ["and", "so", "then", "but", "ok", "okay", "now"],
+    // a row that is unlike the others, and rows that stand out (data-query.js dataHints)
+    deviates: ["\\bdiffer(?:s|ed|ence|ences|ent|ently)?\\b", "\\bdeviat\\w*", "\\bunlike\\b", "\\b(?:not|least|less) (?:like|similar|alike)\\b", "\\bstands? out\\b", "\\bunusual\\b", "\\bspecial\\b", "\\bexceptional\\b"],
+    outliers: ["\\bdeviat\\w*", "\\bunlike\\b", "\\boutliers?\\b", "\\bstands? out\\b", "\\bunusual\\b", "\\bexceptional\\b", "\\bleast (?:like|similar)\\b"],
+    is_missing: ["\\bmissing\\b", "\\bempty\\b", "\\bno value\\b"],
+    from_where: ["\\b(?:data ?)?sources?\\b", "\\bdata\\b.*\\b(?:come|comes|came) from\\b"],
+    step_count: ["\\bhow many steps\\b(?=.*\\b(?:pipeline|model)\\b)", "\\bnumber of steps\\b(?=.*\\b(?:pipeline|model)\\b)"],
+    which_step: ["\\bwhich steps?\\b", "\\bhow many rows\\b.*\\bstep\\b", "\\bwhat (?:type|kind|sort)\\b.*\\bstep\\b"],
+    log_level: ["\\bwarnings?\\b", "\\berrors?\\b.*\\b(?:log|run|pipeline)\\b"],
+    which_table: ["\\b(?:which|what) (?:tables?|columns?)\\b"], table_words: ["tabl", "colu"], // table_words: the first four letters, for “the average of the column price”
+    about_pipeline: ["\\bpipeline\\b", "\\bsteps?\\b", "\\blast run\\b", "\\bwarnings?\\b", "\\bdata ?(?:sources?|sets?)\\b", "\\bscenarios?\\b", "\\bvariants?\\b", "\\btables?\\b", "\\bcolumns?\\b"],
     figure_ask: ["what", "what's", "whats", "how (?!(?:do|does|did|can|could|should|would|to|come|about)\\b)\\S+", "which", "who", "whose", "when", "(?:at|in|for|on|from|to|by|with) (?:which|what)", "by how much", "give", "show", "tell", "find", "count", "calculate", "compute", "work out"],
     pick_lead: ["the", "i mean", "i meant", "take", "use", "number", "option", "choose", "please"], pick_tail: ["one", "column", "option", "please"],
     pick_one: ["first", "1st"], pick_two: ["second", "2nd"], pick_three: ["third", "3rd"], pick_four: ["fourth", "4th"], pick_five: ["fifth", "5th"], pick_six: ["sixth", "6th"], pick_last: ["last"],
@@ -446,6 +456,8 @@ export default {
     prediction: ["prediction", "predict", "predicts", "predicted", "forecast", "coefficient", "coefficients", "regression"],
     spread: ["spread", "uncertainty", "sensitivity", "sensitive", "monte carlo", "influence", "tornado", "uncertain"],
     search: ["where", "which", "find", "search"],
+    deviates: ["differ", "differs", "different", "deviate", "deviates", "unlike", "outlier", "outliers", "stand out", "stands out", "unusual"],
+    figures: ["how many", "how much", "highest", "lowest", "average", "mean", "total", "most", "least", "per"],
     data_terms: ["licence", "license", "terms", "conditions", "commercially", "commercial", "publish", "sell", "allowed"],
     sources: ["sources", "office", "statistics", "eurostat", "oecd", "cbs", "ecb", "world bank"],
     web: ["internet", "web", "online", "wikipedia", "news", "look up", "google"],
@@ -490,6 +502,7 @@ export default {
     nothing_changed: "Nothing was changed.",
     calc_nearest: "The nearest that this model has is this. If you mean it, answer “1”:",
     not_in_data: "I cannot find {words} in this model, its data or its results, so I give no figure. Ask it with a name from the model, or ask what this model has.",
+    step_count: "Steps in the pipeline: {n} ({steps}).",
     one_thing: "This question asks more than one thing, and that is too complex to answer in one go. Ask one thing at a time, for example: “{first}?”",
     cannot_answer: "This result does not hold what is needed to answer the question. Ask it with a name from the model, or ask what this model has.",
     not_sure: "I am not sure. The figure the language model gave is not in the data or in a result, so it is not shown. Ask for a calculation with the name of the column, for example: “the average price per region”.",

@@ -55,7 +55,7 @@ export const llmConfig = {
   // fast and in the same memory (measured 2026-12-24).
   // tools: this model may look things up and choose build recipes (the tool loop). E4B answers
   // better with it, E2B does not (measured 2026-12-24): "internet" gives it only the tools that look
-  // something up on the internet (owner, 2026-12-25; tool-meta.js looksUp). Qwen3 normally
+  // something up on the internet, and those that read the data (owner, 2026-12-25, 2026-12-27; tool-meta.js looksUp, readsData). Qwen3 normally
   // writes a "thinking" block first; noThinking switches that off (WebLLM
   // enable_thinking: false).
   // thinking: this model may think first when the person switches that on (extra thinking, off by

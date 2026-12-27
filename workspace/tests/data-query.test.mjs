@@ -1,0 +1,115 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// This file is part of Quopt Studio. It is dual licensed. You may use it
+// under the terms of:
+//   - the GNU Affero General Public License, version 3, as published by the
+//     Free Software Foundation (see the LICENSE file), or
+//   - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+//
+// Run: node app/workspace/tests/data-query.test.mjs
+import assert from "node:assert/strict";
+import { findTable, findColumn, readFilter, valueMeant, joinTables, queryTable, describeTable, listTables, dataHints, columnsUsed, namedFigures, readSql, sqlTables } from "../data-query.js";
+
+const towns = { id: "breed.data", title: "Towns", columns: ["code", "gemeente", "provincie", "inkomen", "woz"], names: { woz: "Value of a home (1 000 euro)" },
+  rows: [["G1", "Laren (NH.)", "Noord", 215.3, 886], ["G2", "Blaricum", "Noord", 154.1, 840], ["G3", "Urk", "Flevo", 60, 300], ["G4", "Pekela", "Oost", 44, null], ["G5", "Bergen (NH.)", "Noord", 80, 500], ["G6", "Bergen (L.)", "Zuid", 60, 250]] };
+const kinds = { id: "typen.data", title: "Kinds", columns: ["code", "type"], names: {}, rows: [["G1", "rich"], ["G2", "rich"], ["G3", "young"], ["G4", "old"]] };
+const twice = { id: "jaren.data", title: "Years", columns: ["code", "jaar"], names: {}, rows: [["G1", 1], ["G1", 2]] };
+const says = (f, re) => assert.throws(f, (e) => { assert.match(e.message, re); assert.equal(e.cause, "ask"); return true; });
+
+// names of tables and columns
+assert.equal(findTable([towns, kinds], "breed").id, "breed.data");
+assert.equal(findTable([towns, kinds], "Kinds").id, "typen.data", "the readable title");
+says(() => findTable([towns, kinds], "bread"), /no table “bread”/);
+assert.equal(findColumn(towns, "Inkomen"), "inkomen");
+assert.equal(findColumn(towns, "value of a home"), "woz");
+assert.equal(findColumn(towns, "price"), null);
+says(() => queryTable(towns, { columns: ["inkomn"] }), /no column “inkomn”.*inkomen/);
+
+// filters: as an object and as a text, a name as a person writes it
+assert.deepEqual(readFilter("inkomen > 80"), { column: "inkomen", is: ">", value: 80 });
+assert.deepEqual(readFilter({ column: "woz", is: "is empty" }), { column: "woz", is: "empty", value: undefined });
+assert.deepEqual(readFilter("woz is empty"), { column: "woz", is: "empty", value: "" });
+assert.deepEqual(readFilter("woz is not empty").is, "not empty");
+assert.equal(queryTable(towns, { calculate: ["count"], where: ["inkomen > 70 and provincie = Noord"] }).rows[0][0], 3, "two conditions in one text");
+assert.equal(queryTable(towns, { calculate: ["count"], where: ["gemeente = Laren or Urk"] }).rows[0][0], 2);
+assert.deepEqual(valueMeant(["Laren (NH.)", "Urk"], "laren nh"), ["Laren (NH.)"]);
+assert.deepEqual(valueMeant(["Laren (NH.)", "Urk"], "Laren"), ["Laren (NH.)"]);
+assert.deepEqual(valueMeant(["Bergen (NH.)", "Bergen (L.)"], "Bergen"), ["Bergen (NH.)", "Bergen (L.)"]);
+let r = queryTable(towns, { columns: ["inkomen"], where: [{ column: "gemeente", is: "=", value: "Laren" }] });
+assert.deepEqual([r.columns, r.rows], [["gemeente", "inkomen"], [["Laren (NH.)", 215.3]]]);
+assert.match(r.text, /only gemeente = Laren \(NH\.\)\): 1 of 6 rows/);
+says(() => queryTable(towns, { where: [{ column: "gemeente", is: "=", value: "Larne" }] }), /no row of breed\.data has “Larne”.*Laren/);
+says(() => queryTable(towns, { where: [{ column: "inkomen", is: ">", value: "much" }] }), /holds numbers/);
+r = queryTable(towns, { where: ["inkomen > 1000"] });
+assert.deepEqual([r.rows, /No row fits/.test(r.text)], [[], true]);
+assert.equal(queryTable(towns, { where: [{ column: "woz", is: "empty" }] }).rows[0][0], "Pekela");
+
+// calculations over all rows, groups, order
+r = queryTable(towns, { columns: ["inkomen"], calculate: ["mean", "count"], where: ["provincie = Noord"] });
+assert.ok(Math.abs(r.rows[0][0] - (215.3 + 154.1 + 80) / 3) < 1e-9 && r.rows[0][1] === 3);
+r = queryTable(towns, { columns: ["woz"], calculate: "mean", group_by: ["provincie"], order: "highest", limit: 1 });
+assert.deepEqual([r.columns, r.rows[0][0], r.total], [["provincie", "mean_woz", "rows"], "Noord", 4]);
+assert.match(r.notes.join(), /Empty and not counted: 1 in woz/);
+assert.deepEqual(queryTable(towns, { columns: ["inkomen"], order: "lowest", limit: 1 }).rows, [["Pekela", 44]]);
+assert.deepEqual(queryTable(towns, { calculate: ["count"], where: ["inkomen >= 80"] }).rows, [[3]]);
+says(() => queryTable(towns, { columns: ["gemeente"], calculate: ["mean"] }), /holds text/);
+says(() => queryTable(towns, { columns: ["woz"], calculate: ["mode"] }), /calculate must be one of/);
+
+assert.deepEqual(queryTable(towns, { calculate: ["max", "inkomen"] }).rows, [["Laren (NH.)", 215.3]], "a column among the statistics, and the row it stands in");
+assert.deepEqual(queryTable(towns, { calculate: ["avg(woz)"], where: ["provincie = Zuid"] }).rows, [[250]]);
+
+r = queryTable({ id: "g", title: "g", columns: ["town", "a", "b", "c"], names: {}, rows: [["Old", null, null, null], ["Isle", null, 2, 3], ["City", 1, 2, 3]] }, { where: ["a is empty"] });
+assert.match(r.notes.join(), /1 of these rows have no figure at all.*Only a is missing in 1: Isle/); assert.equal(r.rows[0][0], "Isle");
+
+// two tables: lost and added rows are said
+let j = joinTables(towns, kinds);
+assert.deepEqual([j.on, j.table.rows.length], ["code", 6]);
+assert.match(j.notes.join(), /2 of 6 rows of breed\.data have no match in typen\.data/);
+j = joinTables(towns, twice, "code");
+assert.match(j.notes.join(), /The join added rows: 6 became 7/);
+r = queryTable(towns, { columns: ["type", "inkomen"], order: "highest", sort: "inkomen", limit: 1 }, { other: kinds });
+assert.deepEqual(r.rows, [["Laren (NH.)", "rich", 215.3]]);
+says(() => joinTables({ ...towns, columns: ["a", "b", "c", "d", "e"] }, kinds), /no column with the same name/);
+assert.deepEqual(columnsUsed(towns, { columns: ["woz"], where: ["provincie = Noord"] }), ["woz", "provincie"]);
+assert.equal(columnsUsed(towns, {}), null);
+
+// what is there
+const d = describeTable(towns);
+assert.match(d.text, /breed\.data “Towns”: 6 rows, 5 columns/);
+assert.match(d.notes.join("\n"), /woz = Value of a home \(1 000 euro\): number, 250 to 886, 1 empty/);
+assert.match(listTables([towns, kinds], "").text, /^2 tables/);
+assert.match(listTables([towns, kinds], "Laren").notes[0], /^breed\.data.*has the row Laren \(NH\.\)/);
+assert.match(listTables([towns, kinds], "which type").notes[0], /^typen\.data/, "a word of a column");
+assert.match(listTables([towns, kinds], "hospital").text, /No table fits “hospital”.*breed\.data, typen\.data/);
+
+// a row and a column that the question names, without a language model
+assert.deepEqual(namedFigures("Welk type is Urk?", [towns, { ...kinds, columns: ["gemeente", "type"], rows: [["Urk", "young"], ["Laren (NH.)", "rich"]] }]), { table: "typen.data", columns: ["type"], where: [{ column: "gemeente", is: "=", value: "Urk" }], text: true });
+assert.deepEqual(namedFigures("Wat is het inkomen van Laren?", [towns]).columns, ["inkomen"]);
+assert.equal(namedFigures("Wat is het inkomen?", [towns]), null);
+
+// SQL that only reads
+assert.equal(readSql("SHOW TABLES;").kind, "tables");
+assert.deepEqual([readSql("describe breed.data").kind, readSql("SUMMARIZE breed").table], ["describe", "breed"]);
+assert.deepEqual(readSql("with x as (select * from breed) select count(*) from x join typen on true").names, ["breed", "typen"]);
+assert.deepEqual(readSql("select extract(year from datum) from breed where naam = 'a; drop table b'").names, ["breed"]);
+for (const bad of ["DROP TABLE breed", "insert into breed values (1)", "select 1; select 2", "with x as (select 1) insert into breed select * from x", "copy breed to 'x.csv'", "attach 'x.db'", "pragma version", "set threads = 1", "install httpfs"]) says(() => readSql(bad), /only reads|one statement/);
+for (const bad of ["select * from read_csv('https://x.y/z.csv')", "select * from 'data.parquet'", "select * from glob('*')"]) says(() => readSql(bad), /cannot be read here/);
+const two = sqlTables(readSql("select breed.data.gemeente, type from breed.data join typen using (code) where gemeente <> 'breed.data'"), [towns, kinds]);
+assert.equal(two.sql, "select breed_data.gemeente, type from breed_data join typen using (code) where gemeente <> 'breed.data'");
+assert.deepEqual(two.used.map((u) => [u.alias, u.table.id]), [["breed_data", "breed.data"], ["typen", "typen.data"]]);
+says(() => sqlTables(readSql("select * from bred"), [towns]), /no table “bred”/);
+
+// which question is for these tools
+const tables = Object.fromEntries([towns, kinds].map((t) => [t.id, t])), app = [{ id: "steps", columns: ["step", "seconds"] }];
+const pick = (q, o = {}) => dataHints(q, { tables, app, ...o })?.tools[0] ?? null;
+assert.equal(pick("Why is Laren so unlike the others?"), "compare_row");
+assert.equal(pick("What is the inkomen of Urk?"), "query_data");
+assert.equal(pick("Which step took the longest?"), "query_data");
+assert.equal(pick("Hello, who are you?"), null);
+assert.equal(pick("Waarom lijkt Laren (NH) het minst op andere gemeentes?"), "compare_row");
+console.log("data query tests passed");

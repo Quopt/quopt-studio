@@ -126,7 +126,7 @@ export function readOrder(list, out, question, again = false) {
   // A name as it stands in the list, or the only column with this name or label in another table.
   const no = Number(out.table), said = list.tables.find((t) => t.no === no) ?? (list.tables.length === 1 ? list.tables[0] : null);
   const named = (n) => { const v = String(n ?? "").trim(); return /^(?:0|none|null|-)?$/i.test(v) ? null : v; };
-  const inTable = (t, n) => t.cols.find((c) => c.name === n) ?? t.cols.find((c) => text(c.name).trim() === text(n).trim() || (c.label && text(c.label).trim() === text(n).trim())) ?? null;
+  const inTable = (t, n) => t.cols.find((c) => c.name === n) ?? t.cols.find((c) => text(c.name).trim() === text(n).trim() || (c.label && text(c.label).trim() === text(n).trim())) ?? (/\S = \S/.test(n) ? inTable(t, n.split(" = ")[0].trim()) : null); // “population = Population [million]”: the name with its label, as the list shows them
   const at = (n, home = said) => { // first in the table of the column that is calculated
     if (!named(n)) return null;
     for (const t of new Set([home, said])) { const here = t && inTable(t, named(n)); if (here) return { table: t, column: here }; }
@@ -149,10 +149,13 @@ export function readOrder(list, out, question, again = false) {
   // figure itself next to the row that has it ("name = sensitivity, value = 0.95"), choose no rows.
   if (c && conds.some((w) => w.at?.table !== c.table && text(w.value).trim() === text(c.column.name).trim())) conds = conds.filter((w) => w.at?.table === c.table);
   if (c?.column.number && conds.some((w) => w.at && !w.at.column.number && String(w.is ?? "=").trim() === "=")) conds = conds.filter((w) => w.at?.column !== c.column || String(w.is ?? "=").trim() !== "=" || parts(question).includes(text(w.value).trim()));
-  if (!c && act !== "count") return { fault: `“${out.column ?? ""}” is no column in the list${known}` };
-  if (grouped && !per) return { fault: `per: “${out.per}” is no column in the list${known}` };
+  // A column that this table does not have, while other tables have all that the order names: say which, so that the next order can be right.
+  const asks = [out.column, out.per, ...where.map((w) => w.column)].filter(named), homes = list.tables.filter((t) => t !== said && asks.every((n) => inTable(t, named(n)))).map((t) => t.no).slice(0, 4);
+  const lacks = (n) => (homes.length ? `“${n}” is no column of table ${out.table ?? "?"}; table ${homes.join(" and table ")} ${homes.length > 1 ? "have" : "has"} ${[...new Set(asks)].join(", ")}` : `“${n ?? ""}” is no column in the list${known}`);
+  if (!c && act !== "count") return { fault: lacks(out.column) };
+  if (grouped && !per) return { fault: `per: ${lacks(out.per)}` };
   const bad = conds.find((w) => !w.at);
-  if (bad) return { fault: `where: “${bad.column}” is no column in the list${known}` };
+  if (bad) return { fault: `where: ${lacks(bad.column)}` };
   let table = c?.table ?? per?.table ?? conds[0]?.at.table ?? said;
   if (!table) return { fault: "say which table to count" };
   // A question that names a table is about that one, and about no other.
@@ -191,6 +194,7 @@ export function readOrder(list, out, question, again = false) {
   // "The glucose at the end of the run" is the figure of that moment, not the highest of the run.
   if (moment !== null && c?.column.number && ["max", "min", "row"].includes(act) && !asksExtreme(question, c.column)) act = "value";
   const q = parts(question), digits = parts(String(question).replace(/(?<=\d)[,](?=\d{3}(?!\d))/g, "")).filter((w) => /^\d/.test(w)).map(Number), filters = [];
+  for (const [w] of String(question).matchAll(/(?<![\d.])\d{1,3}(?:\.\d{3})+(?![\d.]*\d)/g)) digits.push(Number(w.replace(/\./g, ""))); // “100.000 inwoners”: a dot as the thousands mark
   for (const w of conds) {
     const col = w.at.column, is = SAME_IS[String(w.is ?? "=").trim()] ?? String(w.is).trim(), raw = String(w.value ?? "").trim();
     if (!IS.includes(is)) return { fault: `where: is must be one of ${IS.join(", ")}` };
@@ -399,6 +403,7 @@ function describes(t, where) {
 }
 const SMALL = () => ["calc_filler", "calc_small"].flatMap((k) => phrases(k)).filter((w) => /^\p{L}{5,}$/u.test(w));
 export function leftOver(list, calc, question) {
+  question = String(question).replace(/(?<![\d.])\d{1,3}(?:\.\d{3})+(?![\d.]*\d)/g, (w) => { const v = w.replace(/\./g, ""); return calc.where.some((f) => f.value === Number(v)) ? v : w; }); // “100.000 inwoners”, which the filter holds
   question = String(question).replace(rx("(?<![\\p{L}\\p{N}]){calc_per}\\s+[\\p{L}]+", "giu"), " "); // "per month" says how it is counted
   if (calc.where.some((f) => typeof f.value === "number")) question = question.replace(rx("[\\p{L}]+(?=\\s+{calc_than}\\s+[\\d])", "giu"), " "); // "older than 60" is in the filter already
   for (const f of calc.where) if (typeof f.value === "number" && !["=", "not"].includes(f.is)) question = question.replace(new RegExp(`[\\p{L}]+(?=\\s+${String(f.value).replace(".", "\\.")}(?![\\d]))`, "giu"), " "); // "above 73.7" too
@@ -415,7 +420,7 @@ export function leftOver(list, calc, question) {
   if (calc.top || calc.by === "max" || calc.by === "min") plain.push(rx("^{calc_most}$", "iu"));
   return [...new Set(parts(String(question).replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")))].filter((w) => (/^\d/.test(w)
     ? !nums.some((v) => Math.abs(v) === Number(w)) && !(calc.top && calc.top.n === Number(w)) && !known.includes(w)
-    : w.length > 2 && !plain.some((re) => re.test(w)) && !known.some((k) => k.length > 2 && (alike(k, w) || slip(k, w))) && !SMALL().some((k) => slip(k, w)))).slice(0, 8);
+    : w.length > 2 && !(calc.top && phrases("num_units").some((x, i) => x === w && (i % 9) + 1 === calc.top.n)) && !plain.some((re) => re.test(w)) && !known.some((k) => k.length > 2 && (alike(k, w) || slip(k, w))) && !SMALL().some((k) => slip(k, w)))).slice(0, 8);
 }
 // The columns that sort the rows into kinds: a name that every row has for itself is none.
 const kindColumns = (t) => t.source.columns.filter((c) => !c.number && c.all !== false && c.values?.length > 1 && c.values.length <= 40 && !(t.rows && c.values.filter((v) => v !== null && v !== "").length >= t.rows));
@@ -649,6 +654,7 @@ export function chosen(answer, choices) {
   if (!w.length || w.length > 8) return -1;
   for (let i = 0; i < Math.min(choices.length, PLACE.length); i++) if (rx(`^(?:{pick_lead}\\s+)*(?:{pick_${PLACE[i]}}|${i + 1})(?:\\s+{pick_tail})?$`, "iu").test(a)) return i;
   if (rx("^(?:{pick_lead}\\s+)*{pick_last}(?:\\s+{pick_tail})?$", "iu").test(a)) return choices.length - 1;
+  if (w.length > 2 && /\?\s*$/.test(String(answer)) && rx("^{figure_ask}(?![\\p{L}\\p{N}])", "iu").test(a)) return -1; // “Welk type is Utrecht?” is a question of its own, not the choice “provincie = Utrecht”
   const full = choices.map((c, i) => [i, parts(c)]).filter(([, p]) => inside(w, p));
   if (full.length === 1) return full[0][0];
   if (w.length > 5) return -1;

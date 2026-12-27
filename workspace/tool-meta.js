@@ -67,6 +67,11 @@ export const AGENT_INTENTS = [
   { id: "why_dominance", kind: "tool", description: "Which feedback loops through a variable dominate in which period (Loops That Matter)", params: { variable: S, from: N, to: N }, required: ["variable"] },
   { id: "read_question_kind", kind: "tool", description: "How the app takes a typed question while the model has data and no pipeline yet: plain (answered, nothing is built), calculate (a statistic of a column) or build (a build recipe may be chosen), and why", params: { question: S }, required: ["question"] },
   { id: "calculate_once", kind: "tool", description: "Calculate statistics of columns once, also per group and for part of the rows (where), without changing the model; value reads the figure as it stands; pick: the highest or lowest n groups, or with value the rows", params: { columns: { type: "array", items: S }, statistics: { type: "array", items: { enum: ["mean", "median", "std", "variance", "sum", "min", "max", "count", "different", "value"] } }, group_by: S, table: S, where: { type: "array", items: { type: "object", properties: { column: S, is: { enum: ["=", "not", "<", "<=", ">", ">="] }, value: {} } } }, pick: { enum: ["highest", "lowest"] }, n: I }, required: ["columns", "statistics"] },
+  // The data tools (owner, 2026-12-27; data-query.js, compare-row.js): what there is, one form that reads or
+  // calculates, and what a row differs in. The pipeline, its runs, messages, variants and scenarios are tables too.
+  { id: "find_data", kind: "tool", description: "Which tables and columns there are: words of the question or a name in the data (Laren) give the tables that hold it; the name of one table gives all its columns with type, range and empty values", params: { words: S, table: S }, required: [] },
+  { id: "query_data", kind: "tool", description: "Read or calculate from one table, over all its rows: the rows themselves, a value, the highest or lowest, a count, or a statistic per group. columns: which to show or calculate; where: conditions such as \"price > 80\", \"name = Laren\", \"kind contains x\" or \"price is empty\"; calculate: leave out to read the values as they stand; order highest or lowest on the column sort. The tables steps, runs, messages, variants, scenarios and data_sources are about the pipeline itself", params: { table: S, columns: { type: "array", items: S }, where: { type: "array", items: S }, group_by: { type: "array", items: S }, calculate: { type: "array", items: { enum: ["count", "sum", "mean", "median", "min", "max", "std", "different"] } }, sort: S, order: { enum: ["highest", "lowest"] }, limit: I, join: S, join_on: S, scenario: S }, required: ["table"] },
+  { id: "compare_row", kind: "tool", description: "Why one row (a municipality, a country, a customer) is unlike the others: for every number column its value, the mean, how far it is from that and its rank, largest deviation first. with: a second row to compare it with. Without row: the rows that deviate most", params: { table: S, row: S, with: S }, required: [] },
   { id: "read_calculated", kind: "tool", description: "What the app calculated last, or which column it asked about: table, column, operation, group and filter", params: {}, required: [] },
   { id: "check_numbers", kind: "tool", description: "Check whether the numbers in a text, or in the answer of notebook cell n, stand in the data or in a result; names those that do not, and says how many were left out of that answer", params: { text: S, cell: I }, required: [] },
   { id: "add_calculation", changes: true, kind: "tool", description: "Add the last calculation (or that of notebook cell n) to the pipeline as a step", params: { cell: I }, required: [] },
@@ -192,7 +197,7 @@ export const META = {
   compute: tool("Runs and results", "R"), compare_scenarios: tool("Runs and results", "R"), why_chain: tool("Runs and results", "R"),
   why_causes: tool("Runs and results", "R"), why_loops: tool("Runs and results", "R"), why_loop_score: tool("Runs and results", "R"),
   why_compare: tool("Runs and results", "R"), why_dominance: tool("Runs and results", "R"), explain_contribution: tool("Runs and results", "R"),
-  explain_prediction: tool("Runs and results", "R"), explain_spread: tool("Runs and results", "R"), ask_analysis: tool("Data and sources", "R"), calculate_once: tool("Data and sources", "R"), read_calculated: tool("Data and sources", "L"), check_numbers: tool("Data and sources", "L"), add_calculation: tool("Pipeline and steps", "W"), read_question_kind: tool("App and help", "R"),
+  explain_prediction: tool("Runs and results", "R"), explain_spread: tool("Runs and results", "R"), ask_analysis: tool("Data and sources", "R"), calculate_once: tool("Data and sources", "R"), ...Object.fromEntries(["find_data", "query_data", "compare_row"].map((id) => [id, tool("Data and sources", id === "find_data" ? "L" : "R", { sizes: ["XS", "S", "M"] })])), read_calculated: tool("Data and sources", "L"), check_numbers: tool("Data and sources", "L"), add_calculation: tool("Pipeline and steps", "W"), read_question_kind: tool("App and help", "R"),
   run_scenario: tool("Runs and results", "R"),
   remove_step: tool("Pipeline and steps", "W"), move_step: tool("Pipeline and steps", "W"), connect_step: tool("Pipeline and steps", "W"),
   rename_step: tool("Pipeline and steps", "W"), build_pipeline: tool("Pipeline and steps", "W", { sizes: ["M"] }),
@@ -222,7 +227,7 @@ const STORED = ["read_stored_data", "check_new_data"]; // only where a table is 
 const hasData = (m) => Object.keys(m?.data ?? {}).length > 0, hasSteps = (m) => !!m?.pipeline?.steps?.length;
 const hasNames = (m) => Object.values(m?.data ?? {}).some((d) => d?.column_names);
 const NEEDS = { read_column_names: hasData, set_column_name: hasData, propose_column_names: hasData, remove_column_name: hasNames, refresh_column_names: (m) => Object.values(m?.data ?? {}).some((d) => /^https:|\.(sav|zsav|dta)$/i.test(d?.source ?? "")),
-  read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), check_numbers: (m) => hasData(m) || hasSteps(m), make_embed_code: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated, read_calculated: (m, now) => !!now?.calculated,
+  read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), find_data: (m) => hasData(m) || hasSteps(m), query_data: (m) => hasData(m) || hasSteps(m), compare_row: (m) => hasData(m) || hasSteps(m), check_numbers: (m) => hasData(m) || hasSteps(m), make_embed_code: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated, read_calculated: (m, now) => !!now?.calculated,
   suggest_next_steps: hasData, add_next_step: hasData, propose_step_settings: hasSteps, read_step_proposal: (m, now) => !!now?.proposal, apply_step_proposal: (m, now) => !!now?.proposal,
   find_repairs: (m, now) => !!now?.mistakes, apply_repair: (m, now) => !!now?.mistakes, propose_code_repair: (m, now) => !!now?.codeStopped };
 export const loopFits = (id, model, now = {}) => (!NEEDS[id] || NEEDS[id](model, now)) && (!STORED.includes(id) || Object.values(model?.data ?? {}).some((d) => d?.refresh)) && Object.entries(PART).every(([k, ids]) => !ids.includes(id) || (k === "time" ? !!model?.notebook?.time : Array.isArray(model?.notebook?.[k]) && model.notebook[k].length > 0));
@@ -231,8 +236,11 @@ export const loopFits = (id, model, now = {}) => (!NEEDS[id] || NEEDS[id](model,
 // in config.js may use (owner, 2026-12-25). mustLookUp stands where a tool runs, whatever the list offered.
 export const LOOKUPS = ["search_reference", "look_up_term", "check_fact", "check_paper", "web_search"];
 export const looksUp = (id) => LOOKUPS.includes(id);
+// The tools that read the data and the results and change nothing: for every size (owner, 2026-12-27).
+export const DATA_TOOLS = ["compare_row", "query_data", "find_data"];
+export const readsData = (id) => DATA_TOOLS.includes(id);
 export function mustLookUp(id) {
-  if (!looksUp(id)) throw new Error(`${id} was not run: this language model may only look things up on the internet`);
+  if (!looksUp(id) && !readsData(id)) throw new Error(`${id} was not run: this language model may only read the data and look things up on the internet`);
 }
 
 // Whether a size may use an intent in the tool loop.

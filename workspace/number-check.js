@@ -205,9 +205,11 @@ const NO_END = /(?:\b(?:ca|approx|e\.g|i\.e|bijv|nr|no|st|dr|vs|incl|excl|max|mi
 export function sentencesOf(text) {
   const out = [];
   let cur = "";
-  for (const p of String(text ?? "").split(/(?<=[.!?][”"')\]]?\s+)|(?<=\n)/u)) {
+  const pieces = String(text ?? "").split(/(?<=[.!?][”"')\]]?\s+)|(?<=\n)/u);
+  for (const [i, p] of pieces.entries()) {
     cur += p;
-    if (/\n\s*$/.test(p) || (/[.!?][”"')\]]?\s*$/u.test(p) && !NO_END.test(cur.trim()) && !/(?:^|\n)\s*\d{1,2}[.)]\s*$/.test(cur))) { out.push(cur); cur = ""; }
+    // “Laren (NH.) met 886”: what goes on in small letters or a number after a bracket is the same sentence
+    if (/\n\s*$/.test(p) || (!(/[.!?][)\]]\s*$/.test(p) && /^[\p{Ll}\d]/u.test(pieces[i + 1] ?? "")) && /[.!?][”"')\]]?\s*$/u.test(p) && !NO_END.test(cur.trim()) && !/(?:^|\n)\s*\d{1,2}[.)]\s*$/.test(cur))) { out.push(cur); cur = ""; }
   }
   if (cur) out.push(cur);
   return out;
@@ -310,7 +312,7 @@ const TEXTS = ["text", "title", "note", "question", "answer", "description", "la
 export function madeUp(tool, args, { changes = false, facts }) {
   const bad = [], one = (v) => { if (typeof v === "number" && Number.isFinite(v) && traceNumbers(String(v), facts).bad.length) bad.push(String(v)); };
   if (tool === "compute") { one(args.a); one(args.b); }
-  if (tool === "calculate_once") for (const f of [args.where ?? []].flat()) { const v = f?.value; if (typeof v === "number") one(v); else if (typeof v === "string" && /^-?[\d.,]+$/.test(v.trim())) bad.push(...traceNumbers(v, facts).bad); }
+  if (tool === "calculate_once" || tool === "query_data") for (const f of [args.where ?? []].flat()) { const v = f?.value; if (typeof v === "number") one(v); else if (typeof v === "string" && /^-?[\d.,]+$/.test(v.trim())) bad.push(...traceNumbers(v, facts).bad); }
   if (tool === "add_table_data") { if (!rx("{num_example}", "iu").test(`${args.name ?? ""} ${args.title ?? ""}`)) bad.push(...traceNumbers(String(args.text ?? "").replace(/[,;\t]/g, "\n"), facts).bad); } else if (changes) {
     for (const k of TEXTS) if (typeof args?.[k] === "string" && /\p{L}/u.test(args[k])) bad.push(...traceNumbers(args[k].replace(/\{\{[^{}]*\}\}/g, " "), facts).bad);
   }

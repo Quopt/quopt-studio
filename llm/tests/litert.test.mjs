@@ -91,6 +91,11 @@ for (const [why, first] of [["not one of the choices", { call: { recipe: "made u
   assert.equal(c.length, 2, "once more, not forever"); assert.equal(r.usage.extra.json, "invalid again");
   assert.match(r.text, /^The answer cannot be used: /); assert.ok(!/[{}]/.test(r.text), why); assert.equal(jsonInText(r.text), null);
 }
+{ // the tool loop: a sentence without JSON is its answer, marked plain; thoughts and broken JSON are not
+  const loop = { anyOf: [{ type: "object", properties: { tool: { type: "string", enum: ["answer"] }, text: { type: "string" } }, required: ["tool", "text"] }, { type: "object", properties: { tool: { type: "string", enum: ["ask_user"] }, question: { type: "string" } }, required: ["tool", "question"] }] };
+  assert.deepEqual(JSON.parse((await ask([{ text: "There are 32 towns with more people." }], loop)).r.text), { tool: "answer", text: "There are 32 towns with more people.", plain: true });
+  assert.match((await ask([{ text: '{"tool": "answer", "text": "There are' }], loop)).r.text, /^The answer cannot be used: /);
+}
 { const { r, chats: c } = await ask([{ text: '{"recipe": "r', finish: "length" }]); // cut off: asking again gives the same
   assert.equal(c.length, 1); assert.equal(r.finish, "length"); assert.equal(r.usage.extra.json, "invalid"); }
 { const { r, chats: c } = await ask([{ text: "I do not know" }], calls); // the tool loop asks again itself

@@ -34,7 +34,7 @@ for (const it of INTENTS) {
   assert.ok(row.description && row.sizes, `${it.id}: catalogue row`);
 }
 for (const id of Object.keys(META)) assert.ok(INTENTS.some((x) => x.id === id), `META ${id}: no such intent`);
-assert.equal(AGENT_INTENTS.length, 77); // the three of Help me choose + the two of What next + check_numbers + read_calculated + read_question_kind + calculate_once + add_calculation + explain_series + 43 + the eight web search tools + the two switches of data sources + read_data_terms + explain_contribution, explain_prediction, explain_spread + nine build recipe tools (SPEC-006)
+assert.equal(AGENT_INTENTS.length, 80); // the three of Help me choose + the two of What next + check_numbers + read_calculated + read_question_kind + calculate_once + add_calculation + explain_series + 43 + the eight web search tools + the two switches of data sources + read_data_terms + explain_contribution, explain_prediction, explain_spread + nine build recipe tools (SPEC-006)
 assert.ok(loopAllows("read_variable", "M") && loopAllows("read_variable", "S") && !loopAllows("read_variable", "XS") && !loopAllows("go_log", "M") && !loopAllows("confirm_relation", "M"));
 assert.deepEqual(LOOP_CONTROLS.map((x) => x.id), ["answer", "ask_user"]);
 
@@ -171,6 +171,12 @@ const script = (outs, seen = []) => async (msgs, schema, opts) => { seen.push({ 
   assert.equal(full.text, says.text);
   const kept = await runAgent({ question: "What can you find online about the bicycle?", tools, prefer: ["search_reference"], asksLookup: true, lookups: ["search_reference"], complete: script([look, empty, "x", "y"], []), runTool: page });
   assert.equal(kept.text, empty.text, "its first answer stands when nothing better comes");
+  // A sentence without JSON (litert-engine.js marks it plain) counts once a tool gave something, and not before.
+  const plain = { tool: "answer", text: "A bicycle has two wheels.", plain: true };
+  assert.equal((await go([look, plain])).text, plain.text);
+  assert.equal((await go([plain, look, says])).steps.length, 1, "before a tool: asked again");
+  // the parameters next to the name instead of in args
+  assert.deepEqual((await go([{ tool: "search_reference", query: "bicycle" }, says])).steps[0].args, look.args);
   const paper = { tool: "check_paper", args: { doi: "10.1038/171737a0" } }, yes = { tool: "answer", text: "Yes, it exists." };
   const doi = await runAgent({ question: "Does the publication with doi 10.1038/171737a0 exist?", tools, prefer: ["check_paper"], asksLookup: true, lookups: ["check_paper"], complete: script([paper, yes], []), runTool: async () => ({ text: "DOI exists (Crossref): Molecular Structure of Nucleic Acids, Watson, Crick, Nature, cited often, address" }) });
   assert.equal(doi.text, yes.text, "a short answer about a publication is an answer");
