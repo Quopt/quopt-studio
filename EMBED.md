@@ -33,7 +33,7 @@ Everything is on unless you say otherwise.
 | Attribute | Values | What it does |
 |---|---|---|
 | `qs` | address of a `.qs` file | The model. Required. An address without a domain is on your own website. |
-| `version` | a release, such as `1.0.0`, or `latest` | A fixed version of Quopt Studio. Only with a script from a site on GitHub Pages, see [GITHUB_PAGES.md](GITHUB_PAGES.md). |
+| `version` | a release, such as `1.0.0`, or `latest` | A fixed version of Quopt Studio. Only with the script from community.quopt.com, for a release listed there. |
 | `start` | `default`, `home`, `model`, `all`, `data`, `scenarios`, `pipeline`, `notebook`, `log`, `run` | The page it opens with. `default` is what the model itself says: its notebook, or else Home. |
 | `sidebar` | `on`, `off` | The bar with icons at the left. With `off` a visitor can still follow a link to another page. |
 | `topbar` | `on`, `off` | The bar at the top. With `off` a narrow strip stays when the visitor may use *Run model* or *Full view*. |
@@ -96,7 +96,7 @@ When your page changes an attribute, the model starts again with the new value.
 - The model runs in a frame from Quopt Studio's own address. It cannot read your page, and your page cannot read the frame.
 - Nothing is kept on the visitor's computer: no cookies, no drafts, no results. What a visitor changes is gone when the page closes, unless they save the file. If the visitor also uses Quopt Studio, that work is not read or changed.
 - A line under the model names your website as the origin of the model, and links to the source code of Quopt Studio.
-- To load Quopt Studio, the visitor's browser does contact studio.quopt.com, which sees the visitor's IP address, as with any website. Mention this in your own privacy statement, or run Quopt Studio on your own server.
+- To load Quopt Studio, the visitor's browser does contact studio.quopt.com, which sees the visitor's IP address, as with any website. Mention this in your own privacy statement.
 
 ## For who runs Quopt Studio on a server
 

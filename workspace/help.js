@@ -122,7 +122,7 @@ You can also type it: "make it bigger", "make this chart smaller", "make the cha
 
 **Or ask the assistant** for the lines, such as "give me the HTML to show this model on my website, without the pipeline".
 
-There is no assistant on another website, and nothing is kept on the visitor's computer. The website needs https, and it must allow the script and the frame. Hiding a page is not protection: anyone can download the file. [Everything about it](EMBED.md) is in EMBED.md. Without a server of your own, Quopt Studio can also run on [GitHub Pages](GITHUB_PAGES.md), where \`version="1.0.0"\` keeps a website on one version.` },
+There is no assistant on another website, and nothing is kept on the visitor's computer. The website needs https, and it must allow the script and the frame. Hiding a page is not protection: anyone can download the file. [Everything about it](EMBED.md) is in EMBED.md.` },
   { id: "keys", title: "Keyboard shortcuts", words: ["keyboard", "shortcut", "hotkey", "screen reader"],
     md: () => `| Keys | What it does |
 |---|---|

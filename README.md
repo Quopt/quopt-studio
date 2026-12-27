@@ -1,7 +1,46 @@
 <!-- Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md. -->
 # Quopt Studio
 
-The browser app of Quopt Studio: an AI-first workspace for statistics and simulation models. Everything is computed in the visitor's browser: Python (Pyodide) in Web Workers, an optional language model on the visitor's own GPU (WebGPU). No build step.
+**[Try it for yourself](https://community.quopt.com/)**
+
+Will a queue build up at the clinic? How does an epidemic change when people get scared? Should you switch doors in the Monty Hall problem? Quopt Studio lets you find out: open a model, press **Run**, change a number and see what happens.
+
+![The World3 model in Quopt Studio: its results in the notebook, with charts and suggested questions](.github/quopt-studio.png)
+
+It is a workspace for statistics, simulation and data analysis that runs in your browser. There is nothing to install and no account.
+
+- **Start with an example.** There are 128, in fields from physics to finance: the rabbits and foxes of Lotka and Volterra, the World3 model of *The Limits to Growth*, Prussian soldiers killed by horse kicks, the beer game. Take one apart, or make it your own.
+- **Build with blocks, not code.** A model is a row of steps. There are more than 140 kinds, from a t-test and a forecast to a survival curve, a map and a discrete-event simulation. Each one explains its theory, with an example and the pitfalls. You can add your own Python too.
+- **Use real figures.** Get public data straight from Eurostat, the OECD, the World Bank, CBS and other institutes, or open your own Excel or CSV file.
+- **Ask why.** An optional AI assistant explains the results and helps you change the model. Its language model runs on your own graphics card.
+- **Tell the story.** Compare scenarios, collect charts and text in a notebook, and show the model on your own website.
+
+A model is one `.qs` file, so you can save it, share it and open it again.
+
+**What others can see:** the files you open and the results stay in your browser. The website you load Quopt Studio from sees your IP address, and so do the institutes whose data you use. They can also receive your search words. *Help › Privacy* in the app has the details.
+
+**Quopt Studio is experimental.** Results can be wrong, so check every number that matters against another source.
+
+## Show a model on your own website
+
+Paste these two lines in a page of your website:
+
+```html
+<q-studio qs="https://raw.githubusercontent.com/Quopt/quopt-studio-examples/main/rabbits_foxes_sd.qs" start="notebook"></q-studio>
+<script async src="https://community.quopt.com/app/q-studio.js"></script>
+```
+
+For a model of your own, put your `.qs` file in a public GitHub repository or on your own website, and give its address in `qs`. One page can hold several models. With attributes you choose the start page, the top bar, the side bar, the height and more: [EMBED.md](EMBED.md) explains them all.
+
+**This comes from GitHub, so GitHub's limits can apply.** In this example your page gets both the model and Quopt Studio from GitHub. With many visitors, GitHub can slow requests down or refuse them, and then the model does not show ([limits of GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)). GitHub also sees the IP address of your visitors.
+
+## Make a model with an AI agent
+
+For AI agents that make `.qs` files: see [quopt-studio-agent-kit](https://github.com/Quopt/quopt-studio-agent-kit).
+
+## What is in this repository
+
+Everything is computed in the visitor's browser: Python (Pyodide) in Web Workers, and the language model with WebGPU. There is no build step.
 
 - `workspace.html` and the modules in `compute/`, `editor/`, `llm/` and `workspace/`: the app.
 - `python/`: the Python core (`qstudio/`) and every step type (`modules/`: a JSON definition, the Python code and an explanation page), which the browser loads into Pyodide as `python/manifest.json` lists them. After a change in a JSON definition, run `python app/tools/bundle_step_types.py`: the page reads all definitions from `python/step-types.json`.
@@ -11,28 +50,6 @@ The browser app of Quopt Studio: an AI-first workspace for statistics and simula
 
 The example models are in [quopt-studio-examples](https://github.com/Quopt/quopt-studio-examples).
 
-## Show a model on your own website
+## Licence
 
-Put a `.qs` file on your website and paste two lines in the page. Every website may do this, and one page can hold several models.
-
-```html
-<q-studio qs="models/my-model.qs" start="notebook" topbar="off" icon-log="off"></q-studio>
-<script async src="https://studio.quopt.com/app/q-studio.js"></script>
-```
-
-With attributes you choose the start page, the top bar, the side bar and each of its icons, the reader view or the full view, the height, and whether the model runs. [EMBED.md](EMBED.md) explains them all, and what your website needs.
-
-### Everything from GitHub
-
-Without a server of your own, GitHub Pages can serve Quopt Studio and GitHub your models. The assistant then gets its language models from Hugging Face. You can also keep a website on one version:
-
-```html
-<q-studio qs="https://raw.githubusercontent.com/<account>/<repository>/main/my-model.qs" version="1.0.0"></q-studio>
-<script async src="https://<account>.github.io/quopt-studio/app/q-studio.js"></script>
-```
-
-First publish the site with the workflow *Publish on GitHub Pages*, and tag a version. [GITHUB_PAGES.md](GITHUB_PAGES.md) explains how, with the limits and what to say about privacy.
-
-Dual licensed: AGPL-3.0 or a commercial licence from Quopt IT Services B.V. (see LICENSE and LICENSING.md).
-
-For AI agents that make `.qs` files: see [quopt-studio-agent-kit](https://github.com/Quopt/quopt-studio-agent-kit).
+Dual licensed: AGPL-3.0 or a commercial licence from Quopt IT Services B.V. See [LICENSE](LICENSE) and [LICENSING.md](LICENSING.md). The names "Quopt" and "Quopt Studio" and the logo are not part of the licence.
