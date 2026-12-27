@@ -3903,7 +3903,7 @@ const readable = (rows) => rows.map((r) => r.map((v) => (typeof v === "number" ?
 const tablesFor = (q) => fittingTables(askedTables(), q, aboutTables(), labelsOf(askedTables(), { ...resultNames("model"), ...variableTitles() }));
 // The results of the last run, or the data in the model file when it has not run.
 const askedTables = () => (S.results.model?.tables && !S.results.model.errors ? S.results.model.tables : Object.fromEntries(dataTables().filter((t) => t.rows).map((t) => [t.id, t])));
-const hintsForData = (q) => { const tables = askedTables(); return Object.keys(tables).length ? dataHints(q, { tables, about: aboutTables(), labels: labelsOf(tables, { ...resultNames("model"), ...variableTitles() }), simulation: isSimulation(), app: appTables().filter((t) => t.rows.length), form: rowForm(q) }) : null; };
+const hintsForData = (q) => { const tables = askedTables(); return Object.keys(tables).length ? dataHints(q, { tables, about: aboutTables(), labels: labelsOf(tables, { ...resultNames("model"), ...variableTitles() }), simulation: isSimulation(), app: appTables().filter((t) => t.rows.length), form: rowForm(q), sources: Object.fromEntries(dataTables().filter((t) => t.rows?.length && !tables[t.id]).map((t) => [t.id, t])) }) : null; };
 // A name of the data that has no table of its own, because a step fetches it: the table of that step.
 function sourceOrTable(tables, name) {
   const data = S.model.data ?? {}, k = tables.some((t) => t.id === name) ? null : Object.keys(data).find((x) => lc(x) === lc(name) || lc(data[x].title) === lc(name));

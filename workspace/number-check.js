@@ -252,11 +252,12 @@ function notTheMost(sentence, nums, seen, facts) {
   for (const x of seen) for (const f of x.found) {
     if (f.from !== "cell") return null;
     const t = facts.tables[f.table], named = rowsNamed(sentence, nums, t).filter((r) => typeof r.value === "string" && t.rows.filter((y) => y[r.col] === r.value).length === 1), col = t.rows.map((r) => r[f.col]);
-    if (t.rows.length < 2 || t.rows.length !== t.n || !col.every((v) => typeof v === "number") || (!named.some((r) => t.rows[f.row][r.col] === r.value) && !severalRows(sentence, t, f.row))) continue;
+    const of = named.some((r) => t.rows[f.row][r.col] === r.value);
+    if (t.rows.length < 2 || t.rows.length !== t.n || !col.every((v) => typeof v === "number") || (!of && !severalRows(sentence, t, f.row))) continue;
     const max = Math.max(...col), min = Math.min(...col);
     if ((!down || up) && f.v === max) return null;
     if ((!up || down) && f.v === min) return null;
-    hit ??= { raw: x.n.raw, row: String(named[0]?.value ?? t.rows[f.row].find((v) => typeof v === "string")) };
+    if (of) hit ??= { raw: x.n.raw, row: String(named[0].value) };
   }
   return hit;
 }
