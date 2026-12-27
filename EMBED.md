@@ -100,10 +100,10 @@ When your page changes an attribute, the model starts again with the new value.
 
 ## For who runs Quopt Studio on a server
 
-Replace `https://studio.quopt.com` by your own address. Every website may show models with your installation, except those you name in `EMBED_BLOCKED` in `deployments/.env`:
+Replace `https://studio.quopt.com` by your own address. Every website may show models with your installation, except those you name in the setting `EMBED_BLOCKED`:
 
 ```
-EMBED_BLOCKED='bad.example.org, other.example.com'
+bad.example.org, other.example.com
 ```
 
-Then run `deployments/scripts/server.sh up`. A name also covers its parts: `example.com` blocks `www.example.com`. A blocked website sees a short message instead of the model.
+A name also covers its parts: `example.com` blocks `www.example.com`. A blocked website sees a short message instead of the model.

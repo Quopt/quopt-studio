@@ -1,0 +1,16 @@
+# Quopt Studio
+
+> An AI-first workspace for statistics and simulation models, at https://studio.quopt.com. Everything is computed in the visitor's browser. A model is one `.qs` file: where the data come from, a pipeline of ready-made steps, and a notebook that tells the answer.
+
+An AI agent that is asked to make or change a `.qs` file uses the agent kit: it holds the instructions, and commands to find public data, look at the person's own tables, and check and run the model.
+
+## Make a model
+
+- [Instructions for AI agents](https://raw.githubusercontent.com/Quopt/quopt-studio-agent-kit/main/AGENTS.md): start here
+- [Quopt Studio agent kit](https://github.com/Quopt/quopt-studio-agent-kit): the repository with the commands and templates
+- [More of the model file](https://raw.githubusercontent.com/Quopt/quopt-studio-agent-kit/main/FORMAT.md): stored tables, variants, scenarios and the notebook
+
+## Source
+
+- [quopt-studio](https://github.com/Quopt/quopt-studio): the app
+- [quopt-studio-examples](https://github.com/Quopt/quopt-studio-examples): 128 example models

@@ -1125,7 +1125,7 @@
    "scope": "server",
    "license": "BSD-2-Clause",
    "source": "https://github.com/nginx/njs",
-   "notes": "Builds connect-src of the CSP from the qs_hosts cookie (deployments/nginx/csp.js)."
+   "notes": "Builds connect-src of the CSP from the qs_hosts cookie."
   },
   {
    "name": "lego",

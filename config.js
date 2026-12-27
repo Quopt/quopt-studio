@@ -107,7 +107,7 @@ export const siteFacts = () => (facts ??= fetch(new URL("./site.json", import.me
 // The facts of this installation for Help and the legal pages (A28, A35): who runs it
 // (owner, the operator) and how to reach them. Empty here, so a copy of the source names
 // no one (owner, 2026-12-21): a hosted site sets them with site.json next to
-// workspace.html, which the container writes from the answers to install.sh (A26).
+// workspace.html, which is written when the site is built (A26).
 // Empty means "not filled in yet" in Help. The maker, Quopt IT Services B.V., is in help.js.
 export const APP_VERSION = "1.0.0"; // raised only when the owner says so (CONTRIBUTING.md)
 export const SITE = {

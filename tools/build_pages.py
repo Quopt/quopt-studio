@@ -20,14 +20,14 @@ Run it in a full clone of this repository; .github/workflows/pages.yml does. The
 (git tags v1.0.0, v1.1.0, ...) each get a folder of their own, so a website can choose one:
 <q-studio version="1.0.0">. The top of the site is the newest version, or, before the first tag,
 the clone as it is. versions.json says what there is. The opening page is tools/pages. The example
-models, and the script that puts a site together, come from the two other repositories, as they were
-when a version was tagged.
+models come from quopt-studio-examples, as they were when a version was tagged.
 
-Who runs the site comes from the environment, as in the container of quopt-studio-deploy:
+Who runs the site comes from the environment:
 OPERATOR, SUPPORT_EMAIL, COMPANY_ADDRESS, KVK, VAT, SOURCE_URL, EMBED_BLOCKED. Standard library only.
 """
 import argparse
 import html
+import importlib.util
 import io
 import json
 import os
@@ -43,6 +43,7 @@ APP = Path(__file__).resolve().parents[1]
 GIT = os.environ.get("QS_GIT", "https://github.com/Quopt")
 MOST_VERSIONS = 20    # about 25 MB each, besides what they share
 MOST_BYTES = 1000**3  # GitHub Pages: a site of at most 1 GB
+NOT_SERVED = {"tests", "tools", "__pycache__", "node_modules"}  # nor names that start with a dot
 
 
 def git(repo, *args, binary=False):
@@ -98,33 +99,45 @@ def examples(models):
 
 
 def opening_page(root, out, env):
-    """tools/pages of this version, in place of the opening page for a server of your own. A version
-    from before 2026-12-27 has none and keeps that one."""
-    page, mine = out / "index.html", root / "app" / "tools" / "pages"
-    if mine.is_dir():
-        for f in mine.iterdir():
-            shutil.copy2(f, out / f.name)
-        (out / "landing.css").unlink(missing_ok=True)
-        count, listing = examples(root / "models")
-        page.write_text(page.read_text(encoding="utf-8").replace("<!-- COUNT -->", str(count)).replace("<!-- EXAMPLES -->", listing), encoding="utf-8", newline="\n")
+    """tools/pages of this version, with every example and who runs the site filled in."""
+    page = out / "index.html"
+    for f in (root / "app" / "tools" / "pages").iterdir():
+        shutil.copy2(f, out / f.name)
+    count, listing = examples(root / "models")
+    page.write_text(page.read_text(encoding="utf-8").replace("<!-- COUNT -->", str(count)).replace("<!-- EXAMPLES -->", listing), encoding="utf-8", newline="\n")
     if env.get("OPERATOR"):
         mail = html.escape(env.get("SUPPORT_EMAIL", ""))
         line = f"  <p>This site is run by {html.escape(env['OPERATOR'])}." + (f' Questions: <a href="mailto:{mail}">{mail}</a>.' if mail else "") + "</p>"
         page.write_text(page.read_text(encoding="utf-8").replace("<!-- OPERATOR -->", line), encoding="utf-8", newline="\n")
 
 
-def stage(work, name, commit, others, out, env, vendor):
+def put_together(root, out):
+    """What the site serves of the app, the examples and vendor/, and the licences at the top."""
+    def left_out(folder, names):
+        return [n for n in names if n.startswith(".") or (n in NOT_SERVED and Path(folder, n).is_dir())]
+    for folder in ("app", "models", "vendor"):
+        shutil.copytree(root / folder, out / folder, ignore=left_out)
+    for name in ("LICENSE", "LICENSING.md", "THIRD_PARTY_NOTICES.md"):
+        shutil.copy2(root / "app" / name, out / name)
+    # python/step-types.json: every step type in one file, which makes the app start faster.
+    spec = importlib.util.spec_from_file_location("bundle_step_types", root / "app" / "tools" / "bundle_step_types.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    tool.APP = out / "app"
+    tool.main()
+
+
+def stage(work, name, commit, models, out, env, vendor):
     """One version of the site into out."""
     root = work / name
     export(APP, commit, root / "app")
     when = git(APP, "log", "-1", "--format=%cI", commit)
-    for folder, repo in others.items():
-        at = git(repo, "rev-list", "-1", f"--before={when}", "HEAD") if name != "latest" else ""
-        export(repo, at or "HEAD", root / folder)
+    at = git(models, "rev-list", "-1", f"--before={when}", "HEAD") if name != "latest" else ""
+    export(models, at or "HEAD", root / "models")
     if vendor.is_dir():
         shutil.copytree(vendor, root / "vendor", ignore=lambda d, _: ["models"] if Path(d) == vendor else [])  # what another version fetched: only the rest is downloaded
     subprocess.run([sys.executable, str(root / "app" / "tools" / "fetch_vendor.py"), "--no-models"], check=True)
-    subprocess.run([sys.executable, str(root / "deployments" / "scripts" / "stage_site.py"), "--root", str(root), "--out", str(out)], check=True)
+    put_together(root, out)
     (out / "app" / "site.json").write_text(site_json(env), encoding="utf-8", newline="\n")
     opening_page(root, out, env)
     return root / "vendor"
@@ -150,14 +163,14 @@ def share_vendor(top, version):
     config.write_text(text.replace(OWN_VENDOR, SHARED_VENDOR), encoding="utf-8", newline="\n")
 
 
-def build(out, others, env, vendor):
-    """others: {"models": folder, "deployments": folder}, clones of the two other repositories."""
+def build(out, models, env, vendor):
+    """models: a clone of quopt-studio-examples."""
     versions = tagged(APP)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        vendor = stage(work, "latest", versions[0][1] if versions else "HEAD", others, out, env, vendor)
+        vendor = stage(work, "latest", versions[0][1] if versions else "HEAD", models, out, env, vendor)
         for version, tag in versions:
-            vendor = stage(work, version, tag, others, out / version, env, vendor)
+            vendor = stage(work, version, tag, models, out / version, env, vendor)
             share_vendor(out / "vendor", out / version)
     for here in ["", *(v for v, _ in versions)]:
         paths = {v: "./" if v == here else f"../{v}/" if here else f"{v}/" for v, _ in versions}
@@ -172,18 +185,15 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", required=True, type=Path, help="a folder that does not exist yet")
     ap.add_argument("--models", type=Path, help="a clone of quopt-studio-examples (default: fetched)")
-    ap.add_argument("--deployments", type=Path, help="a clone of quopt-studio-deploy (default: fetched)")
     ap.add_argument("--vendor", type=Path, default=Path("vendor-not-given"), help="a vendor folder, to download less; its language models are left out")
     a = ap.parse_args()
     if a.out.exists():
         raise SystemExit(f"{a.out} exists already")
     with tempfile.TemporaryDirectory() as tmp:
-        others = {"models": a.models, "deployments": a.deployments}
-        for folder, repo in (("models", "quopt-studio-examples"), ("deployments", "quopt-studio-deploy")):
-            if others[folder] is None:
-                others[folder] = Path(tmp) / folder
-                subprocess.run(["git", "clone", "-q", f"{GIT}/{repo}.git", str(others[folder])], check=True)
-        build(a.out.resolve(), others, os.environ, a.vendor)
+        models = a.models or Path(tmp) / "models"
+        if a.models is None:
+            subprocess.run(["git", "clone", "-q", f"{GIT}/quopt-studio-examples.git", str(models)], check=True)
+        build(a.out.resolve(), models, os.environ, a.vendor)
 
 
 if __name__ == "__main__":

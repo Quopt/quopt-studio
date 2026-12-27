@@ -38,8 +38,7 @@ What is fetched, and from where (only during this script):
                            a model for LiteRT-LM, from huggingface.co/litert-community
   vendor/manifest.json     what is there, with sizes and SHA-256 of the small files
   vendor/models.sha256     SHA-256 of every weight file, as Hugging Face publishes it, in the
-                           format of sha256sum -c (run in vendor/); deployments/scripts/server.sh
-                           checks the weights with it before it starts the container
+                           format of sha256sum -c (run in vendor/)
 
 Every weight file is checked after its download: a large (LFS) file against the SHA-256
 Hugging Face publishes for it, a small one against its git blob id. --verify checks the
@@ -95,12 +94,13 @@ COMPARISON = ["Qwen3.5-2B-q4f16_1-MLC", "Qwen3.5-4B-q4f16_1-MLC"]  # Apache-2.0 
 # Mistral models WebLLM can run, Apache-2.0 only, for comparison (owner, 2026-12-20).
 MISTRAL = ["Mistral-7B-Instruct-v0.3-q4f16_1-MLC", "Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC"]
 # Our own builds of models WebLLM has no prebuilt version of (owner, 2026-12-21). Each is one
-# release of quopt-studio-deploy, tag model-<id>, whose assets are the model's files (flat),
-# its compiled model code (*.wasm) and SHA256SUMS, which lists every asset with its SHA-256.
+# release, tag model-<id>, whose assets are the model's files (flat), its compiled model code
+# (*.wasm) and SHA256SUMS, which lists every asset with its SHA-256. QS_RELEASES is the address of
+# the releases (https://.../releases/download); without it --with-xl does nothing.
 # "xl" was assistant size XL until 2026-12-24 (owner). The app does not use it any more; the option
-# stays because installations pass it (quopt-studio-deploy).
+# stays because installations pass it.
 OWN = {"xl": ["Ministral-3-14B-Instruct-2512-BF16-q3f16_0-MLC"]}
-RELEASES = os.environ.get("QS_RELEASES", "https://github.com/Quopt/quopt-studio-deploy/releases/download")
+RELEASES = os.environ.get("QS_RELEASES", "")
 
 UA = {"User-Agent": "qstudio-fetch-vendor/1"}
 
@@ -546,14 +546,14 @@ def fetch_own(model_id, check, verify=False, sums=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    # --with-l: the same model had size L until 2026-12-26; installations pass it (quopt-studio-deploy).
+    # --with-l: the same model had size L until 2026-12-26; installations pass it.
     ap.add_argument("--with-m", "--with-l", dest="with_m", action="store_true", help="also size M, Gemma 4 12B (about 6.4 GB)")
     ap.add_argument("--no-models", action="store_true", help="no language models: for a site that gets them from Hugging Face (tools/build_pages.py)")
     ap.add_argument("--with-8b", action="store_true", help="does nothing any more: Qwen3 8B was size M until 2026-12-26")
     ap.add_argument("--f32", action="store_true", help="does nothing any more: every size runs on a GPU without 16-bit floats")
     ap.add_argument("--comparison", action="store_true", help="also the Qwen3.5 2B and 4B comparison models (about 3.9 GB)")
     ap.add_argument("--mistral", action="store_true", help="also the Mistral 7B and Ministral 3B candidates of the POC (about 6 GB)")
-    ap.add_argument("--with-xl", action="store_true", help="also our build of Ministral 3 14B (about 6.1 GB, from the quopt-studio-deploy releases): assistant size XL until 2026-12-24, the app does not use it any more")
+    ap.add_argument("--with-xl", action="store_true", help="also our build of Ministral 3 14B (about 6.1 GB): assistant size XL until 2026-12-24, the app does not use it any more. Does nothing without QS_RELEASES, the address of the releases")
     ap.add_argument("--check", action="store_true", help="download nothing, list what is missing")
     ap.add_argument("--verify", action="store_true", help="also check the weight files already there against the hashes Hugging Face publishes")
     args = ap.parse_args()
@@ -589,7 +589,7 @@ def main():
         print(f"model {m['id']}", flush=True)
         gaps += fetch_litert_model(m, args.check, args.verify, sums)
         manifest["models"][m["id"]] = {"files": 1, "bytes": m["size"], "revision": m["revision"]}
-    for mid in (OWN["xl"] if args.with_xl else []):
+    for mid in (OWN["xl"] if args.with_xl and RELEASES else []):
         print(f"model {mid} (own build)", flush=True)
         g, total, n, lib = fetch_own(mid, args.check, args.verify, sums)
         gaps += g
@@ -600,7 +600,7 @@ def main():
     if gaps:  # --verify found files that differ from the published ones
         print("wrong (delete them and run again):", *gaps, sep="\n  ")
         return 1
-    # The weights' SHA-256, for sha256sum -c in vendor/ (deployments/scripts/server.sh).
+    # The weights' SHA-256, for sha256sum -c in vendor/.
     (VENDOR / "models.sha256").write_text("".join(f"{h}  {p}\n" for p, h in sorted(sums.items())), encoding="utf-8", newline="\n")
     small = sorted(p for p in VENDOR.rglob("*") if p.is_file() and p.stat().st_size < (20 << 20) and p.suffix in (".js", ".mjs", ".json", ".wasm"))
     manifest["sha256"] = {p.relative_to(VENDOR).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in small if p.name != "manifest.json"}
