@@ -95,6 +95,7 @@ test("words of the question that the order leaves out", () => {
     assert.deepEqual(leftOver(l, of("body_mass_g"), "Wat is de gemiddelde body mass in gram?"), []);
     assert.deepEqual(leftOver(l, of("wing"), "What is the average wing in millimeters?"), []);
     assert.deepEqual(leftOver(l, of("body_mass_g"), "What is the average body mass in kilograms?"), ["kilograms"]);
+    assert.deepEqual(leftOver(l, { source: "birds", columns: [], stats: ["count"], group: null, where: [{ column: "body_mass_g", is: ">", value: 3750 }], by: "count" }, "How many birds are above 3750 grams?"), []);
   }
   assert.deepEqual(leftOver(list, calc, "What is the average price after 2,015?"), ["2015"], "a number has no place yet; the word beside it needs none");
   assert.deepEqual(leftOver(list, { ...calc, where: [{ column: "build_year", is: ">", value: 2015 }] }, "What is the average price in 2015?"), []);

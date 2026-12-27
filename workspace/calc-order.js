@@ -419,7 +419,7 @@ export function leftOver(list, calc, question) {
     // what the whole model is about, when this table has no kinds of rows that such a word could choose
     ...(kindsLeft(t, calc).length ? [] : [plainWords(list.about)])].flatMap((x) => parts(String(x ?? "").replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")));
   const alike = bent(question), plain = [rx("^{calc_filler}$", "iu"), rx("^{calc_small}$", "iu"), rx("^{figure_ask}$", "iu"), ...STATS.map((k) => rx(`^{stat_${k}}$`, "iu"))];
-  const unit = unitOf(t.source.columns.filter((c) => calc.columns.includes(c.name)));
+  const unit = unitOf(t.source.columns.filter((c) => calc.columns.includes(c.name) || calc.where.some((f) => f.column === c.name && typeof f.value === "number")));
   if (at) plain.push(rx("^{at_end}$", "iu"), rx("^{at_start}$", "iu"));
   if (calc.top || calc.by === "max" || calc.by === "min") plain.push(rx("^{calc_most}$", "iu"));
   return [...new Set(parts(String(question).replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")))].filter((w) => (/^\d/.test(w)
