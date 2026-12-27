@@ -29,7 +29,8 @@ axis for every type that needs numbers; the rows are put in time order. `per`
 makes one point per value of x or per day, week, month, quarter or year, with
 `calc` saying how the rows of one point are put together. For a band or a
 floating bar without low and high, `per` also adds the lowest and the highest
-value of each point as <column>_min and <column>_max.
+value of each point as <column>_min and <column>_max. A table with years and
+quarters as rows beside its months shows one kind of period: the others are totals.
 
 `moment` (owner, 2026-12-24): a column such as year. The chart shows the rows of one
 moment, the last one or that of the time bar of the notebook; all rows go to the page.
@@ -82,6 +83,22 @@ def dates_of(values):
     out = per_value(lambda v: None if v is None or v == "" or v != v else as_date(v), values)
     filled = [v for v in values if not (v is None or v == "" or v != v)]
     return out if filled and sum(p is not None for p in out) == len(filled) else None
+
+
+LENGTH = ("month", "quarter", "year")
+
+
+def one_kind(dates, per=None):
+    """The same dates with only one kind of period: a table of a statistics office has the year and
+    the quarters as rows beside the months, and these are totals of the same figures. The kind of
+    `per` when it is there, else the longest that fits in it, else the shortest. The rest becomes None."""
+    kinds = [k for k in LENGTH if any(p and p[0] == k for p in dates)]
+    years = {p[1].year for p in dates if p and p[0] == kinds[0]} if len(kinds) > 1 else set()
+    if not any(p and p[0] in kinds[1:] and p[1].year in years for p in dates):
+        return dates
+    fits = [k for k in kinds if per in LENGTH and LENGTH.index(k) <= LENGTH.index(per)]
+    keep = fits[-1] if fits else kinds[0]
+    return [p if p and p[0] not in set(kinds) - {keep} else None for p in dates]
 
 
 def period_text(p, per=None):
@@ -173,6 +190,8 @@ def simulate(params, ctx, inputs=None):
         raise ValueError(f"primary columns not in the table or not numeric: {unknown}")
     check_columns(kind, params, numeric, primary)
     cols = {n: np.asarray(b[n], dtype=float) for n in numeric if n != x}
+    if dates is not None:
+        dates = one_kind(dates, per)
     if dates is not None:  # in time order; rows without a date have no place on the axis
         order = sorted((i for i, p in enumerate(dates) if p is not None), key=lambda i: dates[i][1])
         finest = "day" if len({dates[i][0] for i in order}) > 1 else None

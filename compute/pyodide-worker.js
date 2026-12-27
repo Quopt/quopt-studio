@@ -222,7 +222,8 @@ self.qsReadRange = (url, start, end) => {
     if (xhr.status === 404) throw new Error(`file not found: ${url}`);
     if (xhr.status === 206) {
       const m = /\/(\d+)$/.exec(xhr.getResponseHeader("Content-Range") || "");
-      return { total: m ? Number(m[1]) : NaN, data: new Uint8Array(xhr.response) };
+      if (!m) throw new Error(`${new URL(url).hostname} does not say how large ${url.split("/").pop()} is, so it cannot be read in parts. Download the file and add it from this computer.`);
+      return { total: Number(m[1]), data: new Uint8Array(xhr.response) };
     }
     if (xhr.status !== 200) throw new Error(`HTTP ${xhr.status} for ${url}`);
     whole = new Uint8Array(xhr.response);
