@@ -62,6 +62,9 @@ for (const [q, re] of [["huishoudens", /^71486ned$/], ["eenpersoonshuishoudens p
 assert.notEqual(discover(idx, "households in Europe").candidates[0].provider, "CBS");
 // A table number, in capitals or not, and a title copied from the CBS (2026-12-27).
 for (const [q, id] of [["71486NED", "71486ned"], ["tabel 7233", "7233"], ["Bevolkingsontwikkeling; regio per maand", "37230ned"]]) assert.equal(discover(idx, q).candidates[0]?.id, id, q);
+// A question in Dutch that names no area: the CBS first; the same in English, or about Europe: not.
+for (const [q, re] of [["huizenprijzen", /^85773NED$/], ["bevolkingsprognose", /^86474NED$/], ["veestapel", /^84952NED$/], ["hypotheken", /^85162NED$/], ["vergrijzing", /^85496NED$/], ["misdaad", /^837?[26]/]]) assert.match(discover(idx, q).candidates[0]?.id ?? "", re, q);
+for (const q of ["house prices", "huizenprijzen in Europa", "bbp per land"]) assert.notEqual(discover(idx, q).candidates[0].provider, "CBS", q);
 // Compounds and synonyms.
 assert.deepEqual(conceptsOf("loongroei").map((i) => CONCEPTS[i][0]).sort(), ["growth", "wages"]);
 assert.deepEqual(conceptsOf("unemployment").map((i) => CONCEPTS[i][0]), ["unemployment"]);
