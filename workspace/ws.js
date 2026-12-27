@@ -3945,7 +3945,7 @@ function tableForForm(tables, name, columns, numbers = []) {
   let t = null, wrong = null;
   try { t = sourceOrTable(tables, name); } catch (e) { wrong = e; }
   const asked = columns.filter(Boolean), text = (x, c) => { const j = x.columns.indexOf(findColumn(x, c)), v = (x.rows ?? []).map((r) => r[j]).filter((y) => y !== null && y !== ""); return v.length > 0 && !v.some((y) => typeof y === "number"); };
-  const fits = (x) => asked.every((c) => findColumn(x, c)) && !numbers.some((c) => text(x, c)); // numbers: columns to calculate with; the raw data may hold them as text
+  const fits = (x) => asked.every((c) => findColumn(x, c)) && !(numbers.length && numbers.every((c) => text(x, c))); // numbers: columns to calculate with; the raw data may hold them as text
   if (t && fits(t)) return { t };
   const order = tablesFor(S.agentQuestion ?? ""), others = asked.length ? tables.filter(fits).sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999)) : [];
   if (others.length) return { t: others[0], note: t ? `${t.id} ${asked.every((c) => findColumn(t, c)) ? `holds ${numbers.join(", ")} as text` : `does not have ${asked.filter((c) => !findColumn(t, c)).join(", ")}`}; read from ${others[0].id}.` : `There is no table “${name}”; read from ${others[0].id}.` };
