@@ -151,6 +151,6 @@ assert.equal(countsGroups("How many islands have more than 100 penguins?", { pen
 assert.equal(queryTable({ id: "t", title: "t", names: {}, columns: ["kind", "n"], rows: [["Gentoo", 1], ["Adelie", 2], ["Chinstrap", 3]] }, { where: ["kind = 'Gentoo'", "kind = 'Adelie'"] }).rows.length, 2);
 { // the data of the model itself, when no result has a row per penguin
   const penguins = { columns: ["species", "island", "body_mass_g"], rows: Array.from({ length: 40 }, (_, i) => ["AG"[i % 2], "XY"[i % 2], 4000 + i]) }, T = { "mass.data": { columns: ["species", "mean_mass_g"], rows: [["A", 1], ["G", 2]] } };
-  assert.match(dataHints("Use SQL: what is the average body mass per island?", { tables: T, sources: { penguins } }).text, /Tables: penguins \(species, island, body_mass_g\)\./);
+  assert.match(dataHints("Use SQL: what is the average body mass per island?", { tables: T, sources: { penguins } }).text, /Tables: penguins \(species, island, body_mass_g\)\..*GROUP BY island\.$/);
   assert.match(dataHints("How many islands have more than 100 penguins?", { tables: T, sources: { penguins } }).text, /SELECT island FROM penguins GROUP BY island HAVING count\(\*\) > 100/);
 }
