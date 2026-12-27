@@ -32,6 +32,7 @@ import { removal, wrongDeletion } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint } from "./result-lookup.js";
 import { questionKind } from "./question-kind.js";
+import { twoQuestions } from "./one-question.js";
 import { STATS, calculation, asksStatistic, asksToCalculate, aggregateParams, figuresOf, figureColumn } from "./calc-once.js";
 import { numbersIn, LEFT_OUT, saysLeftOut, cellToKeep, logWithoutRefused, knownFacts, traceNumbers } from "./number-check.js";
 import { aboutMessages, wordMessage, otherNamed, namesFigure, countedWord, strangeWords, cellsWith, figureName, OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
@@ -2958,6 +2959,13 @@ async function ask(q, obj = null) {
     if (web?.sure && !web.known && await askWeb(c, q, web)) { c.object = null; return; }
     // "Calculate the standard deviation of the price": the app calculates it once (calc-once.js).
     if (!sparked && !choices && await askWhich(c, q)) return;
+    // Two different things in one question: the person asks them one at a time, no half answer (owner, 2026-12-27).
+    const two = !sparked && !choices && !change && !web && !changeAsked(q, S.model.pipeline) ? twoQuestions(q) : null;
+    if (two) {
+      c.object = null; c.text = fixedAnswer("one_thing", q).replace("{first}", () => two[0]);
+      log("INFO", "assistant", `two things in one question: “${two[0]}” and “${two[1]}”; asked for one at a time`);
+      return;
+    }
     if (!sparked && !choices && !WHY_RE.test(q) && await askCalculation(c, q)) return;
     // In free words ("what do these cars cost?"): the language model says what to calculate, the app does it (calc-order.js).
     if (!sparked && !choices && !change && !termsQ && !term && !helpT && !WHY_RE.test(q) && !asksMainResult(q) && await askOrder(c, q)) return;

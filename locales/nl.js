@@ -85,6 +85,10 @@ export default {
     pr_everything: ["alles", "alle resultaten", "alle stappen", "alle grafieken"], pr_unique: ["uniek", "unieke"],
     pr_rate: ["prijs", "huur", "percentage", "aandeel", "gemiddelde?", "mediaan", "temperatuur", "leeftijd", "score", "index", "hoogte", "lengte", "breedte", "diepte", "gewicht", "snelheid", "dichtheid", "cijfer"],
     pr_filler: ["dan", "als", "alleen", "bewaar", "houd", "gebruik", "maak", "zet", "voeg", "toe", "nieuwe?", "stap", "grafiek", "groep", "groepen", "groepeer", "splits", "door", "of", "aan", "naar", "tegen", "hangt", "af", "afhankelijk", "beinvloedt", "invloed", "verklaart?", "voorspel", "voorspelt", "vooruit", "kies", "verschil", "verschilt", "verschillen", "vergelijk", "help", "andere", "sorteer", "neem", "vul", "verander", "wijzig", "waar", "waarbij", "wordt", "moet", "moeten", "tijd", "resultaat", "resultaten", "om", "te"],
+    // Twee dingen in één vraag (one-question.js, owner 2026-12-27).
+    tell_lead: ["(?:geef|vertel|toon)\\s+(?:me|mij)", "laat\\s+(?:me|mij)\\s+zien"], also_word: ["ook", "plus"], how_much: ["hoe ?veel"], question_part: ["hoe", "hoeveel", "wat", "welke?", "wie", "wiens", "waar", "wanneer", "of"],
+    main_verb: ["is", "zijn", "was", "waren", "heeft", "hebben", "had", "hadden", "doet", "kan", "kunnen", "wordt", "worden"], same_thing: ["hoe\\s+\\S+\\s+het", "dat", "dit", "die", "ze", "zij", "deze"], same_figure: ["getal(?:len)?", "aantal(?:len)?", "waarden?", "bedrag(?:en)?", "antwoord(?:en)?", "hun"],
+    compares: ["tussen", "verschil(?:len)?", "vergelijk", "vergeleken"],
     // What a typed question is when there is data and no pipeline yet (question-kind.js, owner 2026-12-24).
     ask_lead: ["graag", "kun je", "kan je", "wil je", "ik wil(?: graag)?", "help me(?: om)?"],
     make_word: ["maak", "bouw", "zet", "haal", "verwijder", "controleer", "combineer", "voeg", "koppel", "doe", "verdeel", "splits", "groepeer", "rapporteer", "voorspel", "stem", "verklaar", "vergelijk", "analyseer", "teken", "sorteer"],
@@ -203,7 +207,7 @@ export default {
     all: ["alle"],
     cells_pl: ["antwoorden", "vragen"],
     restore: ["herstel"],
-    cells_any: ["cel(?:len)?", "antwoord(?:en)?"],
+    cells_any: ["cel(?:len)?", "antwoord(?:en)?", "hun"],
     export: ["exporteer"],
     the: ["het", "de"],
     result: ["resultaat", "tabel", "antwoord"],
@@ -426,6 +430,7 @@ export default {
     nothing_changed: "Er is niets gewijzigd.",
     calc_nearest: "Het dichtste dat dit model heeft, is dit. Bedoel je dat, antwoord dan “1”:",
     not_in_data: "Ik kan {words} niet vinden in dit model, de gegevens of de resultaten, dus ik geef geen getal. Vraag het met een naam uit het model, of vraag wat er in dit model zit.",
+    one_thing: "In deze vraag staan meerdere dingen tegelijk, en dat is te complex om in één keer te beantwoorden. Vraag één ding per keer, bijvoorbeeld: “{first}?”",
     cannot_answer: "In dit resultaat staat niet wat nodig is om de vraag te beantwoorden. Stel de vraag met een naam uit het model, of vraag wat dit model heeft.",
     not_sure: "Ik weet het niet zeker. Het getal dat het taalmodel gaf staat niet in de gegevens of in een resultaat, dus het wordt niet getoond. Vraag om een berekening met de naam van de kolom, bijvoorbeeld: “de gemiddelde prijs per regio”.",
     web_none: "Er is voor deze vraag niets op internet opgezocht, dus ik geef geen antwoord uit het geheugen. Vraag het nog eens en zeg wat ik moet opzoeken, bijvoorbeeld: “zoek op internet naar de waterkringloop”.",

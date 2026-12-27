@@ -87,6 +87,10 @@ export default {
     pr_everything: ["everything", "all results", "all steps", "all charts"], pr_unique: ["unique"],
     pr_rate: ["price", "rent", "rate", "average", "mean", "median", "percentage", "percent", "pct", "share", "ratio", "temperature", "temp", "age", "score", "index", "height", "length", "width", "depth", "weight", "mass", "speed", "density", "level", "grade", "per"], // a column of this name is averaged, not added up
     pr_filler: ["then", "if", "when", "where", "only", "keep", "use", "using", "make", "set", "put", "add", "new", "step", "chart", "graph", "plot", "group", "groups", "split", "combine", "than", "or", "be", "by", "at", "into", "should", "must", "through", "against", "depends?", "depend", "influences?", "affects?", "explains?", "explained", "predicts?", "predict", "ahead", "want", "choose", "based", "effect", "between", "differs?", "different", "difference", "compare", "help", "other", "per", "remove", "sort", "sorted", "order", "take", "fill", "filled", "change", "their", "them", "one", "time", "result", "results"],
+    // Two things in one question (one-question.js, owner 2026-12-27).
+    tell_lead: ["(?:give|tell|show)\\s+me"], also_word: ["also", "as well as", "plus"], how_much: ["how (?:many|much)"], question_part: ["how", "what", "which", "who", "whose", "where", "when", "whether"],
+    main_verb: ["is", "are", "was", "were", "does", "do", "did", "has", "have", "had", "can", "will"], same_thing: ["it", "that", "this", "they", "them", "these", "those"], same_figure: ["figures?", "numbers?", "values?", "amounts?", "answers?", "their"],
+    compares: ["between", "differences?", "compared?", "versus", "vs"],
     // What a typed question is when there is data and no pipeline yet (question-kind.js, owner 2026-12-24).
     ask_lead: ["please", "can you", "could you", "would you", "i (?:want|would like|need)(?: you)?(?: to)?", "help me(?: to)?"],
     make_word: ["make", "build", "create", "set up", "prepare", "remove", "clean", "check", "combine", "merge", "join", "match", "add", "do", "divide", "split", "group", "report", "forecast", "predict", "screen", "reconcile", "explain", "compare", "analy[sz]e", "turn", "draw", "plot", "chart", "start", "sort"],
@@ -217,7 +221,7 @@ export default {
     all: ["all"],
     cells_pl: ["answers", "questions"],
     restore: ["restore", "undo delete"],
-    cells_any: ["cells?", "answers?"],
+    cells_any: ["cells?", "answers?", "their"],
     export: ["export", "download"],
     the: ["the"],
     result: ["result", "table", "answer"],
@@ -425,6 +429,7 @@ export default {
     nothing_changed: "Nothing was changed.",
     calc_nearest: "The nearest that this model has is this. If you mean it, answer “1”:",
     not_in_data: "I cannot find {words} in this model, its data or its results, so I give no figure. Ask it with a name from the model, or ask what this model has.",
+    one_thing: "This question asks more than one thing, and that is too complex to answer in one go. Ask one thing at a time, for example: “{first}?”",
     cannot_answer: "This result does not hold what is needed to answer the question. Ask it with a name from the model, or ask what this model has.",
     not_sure: "I am not sure. The figure the language model gave is not in the data or in a result, so it is not shown. Ask for a calculation with the name of the column, for example: “the average price per region”.",
     web_none: "Nothing was looked up on the internet for this question, so I give no answer from memory. Ask it once more and say what to look up, for example: “search the internet for the water cycle”.",

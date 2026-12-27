@@ -335,7 +335,7 @@ function rowTold(t, col, question) {
 const asksExtreme = (question, col) => { const own = [...parts(col.name), ...parts(col.label)], w = parts(question).filter((x) => !own.some((y) => same(x, y))); return namesStatistic(w.join(" ")) || w.some((x) => rx("^{calc_most}$", "iu").test(x)); };
 // "The test set, not the training set": this value is named to leave it out.
 const leftAside = (question, v) => parts(question).some((w) => parts(v).some((x) => same(w, x)) && rx(`(?<![\\p{L}\\p{N}]){calc_not}(?:\\s+[\\p{L}]+)?\\s+${w.replace(/[^\p{L}\p{N} ]/gu, ".")}`, "iu").test(text(question)));
-const edgeOf = (question) => { const says = (k) => rx(`(?<![\\p{L}\\p{N}]){${k}}(?![\\p{L}\\p{N}])`, "iu").test(question); return says("at_end") === says("at_start") ? null : says("at_end") ? "end" : "start"; };
+export const edgeOf = (question) => { const says = (k) => rx(`(?<![\\p{L}\\p{N}]){${k}}(?![\\p{L}\\p{N}])`, "iu").test(question); return says("at_end") === says("at_start") ? null : says("at_end") ? "end" : "start"; };
 // The label of a column without its unit.
 const labelParts = (col) => parts(String(col.label ?? "").replace(/\[[^\]]*\]\s*$/, ""));
 // The name in the question, also with a slip of the finger ("coppies 10").
