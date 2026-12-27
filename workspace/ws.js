@@ -48,7 +48,7 @@ import { latestDefs, findDef, addStep, removeStep, moveStep, defaultParams, uniq
 import { explainPipeline, contributionStep, predictionStep, spreadStep, SPREAD_MODULES, scenarioSpread, toolTable, importanceText } from "./explain-tools.js";
 import { stepProblems, paramFields, readParams, valueProblem } from "./step-check.js";
 import { notAsked, notNew, asksWhether, sameSetting, strangeColumns } from "./change-check.js";
-import { newStep, newStepHints, howMany, lost, fitted, sourceFor } from "./new-step.js";
+import { newStep, lateStep, kindsLike, newStepHints, howMany, lost, fitted, sourceFor } from "./new-step.js";
 import { layout, GOALS, goalOf, chartSlots, chartGroups, chartStart, human, nameOf, needed, isEmpty, INPUT_NAMES } from "./step-options.js";
 import { traceHTML, traceFacts, startAt } from "./code-steps.js";
 import { formHTML, readForm, valueText, firstLine, keepUntouched } from "./step-form.js";
@@ -2196,7 +2196,7 @@ async function askOrder(c, q) {
 async function askAgent(c, q, web = null) {
   cellStatus(c, "The language model is choosing tools…");
   S.webUsed = false; S.webSources = [];
-  S.agentSteps = new Set(["model", "analysis"].flatMap((k) => wfOf(k)?.steps ?? []).map((s) => s.id)); S.agentDid = false; S.agentNew = agentOn() ? newAsked(q) : null; S.agentTries = 0; S.agentOwn = {}; S.agentStrange = []; // what was there before the assistant did anything
+  S.agentSteps = new Set(["model", "analysis"].flatMap((k) => wfOf(k)?.steps ?? []).map((s) => s.id)); S.agentDid = false; S.agentNew = agentOn() ? newAsked(q) : null; S.agentTries = 0; S.agentOwn = {}; S.agentStrange = []; S.agentBare = false; // what was there before the assistant did anything
   S.agentQuestion = q; // a tool finds the row the question names when the call leaves it out
   const size = S.size, only = lookupOnly(size), prefer = web && !web.known ? web.tools : null, change = asksChange(q), before = change ? modelSnap() : ""; // S.size changes when the GPU stops
   const hasChanged = () => change && modelSnap() !== before;
@@ -4579,6 +4579,8 @@ async function fitChange(id, params) {
     const def = findModule(S.latest, params.module), there = wfOf(params.pipeline ?? (S.tab === "analysis" ? "analysis" : "model"))?.steps ?? [];
     const about = def && S.agentQuestion && notNew(S.agentQuestion, def.id, there.filter((x) => S.agentSteps?.has(x.id)), def);
     if (about) throw new Error(`nothing changed: the request is about the step ${about.map((x) => x.id).join(" and ")}, which is there, and asks for no new step. Change that step, or tell the person that it cannot be done.`);
+    // Not recognised as a request for a new step, but the language model proposes one: checked in the same way.
+    if (S.agentQuestion && asksChange(S.agentQuestion) && there.length) { S.agentNew = lateStep(S.agentQuestion, there, S.latest); return fitAdd(params); }
   }
   if (!STEP_TOOLS.has(id)) return params;
   const pipeline = params.pipeline ?? "model", steps = wfOf(pipeline)?.steps ?? [], byName = steps.filter((x) => lc(stepLabel(x)) === lc(params.step));
@@ -4587,7 +4589,7 @@ async function fitChange(id, params) {
   const def = findDef(S.defs, s.module, s.version), q = S.agentQuestion ?? "", props = def?.params?.properties ?? {};
   if (id === "rename_step" && (!params.title || params.title === stepLabel(s)) && (!params.id || params.id === s.id) && (params.title || params.id)) throw no(`nothing changed: step ${s.id} already has the name “${stepLabel(s)}”; give the new name`);
   if (id !== "set_params") { mustBeAsked(id, s, steps, def, id === "rename_step" && params.title ? { title: params.title } : {}); return params; }
-  if (S.agentNew?.parts.length === 1 && S.agentSteps?.has(s.id)) throw no(`nothing changed: the request asks for a new step, and ${s.id} was there already. ${addedSteps().length ? "The new step has been added: write your answer." : "Call add_step with module, after and params."}`);
+  if (S.agentNew && !S.agentNew.late && S.agentNew.parts.length === 1 && S.agentSteps?.has(s.id)) throw no(`nothing changed: the request asks for a new step, and ${s.id} was there already. ${addedSteps().length ? "The new step has been added: write your answer." : "Call add_step with module, after and params."}`);
   let set = Object.fromEntries(Object.entries(params.params ?? {}).map(([k, v]) => [k, withNumbers(props[k], v)]));
   if (!Object.keys(set).length) throw no(`nothing changed: params is empty. Call set_params again with step ${JSON.stringify(s.id)} and in params the setting to change with its new value. ${settingsNow(def, s, q)}`);
   checkSettings(def, Object.fromEntries(Object.entries(set).filter(([, v]) => v !== null)));
@@ -4627,7 +4629,12 @@ const addedSteps = () => ["model", "analysis"].flatMap((kind) => (wfOf(kind)?.st
 const ADD_TRIES = 2;
 async function fitAdd(params) {
   const q = S.agentQuestion, asked = S.agentNew, kind = params.pipeline ?? addKind(), wf = wfOf(kind), def = findModule(S.latest, params.module);
-  if (!wf || !def) return params; // the tool says what is wrong
+  if (!wf) return params; // the tool says what is wrong
+  if (!def && ++S.agentTries <= ADD_TRIES + 1) {
+    const fits = asked.kinds.length ? asked.kinds.slice(0, 4) : kindsLike(`${q} ${params.module}`, S.latest);
+    throw Object.assign(new Error(`nothing was added: there is no module “${params.module}”. ${fits.length ? `Modules that fit: ${fits.map((d) => `${d.id} (${d.title})`).join(", ")}. Settings of ${fits[0].id}: ${settingsText(fits[0])}.` : `Modules: ${S.latest.map((d) => d.id).join(", ")}.`} Call add_step again with one of these.`), { cause: "empty_change" });
+  }
+  if (!def) return params;
   const say = (key, x) => Object.entries(x).reduce((t, [k, v]) => t.replaceAll(`{${k}}`, () => String(v)), fixedAnswer(key, q));
   const back = (text, words) => {
     if (++S.agentTries <= ADD_TRIES) return Object.assign(new Error(`nothing was added: ${text}`), { cause: "empty_change" });
@@ -4639,7 +4646,7 @@ async function fitAdd(params) {
   if (asked.kinds.length && !asked.kinds.some((d) => d.id === def.id) && !S.agentTries++) throw Object.assign(new Error(`nothing was added: the request seems to ask for module ${asked.kinds[0].id} (${asked.kinds[0].title}), not ${def.id}. Its settings: ${settingsText(asked.kinds[0])}`), { cause: "empty_change" });
   // The step it reads: the one the request names.
   const byName = params.after && !wf.steps.some((x) => x.id === params.after) ? wf.steps.filter((x) => lc(stepLabel(x)) === lc(params.after)) : [];
-  const after = asked.after && asked.kinds[0]?.id === def.id ? asked.after.id : byName.length === 1 ? byName[0].id : params.after || (def.inputs?.some((i) => i.type === "dataset") ? newSource(wf, kind, null, q).src?.id : undefined);
+  const after = asked.after && (asked.parts.length === 1 || asked.kinds[0]?.id === def.id) ? asked.after.id : byName.length === 1 ? byName[0].id : params.after || (def.inputs?.some((i) => i.type === "dataset") ? newSource(wf, kind, null, q).src?.id : undefined);
   if (after && !wf.steps.some((x) => x.id === after)) throw new Error(`nothing was added: there is no step “${after}” to read from; steps: ${wf.steps.slice(0, 30).map((x) => `${x.id} (${stepLabel(x)})`).join(", ")}`);
   const from = newSource(wf, kind, after), reads = def.inputs?.some((i) => i.type === "dataset"), props = def.params?.properties ?? {};
   if (reads && from.ref && !from.columns && !upstream(wf, from.src.id).concat(from.src).some((x) => x.module.startsWith("sim."))) {
@@ -4648,7 +4655,8 @@ async function fitAdd(params) {
   }
   const columns = reads ? from.columns : null;
   let set = Object.fromEntries(Object.entries(params.params ?? {}).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => [k, withNumbers(props[k], v)]));
-  checkSettings(def, set);
+  const strangers = unknownSettings(def, set);
+  if (strangers.length) throw back(`${def.id} has no setting ${strangers.join(", ")}. Its settings: ${settingsText(def)}. Call add_step again with these names; do not ask the person when the request gives the values.`, strangers);
   const fit = fitted({ q, def, params: set, columns, defs: S.latest });
   set = fit.params;
   for (const [k, v] of Object.entries(set)) if (props[k]?.enum && !props[k].enum.includes(v)) throw back(`${k} is one of ${props[k].enum.join(", ")}, not ${JSON.stringify(v)}`, [String(v)]);
@@ -4659,11 +4667,12 @@ async function fitAdd(params) {
     S.agentStrange.push(...strange);
     throw back(`the step ${from.src.id} has no column ${strange.join(", ")}. Its columns: ${columns.slice(0, 40).join(", ")}. Read from another step with after, or tell the person; do not choose another column yourself.`, strange);
   }
-  const { missing } = lost({ q, def, params: set, columns, steps: wf.steps, defs: S.latest, tried: S.agentStrange });
+  const { missing, unused } = lost({ q, def, params: set, columns, steps: wf.steps, defs: S.latest, tried: S.agentStrange }), better = asked.kinds.filter((d) => d.id !== def.id).slice(0, 2);
+  if (unused.length && better.length && S.agentTries < 1) throw back(`module ${def.id} has no setting for ${unused.map((w) => `“${w.replace(/[“”]/g, "")}”`).join(", ")}. ${better.map((d) => `Module ${d.id} (${d.title}) may fit better, settings: ${settingsText(d)}`).join(". ")}. When ${def.id} is right, call add_step again as it was.`, unused);
   if (missing.length) throw back(`the request also says ${missing.map((m) => `“${m.word.replace(/[“”]/g, "")}”${m.key ? ` (setting ${m.key})` : ""}`).join(", ")}, and params does not hold it. Call add_step again with module ${JSON.stringify(def.id)}${after ? `, after ${JSON.stringify(after)}` : ""} and in params every setting the request gives. Settings: ${settingsText(def)}.`, missing.map((m) => m.word));
   // A setting the step cannot do without is empty: once more, perhaps as another kind of step. After that it is added and the app says that it is not ready.
   const bare = (def.params?.required ?? []).filter((k) => isEmpty(set[k]) && isEmpty(props[k]?.default)), other = asked.kinds.find((d) => d.id !== def.id);
-  if (bare.length && S.agentTries < 1) throw back(`module ${def.id} needs ${bare.join(", ")}, and params does not hold it.${other ? ` Module ${other.id} (${other.title}) may fit better, settings: ${settingsText(other)}.` : ""} Settings of ${def.id}: ${settingsText(def)}. When the request does not say it, call add_step again as it was.`, bare);
+  if (bare.length && !S.agentBare && (S.agentBare = true) && S.agentTries < ADD_TRIES) throw back(`module ${def.id} needs ${bare.join(", ")}, and params does not hold it.${other ? ` Module ${other.id} (${other.title}) may fit better, settings: ${settingsText(other)}.` : ""} Settings of ${def.id}: ${settingsText(def)}. When the request does not say it, call add_step again as it was.`, bare);
   S.agentOwn[def.id] = fit.own;
   return { ...params, module: def.id, ...(after ? { after } : {}), params: set };
 }

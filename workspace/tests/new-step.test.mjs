@@ -5,7 +5,7 @@
 // (workspace/new-step.js; owner, 2026-12-27). node app/workspace/tests/new-step.test.mjs
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { newStep, sourceFor, lost, fitted, howMany, newStepHints, partsOf } from "../new-step.js";
+import { newStep, sourceFor, kindsLike, lost, fitted, howMany, newStepHints, partsOf } from "../new-step.js";
 import { latestDefs } from "../../editor/model.js";
 import { permissionFacts } from "../permission.js";
 
@@ -68,4 +68,18 @@ const mean = [...steps, { id: "mean", module: "data.pivot", title: "Body_mass_g 
 assert.equal(newStep(say, mean, defs).after?.id, "src");
 assert.equal(newStep("Add a step with the total of body_mass_g per species", mean, defs, columns).after, null);
 assert.ok(lost({ q: say, def: def("stats.aggregate"), params: {}, columns, steps: mean, defs }).missing.some((m) => m.word === "species"));
+// Not only at the start of the request, and not only with the verb add: which kind, and which step it reads.
+for (const [q, id, after] of [
+  ["After clean, please put a bar chart of year", "viz.chart", "clean"],
+  ["With seed 4, add a random sample of clean", "data.sample", "clean"],
+  ["I need a calculated column ratio behind clean: body_mass_g divided by year. Can you add that?", "data.compute", "clean"],
+  ["There are 344 penguins in src. Insert a step that filters on sex", "data.filter", "src"],
+  ["Create a normality step on the output of clean", "stats.normality", "clean"],
+  ["Doe er een spreidingsdiagram van year bij, met src als bron", "viz.chart", "src"],
+  ["Met tien klassen graag: een histogramstap voor year, aangesloten op clean", "viz.distribution", "clean"],
+  ["Kun je na src een stap toevoegen die sorteert op year?", "data.sort", "src"],
+]) { const n = newStep(q, steps, defs, columns); assert.ok(n?.kinds.slice(0, 2).some((d) => d.id === id), q); assert.equal(n.after?.id, after, q); assert.equal(n.parts.length, 1, q); }
+for (const q of ["Reken in de simulatie met een tijdstap van 0,125", "Exporteer het bestand in csv in plaats van xlsx", "Delete a step", "What does a filter step do?", "Explain a sort step", "Is there a step that sorts?", "Give me the average of year", "Change the filter step to 2008", "Rename the step clean to Tidy"]) assert.equal(newStep(q, steps, defs, columns), null, q);
+assert.deepEqual(lost({ q: "For task 3, add a histogram of year", def: def("viz.distribution"), params: { column: "year" }, columns, steps, defs }), { missing: [], unused: ["3"] });
+assert.equal(kindsLike("a step for the average per group", defs).length > 0, true);
 console.log("new-step: ok");
