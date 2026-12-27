@@ -377,8 +377,8 @@ export function countsGroups(q, tables) {
   const same = (c, w) => { const a = bareWords(String(c)).join(" "), b = bareWords(w).join(" "); return a.length > 3 && b.startsWith(a.slice(0, Math.max(4, a.length - 1))) && b.length <= a.length + 3; };
   const hits = Object.entries(tables).map(([id, t]) => {
     if (!(t.rows?.length > 9)) return null;
-    const cols = colsHere(t), of = (w) => cols.findIndex((c) => same(c, w)), g = words.map(of).find((i) => i >= 0) ?? -1, n = of(one);
-    return g >= 0 && n >= 0 && g !== n && new Set(t.rows.map((r) => r[g])).size < t.rows.length / 2 && new Set(t.rows.map((r) => r[n])).size > t.rows.length / 2 ? { table: id.replace(/\.data$/, ""), column: cols[g], rows: t.rows.length, is, than } : null;
+    const cols = colsHere(t), of = (w) => cols.findIndex((c) => same(c, w)), g = words.map(of).find((i) => i >= 0) ?? -1, n = of(one), rowsOf = n < 0 && same(id.replace(/\.data$/, ""), one); // "more than 100 penguins" of the table penguins
+    return g >= 0 && (n >= 0 || rowsOf) && g !== n && new Set(t.rows.map((r) => r[g])).size < t.rows.length / 2 && (rowsOf || new Set(t.rows.map((r) => r[n])).size > t.rows.length / 2) ? { table: id.replace(/\.data$/, ""), column: cols[g], rows: t.rows.length, is, than } : null;
   }).filter(Boolean);
   return hits.sort((a, b) => b.rows - a.rows)[0] ?? null;
 }

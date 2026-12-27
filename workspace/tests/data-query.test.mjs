@@ -143,3 +143,4 @@ console.log("data query tests passed");
   r = queryTable(t, { columns: ["woz", "town"], sort: "highest", limit: 1 }); assert.equal(r.rows[0][0], "C");
   r = queryTable(t, { where: ["woz > 2"], calculate: ["count"] }); assert.match(r.text, /2 of 4 rows \(66\.67% of the 3 with a value in woz\)/);
 }
+assert.equal(countsGroups("How many islands have more than 100 penguins?", { penguins: { columns: ["island", "mass"], rows: Array.from({ length: 20 }, (_, i) => ["AB"[i % 2], i]) } })?.column, "island");
