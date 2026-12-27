@@ -27,6 +27,8 @@ jobs:
   build:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    # The variables below may stand in this environment or at the repository.
+    environment: github-pages
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }

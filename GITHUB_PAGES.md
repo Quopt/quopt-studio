@@ -8,7 +8,8 @@ This page is for the maintainers of Quopt Studio. The Community Edition is at <h
 1. In *Settings › Pages*, the source is **GitHub Actions** and the custom domain is `community.quopt.com`. Fill in a domain there before you change the DNS: otherwise somebody else could claim it on GitHub.
 2. The DNS has a `CNAME` record with the name `community` and the value `quopt.github.io`, without the name of the repository.
 3. *Enforce HTTPS* is on. The app does not start without https. GitHub can need 24 hours for the certificate.
-Help and the opening page show who runs the site, from *Settings › Secrets and variables › Actions › Variables*:
+
+Help and the opening page show who runs the site, from *Settings › Secrets and variables › Actions › Variables*. They may stand under *Repository variables* or in the environment `github-pages`:
 
 | Variable | Meaning |
 |---|---|
