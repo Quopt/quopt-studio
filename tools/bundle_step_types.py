@@ -13,11 +13,11 @@
 #
 """Write python/step-types.json: every step type definition in one file.
 
-    python app/tools/bundle_step_types.py
-
 The page reads this one file at the start instead of one request per step type
-(owner, 2026-12-24). Run it after a change in python/modules/*.json;
-workspace/tests/step-types.test.mjs fails when the file and the definitions differ.
+(owner, 2026-12-24). Nobody has to run this, and the file is not in git (owner, 2026-12-27):
+the local server (serve.py) builds it at each request, and whatever publishes the site
+(build_pages.py for GitHub Pages) writes it into the published copy. Where it is missing,
+the page reads the definitions one by one.
 """
 import json
 import re
@@ -30,15 +30,20 @@ def dumps(x):
     return json.dumps(x, ensure_ascii=False, separators=(",", ":"))
 
 
-def main():
+def bundle():
+    """The text of the file and the number of step types in it."""
     man = json.loads((APP / "python" / "manifest.json").read_text(encoding="utf-8"))
     files = [m["src"] for m in man["mounts"] if re.match(r"^python/modules/[^/]+\.json$", m["src"])]
     lines = [f'{dumps(Path(f).name)}:{dumps(json.loads((APP / f).read_text(encoding="utf-8")))}' for f in files]
     comment = "Written by app/tools/bundle_step_types.py from python/modules/*.json; do not edit."
-    text = f'{{"_copyright":{dumps(man["_copyright"])},\n"comment":{dumps(comment)},\n"files":{{\n' + ",\n".join(lines) + "\n}}\n"
+    return f'{{"_copyright":{dumps(man["_copyright"])},\n"comment":{dumps(comment)},\n"files":{{\n' + ",\n".join(lines) + "\n}}\n", len(files)
+
+
+def main():
+    text, count = bundle()
     out = APP / "python" / "step-types.json"
     out.write_text(text, encoding="utf-8", newline="\n")
-    print(f"{out}: {len(files)} step types, {len(text.encode('utf-8')) // 1024} KB")
+    print(f"{out}: {count} step types, {len(text.encode('utf-8')) // 1024} KB")
 
 
 if __name__ == "__main__":
