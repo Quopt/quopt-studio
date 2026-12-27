@@ -32,7 +32,7 @@ import { stepHints, textHints, nameHints, settingsText, settingsNow, settingsSch
 import { removal, wrongDeletion } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint, fittingTables, tableNamed, namedRows, rowsNamed, bareWords } from "./result-lookup.js";
-import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, readForm as queryForm, namedFigures, readSql, sqlTables } from "./data-query.js";
+import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, readForm as queryForm, namedFigures, readSql, sqlTables, emptyJoin } from "./data-query.js";
 import { compareRows, compareText, mostUnlike, unlikeText, measures, onePeriod } from "./compare-row.js";
 import { questionKind } from "./question-kind.js";
 import { twoQuestions } from "./one-question.js";
@@ -2277,6 +2277,9 @@ async function askAgent(c, q, web = null, data = null) {
     Object.assign(c, { answer: a, text: done ? String(done.lines?.join(" ") ?? "").slice(0, 300) : fixedAnswer("not_sure", q), ...(S.webSources.length ? { sources: webFound() } : {}) });
     return true;
   }
+  // Asked for a statement or with SQL: the one that gave the answer stands with it.
+  const ran = /\b(?:sql|query)\b/i.test(q) ? (a.steps ?? []).findLast((x) => x.tool === "query_sql" && !x.error)?.args?.sql : null;
+  if (ran && !a.asked && !a.before.includes(ran)) a.before = `${a.before}\n\nSQL: ${ran}`;
   c.answer = a;
   if (a.asked) c.notes = ["The assistant asks you something back: answer it in the command bar."];
   if (noBuild && !a.asked) c.tip = fixedAnswer("to_build", q);
@@ -3986,7 +3989,12 @@ const AGENT_HANDLERS = {
     const reply = await runBeside(run, "SQL that only reads"), out = reply.tables?.["sql.data"];
     const lacks = /column "([^"]+)" not found/i.exec(String(reply.errors?.[0] ?? ""))?.[1], has = lacks ? tables.filter((t) => findColumn(t, lacks) && !whole.some((x) => x.id === t.id)).sort((x, y) => (y.rows?.length ?? 0) - (x.rows?.length ?? 0)).slice(0, 3).map((t) => t.id.replace(/\.data$/, "")) : [];
     if (reply.errors || !out) throw new Error(`the statement did not run: ${String(reply.errors?.[0] ?? "no result").replace(/^.*?query: /s, "").slice(0, 300)}.${has.length ? ` ${lacks} is a column of ${has.join(", ")}.` : ""} Tables: ${whole.map((t, i) => `${used[i].alias} (${t.columns.slice(0, 25).join(", ")})`).join("; ")}`);
+    const apart = whole.length > 1 ? emptyJoin(query, used.map((u, i) => ({ alias: u.alias, table: whole[i] }))) : null;
+    if (apart) throw new Error(apart);
     const columns = colNames(out.schema), n = out.num_rows ?? out.rows.length;
+    // a figure per group without the name of the group says nothing
+    const by = /\bgroup\s+by\s+(?:[\p{L}_][\p{L}\p{N}_]*\.)?"?([\p{L}_][\p{L}\p{N}_]*)"?\s*(?:$|having|order|limit)/iu.exec(query)?.[1];
+    if (by && n > 1 && !columns.some((x) => lc(x) === lc(by)) && whole.some((t) => findColumn(t, by)) && !out.rows.some((r) => r.some((v) => typeof v === "string"))) throw new Error(`the statement gives a figure per ${by} but not which ${by}: put ${by} in the SELECT too`);
     return { text: `${n} row${n === 1 ? "" : "s"} from ${used.map((u, i) => `${u.table.id} (${whole[i].rows.length} rows)`).join(" and ")}. The statement only read; the model did not change.`, notes: n > 10 ? [`The first 10 of ${n} rows are shown; use ORDER BY and LIMIT, or a calculation.`] : [], tables: n ? { "sql.data": { columns, rows: readable(out.rows.slice(0, 40)), num_rows: n } } : {} };
   },
   compare_row: async ({ table = null, row = null, with: other = null } = {}) => {

@@ -88,6 +88,7 @@ export function valueMeant(values, asked) {
   const inside = all.filter((v) => w.length > 2 && ` ${fold(v)} `.includes(` ${w} `));
   return inside.length === 1 ? inside : [];
 }
+const AVERAGE = /^(?:the\s+)?\(?\s*(?:select\s+)?(avg|average|mean|median)\s*(?:\(\s*"?([^")]+?)"?\s*\))?(?:\s+from\s+[\w."]+)?\s*\)?$/i;
 function keeper(t, f, show) {
   const { is, value } = f, c = column(t, f.column), j = t.columns.indexOf(c), name = c;
   if (!COMPARE.includes(is)) throw fault(`is must be one of ${COMPARE.join(", ")}, not ${quote(is)}`);
@@ -96,10 +97,12 @@ function keeper(t, f, show) {
   const vals = t.rows.map((r) => r[j]).filter((v) => !isEmpty(v)), numeric = vals.length > 0 && vals.every((v) => typeof v === "number");
   if (is === "contains") { const w = fold(value); return { keep: (r) => !isEmpty(r[j]) && fold(r[j]).includes(w), text: `${name} contains ${quote(value)}`, column: c }; }
   if (numeric) {
-    const x = typeof value === "number" ? value : Number(String(value).trim());
+    // "above average": the average of all rows of the column, also written as (SELECT avg(x) FROM t).
+    const avg = AVERAGE.exec(String(value).trim()), of = avg && (!avg[2] || findColumn(t, avg[2]) === c) ? (/^med/i.test(avg[1]) ? "median" : "mean") : null;
+    const x = of ? calculate(of, vals) : typeof value === "number" ? value : Number(String(value).trim());
     if (!Number.isFinite(x)) throw fault(`${c} holds numbers, so it cannot be compared with ${quote(value)}`);
     const test = { "=": (v) => v === x, not: (v) => v !== x, ">": (v) => v > x, ">=": (v) => v >= x, "<": (v) => v < x, "<=": (v) => v <= x }[is];
-    return { keep: (r) => isNum(r[j]) && test(r[j]), text: `${name} ${is} ${show(x)}`, column: c };
+    return { keep: (r) => isNum(r[j]) && test(r[j]), text: `${name} ${is} ${of ? `the ${of} ${show(Number(x.toPrecision(6)))}` : show(x)}`, column: c };
   }
   if (is === "=" || is === "not") {
     // several values at once: ["Laren", "Blaricum"]
@@ -182,7 +185,7 @@ export function queryTable(t, form = {}, { other = null, show = String } = {}) {
   const at = (c) => t.columns.indexOf(c);
   let rows = filters.length ? t.rows.filter((r) => filters.every((f) => f.keep(r))) : t.rows;
   if (filters.length) said.push(`only ${filters.map((f) => f.text).join(" and ")}`);
-  const from = `${t.id}${said.length ? ` (${said.join("; ")})` : ""}: ${filters.length ? `${show(rows.length)} of ${show(all)}` : show(all)} row${(filters.length ? all : rows.length) === 1 ? "" : "s"}`;
+  const from = `${t.id}${said.length ? ` (${said.join("; ")})` : ""}: ${filters.length ? `${show(rows.length)} of ${show(all)}` : show(all)} row${(filters.length ? all : rows.length) === 1 ? "" : "s"}${filters.length && rows.length && rows.length < all ? ` (${show(Number((100 * rows.length / all).toPrecision(4)))}%)` : ""}`;
   // Where one value is missing: rows without a single figure (a town that no longer exists) are told apart, and come last.
   const gap = filters.find((f) => f.empty), nums = gap ? t.columns.map((c, j) => j).filter((j) => j !== at(gap.column) && t.rows.some((r) => isNum(r[j]))) : [];
   if (nums.length > 1) {
@@ -339,6 +342,21 @@ export function sqlTables(read, tables) {
   return { sql, used };
 }
 
+// Two columns that a statement joins on (a.code = b.town) of which no value is in both: the join finds nothing, and
+// that is said with the columns that do share their values. used: [{alias, table with rows}] -> a text or null.
+export function emptyJoin(sql, used) {
+  const name = (a) => { const m = new RegExp(`\\b(?:from|join)\\s+"?([\\p{L}\\p{N}_]+)"?\\s+(?:as\\s+)?${a}\\b`, "iu").exec(sql)?.[1] ?? a; return used.find((u) => u.alias.toLowerCase() === m.toLowerCase())?.table; };
+  for (const m of sql.matchAll(/([\p{L}_][\p{L}\p{N}_]*)\."?([\p{L}_][\p{L}\p{N}_]*)"?\s*=\s*([\p{L}_][\p{L}\p{N}_]*)\."?([\p{L}_][\p{L}\p{N}_]*)"?/giu)) {
+    const a = name(m[1]), b = name(m[3]), x = a && findColumn(a, m[2]), y = b && findColumn(b, m[4]);
+    if (!x || !y || a === b) continue;
+    const of = (t, c) => new Set(t.rows.map((r) => r[t.columns.indexOf(c)]).filter((v) => !isEmpty(v))), va = of(a, x), vb = of(b, y);
+    if ([...va].some((v) => vb.has(v))) continue;
+    const same = a.columns.filter((c) => b.columns.includes(c) && [...of(a, c)].some((v) => typeof v === "string" && of(b, c).has(v)));
+    return `No value of ${x} in ${a.id} is a value of ${y} in ${b.id}, so this join finds nothing.${same.length ? ` They do share the values of ${same.slice(0, 3).join(", ")}: join on ${same[0]}.` : ""}`;
+  }
+  return null;
+}
+
 // ------------------------------------------------------------ which question is for these tools
 const colsHere = (t) => t.columns ?? t.schema.map((x) => x.name);
 // "How many provinces have more than 30 municipalities?": groups of rows are counted, by the number of their rows. The
@@ -375,7 +393,7 @@ export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation 
     // The tables with the columns that the question names come first, those with many rows before a table of totals.
     const said = bareWords(q), fits = (id) => colsHere(tables[id]).filter((c) => [c, ...[labels[c] ?? []].flat()].some((n) => { const w = bareWords(String(n).replace(/_/g, " ")); return w.length > 0 && w.every((x) => said.some((y) => y === x || (x.length > 4 && y.startsWith(x)))); })).length;
     const ids = Object.keys(tables).filter((id) => tables[id].rows?.length), place = (id) => { const k = best.findIndex((x) => x.id === id); return k < 0 ? 1e6 : k; };
-    const some = ids.map((id) => ({ id, n: fits(id), few: tables[id].rows.length < 10 ? 1 : 0 })).sort((a, b) => a.few - b.few || b.n - a.n || place(a.id) - place(b.id)).slice(0, 3);
+    const some = ids.map((id) => ({ id, n: fits(id), few: tables[id].rows.length < 30 ? 1 : 0, called: said.includes(id.replace(/\.data$/, "").toLowerCase()) ? 1 : 0 })).sort((a, b) => b.called - a.called || a.few - b.few || b.n - a.n || place(a.id) - place(b.id)).slice(0, 3);
     return { tools: ["query_sql", "query_data", "find_data"], text: `One SELECT of query_sql can calculate this. Tables: ${some.map(({ id }) => `${id.replace(/\.data$/, "")} (${colsHere(tables[id]).slice(0, 30).join(", ")})`).join("; ")}. A value beside an average: {"sql":"SELECT count(*) FROM t WHERE x > (SELECT avg(x) FROM t)"}; a percentage: {"sql":"SELECT 100.0 * count(*) FILTER (WHERE x > 5) / count(*) FROM t"}; a difference: {"sql":"SELECT max(x) - min(x) FROM t"}; the highest of every group: {"sql":"SELECT g, arg_max(name, x) AS name, max(x) AS x FROM t GROUP BY g"}; groups with more than 5 rows: {"sql":"SELECT count(*) FROM (SELECT g FROM t GROUP BY g HAVING count(*) > 5)"}. Use the real names of the table and the columns.` };
   }
   return names.length || (top && top.score >= 1) ? { tools: ["query_data", "find_data", "compare_row"], text: form ? `The question names a row and what to read of it: query_data ${JSON.stringify({ table: form.table, columns: form.columns, where: form.where.map((f) => `${f.column} ${f.is} ${f.value}`) })}, when that is all it asks.` : "" } : null;

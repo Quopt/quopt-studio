@@ -13,7 +13,7 @@
 //
 // Run: node app/workspace/tests/data-query.test.mjs
 import assert from "node:assert/strict";
-import { findTable, findColumn, readFilter, valueMeant, joinTables, queryTable, describeTable, listTables, dataHints, countsGroups, columnsUsed, namedFigures, readSql, sqlTables } from "../data-query.js";
+import { findTable, findColumn, readFilter, valueMeant, joinTables, queryTable, describeTable, listTables, dataHints, countsGroups, columnsUsed, namedFigures, readSql, sqlTables, emptyJoin } from "../data-query.js";
 
 const towns = { id: "breed.data", title: "Towns", columns: ["code", "gemeente", "provincie", "inkomen", "woz"], names: { woz: "Value of a home (1 000 euro)" },
   rows: [["G1", "Laren (NH.)", "Noord", 215.3, 886], ["G2", "Blaricum", "Noord", 154.1, 840], ["G3", "Urk", "Flevo", 60, 300], ["G4", "Pekela", "Oost", 44, null], ["G5", "Bergen (NH.)", "Noord", 80, 500], ["G6", "Bergen (L.)", "Zuid", 60, 250]] };
@@ -127,4 +127,11 @@ console.log("data query tests passed");
   assert.deepEqual(r.columns, ["province", "town", "max_woz", "rows"]); assert.deepEqual(r.rows, [["Z", "C", 9, 2], ["N", "B", 3, 2]]);
   r = queryTable(t, { columns: ["woz"], group_by: ["province"], calculate: ["min"] }); assert.deepEqual(r.rows, [["N", "A", 1, 2], ["Z", "D", 4, 2]]);
   r = queryTable(t, { columns: ["woz"], group_by: ["province"], calculate: ["mean"] }); assert.deepEqual(r.columns, ["province", "mean_woz", "rows"]);
+}
+{
+  const t = { id: "t.data", title: "t", names: {}, columns: ["code", "town", "woz"], rows: [["a1", "A", 1], ["b1", "B", 3], ["c1", "C", 8]] };
+  for (const v of ["average", "mean", "(SELECT avg(woz) FROM t)", "avg(woz)"]) { const r = queryTable(t, { where: [`woz > ${v}`], calculate: ["count"] }); assert.equal(r.rows[0][0], 1, v); assert.match(r.text, /woz > the mean 4\): 1 of 3 rows \(33\.33%\)/); }
+  const u = { ...t, id: "u.data" }, used = [{ alias: "t", table: t }, { alias: "u", table: u }];
+  assert.match(emptyJoin("SELECT count(*) FROM t AS a JOIN u b ON a.code = b.town", used), /No value of code in t\.data is a value of town in u\.data.*join on code/);
+  assert.equal(emptyJoin("SELECT count(*) FROM t JOIN u ON t.code = u.code", used), null);
 }
