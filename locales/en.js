@@ -55,6 +55,7 @@ export default {
     // a row that is unlike the others, and rows that stand out (data-query.js dataHints)
     deviates: ["\\bdiffer(?:s|ed|ence|ences|ent|ently)?\\b", "\\bdeviat\\w*", "\\bunlike\\b", "\\b(?:not|least|less) (?:like|similar|alike)\\b", "\\bstands? out\\b", "\\bunusual\\b", "\\bspecial\\b", "\\bexceptional\\b"],
     outliers: ["\\bdeviat\\w*", "\\bunlike\\b", "\\boutliers?\\b", "\\bstands? out\\b", "\\bunusual\\b", "\\bexceptional\\b", "\\bleast (?:like|similar)\\b"],
+    is_missing: ["\\bmissing\\b", "\\b(?:is|are) empty\\b", "\\bempty (?:values?|cells?|rows?)\\b", "\\bno value\\b"],
     about_pipeline: ["\\bpipeline\\b", "\\bsteps?\\b", "\\blast run\\b", "\\bwarnings?\\b", "\\bdata ?(?:sources?|sets?)\\b", "\\bscenarios?\\b", "\\bvariants?\\b", "\\btables?\\b", "\\bcolumns?\\b"],
     figure_ask: ["what", "what's", "whats", "how (?!(?:do|does|did|can|could|should|would|to|come|about)\\b)\\S+", "which", "who", "whose", "when", "(?:at|in|for|on|from|to|by|with) (?:which|what)", "by how much", "give", "show", "tell", "find", "count", "calculate", "compute", "work out"],
     pick_lead: ["the", "i mean", "i meant", "take", "use", "number", "option", "choose", "please"], pick_tail: ["one", "column", "option", "please"],

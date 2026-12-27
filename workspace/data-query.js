@@ -189,6 +189,12 @@ export function queryTable(t, form = {}, { other = null, show = String } = {}) {
     if (groups.length && !columns.includes("rows")) columns.push("rows");
     out = [...by.entries()].map(([k, rs]) => [...JSON.parse(k), ...figs.map((f) => (f.c === null ? rs.length : calculate(f.s, rs.map((r) => r[at(f.c)])))), ...(groups.length && !figs.some((f) => f.name === "rows") ? [rs.length] : [])]);
     what = `${figs.map((f) => (f.c === null ? "number of rows" : `${f.s === "std" ? "standard deviation" : f.s === "different" ? "number of different values" : f.s === "count" ? "number of values" : f.s} of ${f.c}`)).join(", ")}${groups.length ? ` per ${groups.join(" and ")}, ${show(out.length)} group${out.length === 1 ? "" : "s"}` : ""}`;
+    // The highest or lowest of all rows: in which row it stands, for "which step took longest".
+    const own = labelColumn(t);
+    if (!groups.length && own) for (const f of figs.filter((x) => ["max", "min"].includes(x.s) && x.c !== own)) {
+      const best = out[0][columns.indexOf(f.name)], hit = best === null ? [] : rows.filter((r) => r[at(f.c)] === best).map((r) => r[at(own)]);
+      if (figs.length === 1 && hit.length === 1) { columns = [own, ...columns]; out = [[hit[0], ...out[0]]]; } else if (hit.length) notes.push(`${f.name} stands at ${own} = ${hit.slice(0, 5).join(", ")}${hit.length > 5 ? ` and ${hit.length - 5} more` : ""}.`);
+    }
     const gaps = cols.map((c) => [c, rows.filter((r) => isEmpty(r[at(c)])).length]).filter(([, n]) => n);
     if (gaps.length) notes.push(`Empty and not counted: ${gaps.map(([c, n]) => `${n} in ${c}`).join(", ")}.`);
     // the groups in order of the figure, unless a column is named
@@ -275,6 +281,7 @@ export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation 
   if (simulation && !names.length) return null;
   if (!names.length && rx("{outliers}").test(q)) return { tools: ["compare_row", "query_data", "find_data"], text: "The question is about the rows that deviate: call compare_row without row for those." };
   if (rx("{about_pipeline}").test(q) && app.length) return { tools: ["query_data", "find_data"], text: `The question may be about the pipeline itself: these are tables for query_data too: ${app.map((t) => `${t.id} (${t.columns.join(", ")})`).join("; ")}.` };
+  if (rx("{is_missing}").test(q)) return { tools: ["query_data", "find_data"], text: 'The question is about values that are not there: query_data with the filter "<column> is empty" gives those rows, with calculate count their number.' };
   const top = scoredTables(tables, q, about, labels)[0];
   return names.length || (top && top.score >= 1) ? { tools: ["query_data", "find_data", "compare_row"], text: form ? `The question names a row and what to read of it: query_data ${JSON.stringify({ table: form.table, columns: form.columns, where: form.where.map((f) => `${f.column} ${f.is} ${f.value}`) })}, when that is all it asks.` : "" } : null;
 }

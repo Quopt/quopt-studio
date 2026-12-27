@@ -2038,7 +2038,7 @@ function offerNearest(c, q, words, list, calc) {
 // concentration (owner, 2026-12-25). The app finds the cell the number comes from; a number that stands in no table is not checked here.
 async function checkWritten(c, q) {
   const a = c.answer;
-  if (!a?.before || a.asked || a.changed || c.calc || c.sources?.length || !asksFigure(q) || WHY_RE.test(q) || asksChange(q)) return;
+  if (!a?.before || a.asked || a.changed || c.calc || c.sources?.length || !asksFigure(q) || WHY_RE.test(q) || asksChange(q) || readsRather(q)) return;
   const list = orderList(q, orderSources(), 1000), own = numbersIn(q).map((n) => n.raw);
   list.about = [S.model.title, S.model.description].filter((x) => typeof x === "string").join(" "); list.title = S.model.title;
   if (!strangeWords(list, null, q).length) return;
@@ -3883,8 +3883,10 @@ function tableSteps(id, model = S.model) {
 const shownNumber = (x) => (typeof x === "number" ? String(Number.isInteger(x) ? x : Math.abs(x) >= 1000 ? Math.round(x * 10) / 10 : Number(x.toPrecision(5))) : String(x ?? "none"));
 const readable = (rows) => rows.map((r) => r.map((v) => (typeof v === "number" ? Number(shownNumber(v)) : v)));
 // The best tables for a question first; those that hold a row it names count for more (result-lookup.js).
-const tablesFor = (q) => fittingTables(S.results.model?.tables ?? {}, q, aboutTables(), labelsOf(S.results.model?.tables, { ...resultNames("model"), ...variableTitles() }));
-const hintsForData = (q) => (S.results.model?.tables && !S.results.model.errors ? dataHints(q, { tables: S.results.model.tables, about: aboutTables(), labels: labelsOf(S.results.model.tables, { ...resultNames("model"), ...variableTitles() }), simulation: isSimulation(), app: appTables().filter((t) => t.rows.length), form: rowForm(q) }) : null);
+const tablesFor = (q) => fittingTables(askedTables(), q, aboutTables(), labelsOf(askedTables(), { ...resultNames("model"), ...variableTitles() }));
+// The results of the last run, or the data in the model file when it has not run.
+const askedTables = () => (S.results.model?.tables && !S.results.model.errors ? S.results.model.tables : Object.fromEntries(dataTables().filter((t) => t.rows).map((t) => [t.id, t])));
+const hintsForData = (q) => { const tables = askedTables(); return Object.keys(tables).length ? dataHints(q, { tables, about: aboutTables(), labels: labelsOf(tables, { ...resultNames("model"), ...variableTitles() }), simulation: isSimulation(), app: appTables().filter((t) => t.rows.length), form: rowForm(q) }) : null; };
 // A name of the data that has no table of its own, because a step fetches it: the table of that step.
 function sourceOrTable(tables, name) {
   const data = S.model.data ?? {}, k = tables.some((t) => t.id === name) ? null : Object.keys(data).find((x) => lc(x) === lc(name) || lc(data[x].title) === lc(name));
@@ -3892,12 +3894,14 @@ function sourceOrTable(tables, name) {
   return (s && tables.find((t) => t.id.startsWith(`${s.id}.`))) ?? findTable(tables, name);
 }
 // The figures the question asks of one row that it names, as a form for query_data; null without one.
-const rowForm = (q) => (S.results.model?.tables && !S.results.model.errors ? namedFigures(q, dataTables().filter((t) => t.rows), tablesFor(q)) : null);
+const rowForm = (q) => namedFigures(q, dataTables().filter((t) => t.rows), tablesFor(q));
 // A text of a row ("Welk type is Utrecht?") and a question about the pipeline itself are read, not calculated: no order for a calculation.
 function readsRather(q) {
-  if (isSimulation() || !canLookUp()) return false;
-  if (rowForm(q)?.text) return true;
-  return rx("{about_pipeline}").test(q) && !Object.keys(namedRows(S.results.model?.tables ?? {}, q)).length && !tablesFor(q).length;
+  if (isSimulation() || !canLookUp() || !hintsForData(q)) return false;
+  if (rowForm(q)?.text || rx("{is_missing}").test(q)) return true;
+  // a word such as step or source that is a column of the data too is about the data
+  const said = [...q.matchAll(new RegExp(rx("{about_pipeline}").source, "gi"))].map((m) => lc(m[0]).slice(0, 4)), cols = dataTables().flatMap((t) => [...t.columns, ...Object.values(t.names ?? {})]).flatMap((n) => bareWords(n));
+  return said.length > 0 && !said.some((w) => cols.some((n) => n.startsWith(w)));
 }
 function readNamed(c, q) {
   const form = rowForm(q), t = form && dataTables().find((x) => x.id === form.table);
@@ -3947,7 +3951,7 @@ const AGENT_HANDLERS = {
   compare_row: async ({ table = null, row = null, with: other = null } = {}) => {
     const tables = dataTables(), q = S.agentQuestion ?? "", order = tablesFor(q), nameOf = (x) => (typeof x === "object" && x ? Object.values(x)[0] : x) || null;
     // The call names no row, but the question does: that one.
-    const meant = nameOf(row) === null ? Object.keys(namedRows(S.results.model?.tables ?? {}, q)) : [], a = nameOf(row) ?? (meant.length <= 2 ? meant[0] ?? null : null), b = nameOf(other) ?? (meant.length === 2 ? meant[1] : null);
+    const meant = nameOf(row) === null ? Object.keys(namedRows(askedTables(), q)) : [], a = nameOf(row) ?? (meant.length <= 2 ? meant[0] ?? null : null), b = nameOf(other) ?? (meant.length === 2 ? meant[1] : null);
     const named = table ? findTable(tables, table) : null, when = isWhenColumn;
     const inRows = (t, x) => rowsNamed({ rows: t.rows ?? [] }, x), whole = (t) => !!t.rows && t.rows.length >= (t.num_rows ?? 0);
     const has = (t) => !!t.rows && (a === null || inRows(t, a).length > 0) && (b === null || inRows(t, b).length > 0);

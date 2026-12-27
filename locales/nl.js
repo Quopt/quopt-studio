@@ -45,6 +45,7 @@ export default {
     figure_lead: ["en", "dus", "maar", "nou", "oke", "nu", "dan"],
     deviates: ["\\bverschil(?:t|len|lend|lende)?\\b", "\\bafwijk\\w*", "\\bwijk(?:t|en)\\b.*\\baf\\b", "\\b(?:minst|niet|weinig|minder) op\\b", "\\banders\\b", "\\bbijzonder\\b", "\\bopval\\w*", "\\bval(?:t|len)\\b.*\\bop\\b", "\\bspringt? (?:er ?uit|eruit)\\b", "\\buitzonderlijk\\b"],
     outliers: ["\\bafwijk\\w*", "\\bwijk(?:t|en)\\b.*\\baf\\b", "\\buitschieters?\\b", "\\bopval\\w*", "\\bval(?:t|len)\\b.*\\bop\\b", "\\bspringen (?:er ?uit|eruit)\\b", "\\buitzonderlijk\\b", "\\bminst op\\b"],
+    is_missing: ["\\bontbre(?:ekt|ken|kend|kende)\\b", "\\bmist\\b", "\\bmissen\\b", "\\blege?\\b", "\\bgeen (?:waarde|gegevens)\\b"],
     about_pipeline: ["\\bpipeline\\b", "\\bstap(?:pen)?\\b", "\\blaatste run\\b", "\\bwaarschuwing(?:en)?\\b", "\\b(?:data|gegevens)?bron(?:nen)?\\b", "\\bdatasets?\\b", "\\bscenario(?:'?s)?\\b", "\\bvariant(?:en)?\\b", "\\btabel(?:len)?\\b", "\\bkolom(?:men)?\\b"],
     figure_ask: ["wat", "hoeveel", "hoe (?!(?:kan|kun|moet|werkt|kom|maak|doe|zit|krijg|zet|voeg|gaat)\\b)\\S+", "welke?", "wie", "wiens", "wanneer", "(?:op|in|bij|voor|van|met|tot|uit) (?:welke?|hoeveel)", "tot hoe", "geef", "toon", "laat", "noem", "vertel", "tel", "bereken", "reken"],
     pick_lead: ["de", "het", "ik bedoel(?:de)?", "ik bedoel(?:de)? de", "neem", "neem de", "gebruik", "doe", "doe maar", "nummer", "optie", "kies", "graag"], pick_tail: ["kolom", "optie", "graag", "maar"],
