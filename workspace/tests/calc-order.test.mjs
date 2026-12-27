@@ -89,6 +89,13 @@ test("the settings of the steps", () => {
 test("words of the question that the order leaves out", () => {
   const list = orderList("q", [cars]), calc = { source: "cars", columns: ["price"], stats: ["mean"], group: null, where: [], by: "mean" };
   assert.deepEqual(leftOver(list, calc, "What is the average price of a furnished car per month?"), ["furnished"], "asking, the statistic, the column, the table and the unit have their place");
+  { // the unit of the column limits nothing; another unit does not go unseen (M asked "Which rows do you mean?", 2026-12-28)
+    const birds = { ...cars, id: "birds", title: "Birds", columns: [col("body_mass_g", [3700, 3800]), { ...col("wing", [18, 19]), label: "Wing length [mm]" }] }, l = orderList("q", [birds]), of = (c) => ({ source: "birds", columns: [c], stats: ["mean"], group: null, where: [], by: "mean" });
+    assert.deepEqual(leftOver(l, of("body_mass_g"), "What is the average body mass, in grams?"), []);
+    assert.deepEqual(leftOver(l, of("body_mass_g"), "Wat is de gemiddelde body mass in gram?"), []);
+    assert.deepEqual(leftOver(l, of("wing"), "What is the average wing in millimeters?"), []);
+    assert.deepEqual(leftOver(l, of("body_mass_g"), "What is the average body mass in kilograms?"), ["kilograms"]);
+  }
   assert.deepEqual(leftOver(list, calc, "What is the average price after 2,015?"), ["2015"], "a number has no place yet; the word beside it needs none");
   assert.deepEqual(leftOver(list, { ...calc, where: [{ column: "build_year", is: ">", value: 2015 }] }, "What is the average price in 2015?"), []);
   const choices = wordChoices(list, calc);
