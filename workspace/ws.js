@@ -3010,7 +3010,7 @@ async function ask(q, obj = null) {
       return;
     }
     // "Which columns does the table orders have?" names a dataset, but asks for what the data tools read.
-    const reads = !sparked && !choices && !change && !termsQ && !term && !helpT && !web && (!obj || obj.type === "dataset") && readsRather(q);
+    const reads = !sparked && !choices && !change && !termsQ && !term && !helpT && !web && (!obj || obj.type === "dataset" || (obj.type === "pipeline" && rx("{which_step}").test(q))) && readsRather(q);
     if (reads) obj = null;
     if (!sparked && !choices && !WHY_RE.test(q) && await askCalculation(c, q)) return;
     if (answersOnly) { c.text = fixedAnswer("only_answers", q).replace("{size}", S.size); return; }
@@ -3901,7 +3901,7 @@ const rowForm = (q) => namedFigures(q, dataTables().filter((t) => t.rows), table
 // A text of a row ("Welk type is Utrecht?") and a question about the pipeline itself are read, not calculated: no order for a calculation.
 function readsRather(q) {
   if (isSimulation() || !canLookUp() || !hintsForData(q)) return false;
-  if (rowForm(q)?.text || rx("{is_missing}").test(q) || rx("{from_where}").test(q)) return true;
+  if (rowForm(q)?.text || rx("{is_missing}").test(q) || rx("{from_where}").test(q) || rx("{which_step}").test(q)) return true;
   // a word such as step or source that is a column of the data too is about the data
   const said = [...q.matchAll(new RegExp(rx("{about_pipeline}").source, "gi"))].map((m) => lc(m[0]).slice(0, 4)), cols = dataTables().flatMap((t) => [...t.columns, ...Object.values(t.names ?? {})]).flatMap((n) => bareWords(n));
   return said.length > 0 && !said.some((w) => cols.some((n) => n.startsWith(w)));

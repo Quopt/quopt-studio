@@ -268,6 +268,45 @@ export function namedFigures(q, tables, order = []) {
   return null;
 }
 
+// ------------------------------------------------------------ query_sql
+// One statement that only reads. It runs in a database in memory that holds copies of the tables it names, without files
+// or network (data.sql); what is not a question to those tables is refused before it runs.
+// -> {kind: "tables" | "describe" | "select", table?, sql, names: [as written after FROM and JOIN]}
+const NO_TEXT = /'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g;
+const TABLE_AT = /\b(from|join)\s+("[^"]+"(?:\."?[\p{L}\p{N}_]+"?)?|[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{N}_]*)?)(\s*\()?/giu;
+const ROW_MAKERS = /^(?:range|generate_series|unnest)$/i;
+export function readSql(text) {
+  const sql = String(text ?? "").trim().replace(/^```(?:sql)?\s*|\s*```$/g, "").trim().replace(/;\s*$/, ""), bare = sql.replace(NO_TEXT, (m) => (m[0] === "'" ? "''" : " "));
+  if (!sql) throw fault("sql is empty: write one SELECT");
+  if (bare.includes(";")) throw fault("only one statement at a time");
+  if (/^show\s+(?:all\s+)?tables$/i.test(bare.trim())) return { kind: "tables", sql, names: [] };
+  const one = /^(?:describe|desc|summarize|show)\s+(?:table\s+)?("[^"]+"|[\p{L}_][\p{L}\p{N}_.]*)$/iu.exec(bare.trim());
+  if (one) return { kind: "describe", table: one[1].replace(/"/g, ""), sql, names: [] };
+  const start = /^\s*\(*\s*(\p{L}+)/u.exec(bare)?.[1]?.toLowerCase() ?? "";
+  if (!["select", "with"].includes(start) || /\b(?:insert\s+into|delete\s+from|merge\s+into|update\s+\S+\s+set)\b/i.test(bare)) throw fault("this tool only reads: one SELECT (also WITH … SELECT), SHOW TABLES, DESCRIBE or SUMMARIZE. Nothing was changed");
+  const own = new Set([...bare.matchAll(/(?:\bwith\s+(?:recursive\s+)?|,\s*)"?([\p{L}_][\p{L}\p{N}_]*)"?\s*(?:\([^()]*\)\s*)?as\s*(?:(?:not\s+)?materialized\s*)?\(/giu)].map((m) => m[1].toLowerCase())), names = [];
+  for (const m of bare.matchAll(TABLE_AT)) {
+    if (m[3]) { if (!ROW_MAKERS.test(m[2])) throw fault(`${m[2]}(…) is not a table of this model; files and addresses cannot be read here`); continue; }
+    if (/\bextract\s*\(\s*\p{L}+\s*$/iu.test(bare.slice(0, m.index)) || own.has(m[2].toLowerCase())) continue;
+    names.push(m[2]);
+  }
+  if (bare.match(/\b(?:from|join)\s+''/i)) throw fault("files and addresses cannot be read here; name a table of this model");
+  return { kind: "select", sql, names: [...new Set(names)] };
+}
+// The statement with a plain name for every table ("breed.data" becomes breed_data) and the table each name stands for.
+export function sqlTables(read, tables) {
+  const used = [];
+  let sql = read.sql;
+  for (const name of read.names) {
+    const t = findTable(tables, name.replace(/"/g, "")), alias = name.replace(/"/g, "").replace(/[^\p{L}\p{N}_]+/gu, "_");
+    if (!used.some((u) => u.alias.toLowerCase() === alias.toLowerCase())) used.push({ alias, table: t });
+    if (name !== alias) sql = sql.split(/('(?:[^']|'')*')/).map((x, i) => (i % 2 ? x : x.split(name).join(alias))).join("");
+  }
+  if (!used.length) throw fault("the statement names no table; SHOW TABLES gives them");
+  if (used.length > 5) throw fault("at most five tables in one statement");
+  return { sql, used };
+}
+
 // ------------------------------------------------------------ which question is for these tools
 // A question about the data or the pipeline: the tools that answer it and, in words for the language model,
 // where to look; null for any other question. tables: {id: {columns or schema, rows}}; about: as for
@@ -282,6 +321,7 @@ export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation 
   if (!names.length && rx("{outliers}").test(q)) return { tools: ["compare_row", "query_data", "find_data"], text: "The question is about the rows that deviate: call compare_row without row for those." };
   if (rx("{from_where}").test(q) && app.some((t) => t.id === "data_sources")) return { tools: ["query_data", "find_data"], text: 'Where the data comes from stands in the table data_sources: call query_data with {"table":"data_sources","columns":["title","source","licence"]}.' };
   if (rx("{about_pipeline}").test(q) && app.length) return { tools: ["query_data", "find_data"], text: `The question may be about the pipeline itself: these are tables for query_data too: ${app.map((t) => `${t.id} (${t.columns.join(", ")})`).join("; ")}.` };
+  if (rx("{which_step}").test(q) && app.some((t) => t.id === "steps")) return { tools: ["query_data", "find_data"], text: `The steps of the pipeline are the table steps (${app.find((t) => t.id === "steps").columns.join(", ")}): query_data on it, sorted on a column (seconds, highest) or with a filter such as "name contains fill".` };
   if (rx("{is_missing}").test(q)) return { tools: ["query_data", "find_data"], text: 'The question is about values that are not there: query_data with the filter "<column> is empty" gives those rows, with calculate count their number.' };
   const top = scoredTables(tables, q, about, labels)[0];
   return names.length || (top && top.score >= 1) ? { tools: ["query_data", "find_data", "compare_row"], text: form ? `The question names a row and what to read of it: query_data ${JSON.stringify({ table: form.table, columns: form.columns, where: form.where.map((f) => `${f.column} ${f.is} ${f.value}`) })}, when that is all it asks.` : "" } : null;

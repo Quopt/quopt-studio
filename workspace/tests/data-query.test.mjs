@@ -13,7 +13,7 @@
 //
 // Run: node app/workspace/tests/data-query.test.mjs
 import assert from "node:assert/strict";
-import { findTable, findColumn, readFilter, valueMeant, joinTables, queryTable, describeTable, listTables, dataHints, columnsUsed, namedFigures } from "../data-query.js";
+import { findTable, findColumn, readFilter, valueMeant, joinTables, queryTable, describeTable, listTables, dataHints, columnsUsed, namedFigures, readSql, sqlTables } from "../data-query.js";
 
 const towns = { id: "breed.data", title: "Towns", columns: ["code", "gemeente", "provincie", "inkomen", "woz"], names: { woz: "Value of a home (1 000 euro)" },
   rows: [["G1", "Laren (NH.)", "Noord", 215.3, 886], ["G2", "Blaricum", "Noord", 154.1, 840], ["G3", "Urk", "Flevo", 60, 300], ["G4", "Pekela", "Oost", 44, null], ["G5", "Bergen (NH.)", "Noord", 80, 500], ["G6", "Bergen (L.)", "Zuid", 60, 250]] };
@@ -84,6 +84,18 @@ assert.match(listTables([towns, kinds], "hospital").text, /No table fits “hosp
 assert.deepEqual(namedFigures("Welk type is Urk?", [towns, { ...kinds, columns: ["gemeente", "type"], rows: [["Urk", "young"], ["Laren (NH.)", "rich"]] }]), { table: "typen.data", columns: ["type"], where: [{ column: "gemeente", is: "=", value: "Urk" }], text: true });
 assert.deepEqual(namedFigures("Wat is het inkomen van Laren?", [towns]).columns, ["inkomen"]);
 assert.equal(namedFigures("Wat is het inkomen?", [towns]), null);
+
+// SQL that only reads
+assert.equal(readSql("SHOW TABLES;").kind, "tables");
+assert.deepEqual([readSql("describe breed.data").kind, readSql("SUMMARIZE breed").table], ["describe", "breed"]);
+assert.deepEqual(readSql("with x as (select * from breed) select count(*) from x join typen on true").names, ["breed", "typen"]);
+assert.deepEqual(readSql("select extract(year from datum) from breed where naam = 'a; drop table b'").names, ["breed"]);
+for (const bad of ["DROP TABLE breed", "insert into breed values (1)", "select 1; select 2", "with x as (select 1) insert into breed select * from x", "copy breed to 'x.csv'", "attach 'x.db'", "pragma version", "set threads = 1", "install httpfs"]) says(() => readSql(bad), /only reads|one statement/);
+for (const bad of ["select * from read_csv('https://x.y/z.csv')", "select * from 'data.parquet'", "select * from glob('*')"]) says(() => readSql(bad), /cannot be read here/);
+const two = sqlTables(readSql("select breed.data.gemeente, type from breed.data join typen using (code) where gemeente <> 'breed.data'"), [towns, kinds]);
+assert.equal(two.sql, "select breed_data.gemeente, type from breed_data join typen using (code) where gemeente <> 'breed.data'");
+assert.deepEqual(two.used.map((u) => [u.alias, u.table.id]), [["breed_data", "breed.data"], ["typen", "typen.data"]]);
+says(() => sqlTables(readSql("select * from bred"), [towns]), /no table “bred”/);
 
 // which question is for these tools
 const tables = Object.fromEntries([towns, kinds].map((t) => [t.id, t])), app = [{ id: "steps", columns: ["step", "seconds"] }];
