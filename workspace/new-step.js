@@ -302,7 +302,7 @@ export function lost({ q, def, params = {}, columns = null, steps = [], defs = [
   const placed = values(Object.fromEntries(Object.entries(all).filter(([k]) => k !== "names"))).s; // a readable name for a column shows nothing of it
   // "Every order stays in, also when its region is unknown": a join holds its key, and the other words may be no columns.
   const keyed = said.some((c) => placed.includes(c));
-  for (const c of said) if (!placed.some((v) => v === c || (/[^\p{L}\p{N}_ ]/u.test(v) && says(v, c)))) (takesColumn ? add(c, null, def.kind === "combine" && keyed) : unused.push(c));
+  for (const c of said) if (!placed.some((v) => v === c || (/[^\p{L}\p{N}_ ]/u.test(v) && says(v, c)))) (takesColumn ? add(c, null, (def.inputs ?? []).filter((i) => i.type === "dataset").length > 1 && keyed) : unused.push(c));
   if (columns) {
     for (const c of tried) if (says(t, c)) add(c);
     const no = rx("(?<![\\p{L}\\p{N}_]){column_word}\\s+([\\p{L}\\p{N}_]*[\\p{L}\\p{N}])", "iu").exec(t);
