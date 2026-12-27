@@ -9059,7 +9059,7 @@ function definitionWarning() {
   return diff.rows.length ? `⚠ Sources differ in definition (${diff.rows.map((r) => r[0]).join(", ")}): ${diff.text}` : "";
 }
 function sourcesCard(m) {
-  const src = sdmxSources(), cats = Object.entries(m.catalogues ?? {});
+  const src = sdmxSources(), cats = Object.entries(m.catalogues ?? {}).filter(([, c]) => PROFILES[String(c.sdmx?.provider ?? "").toUpperCase()]); // without a source that is parked
   if (!src.length && !cats.length && !relationsFacts().pairs.length) return "";
   const diff = src.length > 1 ? definitionDiffs(src) : null;
   return `<div class="card"><h4 data-ask="sources">External sources <span class="muted small">· statistical institutes over SDMX; definitions and licences travel with the model (ADR-0032)</span></h4>
