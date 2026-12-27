@@ -3900,7 +3900,9 @@ function sourceOrTable(tables, name) {
 const rowForm = (q) => namedFigures(q, dataTables().filter((t) => t.rows), tablesFor(q));
 // A text of a row ("Welk type is Utrecht?") and a question about the pipeline itself are read, not calculated: no order for a calculation.
 function readsRather(q) {
-  if (isSimulation() || !canLookUp() || !hintsForData(q)) return false;
+  const hint = isSimulation() || !canLookUp() ? null : hintsForData(q);
+  if (!hint) return false;
+  if (hint.tools[0] === "compare_row") return true; // what two rows differ in, or why one is unlike the others
   if (rowForm(q)?.text || rx("{is_missing}").test(q) || rx("{from_where}").test(q) || rx("{which_step}").test(q) || rx("{log_level}").test(q)) return true;
   // a word such as step or source that is a column of the data too is about the data
   const said = [...q.matchAll(new RegExp(rx("{about_pipeline}").source, "gi"))].map((m) => lc(m[0]).slice(0, 4)), cols = dataTables().flatMap((t) => [...t.columns, ...Object.values(t.names ?? {})]).flatMap((n) => bareWords(n));
