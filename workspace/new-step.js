@@ -266,6 +266,13 @@ export function fitted({ q, def, params = {}, columns = null, defs = [def] }) {
     const inner = values(v), said = inner.n.every((x) => numberSaid(x, null, text)) && (!inner.s.length || inner.s.some((x) => colSaid(x)));
     if (said) keep(); else if (named) mine(); else drop();
   }
+  // A column that the request says once has one place: not on the x axis and among the lines as well.
+  const once = (c) => [...fold(text).matchAll(new RegExp(whole(c), "gu"))].length < 2, taken = new Set(Object.keys(out).filter((k) => holds(def, k) === "column" && typeof out[k] === "string").map((k) => out[k]));
+  for (const k of Object.keys(out)) if (holds(def, k) === "columns" && Array.isArray(out[k])) {
+    const left = out[k].filter((c) => !(taken.has(c) && once(c)));
+    if (left.length || !must.has(k)) { if (left.length) out[k] = left; else delete out[k]; }
+    left.forEach((c) => taken.add(c));
+  }
   return { params: out, own };
 }
 

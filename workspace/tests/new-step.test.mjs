@@ -82,4 +82,5 @@ for (const [q, id, after] of [
 for (const q of ["Reken in de simulatie met een tijdstap van 0,125", "Exporteer het bestand in csv in plaats van xlsx", "Delete a step", "What does a filter step do?", "Explain a sort step", "Is there a step that sorts?", "Give me the average of year", "Change the filter step to 2008", "Rename the step clean to Tidy"]) assert.equal(newStep(q, steps, defs, columns), null, q);
 assert.deepEqual(lost({ q: "For task 3, add a histogram of year", def: def("viz.distribution"), params: { column: "year" }, columns, steps, defs }), { missing: [], unused: ["3"] });
 assert.equal(kindsLike("a step for the average per group", defs).length > 0, true);
+assert.deepEqual(fitted({ q: "Add a line chart of body_mass_g against year", def: def("viz.chart"), params: { x: "year", primary: ["body_mass_g", "year"], y2: ["body_mass_g"], type: "line" }, columns, defs }).params, { x: "year", primary: ["body_mass_g"], type: "line" });
 console.log("new-step: ok");
