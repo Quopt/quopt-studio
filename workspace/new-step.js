@@ -67,6 +67,7 @@ function mentions(text, steps, columns) {
     const it = `${quote}${whole(n)}${quote}`;
     const forms = [[`(?<![\\p{L}\\p{N}_])(?:{after_word})\\s+(?:{article}\\s+)?(?:{step_word}\\s+)?${it}(?:\\s+{step_word}(?![\\p{L}\\p{N}_]))?`, 2], [`(?<![\\p{L}\\p{N}_]){step_word}\\s+${it}`, 1], [`(?<![\\p{L}\\p{N}_]){article}\\s+${it}\\s+{step_word}(?![\\p{L}\\p{N}_])`, 1]];
     if (!columns.some((c) => (n === s.id ? fold(c) === fold(n) : c.length > 1 && says(n, c))) && !PLAIN(n)) forms.push([`(?<![\\p{L}\\p{N}_])(?:{from_word})\\s+(?:{article}\\s+)?${it}`, 0], [`${it}\\s+(?:{as_source})(?![\\p{L}\\p{N}_])`, 1]);
+    else if (n === s.id && !columns.some((c) => fold(c) === fold(n))) forms.push([`(?<![\\p{L}\\p{N}_])(?:{add_into})\\s+${it}(?=\\s*[.!?]?\\s*$)`, 0]); // "… to tot": an ordinary word, but at the end and after "to"
     for (const [f, sure] of forms) for (const m of q.matchAll(rx(f, "giu"))) out.push({ s, sure, at: m.index, end: m.index + m[0].length, name: m.index + m[0].length - n.length }); // name: "sorts src" keeps its verb
   }
   // "the total of applicants per department" does not name the step "Applicants per department" when another one is
@@ -178,6 +179,9 @@ const saidChoices = (def, key, opts, text) => opts.filter((v) => !byOther(def, k
 // when no other step has the word in its name. Returns { words, of: the step types that do have them }.
 const nameWords = (d) => telling([d.id.replace(/[._]/g, " "), d.title, ...(d.aliases ?? [])].join(" "));
 const choiceWords = (d) => telling(Object.entries(props(d)).flatMap(([k, p]) => [k, nameOf(d, k) ?? "", ...(main(p).enum ?? [])]).join(" ").replace(/_/g, " "));
+const CHARTS = "{bar}|{line}|{scatter}|{ct_stacked_bar}|{ct_stacked_area}|{ct_floating_bar}|{ct_column}|{ct_lines}|{ct_step}|{ct_area}|{ct_band}|{ct_bubble}|{ct_combo}|{ct_radar}|{ct_pie}|{ct_doughnut}|{ct_polar}|{ct_heatmap}|{ct_pyramid}|{ct_waterfall}|{ct_pictogram}";
+const kindWords = (d) => rx(`^(?:${[d.id, d.title, ...(d.aliases ?? [])].map(escaped).concat(PACKS.flatMap((p) => p.add_words?.[d.id] ?? [])).join("|")})$`, "iu");
+const choiceStems = (d) => Object.values(props(d)).flatMap((p) => main(p).enum ?? []).filter((x) => typeof x === "string").flatMap((x) => x.split("_")).filter((x) => x.length > 3).map(fold); // "stepped" is the choice "step"
 const kindRe = (d, defs) => kinds(defs).find((x) => x.d === d)?.re;
 export function phrasesOf(text, defs) {
   const out = [], word = "[\\p{L}\\p{N}][\\p{L}\\p{N}'’-]*", re = rx(`(?<![\\p{L}\\p{N}_])(?:(?:{one_of}|{new_adj})\\s+|(?:{add_verb}|{add_any}|{make_new})\\s+(?!{article}\\s|{from_word}\\s|{after_word}\\s|{kind_end}\\s))((?:(?!{kind_end}(?![\\p{L}\\p{N}_]))${word})(?:\\s+(?!{kind_end}(?![\\p{L}\\p{N}_]))${word}){0,4})`, "giu");
@@ -191,21 +195,33 @@ export function strangeKind({ q, def, params = {}, columns = [], steps = [], def
   for (const s of steps) if (s.id.length > 2 && !PLAIN(s.id)) t = t.replace(new RegExp(whole(s.id), "gu"), (m) => ",".repeat(m.length));
   for (const c of [...(columns ?? [])].sort((a, b) => b.length - a.length)) if (c.length > 1) t = t.replace(new RegExp(whole(c), "gu"), (m) => ",".repeat(m.length));
   const own = [...nameWords(def), ...choiceWords(def)], given = values(params).s.map(fold), re = kindRe(def, defs), step = rx("^(?:s|en)?-?(?:{step_word}|{kind_tail}|{any_kind})$", "iu");
-  const bits = (w) => { const m = rx("^(\\p{L}{4,}?)(?:s|en)?-?(?:{step_word}|{kind_tail})$", "iu").exec(w); return m ? [w, m[1]] : [w]; };
+  const bits = (w) => { const m = rx("^(\\p{L}{4,}?)(?:s|en)?-?(?:{step_word}|{kind_tail})$", "iu").exec(w); return m ? [w, m[1]] : small(w); }, stems = choiceStems(def);
   const knows = (d, w) => bits(w).some((b) => nameWords(d).some((x) => alike(x, b) || (b.length > 4 && x.includes(b))) || choiceWords(d).some((x) => alike(x, b)));
+  const isChart = (w) => { const m = rx("^(\\p{L}{3,}?)(?:s|en)?(?:{kind_tail})$", "iu").exec(w); return def.id === "viz.chart" && [w, ...(m ? [`${m[1]}s`, `${m[1]}en`, `${m[1]}`] : [])].some((x) => rx(`^(?:${CHARTS})`, "iu").test(x)); };
   for (const phrase of phrasesOf(t, defs)) {
-    const rest = re ? phrase.replace(re, (m) => " ".repeat(m.length)) : phrase, words = rest.split(/[\s-]+/).filter((w) => /^\p{L}{4,}$/u.test(w) && !step.test(w) && !rx("^(?:{small_word_any}|{calc_small}|{new_adj}|{article}|{any_number})$", "iu").test(w));
+    // "Knikkerdiagram": any word that ends in chart, but no chart that is known.
+    const odd = phrase.split(/\s+/).filter((w) => { const m = rx("^(\\p{L}{4,}?)(?:s|en)?(?:{kind_tail})$", "iu").exec(w); return m && re && w.search(re) === 0 && !kindWords(def).test(w) && !isChart(w) && !own.some((x) => alike(x, m[1]) || x === w) && !stems.some((x) => m[1].startsWith(x)) && !step.test(m[1]); });
+    const rest = re ? phrase.replace(re, (m) => (odd.includes(m) ? m : " ".repeat(m.length))) : phrase, words = rest.split(/[\s-]+/).filter((w) => /^\p{L}{4,}$/u.test(w) && !step.test(w) && !rx("^(?:{small_word_any}|{calc_small}|{new_adj}|{article}|{any_number})$", "iu").test(w));
     if (!words.length && rest === phrase) continue; // "a step", "a chart": look further
-    const strange = words.filter((w) => !bits(w).some((b) => own.some((x) => alike(x, b) || (b.length > 4 && (x.includes(b) || (x.length > 3 && b.startsWith(x)) || (x.length > 4 && b.includes(x)))))) && !given.some((v) => v.includes(w)) && !Object.keys(props(def)).some((k) => isKey(def, k, w) || (main(props(def)[k]).enum ?? []).some((v) => saidChoices(def, k, [v], w).length)));
+    const strange = words.filter((w) => odd.includes(w) || !isChart(w) && !stems.some((x) => w.startsWith(x)) && !bits(w).some((b) => step.test(b) || (re && b.search(re) === 0) || own.some((x) => alike(x, b) || (b.length > 4 && (x.includes(b) || (x.length > 3 && b.startsWith(x)) || (x.length > 4 && b.includes(x) && !step.test(x)))))) && !given.some((v) => v.includes(w)) && !Object.keys(props(def)).some((k) => isKey(def, k, w) || (main(props(def)[k]).enum ?? []).some((v) => saidChoices(def, k, [v], w).length)));
     if (!strange.length) return { words: [], of: [] };
     if (re && t.replace(phrase, (m) => " ".repeat(m.length)).search(re) >= 0) continue; // "a count per island, as a frequency table"
-    const named = defs.filter((d) => d !== def && phrase.search(kindRe(d, defs)) >= 0), of = named.length ? named : defs.filter((d) => d !== def && strange.some((w) => knows(d, w) || (kindRe(d, defs) && w.search(kindRe(d, defs)) === 0)));
+    const named = defs.filter((d) => d !== def && phrase.search(kindRe(d, defs)) >= 0), knowing = defs.filter((d) => d !== def && strange.some((w) => knows(d, w) || (kindRe(d, defs) && w.search(kindRe(d, defs)) === 0))), of = [...new Set([...knowing.filter((d) => named.includes(d)), ...knowing, ...named])];
     const left = of.length ? strange : strange.filter((w) => !telling(def.description ?? "").some((x) => alike(x, w)));
     return { words: left, of: left.length ? of.slice(0, 3) : [] };
   }
   return { words: [], of: [] };
 }
 
+const small = (w) => { const m = rx("^(\\p{L}{3,}?)(?:{small_end})$", "iu").exec(w); return m ? [w, m[1]] : [w]; }; // "tabelletje": a small "tabel"
+// Is a word one that this step, its settings, the columns or the packs explain?
+function knownWord({ def, params = {}, columns = [], defs = [def] }) {
+  const given = values(params).s.map(fold), kind = kindRe(def, defs);
+  const plain = rx("^(?:{value_link}|{article}|{with_word}|{from_word}|{and_also}|{small_word_any}|{calc_small}|{after_word}|{step_word}|{column_word}|{row_word}|{kind_tail}|{any_kind}|{kind_end}|{new_adj}|{choice_lead}|{choice_by}|{any_number}|{per_word}|{pr_down}|{label_word}|{add_verb}|{add_any}|{make_new}|{change_verb}|{change_lead}|{asks_you}|{set_word}|{also_word}|{then_word})$", "iu");
+  const options = Object.entries(props(def)).map(([k, p]) => { const o = main(p).enum ?? main(main(p).items).enum ?? main(main(p).items).properties?.fn?.enum ?? []; return [k, o]; }), stems = choiceStems(def);
+  const one = (w) => plain.test(w) || numbersIn(w).length > 0 || (kind && w.search(kind) === 0) || PACKS.some((p) => Object.values(p.choice_words ?? {}).flat().some((x) => new RegExp(`^(?:${x})$`, "iu").test(w))) || given.some((v) => v.includes(w)) || stems.some((x) => w.startsWith(x)) || inside(def, w) || kindsNamed(w, defs).length > 0 || options.some(([k, o]) => isKey(def, k, w) || saidChoices(def, k, o, w).length) || (columns ?? []).some((c) => telling(c.replace(/_/g, " ")).some((x) => alike(x, w)));
+  return (w) => small(w).some(one) || (w.includes("-") && w.split("-").filter((x) => x.length > 1).some((x) => given.some((v) => v === x))) || (w.includes("-") && w.split("-").filter((x) => x.length > 3).every((x) => small(x).some(one)));
+}
 // A way of working that the request names and this step does not know: "made with the prophet method", "scheffe as the
 // post hoc test", "volgens dbscan" (owner, 2026-12-27: another method never comes in silence in its place). It stands
 // next to a word such as method, or after "with", "using", "by", and is in nothing that the step or its settings say.
@@ -215,10 +231,13 @@ export function strangeChoices({ q, def, params = {}, columns = [], steps = [], 
   for (const s of steps) if (s.id.length > 2 && !PLAIN(s.id)) t = t.replace(new RegExp(whole(s.id), "gu"), (m) => ",".repeat(m.length));
   for (const c of [...(columns ?? [])].sort((a, b) => b.length - a.length)) if (c.length > 1) t = t.replace(new RegExp(whole(c), "gu"), (m) => ",".repeat(m.length));
   if (!Object.entries(props(def)).some(([, p]) => main(p).enum)) return []; // this step has no ways to choose from
-  const given = values(params).s.map(fold), W = "([\\p{L}][\\p{L}\\p{N}'’-]{3,})", out = new Set();
-  const plain = rx("^(?:{value_link}|{article}|{with_word}|{from_word}|{and_also}|{small_word_any}|{calc_small}|{after_word}|{step_word}|{column_word}|{row_word}|{kind_tail}|{any_kind}|{kind_end}|{new_adj}|{choice_lead}|{choice_by}|{any_number}|{per_word}|{pr_down}|{label_word})$", "iu");
-  const kind = kindRe(def, defs), known = (w) => plain.test(w) || numbersIn(w).length || (kind && w.search(kind) === 0) || PACKS.some((p) => Object.values(p.choice_words ?? {}).flat().some((x) => new RegExp(`^(?:${x})$`, "iu").test(w))) || given.some((v) => v.includes(w)) || inside(def, w) || kindsNamed(w, defs).length || Object.keys(props(def)).some((k) => isKey(def, k, w) || saidChoices(def, k, (main(props(def)[k]).enum ?? main(props(def)[k]).items?.enum ?? main(props(def)[k]).items?.properties?.fn?.enum ?? []), w).length) || (columns ?? []).some((c) => telling(c.replace(/_/g, " ")).some((x) => alike(x, w)));
-  for (const re of [`${W}\\s+(?:[\\p{L}-]+\\s+)?{choice_lead}`, `(?:{choice_by})\\s+${W}`]) for (const m of t.matchAll(rx(`(?<![\\p{L}\\p{N}_])${re}(?![\\p{L}\\p{N}_])`, "giu"))) if (m[1].split("-").some((w) => w.length > 3 && !known(w))) out.add(m[1]);
+  const W = "([\\p{L}][\\p{L}\\p{N}'’-]{3,})", out = new Set(), known = knownWord({ def, params, columns, defs });
+  // "With the McNemar test": the word before the name of a setting; "a support vector machine as the algorithm".
+  const key = [...new Set(Object.keys(props(def)).flatMap((k) => telling(k.replace(/_/g, " "))).filter((w) => w.length > 3))].map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), named = `(?:{choice_lead}${key.length ? `|${key.join("|")}` : ""})`;
+  // A name with a capital in the middle of a sentence ("Scheffé") that is no value either.
+  const raw = partFor(q, def, defs).replace(quoted, (m) => ",".repeat(m.length)), low = t;
+  for (const m of raw.matchAll(/(?<=[\p{Ll}\p{N},)] )(?:\p{Lu}[\p{L}\p{N}'’-]{2,})/gu)) if (low.slice(m.index, m.index + m[0].length) === fold(m[0]) && !known(fold(m[0]))) out.add(m[0]);
+  for (const re of [`(?:{with_word})\\s+(?:{article}\\s+)?${W}\\s+${named}`, `((?:[\\p{L}][\\p{L}\\p{N}'’-]{2,}\\s+){1,3})(?:{as_word})\\s+(?:{article}\\s+)?${named}`, `${W}\\s+(?:[\\p{L}-]+\\s+)?{choice_lead}`, `(?:{choice_by})\\s+${W}`]) for (const m of t.matchAll(rx(`(?<![\\p{L}\\p{N}_])${re}(?![\\p{L}\\p{N}_])`, "giu"))) for (const w of m[1].trim().split(/\s+/)) if (w.length > 3 && !known(w)) { out.add(m[1].trim().split(/\s+/).slice(m[1].trim().split(/\s+/).indexOf(w)).join(" ")); break; }
   return [...out];
 }
 
@@ -284,9 +303,14 @@ export function lost({ q, def, params = {}, columns = null, steps = [], defs = [
   // Choices: "with the spearman method"; and a setting called by its name with a choice it does not have.
   for (const [k, p] of Object.entries(P)) {
     const opts = main(p).enum;
-    if (!opts || !chosen(def, k)) continue;
+    if (!opts) continue;
+    if (!chosen(def, k)) { // "random effects", "errors HC3": a choice right next to the name of its setting
+      const name = `(?:${telling(k.replace(/_/g, " ")).filter((w) => w.length > 3).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, by = name === "(?:)" ? [] : opts.filter((v) => typeof v === "string" && v.length > 2 && new RegExp(`(?<![\\p{L}\\p{N}_])(?:${whole(fold(v.replace(/_/g, " ")))}\\s+${name}|${name}\\s+${whole(fold(v.replace(/_/g, " ")))})`, "iu").test(fold(t)));
+      if (by.length && !by.includes(all[k])) add(`${by.map((v) => v.replace(/_/g, " ")).join(" / ")} (${k.replace(/_/g, " ")})`, k);
+      continue;
+    }
     const saidOpts = saidChoices(def, k, opts, t), own = telling(k.replace(/_/g, " ")).filter((w) => w.length > 3);
-    if (saidOpts.length) { if (!saidOpts.includes(all[k])) add(saidOpts.map((v) => v.replace(/_/g, " ")).join(" / "), k); }
+    if (saidOpts.length) { if (!saidOpts.includes(all[k]) && !(typeof all[k] === "string" && all[k].length > 3 && !saidOpts.some((o) => o.includes(all[k])) && wordsOf(t).some((w) => w.startsWith(fold(all[k]))))) add(saidOpts.map((v) => v.replace(/_/g, " ")).join(" / "), k); }
     else {
       const words = wordsOf(t), at = words.findIndex((w) => own.some((o) => alike(o, w)) || addWords(k).some((x) => new RegExp(`^(?:${x})$`, "iu").test(w)));
       const next = at < 0 ? null : words.slice(at + 1).find((w) => !rx("^(?:{value_link}|{article}|{with_word}|{from_word})$", "iu").test(w));

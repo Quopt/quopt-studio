@@ -118,4 +118,10 @@ assert.deepEqual(ways("Add a forecast of body_mass_g over year using arima", "ts
 const bars = fitted({ q: "Add a bar chart of body_mass_g per sex", def: def("viz.chart"), columns, defs, params: { type: "bar", primary: ["sex", "body_mass_g"], names: [{ column: "sex", name: "Sex" }] } }).params;
 assert.deepEqual([bars.x, bars.primary, bars.names], ["sex", ["body_mass_g"], undefined]);
 assert.ok(lost({ q: "Add a donut chart with year as the labels", def: def("viz.chart"), columns, defs, params: { type: "doughnut", names: [{ column: "year", name: "Year" }] } }).missing.some((m) => m.word === "year"));
+assert.deepEqual(ways("Add a cross table of sex by year to src, with the McNemar test", "stats.crosstab"), ["McNemar", "mcnemar"]);
+assert.deepEqual(ways("Voeg aan src een voorspelmodel toe voor sex uit year, met een support vector machine als algoritme", "ml.train"), ["vector machine"]);
+assert.ok(odd("Zet na src een knikkerdiagram van year", "viz.chart").words.length);
+for (const w of ["staafdiagram", "bellendiagram", "tabelletje"]) assert.deepEqual(odd(`Zet na src een ${w} van year`, w === "tabelletje" ? "viz.table" : "viz.chart").words, [], w);
+assert.deepEqual(odd("Attach a stepped line chart of year to src", "viz.chart").words, []);
+assert.equal(lost({ q: "Add a panel regression with random effects of year on sex", def: def("stats.panel_regression"), columns, defs, params: { dependent: "year", predictors: ["sex"] } }).missing[0]?.key, "effects");
 console.log("new-step: ok");
