@@ -135,3 +135,11 @@ console.log("data query tests passed");
   assert.match(emptyJoin("SELECT count(*) FROM t AS a JOIN u b ON a.code = b.town", used), /No value of code in t\.data is a value of town in u\.data.*join on code/);
   assert.equal(emptyJoin("SELECT count(*) FROM t JOIN u ON t.code = u.code", used), null);
 }
+{
+  const t = { id: "t", title: "t", names: {}, columns: ["town", "province", "woz"], rows: [["A", "N", 1], ["B", "N", 3], ["C", "Z", 9], ["D", "Z", null]] };
+  let r = queryTable(t, { columns: ["woz", "town", "province"], group_by: ["province"], calculate: ["max"], sort: "woz", order: "highest" });
+  assert.deepEqual(r.rows.map((x) => x.slice(0, 3)), [["Z", "C", 9], ["N", "B", 3]]);
+  r = queryTable(t, { columns: ["woz"], calculate: ["max", "min"] }); assert.match(r.notes.join(" "), /highest woz minus the lowest: 8/);
+  r = queryTable(t, { columns: ["woz", "town"], sort: "highest", limit: 1 }); assert.equal(r.rows[0][0], "C");
+  r = queryTable(t, { where: ["woz > 2"], calculate: ["count"] }); assert.match(r.text, /2 of 4 rows \(66\.67% of the 3 with a value in woz\)/);
+}

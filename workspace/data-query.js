@@ -185,7 +185,10 @@ export function queryTable(t, form = {}, { other = null, show = String } = {}) {
   const at = (c) => t.columns.indexOf(c);
   let rows = filters.length ? t.rows.filter((r) => filters.every((f) => f.keep(r))) : t.rows;
   if (filters.length) said.push(`only ${filters.map((f) => f.text).join(" and ")}`);
-  const from = `${t.id}${said.length ? ` (${said.join("; ")})` : ""}: ${filters.length ? `${show(rows.length)} of ${show(all)}` : show(all)} row${(filters.length ? all : rows.length) === 1 ? "" : "s"}${filters.length && rows.length && rows.length < all ? ` (${show(Number((100 * rows.length / all).toPrecision(4)))}%)` : ""}`;
+  // The percentage is of the rows that have a value there: a town without a figure is neither above nor below.
+  const known = t.rows.filter((r) => filters.every((f) => f.empty || !isEmpty(r[at(f.column)]))).length;
+  const share = known ? ` (${show(Number((100 * rows.length / known).toPrecision(4)))}%${known < all ? ` of the ${show(known)} with a value in ${[...new Set(filters.map((f) => f.column))].join(" and ")}` : ""})` : "";
+  const from = `${t.id}${said.length ? ` (${said.join("; ")})` : ""}: ${filters.length ? `${show(rows.length)} of ${show(all)}` : show(all)} row${(filters.length ? all : rows.length) === 1 ? "" : "s"}${filters.length && rows.length && rows.length < all ? share : ""}`;
   // Where one value is missing: rows without a single figure (a town that no longer exists) are told apart, and come last.
   const gap = filters.find((f) => f.empty), nums = gap ? t.columns.map((c, j) => j).filter((j) => j !== at(gap.column) && t.rows.some((r) => isNum(r[j]))) : [];
   if (nums.length > 1) {
@@ -197,12 +200,15 @@ export function queryTable(t, form = {}, { other = null, show = String } = {}) {
   for (const s of stats) if (!CALCULATE.includes(s)) throw fault(`calculate must be one of ${CALCULATE.join(", ")}, not ${quote(s)}`);
   const groups = [...new Set(list(form.group_by).map((c) => column(t, c)))], own = labelColumn(t);
   let cols = [...new Set(list(form.columns).map((c) => column(t, c)))];
+  if (form.sort && !form.order && ORDER[String(form.sort).toLowerCase()] && !findColumn(t, form.sort)) form = { ...form, order: form.sort };
+  if (form.sort && ORDER[String(form.sort).toLowerCase()] && !findColumn(t, form.sort)) form = { ...form, sort: null }; // {"sort":"highest"}
   const way = form.order ? ORDER[String(form.order).toLowerCase()] : null;
   if (form.order && !way) throw fault("order is highest or lowest");
   // "Per province the highest value, and of which town": groups, an order and a figure ask for the highest of each group.
   const isFigure = (c) => c && !groups.includes(c) && rows.some((r) => isNum(r[at(c)]));
   if (groups.length && !stats.length && way) { const c = cols.find(isFigure) ?? (form.sort ? [findColumn(t, form.sort)].find(isFigure) : null); if (c) { stats = [way < 0 ? "max" : "min"]; cols = [c]; } }
-  if (groups.length && stats.length === 1 && ["max", "min"].includes(stats[0])) cols = cols.filter((c) => c !== own || cols.length === 1); // the name of the row comes with it
+  // Names and groups beside a figure are no columns to calculate with: the figure is meant.
+  if (stats.some((s) => !["count", "different"].includes(s)) && cols.some(isFigure)) cols = cols.filter(isFigure);
   const limit = Math.max(1, Math.min(MAX_SHOWN, Math.round(Number(form.limit)) || (groups.length ? 15 : 10)));
   if (!rows.length) return { text: `${from}. No row fits, so there is no figure.`, notes, columns: [], rows: [], total: 0 };
   let columns, out, what;
@@ -229,6 +235,7 @@ export function queryTable(t, form = {}, { other = null, show = String } = {}) {
       const best = out[0][columns.indexOf(f.name)], hit = best === null ? [] : rows.filter((r) => r[at(f.c)] === best).map((r) => r[at(own)]);
       if (figs.length === 1 && hit.length === 1) { columns = [own, ...columns]; out = [[hit[0], ...out[0]]]; } else if (hit.length) notes.push(`${f.name} stands at ${own} = ${hit.slice(0, 5).join(", ")}${hit.length > 5 ? ` and ${hit.length - 5} more` : ""}.`);
     }
+    if (!groups.length) for (const c of cols) { const [hi, lo] = ["max", "min"].map((s) => out[0][columns.indexOf(`${s}_${c}`)]); if (isNum(hi) && isNum(lo)) notes.push(`The highest ${c} minus the lowest: ${show(Number((hi - lo).toPrecision(12)))}.`); }
     const gaps = cols.map((c) => [c, rows.filter((r) => isEmpty(r[at(c)])).length]).filter(([, n]) => n);
     if (gaps.length) notes.push(`Empty and not counted: ${gaps.map(([c, n]) => `${n} in ${c}`).join(", ")}.`);
     // the groups in order of the figure, unless a column is named
