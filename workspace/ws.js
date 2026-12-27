@@ -9640,7 +9640,8 @@ function runResultHTML(st, s, reply) {
   }
   const sm = reply.samples?.[s.id];
   const t = outs.length ? reply.tables?.[`${s.id}.${outs[0]}`] : null;
-  if (sm?.rows?.length) return `${fmt.format(sm.num_rows)} rows · ${sm.columns.length} columns${tableHTML(sm, 5)}`;
+  // A step with several tables: its first one, because the sample holds rows of all of them.
+  if (sm?.rows?.length && !(t && outs.length > 1)) return `${fmt.format(sm.num_rows)} rows · ${sm.columns.length} columns${tableHTML(sm, 5)}`;
   if (t) return `${fmt.format(t.num_rows)} rows${tableHTML({ columns: t.schema.map((f) => f.name), rows: t.rows }, 5)}`;
   return "No rows.";
 }
