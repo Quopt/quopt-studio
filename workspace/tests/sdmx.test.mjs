@@ -16,12 +16,11 @@ import assert from "node:assert/strict";
 import { tableOf as X_tableOf, PROFILES, dataUrl, catalogueUrl, structureUrl, dimensionsOf, buildKey, sdmxEntry, definitionDiffs, SDMX_HINT } from "../sdmx.js";
 import { checkModel, newModel, runnable } from "../model-file.js";
 
-assert.deepEqual(Object.keys(PROFILES), ["ESTAT", "OECD", "ECB", "ABS", "ILO", "UNICEF", "UAE"]);
+assert.deepEqual(Object.keys(PROFILES), ["ESTAT", "OECD", "ECB", "UNICEF", "UAE"]);
 for (const [k, p] of Object.entries(PROFILES)) assert.equal(p.licence, k === "ECB" ? "ECB reuse with attribution" : k === "UNICEF" ? "CC BY 3.0 IGO" : "CC BY 4.0"); // licences checked 2026-12-18; UNICEF and the UAE 2026-12-22
 
 assert.equal(dataUrl({ provider: "ESTAT", flow: "une_rt_a", key: "A.Y15-74.PC_ACT.T.NL", start: 2010 }),
   "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/une_rt_a/A.Y15-74.PC_ACT.T.NL?format=SDMX-CSV&startPeriod=2010#sdmx-csv");
-assert.equal(dataUrl({ provider: "ilo", flow: "DF_X", key: "NLD.A" }), "https://sdmx.ilo.org/rest/data/ILO,DF_X,1.0/NLD.A#sdmx-csv");
 assert.equal(dataUrl({ provider: "OECD", flow: "OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0" }), "https://sdmx.oecd.org/public/rest/data/OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0/all#sdmx-csv");
 assert.ok(dataUrl({ provider: "OECD", flow: "x", key: "A" }).endsWith(SDMX_HINT));
 assert.throws(() => dataUrl({ provider: "IMF", flow: "x" }), /unknown SDMX provider/);
@@ -68,7 +67,6 @@ console.log("sdmx tests passed");
   const { dimensionsOf: dims, structureUrl: su } = await import("../sdmx.js");
   const xml = `<structure:DataStructureComponents><structure:DimensionList id="DimensionDescriptor"><structure:Dimension id="FREQ" position="1"/><structure:Dimension id="CURRENCY" position="2"/><structure:TimeDimension id="TIME_PERIOD" position="3"/></structure:DimensionList></structure:DataStructureComponents>`;
   assert.deepEqual(dims(xml), ["FREQ", "CURRENCY"]);
-  assert.equal(su({ provider: "ABS", flow: "CPI" }), "https://data.api.abs.gov.au/rest/dataflow/ABS/CPI/latest?references=datastructure");
   assert.equal(su({ provider: "ECB", flow: "EXR" }), "https://data-api.ecb.europa.eu/service/dataflow/ECB/EXR/latest?references=datastructure");
   console.log("sdmx: ECB and ABS structures (structure: prefix) and ABS flow names");
 }
@@ -112,8 +110,6 @@ assert.equal(structureUrl({ provider: "ESTAT", flow: "une_rt_a" }), "https://ec.
   const q = "?references=all&detail=referencepartial";
   assert.equal(codesUrl({ provider: "ESTAT", flow: "une_rt_m" }), "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/dataflow/ESTAT/une_rt_m/latest?references=descendants&detail=referencepartial");
   assert.equal(codesUrl({ provider: "OECD", flow: "OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0" }), `https://sdmx.oecd.org/public/rest/dataflow/OECD.SDD.TPS/DSD_LFS@DF_IALFS_UNE_M/1.0${q}`);
-  assert.equal(codesUrl({ provider: "ILO", flow: "DF_X" }), `https://sdmx.ilo.org/rest/dataflow/ILO/DF_X/1.0${q}`);
-  assert.equal(codesUrl({ provider: "ABS", flow: "CPI" }), `https://data.api.abs.gov.au/rest/dataflow/ABS/CPI/latest${q}`);
   assert.throws(() => codesUrl({ provider: "OECD", flow: "a/../b" }), /no dataflow id/);
 
   // Eurostat: ids in lower case, names in three languages, annotations before the names.

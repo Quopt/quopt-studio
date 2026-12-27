@@ -77,7 +77,7 @@ import { isCbs, refOf as cbsRefOf, versionUrl as cbsVersionUrl, fetchCsv as cbsF
 import { request, explainFetch, matchesSource, isSdmx, askSdmx } from "./source-fetch.js";
 import { toMarkdown, toHTML, scenarioTable, stepToolName, toReport, toReportMarkdown, toDashboard, filterParts, filterValues, toPublication } from "./notebook-export.js";
 import { isOpenData, OPEN_SOURCES, hasOpenSource, refOf as openRefOf, search as openSearch, table as openTable, withDefaults, openDataEntry, fetchCsv as openFetchCsv, versionOf as openVersionOf, statesVersion } from "./open-data.js";
-import { DATA_SOURCES, dataSource, findDataSource, sourceOfUrl, offText } from "./data-sources.js";
+import { DATA_SOURCES, dataSource, findDataSource, sourceOfUrl, offText, parkedSource, parkedText } from "./data-sources.js";
 import { versionRequest, isOld, within, CHECK_MS, REFRESH_MS, SEEN_MS } from "./source-version.js";
 import { httpDatasetResolver, sha256Hex } from "../compute/fingerprint.js";
 import { planCopy, copyBranch, countryOf } from "./branch.js";
@@ -5692,7 +5692,8 @@ async function needHost(url) {
   if (!S.hosts.allows(url)) throw Object.assign(new Error(explainFetch(null, { url, allowed: false, listProblem: S.hosts.problem }).message), { kind: "not_allowed" });
 }
 async function fetchSource(url, opts = {}) {
-  const q = request(url), source = sourceOfUrl(url);
+  const q = request(url), source = sourceOfUrl(url), parked = parkedSource(url);
+  if (parked) throw Object.assign(new Error(parkedText(parked.name)), { kind: "off" });
   if (source) needDataSource(source.id);
   await needHost(url);
   let r;
@@ -5765,6 +5766,7 @@ async function makeFile(d, onTitles = (titles) => { if (titles) TITLES.set(d.url
 // How a source is asked for the version of its figures: a function that gives the
 // fingerprint, or null for a source that states none.
 function statedVersion(url) {
+  if (parkedSource(url)) return async () => { throw new Error(parkedText(parkedSource(url).name)); };
   if (isCbs(url)) return async () => { const { table } = cbsRefOf(url), r = await fetchSource(cbsVersionUrl(table)), v = r.ok ? (await r.json()).value?.[0]?.Version : null; return v ? `cbs:${table}:${v}` : ""; };
   if (isWorldBank(url)) return async () => { const { indicator, database } = wbRefOf(url); return wbVersionOf(indicator, wbAnswerOf(await getSourceJSON(wbVersionUrl(indicator, database)))[0]); };
   if (isOwid(url)) return async () => { const ref = owidRefOf(url); return owidMetaOf(ref, await getSourceJSON(owidMetadataUrl(ref))).version; };
@@ -5950,6 +5952,7 @@ async function prepareRun(wf, { quiet = false, own = null } = {}) {
     if (madeHere && S.cbsBusy?.[d.url]) await S.cbsBusy[d.url].catch(() => {});
     let f = await S.cache.file(d.url);
     if (!f && madeHere && S.cbsBusy?.[d.url]) { await S.cbsBusy[d.url].catch(() => {}); f = await S.cache.file(d.url); }
+    if (!f && parkedSource(d.url)) throw new Error(`data '${d.name}': there is no local copy, and ${parkedText(parkedSource(d.url).name)}`);
     if (!f && madeHere) { // CBS (cbs.js), JSON-stat (jsonstat.js), the World Bank (worldbank.js), Our World in Data (owid.js) or another source (open-data.js): turned into one CSV here
       let done; (S.cbsBusy ??= {})[d.url] = new Promise((r) => (done = r));
       try {
@@ -6454,7 +6457,7 @@ const bothNames = (column, name) => (typeof name === "string" && name ? `${esc(n
 const isYear = (column) => { const plain = rx("(?:^|\\s){time_col}$").test(column), wide = rx("(?:^|_|\\s){time_col}(?:s|n|en)?(?:_title|_label)?$").test(column); return (v) => v !== null && (plain || (wide && Number.isInteger(v) && v >= 1500 && v <= 2500)); };
 function tableHTML(t, maxRows, names = {}) {
   const yr = t.columns.map(isYear);
-  return `<div class="tblwrap" tabindex="0" role="region" aria-label="Table: ${esc(t.columns.slice(0, 4).join(", "))}"><table class="prev"><tr>${t.columns.map((c) => `<th>${bothNames(c, names[c])}</th>`).join("")}</tr>${t.rows.slice(0, maxRows).map((r) => `<tr>${r.map((v, k) => `<td>${yr[k](v) ? esc(v) : fmtNum(v)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  return `<div class="tblwrap" tabindex="0" role="region" aria-label="Table: ${esc(t.columns.slice(0, 4).join(", "))}"><table class="prev"><tr>${t.columns.map((c) => `<th>${bothNames(c, names[c])}</th>`).join("")}</tr>${t.rows.slice(0, maxRows).map((r) => `<tr>${r.map((v, k) => `<td>${yr[k]?.(v) ? esc(v) : fmtNum(v)}</td>`).join("")}</tr>`).join("")}</table></div>`;
 }
 // A cell made from a question keeps the question and the explanation in words.
 // The link from an answer to the pipeline that computed it (owner, 2026-12-20: no separate
@@ -8758,7 +8761,7 @@ function mountGrid(d) {
     cells: (r, i, isHit) => r.map((x, k) => {
       const chg = changed.has(`${i}:${k}`), cls = `${chg ? "chg" : ""}${isHit(x) ? " found" : ""}`;
       if (v()) return `<td class="${cls}"><input class="cellin" data-r="${i}" data-c="${k}" value="${esc(x ?? "")}" aria-label="${esc(cols[k])}, row ${i + 1}${chg ? `, changed from ${esc(base.rows[i]?.[k] ?? "")}` : ""}"></td>`;
-      return `<td class="${cls}${typeof x === "number" ? " n" : ""}">${yr[k](x) ? esc(x) : fmtNum(x)}</td>`;
+      return `<td class="${cls}${typeof x === "number" ? " n" : ""}">${yr[k]?.(x) ? esc(x) : fmtNum(x)}</td>`;
     }).join(""),
     afterDraw: (host) => {
       host.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => {
@@ -9180,7 +9183,7 @@ function definitionWarning() {
   return diff.rows.length ? `⚠ Sources differ in definition (${diff.rows.map((r) => r[0]).join(", ")}): ${diff.text}` : "";
 }
 function sourcesCard(m) {
-  const src = sdmxSources(), cats = Object.entries(m.catalogues ?? {});
+  const src = sdmxSources(), cats = Object.entries(m.catalogues ?? {}).filter(([, c]) => PROFILES[String(c.sdmx?.provider ?? "").toUpperCase()]); // without a source that is parked
   if (!src.length && !cats.length && !relationsFacts().pairs.length) return "";
   const diff = src.length > 1 ? definitionDiffs(src) : null;
   return `<div class="card"><h4 data-ask="sources">External sources <span class="muted small">· statistical institutes over SDMX; definitions and licences travel with the model (ADR-0032)</span></h4>
@@ -9611,7 +9614,7 @@ async function reviewAct(b) {
   paintReview();
   $("review-dlg")?.querySelector("[data-close]")?.focus();
 }
-const MODELS = [["models/world3.qs", "World3: the Limits to Growth model (1974)"], ["models/unemployment_sdmx.qs", "Unemployment: Eurostat, OECD and ILO compared (SDMX)"], ["models/epidemic_sd.qs", "Epidemic with a behavioural response (system dynamics)"], ["models/world3_sd.qs", "World3 as an equations table (system dynamics)"], ["models/clinic_des.qs", "Walk-in clinic: one day, and 20 days with a 95 % interval (discrete events)"], ["models/labour_market.qs", "The labour market as a Markov chain"], ["models/penguins.qs", "Palmer penguins: groups, tests and a paradox"], ["models/anscombe.qs", "Anscombe's quartet: same statistics, different data"], ["models/bathtub_sd.qs", "Bathtub: when is it full? (stocks and flows)"], ["models/rabbits_foxes_sd.qs", "Rabbits and foxes (stocks and flows)"], ["models/supermarket_des.qs", "Supermarket checkout on Saturday (discrete events)"], ["models/rich_and_poor.qs", "Rich and poor in the Netherlands (CBS income data)"]];
+const MODELS = [["models/world3.qs", "World3: the Limits to Growth model (1974)"], ["models/epidemic_sd.qs", "Epidemic with a behavioural response (system dynamics)"], ["models/world3_sd.qs", "World3 as an equations table (system dynamics)"], ["models/clinic_des.qs", "Walk-in clinic: one day, and 20 days with a 95 % interval (discrete events)"], ["models/labour_market.qs", "The labour market as a Markov chain"], ["models/penguins.qs", "Palmer penguins: groups, tests and a paradox"], ["models/anscombe.qs", "Anscombe's quartet: same statistics, different data"], ["models/bathtub_sd.qs", "Bathtub: when is it full? (stocks and flows)"], ["models/rabbits_foxes_sd.qs", "Rabbits and foxes (stocks and flows)"], ["models/supermarket_des.qs", "Supermarket checkout on Saturday (discrete events)"], ["models/rich_and_poor.qs", "Rich and poor in the Netherlands (CBS income data)"]];
 // A model that opens with its story (notebook.view.open) stays on the notebook; any other goes to the page All.
 const shownFirst = () => (storyUI.startPage() === "#output" ? "#output" : "#");
 $("file-open").onchange = async (e) => {
@@ -9761,7 +9764,8 @@ function runResultHTML(st, s, reply) {
   }
   const sm = reply.samples?.[s.id];
   const t = outs.length ? reply.tables?.[`${s.id}.${outs[0]}`] : null;
-  if (sm?.rows?.length) return `${fmt.format(sm.num_rows)} rows · ${sm.columns.length} columns${tableHTML(sm, 5)}`;
+  // A step with several tables: its first one, because the sample holds rows of all of them.
+  if (sm?.rows?.length && !(t && outs.length > 1)) return `${fmt.format(sm.num_rows)} rows · ${sm.columns.length} columns${tableHTML(sm, 5)}`;
   if (t) return `${fmt.format(t.num_rows)} rows${tableHTML({ columns: t.schema.map((f) => f.name), rows: t.rows }, 5)}`;
   return "No rows.";
 }

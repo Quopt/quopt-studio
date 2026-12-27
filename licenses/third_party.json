@@ -555,22 +555,6 @@
    "notes": "Read over SDMX by io.sdmx_source; OECD data are CC BY 4.0 since 1 July 2024. Attribution: Source: OECD."
   },
   {
-   "name": "ILOSTAT",
-   "kind": "data",
-   "scope": "shipped",
-   "license": "CC-BY-4.0",
-   "source": "International Labour Organization, https://ilostat.ilo.org",
-   "terms": "https://ilostat.ilo.org/about/terms-of-use/",
-   "providers": [
-    "ILO"
-   ],
-   "hosts": [
-    "sdmx.ilo.org"
-   ],
-   "sdmx_profile": "ILO",
-   "notes": "Read over SDMX by io.sdmx_source. Attribution: Source: ILOSTAT."
-  },
-  {
    "name": "PyWorld3",
    "kind": "python",
    "scope": "private-test",
@@ -630,22 +614,6 @@
    "notes": "Read over SDMX by io.sdmx_source. Reuse allowed, also commercially, when the ECB is quoted as the source. Attribution: Source: ECB."
   },
   {
-   "name": "ABS Data API",
-   "kind": "data",
-   "scope": "shipped",
-   "license": "CC-BY-4.0",
-   "source": "Australian Bureau of Statistics, https://www.abs.gov.au",
-   "terms": "https://www.abs.gov.au/website-privacy-copyright-and-disclaimer",
-   "providers": [
-    "ABS"
-   ],
-   "hosts": [
-    "data.api.abs.gov.au"
-   ],
-   "sdmx_profile": "ABS",
-   "notes": "Read over SDMX by io.sdmx_source. Attribution: Source: ABS (changed: Based on ABS data)."
-  },
-  {
    "name": "Statistics Norway StatBank",
    "kind": "data",
    "scope": "shipped",
@@ -659,21 +627,6 @@
     "data.ssb.no"
    ],
    "notes": "Read over PxWebApi 2 (JSON-stat) by jsonstat.js. Attribution: Source: Statistics Norway."
-  },
-  {
-   "name": "Statistics Denmark StatBank",
-   "kind": "data",
-   "scope": "shipped",
-   "license": "CC-BY-4.0",
-   "source": "Danmarks Statistik, https://www.dst.dk",
-   "terms": "https://www.dst.dk/en/Statistik/brug-statistikken/kildeangivelse",
-   "providers": [
-    "DST"
-   ],
-   "hosts": [
-    "api.statbank.dk"
-   ],
-   "notes": "Read over the StatBank API (JSON-stat 1.0) by jsonstat.js. CC BY 4.0, commercial use allowed; credit: Source: Statistics Denmark; processed figures: own calculations based on data from Statistics Denmark. The logo is not covered."
   },
   {
    "name": "Statistics Sweden Statistical Database",

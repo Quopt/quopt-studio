@@ -56,9 +56,7 @@ function publishedAt(xml, now) {
 const constraints = { path: ([agency, id, version = "latest"]) => `dataflow/${agency}/${id}/${version}?references=contentconstraint`, read: publishedAt };
 const SIGNALS = {
   ESTAT: { path: (f) => `dataflow/ESTAT/${f.at(-1)}/latest`, read: (xml) => annotation(xml, "UPDATE_DATA") || annotation(xml, "DISSEMINATION_TIMESTAMP_DATA") },
-  ILO: { path: (f) => `dataflow/ILO/${f.length > 1 ? f[1] : f[0]}/${f[2] ?? "latest"}`, read: (xml) => annotation(xml, "LAST_UPDATE") },
   OECD: constraints,
-  ABS: constraints,
   UAE: constraints,
 };
 
@@ -67,7 +65,7 @@ const SIGNALS = {
 export function versionRequest(url) {
   const ref = flowOf(url), s = ref && SIGNALS[ref.provider];
   if (!s) return null;
-  const flow = ref.flow.length > 1 ? ref.flow : ["ABS", "UAE"].includes(ref.provider) ? [PROFILES[ref.provider].agency, ...ref.flow] : ref.provider === "OECD" ? ["all", ...ref.flow] : ref.flow;
+  const flow = ref.flow.length > 1 ? ref.flow : ["UAE"].includes(ref.provider) ? [PROFILES[ref.provider].agency, ...ref.flow] : ref.provider === "OECD" ? ["all", ...ref.flow] : ref.flow;
   const id = flow.length > 1 ? flow[1] : flow[0];
   return { url: `${PROFILES[ref.provider].base}/${s.path(flow)}`, accept: ACCEPT,
     read: (text, now = Date.now()) => { const v = s.read(String(text), now); return v ? `sdmx:${ref.provider}:${id}:${v}` : ""; } };

@@ -51,4 +51,15 @@ export function sourceOfUrl(url) {
   const u = String(url);
   return DATA_SOURCES.find((s) => s.at.some((a) => u === a || (u.startsWith(a) && /[/?#]/.test(u[a.length]))));
 }
+// Sources that are out for now, because they worked before and give no figures at the moment
+// (owner, 2026-12-27). A model may still name one: it runs on its local copy, and without a copy
+// the person reads parkedText. To bring one back: revert the commit that parked it.
+// {code, name, at: the address its figures came from}
+export const PARKED_SOURCES = [
+  { code: "DST", name: "Statistics Denmark", at: "https://api.statbank.dk/v1" },
+  { code: "ABS", name: "The Australian Bureau of Statistics", at: "https://data.api.abs.gov.au/rest" },
+  { code: "ILO", name: "ILOSTAT", at: "https://sdmx.ilo.org/rest" },
+];
+export const parkedSource = (url) => PARKED_SOURCES.find((s) => String(url).startsWith(s.at));
+export const parkedText = (name) => `${name} gives no figures at the moment, so Quopt Studio does not use it for now. Choose a table of another source, or try a later version.`;
 export const offText = (names) => `${names.join(" and ")} ${names.length > 1 ? "are" : "is"} switched off in Settings › Data sources, so nothing is asked there. Switch ${names.length > 1 ? "them" : "it"} on to use ${names.length > 1 ? "them" : "it"}.`;

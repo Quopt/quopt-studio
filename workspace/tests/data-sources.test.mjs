@@ -16,7 +16,7 @@
 // the same sources as the guided ones of the catalogue, each with its addresses.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DATA_SOURCES, dataSource, findDataSource, sourceOfUrl, offText } from "../data-sources.js";
+import { DATA_SOURCES, dataSource, findDataSource, sourceOfUrl, offText, PARKED_SOURCES, parkedSource, parkedText } from "../data-sources.js";
 import { PROVIDERS } from "../discover.js";
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../../data/${f}`, import.meta.url), "utf8"));
@@ -39,4 +39,13 @@ assert.equal(sourceOfUrl("https://ec.europa.eu/eurostat/statistics-explained/api
 assert.equal(sourceOfUrl("https://data.gov.sg.example.com/x"), undefined);
 assert.equal(sourceOfUrl("https://data.gov.il#opendata=x").id, "datagovil");
 assert.match(offText(["ECB"]), /^ECB is switched off in Settings/);
+// A source that is parked: no switch and not trusted, and its address still says what it was.
+for (const s of PARKED_SOURCES) {
+  assert.equal(sourceOfUrl(`${s.at}/x?y=1`), undefined, `${s.name} is out of the list`);
+  assert.equal(parkedSource(`${s.at}/x?y=1`), s);
+  assert.ok(!hosts.includes(new URL(s.at).hostname), `${s.name} is no trusted host`);
+}
+assert.equal(parkedSource(dataSource("ESTAT").at[0]), undefined);
+assert.match(parkedText("Office X"), /^Office X gives no figures at the moment/);
+assert.ok(PARKED_SOURCES.every((s) => !dataSource(s.code)));
 console.log("data-sources tests passed");

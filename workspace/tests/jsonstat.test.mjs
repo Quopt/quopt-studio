@@ -39,13 +39,7 @@ assert.equal(r.csv, "Kjonn,Kjonn_title,Tid,Tid_title,value,status\n2,Females,202
 assert.throws(() => toCsv(js, { maxRows: 3 }), /4 figures/);
 
 // Statistics Denmark (A10, rest): StatBank API, JSON-stat 1.0 in a "dataset" wrapper; an answer as it came on 2026-12-19.
-const dkUrl = dataUrl({ office: "DST", table: "FOLK1A", filter: { "OMRÅDE": ["000"], "KØN": ["1"], ALDER: ["30"], Tid: ["2020K1"] } });
-assert.match(dkUrl, /^https:\/\/api\.statbank\.dk\/v1\/data\/FOLK1A\/JSONSTAT\?lang=en&OMR%C3%85DE=000&K%C3%98N=1&ALDER=30&Tid=2020K1/);
-assert.deepEqual(refOf(dkUrl), { office: "DST", table: "FOLK1A" });
-assert.ok(canChoose("DST") && canChoose("SCB") && !canChoose("CSO"));
-assert.match(searchUrl("DST", "population"), /\/tables\?lang=en&format=JSON&searchText=population/);
-assert.match(metadataUrl("DST", "FOLK1A"), /\/tableinfo\/FOLK1A\?lang=en&format=JSON/);
-assert.throws(() => dataUrl({ office: "DST", table: "FOLK1A", filter: { "OMRÅDE&x": ["1"] } }), /no variable name/);
+assert.ok(canChoose("SCB") && !canChoose("CSO"));
 const dk = {"dataset": {"dimension": {"OMRÅDE": {"label": "region", "category": {"index": {"000": 0}, "label": {"000": "All Denmark"}}}, "KØN": {"label": "sex", "category": {"index": {"1": 0}, "label": {"1": "Men"}}}, "ALDER": {"label": "age", "category": {"index": {"30": 0}, "label": {"30": "30 years"}}}, "ContentsCode": {"label": "Indhold", "category": {"index": {"FOLK1A": 0}, "label": {"FOLK1A": "Population at the first day of the quarter"}, "unit": {"FOLK1A": {"base": "Number", "decimals": 0}}}}, "Tid": {"label": "time", "category": {"index": {"2020K1": 0}, "label": {"2020K1": "2020Q1"}}}, "id": ["OMRÅDE", "KØN", "ALDER", "ContentsCode", "Tid"], "size": [1, 1, 1, 1, 1], "role": {"geo": ["OMRÅDE"], "metric": ["ContentsCode"], "time": ["Tid"]}}, "label": "Population at the first day of the quarter by region, sex, age, Indhold and time", "source": "Statistics Denmark", "updated": "2026-11-10T07:00:00Z", "value": [38816], "extension": {"px": {"infofile": "https://www.dst.dk/documentationofstatistics/4a12721d-a8b0-4bde-82d7-1d1c6f319de3", "tableid": "FOLK1A", "decimals": 0}}}};
 const dr = toCsv(dk);
 assert.equal(dr.rows, 1);
@@ -53,11 +47,6 @@ assert.equal(dr.version, "2026-11-10T07:00:00Z");
 assert.match(dr.csv, /^OMRÅDE,OMRÅDE_title,KØN,KØN_title,ALDER,ALDER_title,ContentsCode,ContentsCode_title,Tid,Tid_title,value\n000,All Denmark,1,Men,30,30 years,FOLK1A,/);
 assert.match(dr.csv, /2020K1,2020Q1,38816\n$/);
 assert.deepEqual(variablesOf(dk).map((v) => v.id), ["OMRÅDE", "KØN", "ALDER", "ContentsCode", "Tid"]);
-assert.deepEqual(searchResults("DST", [{ id: "FOLK1A", text: "Population at the first day of the quarter", firstPeriod: "2008Q1", latestPeriod: "2026Q4", active: true }, { id: "OLD1", text: "x", active: false }]),
-  [{ id: "FOLK1A", label: "Population at the first day of the quarter", firstPeriod: "2008Q1", lastPeriod: "2026Q4", updated: undefined }]);
-const ti = tableOf("DST", { text: "Population", updated: "2026-11-10T08:00:00", variables: [{ id: "KØN", text: "sex", values: [{ id: "1", text: "Men" }, { id: "2", text: "Women" }] }] });
-assert.deepEqual(ti.vars, [{ id: "KØN", title: "sex", codes: [{ id: "1", title: "Men" }, { id: "2", title: "Women" }] }]);
-assert.equal(jsonstatEntry({ office: "dst", table: "FOLK1A" }).licence, "CC BY 4.0");
 
 // An answer with fewer figures than cells is refused (the Philippines' json-stat2 held one figure, 1; 2026-12-27).
 {
@@ -68,4 +57,4 @@ assert.equal(jsonstatEntry({ office: "dst", table: "FOLK1A" }).licence, "CC BY 4
   const get = async (u) => (/lang=no/.test(u) ? { tables: [{ id: "1", label: "Ledige" }, { id: "9", label: "Bare norsk" }] } : /query=/.test(u) ? { tables: [] } : { tables: [{ id: "1", label: "Unemployed" }, { id: "2", label: "Other" }] });
   assert.deepEqual((await J.search("SSB", "arbeidsledighet", get)).map((t) => t.label), ["Unemployed"]);
 }
-console.log("jsonstat: PxWebApi 2, PxStat and StatBank (Denmark) addresses, escaping refused, and JSON-stat as one long CSV");
+console.log("jsonstat: PxWebApi 2 and PxStat addresses, JSON-stat 1.0, escaping refused, and JSON-stat as one long CSV");
