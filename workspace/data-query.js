@@ -228,6 +228,7 @@ export function queryTable(t, form = {}, { other = null, show = String } = {}) {
     const one = groups.length && figs.length === 1 && ["max", "min"].includes(figs[0].s) && own && !groups.includes(own) && figs[0].c !== own && by.size < rows.length ? figs[0] : null;
     if (one) { // of every group, too
       const each = [...by.values()], n = groups.length;
+      if (by.size > 1) notes.push(`Every ${groups.join(" and ")} has its own ${own}: these ${show(by.size)} rows are the answer, not only the first. The person sees them in a table.`);
       columns.splice(n, 0, own);
       out = out.map((x, i) => [...x.slice(0, n), x[n] === null ? null : each[i].filter((r) => r[at(one.c)] === x[n]).map((r) => r[at(own)]).slice(0, 3).join(", "), ...x.slice(n)]);
     }
@@ -372,11 +373,12 @@ export function countsGroups(q, tables) {
   const m = rx("{count_groups}", "iu").exec(q);
   if (!m) return null;
   const words = m[0].split(/\s+/), one = words.pop();
-  const is = (c, w) => { const a = bareWords(String(c)).join(" "), b = bareWords(w).join(" "); return a.length > 3 && b.startsWith(a.slice(0, Math.max(4, a.length - 1))) && b.length <= a.length + 3; };
+  const is = rx("{at_least}").test(m[0]) ? ">=" : rx("{at_most}").test(m[0]) ? "<=" : rx("{fewer_than}").test(m[0]) ? "<" : ">", than = Number(/\d[\d.,]*/.exec(m[0])[0].replace(/[.,](?=\d{3}(?!\d))/g, "").replace(",", "."));
+  const same = (c, w) => { const a = bareWords(String(c)).join(" "), b = bareWords(w).join(" "); return a.length > 3 && b.startsWith(a.slice(0, Math.max(4, a.length - 1))) && b.length <= a.length + 3; };
   const hits = Object.entries(tables).map(([id, t]) => {
     if (!(t.rows?.length > 9)) return null;
-    const cols = colsHere(t), of = (w) => cols.findIndex((c) => is(c, w)), g = words.map(of).find((i) => i >= 0) ?? -1, n = of(one);
-    return g >= 0 && n >= 0 && g !== n && new Set(t.rows.map((r) => r[g])).size < t.rows.length / 2 && new Set(t.rows.map((r) => r[n])).size > t.rows.length / 2 ? { table: id.replace(/\.data$/, ""), column: cols[g], rows: t.rows.length } : null;
+    const cols = colsHere(t), of = (w) => cols.findIndex((c) => same(c, w)), g = words.map(of).find((i) => i >= 0) ?? -1, n = of(one);
+    return g >= 0 && n >= 0 && g !== n && new Set(t.rows.map((r) => r[g])).size < t.rows.length / 2 && new Set(t.rows.map((r) => r[n])).size > t.rows.length / 2 ? { table: id.replace(/\.data$/, ""), column: cols[g], rows: t.rows.length, is, than } : null;
   }).filter(Boolean);
   return hits.sort((a, b) => b.rows - a.rows)[0] ?? null;
 }
@@ -398,7 +400,7 @@ export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation 
   if (rx("{is_missing}").test(q)) return { tools: ["query_data", "find_data"], text: 'The question is about values that are not there: query_data with the filter "<column> is empty" gives those rows, with calculate count their number.' };
   const best = scoredTables(tables, q, about, labels), top = best[0];
   const many = countsGroups(q, tables);
-  if (many) return { tools: ["query_sql", "query_data", "find_data"], text: `The question counts how many ${many.column} have so many rows of the table ${many.table}: call query_sql with {"sql":"SELECT count(*) FROM (SELECT ${many.column} FROM ${many.table} GROUP BY ${many.column} HAVING count(*) > 5)"}, with the comparison and the number of the question in the place of > 5.` };
+  if (many) return { tools: ["query_sql", "query_data", "find_data"], text: `The question counts how many ${many.column} have ${many.is} ${many.than} rows in the table ${many.table}: call query_sql with {"sql":"SELECT count(*) AS n FROM (SELECT ${many.column} FROM ${many.table} GROUP BY ${many.column} HAVING count(*) ${many.is} ${many.than})"}.` };
   if (rx("{ask_sql}").test(q)) {
     // The tables with the columns that the question names come first, those with many rows before a table of totals.
     const said = bareWords(q), fits = (id) => colsHere(tables[id]).filter((c) => [c, ...[labels[c] ?? []].flat()].some((n) => { const w = bareWords(String(n).replace(/_/g, " ")); return w.length > 0 && w.every((x) => said.some((y) => y === x || (x.length > 4 && y.startsWith(x)))); })).length;

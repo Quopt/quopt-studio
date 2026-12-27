@@ -48,6 +48,7 @@ export default {
     is_missing: ["\\bontbre(?:ekt|ken|kend|kende)\\b", "\\bmist\\b", "\\bmissen\\b", "\\blege?\\b", "\\bgeen (?:waarde|gegevens)\\b"],
     from_where: ["\\b(?:data|gegevens)?bron(?:nen)?\\b", "\\b(?:data|gegevens|cijfers)\\b.*\\bvandaan\\b"],
     ask_sql: ["\\bsql\\b", "\\bquery\\b", "\\b(?:boven|onder|dan) (?:het |de )?(?:gemiddelde?|mediaan)\\b", "\\b(?:welk|wat voor|hoeveel) (?:percentage|procent|deel|aandeel)\\b", "\\bverschil tussen (?:het|de) (?:hoogste|laagste|grootste|kleinste)\\b", "\\b(?:per|in elke|in ieder|voor elke|voor ieder)\\b.*\\b(?:hoogste|laagste|grootste|kleinste)\\b", "\\b(?:hoogste|laagste|grootste|kleinste)\\b.*\\b(?:in elke|in ieder|voor elke|voor ieder)\\b"],
+    at_least: ["ten minste", "minstens"], at_most: ["hoogstens"], fewer_than: ["minder"],
     count_groups: ["\\bhoeveel \\p{L}+ (?:hebben|heeft|bevatten|tellen|met) (?:meer|minder|ten minste|minstens|hoogstens) (?:dan )?[\\d.,]+ \\p{L}+"],
     step_count: ["\\bhoeveel stappen\\b(?=.*\\b(?:pipeline|model)\\b)", "\\baantal stappen\\b(?=.*\\b(?:pipeline|model)\\b)"],
     which_step: ["\\bwelke stap(?:pen)?\\b", "\\bhoeveel rijen\\b.*\\bstap\\b", "\\b(?:wat voor|welk) (?:type|soort)\\b.*\\bstap\\b"],
