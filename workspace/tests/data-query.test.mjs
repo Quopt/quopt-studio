@@ -148,3 +148,4 @@ assert.equal(countsGroups("How many islands have more than 100 penguins?", { pen
   const r = queryTable({ id: "t", title: "t", names: {}, columns: ["town", "a"], rows: [["Old", null], ["New", 3], ["Far", 4]] }, { columns: ["a"] });
   assert.deepEqual(r.rows.map((x) => x[0]), ["New", "Far", "Old"]); assert.match(r.notes.join(), /2 rows have a value in a; the 1 without one come last/);
 }
+assert.equal(queryTable({ id: "t", title: "t", names: {}, columns: ["kind", "n"], rows: [["Gentoo", 1], ["Adelie", 2], ["Chinstrap", 3]] }, { where: ["kind = 'Gentoo'", "kind = 'Adelie'"] }).rows.length, 2);

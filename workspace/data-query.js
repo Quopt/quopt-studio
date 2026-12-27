@@ -116,6 +116,15 @@ function keeper(t, f, show) {
   return { keep: (r) => !isEmpty(r[j]) && test(cmp(r[j])), text: `${name} ${is} ${x}`, column: c };
 }
 
+// "species = Gentoo" and "species = Adelie": no row is both, so the rows of either are meant.
+function eitherOf(t, all) {
+  const out = [];
+  for (const f of all) {
+    const c = f.is === "=" && !isEmpty(f.value) ? findColumn(t, f.column) : null, j = t.columns.indexOf(c), twin = c && t.rows.some((r) => typeof r[j] === "string") ? out.find((x) => x.is === "=" && findColumn(t, x.column) === c) : null;
+    if (twin) twin.value = [...new Set([...list(twin.value), ...list(f.value)])]; else out.push({ ...f });
+  }
+  return out;
+}
 // One statistic over the values of a column that are there.
 export function calculate(what, values) {
   const v = values.filter(isNum), n = v.length, sum = () => v.reduce((a, b) => a + b, 0);
@@ -181,7 +190,7 @@ export function columnsUsed(t, form) {
 export function queryTable(t, form = {}, { other = null, show = String } = {}) {
   const notes = [], said = [];
   if (other) { const j = joinTables(t, other, form.join_on); t = j.table; notes.push(...j.notes); said.push(`joined with ${other.id} on ${j.on}`); }
-  const all = t.rows.length, filters = filtersOf(form.where).map((f) => keeper(t, f, show));
+  const all = t.rows.length, filters = eitherOf(t, filtersOf(form.where)).map((f) => keeper(t, f, show));
   const at = (c) => t.columns.indexOf(c);
   let rows = filters.length ? t.rows.filter((r) => filters.every((f) => f.keep(r))) : t.rows;
   if (filters.length) said.push(`only ${filters.map((f) => f.text).join(" and ")}`);
