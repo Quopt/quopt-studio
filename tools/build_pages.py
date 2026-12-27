@@ -18,9 +18,10 @@ visitor's browser then gets from Hugging Face (ADR-0045; owner, 2026-12-26).
 
 Run it in a full clone of this repository; .github/workflows/pages.yml does. The newest versions
 (git tags v1.0.0, v1.1.0, ...) each get a folder of their own, so a website can choose one:
-<q-studio version="1.0.0">. The top of the site is the newest version, or, before the first tag,
-the clone as it is. versions.json says what there is. The opening page is tools/pages. The example
-models come from quopt-studio-examples, as they were when a version was tagged.
+<q-studio version="1.0.0">. The top of the site shows the newest version, or, before the first
+tag, the clone as it is (main-<commit>). versions.json says what there is. The opening page is
+tools/pages. The example models come from quopt-studio-examples: the tag of the same name there, or
+else the examples as they were at the time of the tagged commit.
 
 Who runs the site comes from the environment:
 OPERATOR, SUPPORT_EMAIL, COMPANY_ADDRESS, KVK, VAT, SOURCE_URL, EMBED_BLOCKED. Standard library only.
@@ -127,13 +128,21 @@ def put_together(root, out):
     tool.main()
 
 
-def stage(work, name, commit, models, out, env, vendor):
-    """One version of the site into out."""
+def examples_at(models, tag, commit):
+    """The commit of the examples that belongs to a version: the tag of the same name there, else the
+    last one from before the app's own commit. So new work on the examples does not change a version."""
+    if not tag:
+        return "HEAD"
+    if git(models, "tag", "--list", tag):
+        return tag
+    return git(models, "rev-list", "-1", f"--before={git(APP, 'log', '-1', '--format=%cI', commit)}", "HEAD") or "HEAD"
+
+
+def stage(work, name, tag, models, out, env, vendor):
+    """One version of the site into out; without a tag, the clone as it is."""
     root = work / name
-    export(APP, commit, root / "app")
-    when = git(APP, "log", "-1", "--format=%cI", commit)
-    at = git(models, "rev-list", "-1", f"--before={when}", "HEAD") if name != "latest" else ""
-    export(models, at or "HEAD", root / "models")
+    export(APP, tag or "HEAD", root / "app")
+    export(models, examples_at(models, tag, tag or "HEAD"), root / "models")
     if vendor.is_dir():
         shutil.copytree(vendor, root / "vendor", ignore=lambda d, _: ["models"] if Path(d) == vendor else [])  # what another version fetched: only the rest is downloaded
     subprocess.run([sys.executable, str(root / "app" / "tools" / "fetch_vendor.py"), "--no-models"], check=True)
@@ -141,6 +150,26 @@ def stage(work, name, commit, models, out, env, vendor):
     (out / "app" / "site.json").write_text(site_json(env), encoding="utf-8", newline="\n")
     opening_page(root, out, env)
     return root / "vendor"
+
+
+def top_of_site(out, name):
+    """The ordinary addresses, which show the newest version. Browsers keep a file of GitHub Pages for
+    ten minutes, so after an update a page could get old and new files together, and then the app does
+    not start. So the pages at the top take their scripts and styles from the folder of the version."""
+    new = out / name
+    for f in new.iterdir():
+        if f.is_file():
+            shutil.copy2(f, out / f.name)
+    shutil.copytree(new / "models", out / "models")
+    (out / "app").mkdir()
+    for f in (new / "app").iterdir():
+        if f.is_file():
+            shutil.copy2(f, out / "app" / f.name)
+    for page, to in (("index.html", f"{name}/"), ("app/workspace.html", f"../{name}/app/"), ("app/embed.html", f"../{name}/app/")):
+        text, n = re.subn(r'(<(?:script|link)\b[^>]*\b(?:src|href)=")(?=[a-z])', rf"\g<1>{to}", (out / page).read_text(encoding="utf-8"))
+        if not n:
+            raise SystemExit(f"{page} names no script or style")
+        (out / page).write_text(text, encoding="utf-8", newline="\n")
 
 
 OWN_VENDOR, SHARED_VENDOR = 'new URL("../vendor/", import.meta.url)', 'new URL("../../vendor/", import.meta.url)'
@@ -166,19 +195,19 @@ def share_vendor(top, version):
 def build(out, models, env, vendor):
     """models: a clone of quopt-studio-examples."""
     versions = tagged(APP)
+    newest = versions[0][0] if versions else f"main-{git(APP, 'rev-parse', '--short=8', 'HEAD')}"
     with tempfile.TemporaryDirectory() as tmp:
-        work = Path(tmp)
-        vendor = stage(work, "latest", versions[0][1] if versions else "HEAD", models, out, env, vendor)
-        for version, tag in versions:
-            vendor = stage(work, version, tag, models, out / version, env, vendor)
-            share_vendor(out / "vendor", out / version)
-    for here in ["", *(v for v, _ in versions)]:
+        for name, tag in versions or [(newest, None)]:
+            vendor = stage(Path(tmp), name, tag, models, out / name, env, vendor)
+            share_vendor(out / "vendor", out / name)
+    top_of_site(out, newest)
+    for here in dict.fromkeys(["", newest, *(v for v, _ in versions)]):
         paths = {v: "./" if v == here else f"../{v}/" if here else f"{v}/" for v, _ in versions}
         (out / here / "versions.json").write_text(json.dumps({"versions": paths}, indent=1) + "\n", encoding="utf-8", newline="\n")
     size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
     if size > MOST_BYTES:
         raise SystemExit(f"the site is {size / 1e6:.0f} MB; GitHub Pages takes 1000 MB. Lower MOST_VERSIONS.")
-    print(f"{out}: {size / 1e6:.0f} MB, versions: {', '.join(v for v, _ in versions) or 'none tagged, only the newest'}")
+    print(f"{out}: {size / 1e6:.0f} MB, versions: {', '.join(v for v, _ in versions) or f'none tagged, only {newest}'}")
 
 
 def main():

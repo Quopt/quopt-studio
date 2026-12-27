@@ -1,20 +1,39 @@
 # Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.
-# Quopt Studio on GitHub Pages (ADR-0045), see GITHUB_PAGES.md. It runs only when you start it on
-# the Actions page; a push or a new tag publishes nothing.
+# Quopt Studio on GitHub Pages (ADR-0045), see GITHUB_PAGES.md. A new version tag, such as
+# v1.0.0, publishes that version; a push to main publishes nothing. You can also start it on the
+# Actions page: it then publishes the newest tag again, or main when there is no tag yet.
 name: Publish on GitHub Pages
 on:
   workflow_dispatch:
+  push:
+    tags: ["v*"]
 permissions:
   contents: read
 concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
+  # GitHub lets only the default branch publish, so a new tag starts this workflow there.
+  tagged:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions: { actions: write }
+    steps:
+      - run: gh workflow run pages.yml --repo "$REPO" --ref "$BRANCH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
   build:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
+      # The script that builds the site belongs to the newest version too: work on main changes nothing.
+      - run: |
+          tag=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+(\.[0-9]+){0,3}$' | head -n 1 || true)
+          if [ -n "$tag" ]; then git checkout -q "$tag"; fi
       - run: python3 tools/build_pages.py --out "$RUNNER_TEMP/site"
         env:
           OPERATOR: ${{ vars.OPERATOR }}

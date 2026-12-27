@@ -91,14 +91,26 @@ if (globalThis.document) {
     });
     watcher.observe({ type: "resource", buffered: true });
   } catch { /* no count in this browser: the stage alone */ }
-  // ws.js or a file it imports did not arrive: say so, or the bar would run for ever.
-  el("ws-script")?.addEventListener("error", () => {
+  // ws.js or a file it imports did not arrive, or the files do not fit together (an old one that the
+  // browser kept, after an update): say so, or the bar would run for ever.
+  const failed = (why) => {
+    if (appLoaded || !el("start-bar")) return;
     watcher?.disconnect();
+    clearInterval(slow);
     el("start-title").textContent = "Quopt Studio could not be loaded";
-    el("start-line").textContent = "A file of the app did not arrive. Check your connection and reload the page.";
+    el("start-line").textContent = globalThis.isSecureContext ? why : "This page was opened without https, and the app needs it. Change http:// into https:// in the address bar.";
     el("start-bar").remove();
     el("start").setAttribute("role", "alert");
-  });
+  };
+  el("ws-script")?.addEventListener("error", () => failed("A file of the app did not arrive. Check your connection and reload the page."));
+  addEventListener("error", () => failed("The files of the app do not fit together. That can happen just after an update. Reload the page with Ctrl+F5 (Cmd+Shift+R on a Mac), or try again in ten minutes."));
+  // A file that never arrives gives no error at all.
+  let seen = -1;
+  const slow = setInterval(() => {
+    if (appLoaded || !el("start-line")) { clearInterval(slow); return; }
+    if (files === seen) el("start-line").textContent = `Still loading the app (${files} files). This takes longer than usual: check your connection, or reload the page.`;
+    seen = files;
+  }, 15000);
 }
 /** ws.js runs: the count of app files stops, the stages of boot() follow. */
 export function appIsLoaded() { appLoaded = true; watcher?.disconnect(); }
