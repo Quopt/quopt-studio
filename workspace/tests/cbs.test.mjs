@@ -44,6 +44,10 @@ assert.equal(r.rows, 2);
 assert.equal(r.version, "cbs:TEST01:202512010000");
 assert.equal(r.csv, 'RegioS,RegioS_title,Perioden,Perioden_title,Measure,Measure_title,Unit,Value\nNL01,Nederland,2024JJ00,2024,M1,"Income, average",1 000 euro,41.2\nPV20,"Groningen, ""Stad""",2024JJ00,2024,M1,"Income, average",1 000 euro,.\n');
 await assert.rejects(fetchCsv(`${B}/Observations#cbs-odata`, getJSON, { maxRows: 1 }), /more than 1 figures/);
+{ // a dimension without a list of codes (postcodes, 900001NED; 2026-12-27) is not asked for one
+  const get = async (url) => (url.endsWith("/Dimensions") ? { value: [{ Identifier: "PostCode6", ContainsCodes: false }] } : url.endsWith("/PostCode6Codes") ? Promise.reject(new Error("HTTP 404")) : url.endsWith("/Observations") ? { value: [{ Measure: "M1", PostCode6: "1011AC", Value: 2060 }] } : getJSON(url));
+  assert.match((await fetchCsv(`${B}/Observations#cbs-odata`, get)).csv, /\n1011AC,,M1,"Income, average",1 000 euro,2060\n/);
+}
 // Many codes, a table id with _, and the size of a choice, asked before it is fetched (2026-12-27).
 const many = Array.from({ length: 342 }, (_, i) => `GM${String(i).padStart(4, "0")}`), um = dataUrl({ table: "7052_95", filter: { RegioS: many } });
 assert.match(decodeURIComponent(um), /filter=RegioS in \('GM0000','GM0001',/);

@@ -51,6 +51,9 @@ export const codesUrl = (table, dim) => `${CBS_BASE}/${checkTable(table)}/${dim 
 // "in" for many codes: the CBS refuses "or" from some 200 codes on. Fewer keep the address that models already have.
 const oneOf = (dim, codes, many) => (codes.length === 1 ? `${dim} eq ${q(codes[0])}` : many ? `${dim} in (${codes.map(q).join(",")})` : `(${codes.map((c) => `${dim} eq ${q(c)}`).join(" or ")})`);
 
+// A few tables have a dimension without a list of codes, such as a postcode or a square of the map: its codes have no titles.
+export const hasCodeList = (dim) => dim?.ContainsCodes !== false;
+
 // The address of a source: {table, filter: {Dim: [codes]}, measures?: [codes]}.
 export function dataUrl(ref) {
   const table = checkTable(ref?.table);
@@ -107,7 +110,7 @@ export async function fetchCsv(url, getJSON, { maxRows = MAX_ROWS } = {}) {
   const titles = {};
   for (const d of ["Measure", ...names]) {
     titles[d] = {};
-    let next = codesUrl(table, d);
+    let next = hasCodeList(dims.find((x) => x.Identifier === d)) ? codesUrl(table, d) : null;
     while (next) { const r = await getJSON(next); for (const c of r.value ?? []) titles[d][c.Identifier] = { title: c.Title, unit: c.Unit }; next = r["@odata.nextLink"]; }
   }
   const head = [...names.flatMap((d) => [d, `${d}_title`]), "Measure", "Measure_title", "Unit", "Value"];

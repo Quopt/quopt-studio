@@ -72,7 +72,7 @@ import { parseTableText, MAX_TABLE_ROWS } from "./table-text.js";
 import { addTourStep, editTourStep, deleteTourStep, moveTourStep, TOUR_PAGES, aboutOf } from "./tour-edit.js";
 import { discover, PROVIDERS as DISCOVER_PROVIDERS } from "./discover.js";
 import { isPaged, isOData, fetchPages, ODATA_HINT } from "./json-pages.js";
-import { isCbs, refOf as cbsRefOf, versionUrl as cbsVersionUrl, fetchCsv as cbsFetchCsv, checkSelection as cbsCheckSelection, searchUrl as cbsSearchUrl, dimensionsUrl as cbsDimensionsUrl, codesUrl as cbsCodesUrl, cbsEntry } from "./cbs.js";
+import { isCbs, refOf as cbsRefOf, versionUrl as cbsVersionUrl, fetchCsv as cbsFetchCsv, checkSelection as cbsCheckSelection, searchUrl as cbsSearchUrl, dimensionsUrl as cbsDimensionsUrl, codesUrl as cbsCodesUrl, hasCodeList as cbsHasCodeList, cbsEntry } from "./cbs.js";
 import { request, explainFetch, matchesSource, isSdmx, askSdmx } from "./source-fetch.js";
 import { toMarkdown, toHTML, scenarioTable, stepToolName, toReport, toReportMarkdown, toDashboard, filterParts, filterValues, toPublication } from "./notebook-export.js";
 import { isOpenData, OPEN_SOURCES, hasOpenSource, refOf as openRefOf, search as openSearch, table as openTable, withDefaults, openDataEntry, fetchCsv as openFetchCsv, versionOf as openVersionOf, statesVersion } from "./open-data.js";
@@ -7768,7 +7768,7 @@ function cbsForm() {
   return `<h3>A CBS table</h3><div class="addform"><input id="cbs-q" type="search" placeholder="words in the title (Dutch), or a table id such as 86161NED" aria-label="Search CBS tables" value="${esc(c.q)}"><button id="cbs-find">Search</button></div>
     ${foundList(c, cbsRows(c))}
     ${c.table ? `<h4>${esc(c.table.title)} <span class="mono small">${esc(c.table.id)}</span></h4><p class="small muted">Choose codes per dimension; none chosen means all. Hold Ctrl or Shift to choose more.</p>
-      <div class="cbsdims">${c.table.dims.map(dimSel).join("")}</div>
+      <div class="cbsdims">${c.table.dims.filter((d) => d.codes.length).map(dimSel).join("")}</div>
       <div class="addform"><input id="cbs-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(c.name ?? `cbs_${c.table.id.toLowerCase()}`)}"><button id="cbs-preview">Preview</button><button id="cbs-add">Add</button></div>
       <div id="cbs-prev">${c.preview ?? ""}</div><p class="small">Licence: CC BY 4.0, Source: CBS.</p>${termsBox(termsOf({ licence: "CC BY 4.0" }, "cbs"))}` : ""}`;
 }
@@ -7791,7 +7791,7 @@ async function cbsTable(table) {
   const out = [];
   for (const d of [{ Identifier: "Measure", Title: "Measure (Onderwerp)" }, ...dims]) {
     const codes = [];
-    let next = cbsCodesUrl(table, d.Identifier);
+    let next = cbsHasCodeList(d) ? cbsCodesUrl(table, d.Identifier) : null;
     while (next) { const r = await cbsJSON(next); codes.push(...(r.value ?? []).map((x) => ({ id: x.Identifier, title: x.Title, ...(x.Unit ? { unit: x.Unit } : {}) }))); next = r["@odata.nextLink"]; }
     out.push({ id: d.Identifier, title: d.Title, codes });
   }
