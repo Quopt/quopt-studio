@@ -6401,7 +6401,7 @@ function kpiTiles(c) {
     const also = aliasesOf(col).length ? `<div class="kn">${ed(`aliases_of.${col}`, aliasesOf(col).join(", "), { label: `the other names of ${col}`, display: `Also called: ${esc(aliasesOf(col).join(", "))}` })}</div>` : "";
     if (ch.type === "scatter" || Charts.TEXT_X.has(ch.type)) { // no time order: the highest and the lowest row
       const low = pts.reduce((a, b) => (b[1] < a[1] ? b : a));
-      return `<div class="kpi"><div class="kl">${esc(title)}, highest</div><div class="kv">${esc(kf(peak[1]))}</div><div class="kn">${esc(`${xf(peak[0])}; lowest ${kf(low[1])} (${xf(low[0])}), ${pts.length} rows`)}</div>${also}</div>`;
+      return `<div class="kpi"><div class="kl">${esc(title)}, highest</div><div class="kv">${esc(kf(peak[1]))}</div><div class="kn">${esc(`${xf(peak[0])}; lowest in this chart ${kf(low[1])} (${xf(low[0])}), ${pts.length} rows`)}</div>${also}</div>`;
     }
     const note = peak[0] === lx ? "highest so far" : `${kf(last - peak[1])} since the peak of ${kf(peak[1])} at ${xf(peak[0])}`;
     const status = yearStatus(lx, yearNow({ type: "chart", id: `cell${c.n}:${ch.step}:${col}`, step: ch.step, variable: col }, ch.x, pts.map((p) => p[0]))); // a year of a source that is not over
