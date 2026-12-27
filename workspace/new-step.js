@@ -173,11 +173,11 @@ const chosen = (def, key) => (MAIN[def.id] ?? []).includes(key) || CHOICES.test(
 const byOther = (def, key, v, text) => { const parts = String(v).split("_").filter((x) => x.length > 2), said = parts.filter((x) => wordsIn(text).some((w) => alike(x, w))); return parts.length > 1 && said.length > 0 && said.length < parts.length && said.every((x) => Object.keys(props(def)).some((k) => k !== key && alike(k, x))); };
 const saidChoices = (def, key, opts, text) => opts.filter((v) => !byOther(def, key, v, text) && (typeof v === "string" && v.length > 1 && choiceSaid(def, key, v.replace(/_/g, " "), text, wordsIn(text)) || (typeof v === "string" && v.length > 1 && choiceSaid(def, key, v, text, wordsIn(text)))));
 
-// A value that only repeats what was asked for explains nothing: the title "Violin plot of mass" of a bubble chart, or
+// A value that only repeats what was asked for explains nothing: the title "Violin plot of mass" of a bubble chart, the new column "sentiment_score", or
 // "hot deck imputation" as the value that goes into empty cells. The texts that the settings hold without such ones.
 const freeText = (def, k) => typesOf(props(def)[k]).includes("string") && !main(props(def)[k]).enum && !holds(def, k);
 const WAY = "(?<![\\p{L}\\p{N}_])(?!(?:{with_word})\\s)(?:{choice_by})\\s+(?:{article}\\s+)?"; // "by", "according to", and not "with"
-const real = (text, def, params, defs) => values(Object.fromEntries(Object.entries(params ?? {}).filter(([k, v]) => !(freeText(def, k) && typeof v === "string" && /\s/.test(v.trim()) && (fold(v).search(kindRe(def, defs) ?? /$^/) >= 0 || rx(`${WAY}${whole(fold(v.trim()))}`, "iu").test(text)))))).s.map(fold);
+const real = (text, def, params, defs) => values(Object.fromEntries(Object.entries(params ?? {}).filter(([k, v]) => !(freeText(def, k) && typeof v === "string" && /[\s_]/.test(v.trim()) && (fold(v).replace(/_/g, " ").search(kindRe(def, defs) ?? /$^/) >= 0 || rx(`${WAY}${whole(fold(v.trim()))}`, "iu").test(text)))))).s.map(fold);
 // "Set the sweetness to 12": a setting with a number that this kind of step does not have. [{ word, name, n }]
 export function strangeSettings(text, def) {
   const out = [], t = fold(text), P = props(def), numeric = Object.keys(P).filter((k) => isNumber(P[k]));

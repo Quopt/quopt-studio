@@ -173,4 +173,6 @@ assert.ok(lost({ q: "Add a left join of src with other on year, so that every se
 assert.ok(lost({ q: "Add a left join of src with other on year", def: def("data.join"), columns, steps, defs, params: { how: "left" } }).missing.some((m) => !m.loose));
 // The x axis is not the moment.
 assert.deepEqual(fitted({ q: "Add a waterfall chart on src with sex along the bottom and year as the values", def: def("viz.chart"), columns, defs, params: { type: "waterfall", moment: "sex", primary: ["year"] } }).params, { type: "waterfall", primary: ["year"], x: "sex" });
+// Nor does the name of a new column (list 11).
+assert.deepEqual(strangeKind({ q: "Add a sentiment score of sex to src", def: def("ml.score"), columns, steps, defs, params: { into: "sentiment_score" } }).words, ["sentiment"]);
 console.log("new-step: ok");
