@@ -303,7 +303,7 @@ export async function runAgent(ctx) {
     const { args, problems } = checkArgs(t, call.args), invented = problems.length ? [] : madeUp(t.name, args, !!t.changes, seen);
     if (invented.length) problems.push(`${invented.slice(0, 6).join(", ")} ${invented.length > 1 ? "are" : "is"} not in the question or in a tool result; first get the figure with a tool, or leave it out`);
     calls += 1;
-    let body, error = null, nothing = false;
+    let body, error = null, nothing = false, back = null;
     if (problems.length) { body = `Not run: ${problems.join("; ")}.`; error = body; }
     else {
       onStatus(`The language model asks: ${t.name}…`);
@@ -311,14 +311,14 @@ export async function runAgent(ctx) {
         const res = await runTool(t.name, args);
         if (t.changes && res?.changed !== false) changed = true;
         body = toolText(res, 300, counter);
-      } catch (e) { error = String(e?.message ?? e).split("\n")[0]; refused ||= e?.cause === "refused"; nothing = e?.cause === "empty_change"; body = e?.cause === "refused" ? `The person did not allow ${t.name}. Do not try it again; answer without it.` : `Error: ${error}`; }
+      } catch (e) { error = String(e?.message ?? e).split("\n")[0]; refused ||= e?.cause === "refused"; nothing = e?.cause === "empty_change"; back = e?.asked ?? null; body = e?.cause === "refused" ? `The person did not allow ${t.name}. Do not try it again; answer without it.` : `Error: ${error}`; }
     }
     seen.push(error || t.name === "check_numbers" ? withoutArgs(body, args, question) : body);
     const step = { tool: t.name, args, lines: body.split("\n").slice(0, 14), ...(error ? { error } : {}) };
     steps.push(step);
     onStep(step);
-    if (nothing && ++empty >= MAX_EMPTY && askInstead) {
-      const asked = askInstead(t.name, args);
+    if (nothing && (++empty >= MAX_EMPTY || back) && (back || askInstead)) { // back: the app itself knows what to ask the person
+      const asked = back ?? askInstead(t.name, args);
       if (asked) return { kind: "agent", text: asked.question, asked, changed, refused, steps, seen, chosen: chosen.map((x) => x.name), grammar };
     }
     const head = `Result of ${t.name}${Object.keys(args).length ? ` ${JSON.stringify(args)}` : ""}:\n`;

@@ -46,7 +46,8 @@ import { normCell } from "../llm/legacy-0.1.js";
 import { createPool } from "../editor/pool.js";
 import { latestDefs, findDef, addStep, removeStep, moveStep, defaultParams, uniqueId, renameStep } from "../editor/model.js";
 import { explainPipeline, contributionStep, predictionStep, spreadStep, SPREAD_MODULES, scenarioSpread, toolTable, importanceText } from "./explain-tools.js";
-import { stepProblems, paramFields, readParams } from "./step-check.js";
+import { stepProblems, paramFields, readParams, valueProblem } from "./step-check.js";
+import { notAsked, sameSetting, strangeColumns } from "./change-check.js";
 import { layout, GOALS, goalOf, chartSlots, chartGroups, chartStart, human, nameOf, needed, isEmpty, INPUT_NAMES } from "./step-options.js";
 import { traceHTML, traceFacts, startAt } from "./code-steps.js";
 import { formHTML, readForm, valueText, firstLine, keepUntouched } from "./step-form.js";
@@ -2194,6 +2195,7 @@ async function askOrder(c, q) {
 async function askAgent(c, q, web = null) {
   cellStatus(c, "The language model is choosing tools…");
   S.webUsed = false; S.webSources = [];
+  S.agentSteps = new Set(["model", "analysis"].flatMap((k) => wfOf(k)?.steps ?? []).map((s) => s.id)); S.agentDid = false; // what was there before the assistant did anything
   S.agentQuestion = q; // a tool finds the row the question names when the call leaves it out
   const size = S.size, only = lookupOnly(size), prefer = web && !web.known ? web.tools : null, change = asksChange(q), before = change ? modelSnap() : ""; // S.size changes when the GPU stops
   const hasChanged = () => change && modelSnap() !== before;
@@ -2212,7 +2214,7 @@ async function askAgent(c, q, web = null) {
     const hints = prefer ? { tools: prefer } : only ? null : doomed ?? nameHints(q, S.model) ?? textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }); // the name of a step, a text of the model, or a step to add or change: its settings and columns
     a = await assistant.agent(q, { size, tools: loopTools(size).filter((t) => !plain || !BUILDS.has(t.name)), card: prefer ? "The question is about something outside the open model." : [workspaceCard(), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, asksLookup: !!web, hasChanged, recent: recentAnswers(), shape: (t, steps) => shapeTool(t, steps, q), askInstead: (id, args) => askSetting(id, args, q),
       runTool: (id, args) => { const wrong = wrongDeletion(q, doomed, id, args); if (wrong) throw new Error(wrong);
-        if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c, only }); },
+        if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c, only }).then((r) => { if (META[id]?.kind === "W") S.agentDid = true; return r; }); },
       onStatus: (x) => cellStatus(c, x),
       onStep: (st) => { log("INFO", "assistant", `tool ${st.tool} ${argLine(st.args)}${st.error ? `: ${st.error}` : ""}`); },
       // the loop's raw JSON is no text for a person: only that the model is at work
@@ -4562,18 +4564,45 @@ async function runIntent(id, params = {}, { origin = "user", cell = null, only =
 }
 // A change of settings is looked at before the person is asked (owner, 2026-12-27): an empty one, one of a step or
 // a setting that is not there, or one that changes nothing goes back to the language model with what there is.
+// And the change must come from the request (change-check.js): else the app asks back.
+const STEP_TOOLS = new Set(["set_params", "rename_step", "remove_step", "move_step"]);
 function fitChange(id, params) {
-  if (id !== "set_params") return params;
+  if (!STEP_TOOLS.has(id)) return params;
   const pipeline = params.pipeline ?? "model", steps = wfOf(pipeline)?.steps ?? [], byName = steps.filter((x) => lc(stepLabel(x)) === lc(params.step));
   const s = steps.find((x) => x.id === params.step) ?? (byName.length === 1 ? byName[0] : null), no = (text) => Object.assign(new Error(text), { cause: "empty_change" });
   if (!s) throw new Error(`no step “${params.step}” in the ${pipeline} pipeline; steps, as id (name): ${steps.slice(0, 30).map((x) => `${x.id} (${stepLabel(x)})`).join(", ")}`);
   const def = findDef(S.defs, s.module, s.version), q = S.agentQuestion ?? "", props = def?.params?.properties ?? {};
-  const set = Object.fromEntries(Object.entries(params.params ?? {}).map(([k, v]) => [k, withNumbers(props[k], v)]));
+  if (id === "rename_step" && (!params.title || params.title === stepLabel(s)) && (!params.id || params.id === s.id) && (params.title || params.id)) throw no(`nothing changed: step ${s.id} already has the name “${stepLabel(s)}”; give the new name`);
+  if (id !== "set_params") { mustBeAsked(id, s, steps, def); return params; }
+  let set = Object.fromEntries(Object.entries(params.params ?? {}).map(([k, v]) => [k, withNumbers(props[k], v)]));
   if (!Object.keys(set).length) throw no(`nothing changed: params is empty. Call set_params again with step ${JSON.stringify(s.id)} and in params the setting to change with its new value. ${settingsNow(def, s, q)}`);
   checkSettings(def, Object.fromEntries(Object.entries(set).filter(([, v]) => v !== null)));
   for (const [k, v] of Object.entries(set)) if (v !== null && props[k]?.enum && !props[k].enum.includes(v)) throw new Error(`nothing changed: ${k} is one of ${props[k].enum.join(", ")}, not ${JSON.stringify(v)}`);
-  if (Object.entries(set).every(([k, v]) => JSON.stringify(v) === JSON.stringify(s.params?.[k] ?? null))) throw no(`nothing changed: ${Object.entries(set).map(([k, v]) => `${k} is already ${JSON.stringify(v)}`).join(" and ")}. ${settingsNow(def, s, q)}`);
+  const wrong = Object.entries(set).map(([k, v]) => (v === null ? null : valueProblem(k, v, props[k] ?? {}))).filter(Boolean);
+  if (wrong.length) throw new Error(`nothing changed: ${wrong.join(" ")} Tell the person, do not choose another value yourself.`);
+  const changes = Object.fromEntries(Object.entries(set).filter(([k, v]) => !sameSetting(v, s.params?.[k], props[k])));
+  if (!Object.keys(changes).length) throw no(`nothing changed: ${Object.entries(set).map(([k, v]) => `${k} is already ${JSON.stringify(v)}`).join(" and ")}. ${settingsNow(def, s, q)}`);
+  set = changes;
+  const cols = Object.keys(s.inputs ?? {}).length ? choicesFor(s, colCtx(pipeline === "analysis" ? "analysis" : "model")) : { columns: [] }, names = cols.known ? cols.columns.map((c) => c.name) : [], strange = names.length ? strangeColumns(def, set, names) : [];
+  if (strange.length) throw new Error(`nothing changed: step ${s.id} reads no column ${strange.join(", ")}. Its columns: ${names.slice(0, 40).join(", ")}. Tell the person, do not choose another column yourself.`);
+  mustBeAsked(id, s, steps, def, set);
   return { ...params, step: s.id, params: set };
+}
+// Throws a question to the person when the step, a setting or a value is not in the request. A step that the
+// assistant added for this same request is its own work, and is not looked at.
+function mustBeAsked(id, s, steps, def, set = {}) {
+  const q = S.agentQuestion;
+  if (!q || !S.agentSteps?.has(s.id)) return;
+  const before = S.cells.filter((c) => c.kind === "ask" && !c.status && !c.answer?.bad?.length).slice(0, 2).map((c) => [c.question, c.answer?.asked?.question ?? ""].join("\n")).join("\n");
+  const miss = notAsked({ q, before, tool: id, step: s, steps: steps.filter((x) => S.agentSteps.has(x.id)), set, was: s.params ?? {}, def, defs: S.latest });
+  if (!miss) return;
+  if (miss.named) throw new Error(`nothing changed: the request is about the step ${miss.steps.map((x) => x.id).join(" and ")}, not ${s.id}`); // clear enough: the language model tries again
+  const say = (key, x = {}) => Object.entries(x).reduce((t, [k, v]) => t.replaceAll(`{${k}}`, () => String(v)), fixedAnswer(key, q)), names = (list) => list.map((x) => `“${stepLabel(x)}”${stepLabel(x) === x.id ? "" : ` (${x.id})`}`).join(", ");
+  const simple = miss.value !== null && miss.value !== undefined && typeof miss.value !== "object" && String(miss.value).length < 60, setting = miss.key && nameOf(def, miss.key);
+  const question = miss.what === "step" ? say("ask_step", { steps: names(miss.steps.length ? miss.steps : steps.slice(0, 12)) })
+    : miss.what === "setting" && simple ? say("ask_setting", { step: stepLabel(s), setting, example: `“${say("ask_example", { key: miss.key, step: s.id, value: miss.value })}”` }) : say("ask_value", { step: stepLabel(s), setting });
+  const nothing = !S.agentDid; // an earlier step of the same request may have been carried out
+  throw Object.assign(new Error(`nothing changed: the request does not say which ${miss.what === "step" ? "step" : miss.what} ${miss.key ?? ""}`.trim()), { cause: "empty_change", asked: { question: nothing ? `${fixedAnswer("nothing_yet", q)} ${question}` : question, options: [] } });
 }
 // The form of set_params with the settings of the step it is about: the step of the last call, else the one the question names.
 function shapeTool(t, steps, q) {

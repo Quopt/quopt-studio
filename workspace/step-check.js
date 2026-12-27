@@ -68,7 +68,7 @@ export function stepProblems(wf, defs, model) {
   return out;
 }
 
-function valueProblem(k, v, p) {
+export function valueProblem(k, v, p) {
   if (v === null && nullable(p)) return null;
   const t = typeOf(p);
   if ((t === "number" || t === "integer") && v !== undefined) {

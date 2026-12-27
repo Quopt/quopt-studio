@@ -122,6 +122,8 @@ export default {
     split_verb: ["take", "throw"], split_tail: ["out", "away"], split_end: ["of", "from", "and", "then"], and_also: ["and", "and also"], any_cell: ["cells?", "answers?", "questions?", "notebook", "runs?"],
     then_word: ["then", "afterwards"], what_left: ["what(?:'s|\\s+is|\\s+are)\\s+(?:still\\s+)?left(?:\\s+over)?", "what\\s+(?:still\\s+)?remains", "(?:which|what)\\s+steps\\s+(?:(?:are|is)\\s+(?:still\\s+)?left|(?:still\\s+)?remain)", "(?:all\\s+)?(?:the\\s+)?(?:remaining|other)\\s+steps", "the\\s+steps\\s+(?:that\\s+)?(?:are\\s+left|remain)"],
     part_no_cell: ["steps?", "columns?", "variables?", "scenarios?", "variants?", "data(?:sets?)?", "sources?", "sliders?"],
+    setting_in: ["of", "in", "for", "from", "at"], no_value: ["no", "none", "without", "off", "zero"], time_length: ["seconds?", "minutes?", "hours?", "days?", "weeks?", "months?", "years?"],
+    twice: ["twice", "doubles?"], half_of: ["half", "halve"], by_much: ["more", "less", "higher", "lower", "longer", "shorter", "by", "times", "increase", "decrease", "raise", "reduce"],
     step_word: ["steps?"], step_name: ["name", "title", "label"], step_id: ["id", "identifier"], step_of: ["of", "for"],
     of_model: ["(?:of|for|in) (?:the|this|my) model", "(?:the|this|my) model(?:'s)?"],
     text_to: ["to", "into", "as", "with", "by"],
@@ -349,6 +351,14 @@ export default {
     "viz.distribution.type": { histogram: ["histogram", "bars"], box: ["box ?plot", "box"], density: ["density", "smooth line"], qq: ["qq", "normal check"] },
     "*.algorithm": { linear: ["linear"], tree: ["decision tree", "tree"], forest: ["random forest", "forest"], boosting: ["boosting"] },
   },
+  small_words: ["per", "all", "and", "for", "from", "with", "data", "step", "steps"], ten: "ten", // words that say nothing about which step or setting is meant
+  // A setting in other words than its name (workspace/change-check.js): setting -> words, for every step type that has it.
+  setting_words: {
+    stop: ["until", "ends?", "run(?:s|ning)?", "stops?"], start: ["begins?", "starts?"], dt: ["time step", "step size"], save_every: ["sav(?:e|ing)", "keep every", "every"], warmup: ["warm(?:s|ing)?.?up"],
+    seed: ["random"], replications: ["repeat(?:s|ed)?", "runs", "times"], n: ["rows", "first", "top", "how many"], bins: ["bars", "classes"], confidence: ["interval", "certain(?:ty)?"], by: ["sort(?:s|ed)?", "order(?:s|ed)?"],
+    where: ["filter(?:s|ed)?", "only", "keep"], group_by: ["group(?:s|ed)?", "per", "each"], format: ["file", "export"], filename: ["file", "called"], type: ["chart", "as an?", "into an?"], primary: ["show", "columns?", "lines?"], on: ["match(?:ed)?", "joins?"], how: ["joins?", "keep"], expr: ["formula", "calculat\\w+"], method: ["use"], posthoc: ["post.?hoc"], title: ["headings?", "header", "caption"], legend: ["key"],
+  },
+  choice_words: { mean: ["average", "mean"], sum: ["total", "sum"], median: ["median", "middle"], min: ["lowest", "smallest", "minimum"], max: ["highest", "largest", "maximum"], count: ["how many", "number of", "count"], bar: ["bars?", "horizontal"], column: ["bars?", "columns?"], line: ["lines?"], pie: ["pie"], doughnut: ["donut", "ring"], scatter: ["dots?", "points?"], box: ["box ?plot"], show: ["show"], hide: ["hide", "without", "no"], zero: ["zero"], small: ["smaller"], full: ["wider", "full width", "bigger", "larger"], xlsx: ["excel"], tukey: ["tukey"] },
   step_words: {
     "data.filter": ["filters?", "filtering", "keep only", "only keep"],
     "stats.aggregate": ["group(?:s|ed)? by", "aggregates?", "add up", "sum per", "average per", "totals? per"],
@@ -439,6 +449,11 @@ export default {
     web_failed: "I found nothing on the internet: the source could not be reached or gave no answer. Try again later.",
     web_unread: "Something was found on the internet, but the language model gave no usable answer about it. The sources are below; ask once more, or open them.",
     web_nothing: "The sources that are switched on gave no result for this question, so I cannot answer it. Try other words, or switch on more sources in Settings.",
+    nothing_yet: "Nothing was changed yet.",
+    ask_step: "Which step do you mean? I do not find it for certain in the pipeline. These are possible: {steps}.",
+    ask_setting: "I do not find that setting in the step “{step}”. Do you mean “{setting}”? Then say for example: {example}.",
+    ask_value: "What must “{setting}” of the step “{step}” become? Your request does not say it in a way I can use.",
+    ask_example: "set {key} of the step {step} to {value}",
     which_setting: "Nothing was changed yet. Which setting of the step “{step}” do you want to change, and what must it become? You can choose from: {settings}.",
     only_answers: "Nothing was changed: the assistant in size {size} answers questions and searches the internet, but does not change your model. Choose S or M in the size menu next to the command bar and ask again, or change it yourself on the page where it stands.",
     not_changed: "Nothing was changed: the language model did not carry out this request. Say exactly what to change and what it must become, or change it yourself on the page where it stands.",

@@ -115,6 +115,8 @@ export default {
     remove_verb: ["verwijder", "schrap"], and_also: ["en", "en ook"], any_cell: ["cel(?:len)?", "antwoord(?:en)?", "vra(?:ag|gen)", "notebook", "runs?"],
     then_word: ["dan", "daarna", "vervolgens"], what_left: ["wat\\s+(?:er\\s+)?(?:(?:nog|dan)\\s+)*over(?:\\s+is|\\s+blijft|blijft)", "wat\\s+(?:is|blijft)\\s+er\\s+(?:(?:nog|dan)\\s+)*over", "welke\\s+stappen\\s+(?:er\\s+)?(?:nog\\s+)?(?:over(?:\\s+zijn|\\s+blijven|blijven)|resteren)", "welke\\s+stappen\\s+(?:zijn|blijven)\\s+er\\s+(?:nog\\s+)?over", "de\\s+(?:overige|overgebleven|andere)\\s+stappen"],
     part_no_cell: ["stap(?:pen)?", "kolom(?:men)?", "variabelen?", "scenario(?:'s)?", "varianten?", "variant", "gegevens", "dataset", "bron(?:nen)?", "schuif", "schuiven"],
+    setting_in: ["van", "in", "voor", "uit", "bij"], no_value: ["geen", "zonder", "uit", "nul"], time_length: ["seconden?", "minuut", "minuten", "uur", "uren", "dag(?:en)?", "week", "weken", "maand(?:en)?", "jaar", "jaren"],
+    twice: ["dubbele?", "verdubbel", "twee keer zo"], half_of: ["de helft", "halveer", "half"], by_much: ["meer", "minder", "hoger", "lager", "langer", "korter", "keer", "verhoog", "verlaag", "erbij", "eraf"],
     step_word: ["stap(?:pen)?"], step_name: ["naam", "titel"], step_id: ["id"], step_of: ["van", "voor"],
     of_model: ["(?:van|voor|in) (?:het|dit|mijn) model", "(?:het|dit|mijn) model"],
     text_to: ["in", "naar", "op", "door"],
@@ -351,6 +353,14 @@ export default {
     "stats.outliers.action": { flag: ["markeer"], drop: ["verwijder"] },
     "viz.distribution.type": { histogram: ["histogram", "staven"], box: ["boxplot"] },
   },
+  small_words: ["per", "alle", "van", "voor", "met", "uit", "data", "stap", "stappen"], ten: "tien", // words that say nothing about which step or setting is meant
+  // A setting in other words than its name (workspace/change-check.js): setting -> words, for every step type that has it.
+  setting_words: {
+    stop: ["tot(?: en met)?", "eindig(?:t|en)?", "eindtijd", "stopt?", "duurt?"], start: ["begint?", "beginnen", "start"], dt: ["tijdstap", "stapgrootte"], save_every: ["bewaart?", "bewaar", "om de", "elke"], warmup: ["\\w*opwarm\\w*", "warmdraai\\w*"],
+    seed: ["toevals\\w*", "willekeurig\\w*"], replications: ["herhaling(?:en)?", "keer", "runs"], n: ["rijen", "eerste", "top", "hoeveel"], bins: ["staven", "klassen"], confidence: ["betrouwbaarheid\\w*", "interval"], by: ["sorteer(?:t)?", "gesorteerd", "sortering", "volgorde"],
+    where: ["filtert?", "filteren", "alleen", "houd"], group_by: ["groepeert?", "groepeer", "per", "elke"], format: ["bestand", "exporteer", "formaat"], filename: ["bestand(?:snaam)?", "heet"], type: ["grafiek\\w*", "\\w+grafiek", "soort"], primary: ["tonen", "toon", "laat", "kolom(?:men)?", "lijn(?:en)?"], on: ["koppelt?", "koppel"], how: ["koppel\\w*"], expr: ["formule", "berekening"], method: ["methode", "gebruik"], title: ["titel", "kop"], names: ["namen", "naam"], legend: ["legenda"], colours: ["kleur(?:en)?"],
+  },
+  choice_words: { mean: ["gemiddelde?"], sum: ["totaal", "som", "optellen"], median: ["mediaan"], min: ["laagste", "kleinste", "minimum"], max: ["hoogste", "grootste", "maximum"], count: ["aantal", "hoeveel"], bar: ["\\w*sta(?:af|ven)\\w*", "liggende"], column: ["\\w*sta(?:af|ven)\\w*", "kolom\\w*"], line: ["lijn\\w*"], area: ["vlak\\w*"], pie: ["taart\\w*"], doughnut: ["ring\\w*"], scatter: ["punten\\w*", "spreidings\\w*"], show: ["tonen", "toon"], hide: ["verberg\\w*", "zonder", "geen"], zero: ["nul"], small: ["kleiner"], full: ["breder", "groter"], first: ["eerst", "vooraan", "bovenaan"], last: ["laatst", "achteraan", "onderaan"], hour: ["uur", "uren"], day: ["dag", "dagen"], week: ["week", "weken"], month: ["maand", "maanden"], quarter: ["kwartaal", "kwartalen"], year: ["jaar", "jaren"], minute: ["minuut", "minuten"] },
   step_words: {
     "data.filter": ["filter", "filters", "houd alleen", "alleen .* over"],
     "stats.aggregate": ["groepeer", "groepeert", "tel .* op", "som per", "gemiddelde per", "totaal per", "totalen per"],
@@ -439,6 +449,11 @@ export default {
     web_failed: "Ik heb niets op internet gevonden: de bron was niet bereikbaar of gaf geen antwoord. Probeer het later nog eens.",
     web_unread: "Er is iets gevonden op internet, maar het taalmodel gaf er geen bruikbaar antwoord over. De bronnen staan hieronder; vraag het nog eens, of open ze.",
     web_nothing: "De bronnen die aanstaan gaven geen resultaat voor deze vraag, dus ik kan hem niet beantwoorden. Probeer andere woorden, of zet meer bronnen aan bij Settings.",
+    nothing_yet: "Er is nog niets gewijzigd.",
+    ask_step: "Welke stap bedoel je? Ik vind hem niet met zekerheid in de pipeline. Mogelijk zijn: {steps}.",
+    ask_setting: "Ik vind die instelling niet in de stap “{step}”. Bedoel je “{setting}”? Zeg dan bijvoorbeeld: {example}.",
+    ask_value: "Wat moet “{setting}” van de stap “{step}” worden? In je vraag staat dat niet zo dat ik het kan gebruiken.",
+    ask_example: "zet {key} van de stap {step} op {value}",
     which_setting: "Er is nog niets gewijzigd. Welke instelling van de stap “{step}” wil je veranderen, en wat moet het worden? Je kunt kiezen uit: {settings}.",
     only_answers: "Er is niets gewijzigd: de assistent in maat {size} beantwoordt vragen en zoekt op internet, maar wijzigt je model niet. Kies S of M in het menu met de maten naast de opdrachtregel en vraag het opnieuw, of pas het zelf aan op de pagina waar het staat.",
     not_changed: "Er is niets gewijzigd: het taalmodel heeft dit verzoek niet uitgevoerd. Zeg precies wat er moet veranderen en wat het moet worden, of pas het zelf aan op de pagina waar het staat.",
