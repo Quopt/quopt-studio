@@ -117,8 +117,8 @@ console.log("data query tests passed");
 // groups that are counted by their rows, and a statement for what a form cannot say
 {
   const rows = Array.from({ length: 24 }, (_, i) => [`Town ${i}`, ["Noord", "Zuid", "Oost"][i % 3], 200 + i]), T = { "all.data": { columns: ["gemeente", "provincie", "woz"], rows }, "total.data": { columns: ["gemeenten"], rows: [[24]] } };
-  assert.ok(countsGroups("Hoeveel provincies hebben meer dan 5 gemeenten?", T)); assert.ok(!countsGroups("Hoeveel gemeenten hebben meer dan 100.000 inwoners?", T));
-  for (const q of ["Hoeveel gemeenten hebben een hogere woz dan het gemiddelde?", "Welke gemeente heeft per provincie de hoogste woz?", "Hoeveel provincies hebben meer dan 5 gemeenten?", "What is the difference between the highest and the lowest woz?"]) { const h = dataHints(q, { tables: T }); assert.equal(h.tools[0], "query_sql", q); assert.match(h.text, /Tables: all \(gemeente, provincie, woz\)/); }
+  assert.deepEqual(countsGroups("Hoeveel provincies hebben meer dan 5 gemeenten?", T), { table: "all", column: "provincie", rows: 24 }); assert.match(dataHints("Hoeveel provincies hebben meer dan 5 gemeenten?", { tables: T }).text, /SELECT provincie FROM all GROUP BY provincie/); assert.ok(!countsGroups("Hoeveel gemeenten hebben meer dan 100.000 inwoners?", T));
+  for (const q of ["Hoeveel gemeenten hebben een hogere woz dan het gemiddelde?", "Welke gemeente heeft per provincie de hoogste woz?", "What is the difference between the highest and the lowest woz?"]) { const h = dataHints(q, { tables: T }); assert.equal(h.tools[0], "query_sql", q); assert.match(h.text, /Tables: all \(gemeente, provincie, woz\)/); }
   for (const q of ["Welke gemeente heeft de hoogste woz?", "Wat is de gemiddelde woz per provincie?", "Welke provincie heeft gemiddeld de hoogste woz?"]) assert.notEqual(dataHints(q, { tables: T })?.tools[0], "query_sql", q);
 }
 {
