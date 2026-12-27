@@ -80,7 +80,7 @@ export async function createLiteRTEngine(worker, { lib, model, maxNumTokens, onP
       return { text, bad, way: call ? "tool" : "text" };
     };
     // A sentence instead of the tool answer: handed on as that, marked plain; agent.js takes it once a tool gave something.
-    const plainAnswer = (r) => { const t = withoutThoughts(r.text); return choice && tools?.some((x) => x.tool.name === "answer") && r.finishReason === "stop" && t.length > 20 && !/[{}<>]|```/.test(t) ? JSON.stringify({ tool: "answer", text: t, plain: true }) : null; };
+    const plainAnswer = (r) => { const t = withoutThoughts(r.text).replace(/^answer:\s*/i, ""); return choice && tools?.some((x) => x.tool.name === "answer") && r.finishReason === "stop" && t.length > 20 && !/[{}<>]|```/.test(t) ? JSON.stringify({ tool: "answer", text: t, plain: true }) : null; };
     return { tools, choice, read };
   }
   const plainly = (messages) => messages.map((m, i) => (i === messages.length - 1 ? { ...m, content: `${m.content}\n\n${PLAIN}` } : m));

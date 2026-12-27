@@ -36,7 +36,8 @@ const same = (a, b) => a === b || (a.length > 2 && b.length > 2 && (stem(a) === 
 const TIMEY = rx("^(?:{time_col}|{date_col})s?$"), ID = /(^|[_ ])(id|nr|code|key|lat|lon|latitude|longitude)$/i;
 const isTime = (c) => c.type === "date" || (TIMEY.test(c.name) && c.type !== "text") || (TIMEY.test(c.name) && c.type === "text");
 const isNumber = (c) => c.type === "number";
-export const averaged = (name) => { const re = rx("^{pr_rate}$"); return partsOf(name).some((p) => re.test(p)); };
+// Also a percentage, an index (2020=100) and a Dutch compound such as prijsindex.
+export const averaged = (name) => { const re = rx("^{pr_rate}$"); return /%|\d{4}\s*=\s*100\b/.test(String(name ?? "")) || partsOf(name).some((p) => re.test(p) || /.(?:index|percentage|prijs)$/.test(p)); };
 
 // Statistics and signs, longest words first.
 const STAT = ["mean", "median", "std", "min", "max", "sum"], PERIODS = ["day", "week", "month", "quarter", "year"];

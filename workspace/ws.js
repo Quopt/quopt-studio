@@ -32,7 +32,7 @@ import { stepHints, textHints, nameHints, settingsText, settingsNow, settingsSch
 import { removal, wrongDeletion } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint, fittingTables, tableNamed, namedRows, rowsNamed, bareWords } from "./result-lookup.js";
-import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, namedFigures, readSql, sqlTables } from "./data-query.js";
+import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, readForm as queryForm, namedFigures, readSql, sqlTables } from "./data-query.js";
 import { compareRows, compareText, mostUnlike, unlikeText, measures, onePeriod } from "./compare-row.js";
 import { questionKind } from "./question-kind.js";
 import { twoQuestions } from "./one-question.js";
@@ -74,7 +74,7 @@ import { parseTableText, MAX_TABLE_ROWS } from "./table-text.js";
 import { addTourStep, editTourStep, deleteTourStep, moveTourStep, TOUR_PAGES, aboutOf } from "./tour-edit.js";
 import { discover, PROVIDERS as DISCOVER_PROVIDERS } from "./discover.js";
 import { isPaged, isOData, fetchPages, ODATA_HINT } from "./json-pages.js";
-import { isCbs, refOf as cbsRefOf, versionUrl as cbsVersionUrl, fetchCsv as cbsFetchCsv, checkSelection as cbsCheckSelection, searchUrl as cbsSearchUrl, dimensionsUrl as cbsDimensionsUrl, codesUrl as cbsCodesUrl, hasCodeList as cbsHasCodeList, cbsEntry } from "./cbs.js";
+import { isCbs, refOf as cbsRefOf, versionUrl as cbsVersionUrl, fetchCsv as cbsFetchCsv, checkSelection as cbsCheckSelection, questions as cbsQuestions, searchUrl as cbsSearchUrl, dimensionsUrl as cbsDimensionsUrl, codesUrl as cbsCodesUrl, hasCodeList as cbsHasCodeList, cbsEntry } from "./cbs.js";
 import { request, explainFetch, matchesSource, isSdmx, askSdmx } from "./source-fetch.js";
 import { toMarkdown, toHTML, scenarioTable, stepToolName, toReport, toReportMarkdown, toDashboard, filterParts, filterValues, toPublication } from "./notebook-export.js";
 import { isOpenData, OPEN_SOURCES, hasOpenSource, refOf as openRefOf, search as openSearch, table as openTable, withDefaults, openDataEntry, fetchCsv as openFetchCsv, versionOf as openVersionOf, statesVersion } from "./open-data.js";
@@ -2187,7 +2187,7 @@ async function askOrder(c, q) {
       log("INFO", "assistant", `calculation order: ${fault}`);
     }
     const same = `${JSON.stringify(out)} ${fault}`; // the same order with the same fault again: a third time gives no other
-    if (stuck === same) break;
+    if (stuck === same && canLookUp() && !isSimulation() && hintsForData(q)) break; // the tools that read the data take it from here
     stuck = same;
     msgs.push({ role: "assistant", content: JSON.stringify(out) }, { role: "user", content: `That order cannot be calculated: ${fault}. Write the corrected order, or do “none” when no column here answers the question.` });
   }
@@ -3012,6 +3012,12 @@ async function ask(q, obj = null) {
     // "Which columns does the table orders have?" names a dataset, but asks for what the data tools read.
     const reads = !sparked && !choices && !change && !termsQ && !term && !helpT && !web && (!obj || obj.type === "dataset" || (obj.type === "pipeline" && rx("{which_step}").test(q))) && readsRather(q);
     if (reads) obj = null;
+    const steps = S.model.pipeline.steps;
+    if (!sparked && !choices && !change && !changeAsked(q, S.model.pipeline, S.latest) && steps.length && rx("{step_count}").test(q)) { // the app counts its own steps; no table of the data holds them
+      c.object = null; c.text = fixedAnswer("step_count", q).replace("{n}", steps.length).replace("{steps}", () => steps.map((s) => s.id).join(", "));
+      log("INFO", "assistant", "the steps of the pipeline counted by the app");
+      return;
+    }
     if (!sparked && !choices && !WHY_RE.test(q) && await askCalculation(c, q)) return;
     if (answersOnly) { c.text = fixedAnswer("only_answers", q).replace("{size}", S.size); return; }
     // In free words ("what do these cars cost?"): the language model says what to calculate, the app does it (calc-order.js).
@@ -3900,10 +3906,12 @@ function sourceOrTable(tables, name) {
 const rowForm = (q) => namedFigures(q, dataTables().filter((t) => t.rows), tablesFor(q));
 // A text of a row ("Welk type is Utrecht?") and a question about the pipeline itself are read, not calculated: no order for a calculation.
 function readsRather(q) {
-  if (isSimulation() || !canLookUp() || !hintsForData(q)) return false;
-  if (rowForm(q)?.text || rx("{is_missing}").test(q) || rx("{from_where}").test(q) || rx("{which_step}").test(q)) return true;
+  const hint = isSimulation() || !canLookUp() ? null : hintsForData(q);
+  if (!hint) return false;
+  if (hint.tools[0] === "compare_row") return true; // what two rows differ in, or why one is unlike the others
+  if (rowForm(q)?.text || rx("{is_missing}").test(q) || rx("{from_where}").test(q) || rx("{which_step}").test(q) || rx("{which_table}").test(q) || rx("{log_level}").test(q)) return true;
   // a word such as step or source that is a column of the data too is about the data
-  const said = [...q.matchAll(new RegExp(rx("{about_pipeline}").source, "gi"))].map((m) => lc(m[0]).slice(0, 4)), cols = dataTables().flatMap((t) => [...t.columns, ...Object.values(t.names ?? {})]).flatMap((n) => bareWords(n));
+  const said = [...q.matchAll(new RegExp(rx("{about_pipeline}").source, "gi"))].map((m) => lc(m[0]).slice(0, 4)).filter((w) => !rx("^{table_words}", "i").test(w)), cols = dataTables().flatMap((t) => [...t.columns, ...Object.values(t.names ?? {})]).flatMap((n) => bareWords(n));
   return said.length > 0 && !said.some((w) => cols.some((n) => n.startsWith(w)));
 }
 function readNamed(c, q) {
@@ -3916,13 +3924,14 @@ function readNamed(c, q) {
   return true;
 }
 // The table a form is about. When it lacks a column that was asked for and another has them all, that one, and it is said.
-function tableForForm(tables, name, columns) {
+function tableForForm(tables, name, columns, numbers = []) {
   let t = null, wrong = null;
   try { t = sourceOrTable(tables, name); } catch (e) { wrong = e; }
-  const asked = columns.filter(Boolean), fits = (x) => asked.every((c) => findColumn(x, c));
+  const asked = columns.filter(Boolean), text = (x, c) => { const j = x.columns.indexOf(findColumn(x, c)), v = (x.rows ?? []).map((r) => r[j]).filter((y) => y !== null && y !== ""); return v.length > 0 && !v.some((y) => typeof y === "number"); };
+  const fits = (x) => asked.every((c) => findColumn(x, c)) && !numbers.some((c) => text(x, c)); // numbers: columns to calculate with; the raw data may hold them as text
   if (t && fits(t)) return { t };
   const order = tablesFor(S.agentQuestion ?? ""), others = asked.length ? tables.filter(fits).sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999)) : [];
-  if (others.length) return { t: others[0], note: t ? `${t.id} does not have ${asked.filter((c) => !findColumn(t, c)).join(", ")}; read from ${others[0].id}.` : `There is no table “${name}”; read from ${others[0].id}.` };
+  if (others.length) return { t: others[0], note: t ? `${t.id} ${asked.every((c) => findColumn(t, c)) ? `holds ${numbers.join(", ")} as text` : `does not have ${asked.filter((c) => !findColumn(t, c)).join(", ")}`}; read from ${others[0].id}.` : `There is no table “${name}”; read from ${others[0].id}.` };
   if (wrong) throw wrong;
   return { t };
 }
@@ -3938,9 +3947,10 @@ const AGENT_HANDLERS = {
     return listTables(readableRows, words, { order: words ? tablesFor(words) : [], show: shownNumber });
   },
   query_data: async (form = {}) => {
+    form = queryForm(form);
     const tables = allTables(), scenario = form.scenario && !/^(?:base|basis|none)$/i.test(form.scenario) ? String(form.scenario) : null;
     const wanted = [...[form.columns ?? []].flat(), ...[form.group_by ?? []].flat(), ...[form.where ?? []].flat().map((f) => { try { return readFilter(f).column; } catch { return null; } })].filter((x) => typeof x === "string");
-    const { t, note } = form.join ? { t: findTable(tables, form.table) } : tableForForm(tables, form.table, wanted), other = form.join ? findTable(tables, form.join) : null;
+    const { t, note } = form.join ? { t: findTable(tables, form.table) } : tableForForm(tables, form.table, wanted, [form.calculate ?? []].flat().some((x) => !/^(?:count|different)$/i.test(x)) ? [form.columns ?? []].flat().filter((x) => typeof x === "string") : []), other = form.join ? findTable(tables, form.join) : null;
     let model = S.model, which = null;
     if (scenario) {
       which = Object.keys(S.model.scenarios ?? {}).find((k) => lc(k) === lc(scenario) || lc(S.model.scenarios[k].title) === lc(scenario));
@@ -3973,13 +3983,14 @@ const AGENT_HANDLERS = {
     const meant = nameOf(row) === null ? Object.keys(namedRows(askedTables(), q)) : [], a = nameOf(row) ?? (meant.length <= 2 ? meant[0] ?? null : null), b = nameOf(other) ?? (meant.length === 2 ? meant[1] : null);
     const named = table ? findTable(tables, table) : null, when = isWhenColumn;
     const inRows = (t, x) => rowsNamed({ rows: t.rows ?? [] }, x), whole = (t) => !!t.rows && t.rows.length >= (t.num_rows ?? 0);
-    const has = (t) => !!t.rows && (a === null || inRows(t, a).length > 0) && (b === null || inRows(t, b).length > 0);
+    const once = (t, x) => { const n = inRows(t, x).length; return n === 1 || (n > 1 && t.columns.some((name) => when({ name }))); }; // one row per name, or one per name and moment
+    const has = (t) => !!t.rows && (a === null || once(t, a)) && (b === null || once(t, b));
     // Without a table, or with one that does not hold the row or hardly a figure of it: the table that says most of it.
-    const count = new Map(), wealth = (t) => { if (!count.has(t.id)) count.set(t.id, t.rows.length > 4 && labelColumn(t) ? measures(t, { when }).length : 0); return count.get(t.id); };
+    const count = new Map(), wealth = (t) => { if (!count.has(t.id)) count.set(t.id, t.rows.length > (b === null ? 4 : 2) && labelColumn(t) ? measures(t, { when }).length : 0); return count.get(t.id); };
     const best = () => tables.filter((t) => t.id.includes(".") && t.rows && has(t) && wealth(t) > 1).sort((x, y) => wealth(y) - wealth(x) || (order.indexOf(x.id) + 1 || 999) - (order.indexOf(y.id) + 1 || 999))[0] ?? tables.find((t) => t.rows && has(t) && wealth(t) > 0) ?? null;
     // A table that the model chose, not the person, and with far fewer figures than another gives a thin reason ("its distance is large").
     const said = named && ` ${bareWords(q).join(" ")} `.includes(` ${bareWords(named.id.replace(/\.data$/, "")).join(" ")} `), thin = (x) => wealth(x) < 2 || (!said && wealth(best() ?? x) > 2 * wealth(x));
-    let t = named && (!named.rows || (has(named) && !thin(named))) ? named : best() ?? named, note = named && t !== named ? `${named.id} ${has(named) ? "has few figures to compare" : `has no row ${[a, b].filter((x) => x !== null && !inRows(named, x).length).join(" or ")}`}; compared in ${t.id}.` : null;
+    let t = named && (!named.rows || (has(named) && !thin(named))) ? named : best() ?? named, note = named && t !== named ? `${named.id} ${has(named) ? "has few figures to compare" : `has not one row for ${[a, b].filter((x) => x !== null && !once(named, x)).join(" or ")}`}; compared in ${t.id}.` : null;
     if (!t) throw new Error(a === null ? "no table has rows with a name and number columns to compare" : `no table has a row “${a}”${b !== null ? ` and a row “${b}”` : ""}; find_data with words finds names in the data`);
     if (!whole(t)) t = await everyRow(t);
     const label = labelColumn(t) ?? t.columns[0], at = t.columns.indexOf(label), show = shownNumber, called = (c) => (t.names?.[c] ? `${c} (${t.names[c]})` : c);
@@ -7971,7 +7982,7 @@ function cbsForm() {
   const c = S.cbsForm ??= { q: "", found: [], table: null };
   const dimSel = (d) => `<label class="small cbsdim">${esc(d.title)} <span class="muted">(${d.codes.length})</span><select multiple size="${Math.min(6, Math.max(2, d.codes.length))}" data-dim="${esc(d.id)}" aria-label="${esc(d.title)}: codes to keep (none = all)">${d.codes.map((x) => `<option value="${esc(x.id)}"${(c.sel?.[d.id] ?? []).includes(x.id) ? " selected" : ""}>${esc(x.title)}${x.unit ? ` [${esc(x.unit)}]` : ""}</option>`).join("")}</select></label>`;
   return `<h3>A CBS table</h3><div class="addform"><input id="cbs-q" type="search" placeholder="words in the title (Dutch), or a table id such as 86161NED" aria-label="Search CBS tables" value="${esc(c.q)}"><button id="cbs-find">Search</button></div>
-    ${foundList(c, cbsRows(c))}
+    ${foundList(c, cbsRows(c))}${c.asked && !c.found.length ? `<p class="small">This looks for words in the title of a table. For a subject, use <b>Describe what you want to study</b>.</p>` : ""}
     ${c.table ? `<h4>${esc(c.table.title)} <span class="mono small">${esc(c.table.id)}</span></h4><p class="small muted">Choose codes per dimension; none chosen means all. Hold Ctrl or Shift to choose more.</p>
       <div class="cbsdims">${c.table.dims.filter((d) => d.codes.length).map(dimSel).join("")}</div>
       <div class="addform"><input id="cbs-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(c.name ?? `cbs_${c.table.id.toLowerCase()}`)}"><button id="cbs-preview">Preview</button><button id="cbs-add">Add</button></div>
@@ -8004,7 +8015,7 @@ async function cbsTable(table) {
   return { id: table, title: info?.Title ?? `CBS ${id}`, dims: out };
 }
 async function cbsPreview(ref, n = 10) {
-  const base = cbsEntry(ref).source.split("#")[0];
+  const base = cbsQuestions(cbsEntry(ref).source)[0];
   const r = await cbsJSON(`${base}${base.includes("?") ? "&" : "?"}$top=${n}`).catch((e) => { throw e.status === 404 ? new Error(`CBS lists table ${ref.table} but gives no figures for it.`) : e; });
   return r.value ?? [];
 }
@@ -9842,7 +9853,8 @@ function runResultHTML(st, s, reply) {
   }
   const sm = reply.samples?.[s.id];
   const t = outs.length ? reply.tables?.[`${s.id}.${outs[0]}`] : null;
-  if (sm?.rows?.length) return `${fmt.format(sm.num_rows)} rows · ${sm.columns.length} columns${tableHTML(sm, 5)}`;
+  // A step with several tables: its first one, because the sample holds rows of all of them.
+  if (sm?.rows?.length && !(t && outs.length > 1)) return `${fmt.format(sm.num_rows)} rows · ${sm.columns.length} columns${tableHTML(sm, 5)}`;
   if (t) return `${fmt.format(t.num_rows)} rows${tableHTML({ columns: t.schema.map((f) => f.name), rows: t.rows }, 5)}`;
   return "No rows.";
 }
@@ -10409,7 +10421,7 @@ function wireChartPanel(kind, s, box) {
 // Source and licence under a chart (A28): CC BY asks that a chart names its source.
 function sourceLine(src) {
   const named = (src ?? []).filter((x) => x.licence || x.attribution);
-  return named.length ? `<div class="small muted chartsrc">Source: ${named.map((x) => esc([x.attribution || x.title, licenceName(x.licence)].filter(Boolean).join(", "))).join("; ")}.${named.map((x) => termsBox(termsOf(x), false)).filter((x, i, a) => a.indexOf(x) === i).join("")}</div>` : "";
+  return named.length ? `<div class="small muted chartsrc">Source: ${named.map((x) => esc([String(x.attribution ?? "").replace(/^source:\s*/i, "") || x.title, licenceName(x.licence)].filter(Boolean).join(", "))).join("; ")}.${named.map((x) => termsBox(termsOf(x), false)).filter((x, i, a) => a.indexOf(x) === i).join("")}</div>` : "";
 }
 // The charts of a run in a notebook cell: the primary ones (stored with the cell), and its maps.
 function cellCharts(c, compactView) {

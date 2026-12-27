@@ -91,7 +91,7 @@ export function valueMeant(values, asked) {
 function keeper(t, f, show) {
   const { is, value } = f, c = column(t, f.column), j = t.columns.indexOf(c), name = c;
   if (!COMPARE.includes(is)) throw fault(`is must be one of ${COMPARE.join(", ")}, not ${quote(is)}`);
-  if (is === "empty" || is === "not empty") return { keep: (r) => isEmpty(r[j]) === (is === "empty"), text: `${name} is ${is}`, column: c };
+  if (is === "empty" || is === "not empty") return { keep: (r) => isEmpty(r[j]) === (is === "empty"), text: `${name} is ${is}`, column: c, empty: is === "empty" };
   if (isEmpty(value)) throw fault(`the filter on ${c} needs a value`);
   const vals = t.rows.map((r) => r[j]).filter((v) => !isEmpty(v)), numeric = vals.length > 0 && vals.every((v) => typeof v === "number");
   if (is === "contains") { const w = fold(value); return { keep: (r) => !isEmpty(r[j]) && fold(r[j]).includes(w), text: `${name} contains ${quote(value)}`, column: c }; }
@@ -153,6 +153,19 @@ export function joinTables(a, b, on) {
 const ORDER = { highest: -1, lowest: 1, descending: -1, ascending: 1, desc: -1, asc: 1 };
 const compare = (a, b, way) => (isEmpty(a) ? (isEmpty(b) ? 0 : 1) : isEmpty(b) ? -1 : way * (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), "en", { numeric: true })));
 
+// A form as it is meant: a column among the statistics (["max", "amount"], "max(amount)") goes to the columns.
+const ALSO = { average: "mean", avg: "mean", stdev: "std", sd: "std", total: "sum", minimum: "min", maximum: "max", number: "count", rows: "count", distinct: "different" };
+export function readForm(form = {}) {
+  const columns = [...list(form.columns)], calculate = [];
+  for (const x of list(form.calculate).map(String)) {
+    const [, fn, of] = /^\s*(\p{L}+)\s*\(\s*(.*?)\s*\)\s*$/u.exec(x) ?? [], name = (fn ?? x).trim().toLowerCase(), stat = ALSO[name] ?? name;
+    if (!CALCULATE.includes(stat)) { if (list(form.calculate).length > 1 || !columns.length) columns.push(x); else calculate.push(x); continue; }
+    calculate.push(stat);
+    if (of && of !== "*") columns.push(of);
+  }
+  return { ...form, columns: [...new Set(columns)], calculate: [...new Set(calculate)] };
+}
+
 // The columns a form needs of its first table, so that only those are read of a large one; null: all.
 export function columnsUsed(t, form) {
   if (form.join || (!list(form.columns).length && !list(form.calculate).length)) return null;
@@ -166,10 +179,18 @@ export function queryTable(t, form = {}, { other = null, show = String } = {}) {
   const notes = [], said = [];
   if (other) { const j = joinTables(t, other, form.join_on); t = j.table; notes.push(...j.notes); said.push(`joined with ${other.id} on ${j.on}`); }
   const all = t.rows.length, filters = filtersOf(form.where).map((f) => keeper(t, f, show));
-  const rows = filters.length ? t.rows.filter((r) => filters.every((f) => f.keep(r))) : t.rows, at = (c) => t.columns.indexOf(c);
+  const at = (c) => t.columns.indexOf(c);
+  let rows = filters.length ? t.rows.filter((r) => filters.every((f) => f.keep(r))) : t.rows;
   if (filters.length) said.push(`only ${filters.map((f) => f.text).join(" and ")}`);
   const from = `${t.id}${said.length ? ` (${said.join("; ")})` : ""}: ${filters.length ? `${show(rows.length)} of ${show(all)}` : show(all)} row${(filters.length ? all : rows.length) === 1 ? "" : "s"}`;
-  const stats = [...new Set(list(form.calculate).map((x) => String(x).toLowerCase()).map((x) => ({ average: "mean", avg: "mean", stdev: "std", sd: "std", total: "sum", minimum: "min", maximum: "max", number: "count", rows: "count", distinct: "different" })[x] ?? x))];
+  // Where one value is missing: rows without a single figure (a town that no longer exists) are told apart, and come last.
+  const gap = filters.find((f) => f.empty), nums = gap ? t.columns.map((c, j) => j).filter((j) => j !== at(gap.column) && t.rows.some((r) => isNum(r[j]))) : [];
+  if (nums.length > 1) {
+    const bare = (r) => nums.every((j) => isEmpty(r[j])), some = rows.filter((r) => !bare(r)), n = rows.length - some.length, own = labelColumn(t);
+    if (n && some.length) { rows = [...some, ...rows.filter(bare)]; notes.push(`${show(n)} of these rows have no figure at all, in no column. Only ${gap.column} is missing in ${show(some.length)}${own ? `: ${some.slice(0, 8).map((r) => r[at(own)]).join(", ")}${some.length > 8 ? ", …" : ""}` : ""}.`); }
+  }
+  form = readForm(form);
+  const stats = form.calculate;
   for (const s of stats) if (!CALCULATE.includes(s)) throw fault(`calculate must be one of ${CALCULATE.join(", ")}, not ${quote(s)}`);
   const groups = [...new Set(list(form.group_by).map((c) => column(t, c)))], cols = [...new Set(list(form.columns).map((c) => column(t, c)))];
   const way = form.order ? ORDER[String(form.order).toLowerCase()] : null;
@@ -246,7 +267,8 @@ export function describeTable(t, { show = String, max = 24 } = {}) {
 // The tables that fit words, best first (order: ids in that order), with where the words stand in the values.
 export function listTables(tables, words, { order = [], max = 6, show = String } = {}) {
   const ids = [...order.filter((id) => tables.some((t) => t.id === id)), ...(order.length || words ? [] : tables.map((t) => t.id))], rows = tables.map((t) => [t, words ? rowNames(t, words) : []]).filter(([, r]) => r.length);
-  const inRows = rows.map(([t]) => t.id), pick = [...new Set([...ids, ...inRows])];
+  const w = new Set(bareWords(words).filter((x) => x.length > 2)), inNames = words ? tables.filter((t) => [t.id, t.title, ...t.columns, ...Object.values(t.names ?? {})].some((n) => bareWords(String(n ?? "").replace(/[_.]/g, " ")).some((x) => w.has(x)))).map((t) => t.id) : [];
+  const inRows = rows.map(([t]) => t.id), pick = [...new Set([...ids, ...inRows, ...inNames])];
   if (!pick.length) return { text: `No table fits “${words}”. The model has ${tables.length} tables: ${tables.slice(0, 40).map((t) => t.id).join(", ")}${tables.length > 40 ? ", …" : ""}.`, notes: [] };
   const line = (id) => { const t = tables.find((x) => x.id === id), hit = rows.find(([x]) => x.id === id)?.[1]; return `${id}${t.title && t.title !== id ? ` “${t.title}”` : ""}: ${t.num_rows === null ? "" : `${show(t.num_rows ?? t.rows.length)} rows; `}${t.columns.slice(0, 14).join(", ")}${t.columns.length > 14 ? `, … ${t.columns.length - 14} more` : ""}${hit ? `; has the row ${hit.slice(0, 3).join(", ")}` : ""}`; };
   return { text: words ? `${pick.length} table${pick.length === 1 ? "" : "s"} fit “${words}”, best first:` : `${tables.length} tables:`, notes: [...pick.slice(0, max).map(line), ...(pick.length > max ? [`Also: ${pick.slice(max, max + 30).join(", ")}${pick.length > max + 30 ? ", …" : ""}`] : [])] };
@@ -321,6 +343,7 @@ export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation 
   if (!names.length && rx("{outliers}").test(q)) return { tools: ["compare_row", "query_data", "find_data"], text: "The question is about the rows that deviate: call compare_row without row for those." };
   if (rx("{from_where}").test(q) && app.some((t) => t.id === "data_sources")) return { tools: ["query_data", "find_data"], text: 'Where the data comes from stands in the table data_sources: call query_data with {"table":"data_sources","columns":["title","source","licence"]}.' };
   if (rx("{about_pipeline}").test(q) && app.length) return { tools: ["query_data", "find_data"], text: `The question may be about the pipeline itself: these are tables for query_data too: ${app.map((t) => `${t.id} (${t.columns.join(", ")})`).join("; ")}.` };
+  if (rx("{log_level}").test(q) && app.some((t) => t.id === "messages")) return { tools: ["query_data", "find_data"], text: 'The log is the table messages (at, level, source, step, message); level is INFO, WARN or ERROR. For the warnings call query_data with {"table":"messages","where":["level = WARN"]}, for the errors with level = ERROR.' };
   if (rx("{which_step}").test(q) && app.some((t) => t.id === "steps")) return { tools: ["query_data", "find_data"], text: `The steps of the pipeline are the table steps (${app.find((t) => t.id === "steps").columns.join(", ")}): query_data on it, sorted on a column (seconds, highest) or with a filter such as "name contains fill".` };
   if (rx("{is_missing}").test(q)) return { tools: ["query_data", "find_data"], text: 'The question is about values that are not there: query_data with the filter "<column> is empty" gives those rows, with calculate count their number.' };
   const top = scoredTables(tables, q, about, labels)[0];

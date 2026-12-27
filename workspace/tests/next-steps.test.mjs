@@ -44,6 +44,20 @@ assert.ok(!candidates([num("customer_id"), txt("name", { values: again(["a", "b"
 assert.ok(candidates([num("a", { missing: 2 }), txt("b")]).some((x) => x.id === "empty" && x.params.columns[0] === "a"));
 { const x = nextSteps([txt("STN", { label: "Weather station" }), num("ALLSKY", { label: "Sunshine" })])[0]; assert.match(x.title, /Sunshine per Weather station/); assert.deepEqual(x.params.group_by, ["STN"]); }
 
+// a table of a statistics office: the figures are drawn, not the title of the year; months beside their quarters and
+// years are one point per month; an index is never added up; two regions get a column each
+{
+  const cbs = (time, titles, value, more = []) => [day("Perioden", { values: time }), { name: "Perioden_title", type: typeof titles[0] === "number" ? "number" : "text", values: titles }, ...more, txt("Measure", { values: time.map(() => "M1") }), txt("Measure_title", { values: time.map(() => "x") }), txt("Unit", { values: time.map(() => "aantal") }), num("Value", { values: time.map((_, i) => i), ...value })];
+  const [year] = nextSteps(cbs(["2015JJ00", "2016JJ00", "2017JJ00"], [2015, 2016, 2017], {}));
+  assert.deepEqual([year.id, year.params.primary, year.params.per], ["over_time", ["Value"], "year"]);
+  assert.deepEqual(nextSteps(cbs(["2025MM01", "2025JJ00"], ["2025 januari", "2025"], {})).map((x) => x.id), ["over_time", "per_year", "table"]);
+  const mixed = nextSteps(cbs(["2025MM01", "2025KW01", "2025JJ00"], ["2025 januari", "2025 1e kwartaal", "2025"], { label: "CPI (2025=100)" }))[0];
+  assert.deepEqual([mixed.params.per, mixed.params.calc], ["month", "mean"]);
+  const two = candidates(cbs(["2015JJ00", "2015JJ00", "2016JJ00", "2016JJ00"], [2015, 2015, 2016, 2016], {}, [num("Regio", { values: [10000, 10001, 10000, 10001] }), txt("Regio_title", { values: ["Nederland", "Utrecht", "Nederland", "Utrecht"] })]));
+  assert.deepEqual([two[0].id, two[0].params.key], ["columns", "Regio_title"]);
+  assert.ok(!two.some((x) => x.id === "over_time" || /"(Regio|Perioden_title)"/.test(JSON.stringify(x.params)) || JSON.stringify(x.params).includes('"sum"')));
+}
+
 // every table gives three different steps, filled in and ready to run
 const tables = { shop, one_text: [txt("a")], one_number: [num("a")], one_date: [day("d")], unknown: [{ name: "x" }], codes: [num("id"), txt("code")], odd: [num("__proto__"), txt("constructor"), num("\"; drop")], wide: Array.from({ length: 200 }, (_, i) => num(`v${i}`)), numbers: [num("a"), num("b")], year: [num("year"), txt("country"), num("value")] };
 for (const [name, cols] of Object.entries(tables)) {

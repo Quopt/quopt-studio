@@ -13,7 +13,7 @@
 //
 // Tests of the CBS OData v4 adapter (cbs.js), with a fake CBS.
 import assert from "node:assert/strict";
-import { dataUrl, refOf, searchUrl, cbsEntry, fetchCsv, checkSelection, isCbs } from "../cbs.js";
+import { dataUrl, refOf, searchUrl, cbsEntry, fetchCsv, checkSelection, questions, isCbs } from "../cbs.js";
 
 const u = dataUrl({ table: "86161NED", filter: { RegioS: ["NL01", "PV20"], Perioden: "2024JJ00" }, measures: ["M000222"] });
 assert.ok(isCbs(u) && u.startsWith("https://datasets.cbs.nl/odata/v1/CBS/86161NED/Observations?$filter="));
@@ -59,4 +59,14 @@ await assert.rejects(checkSelection(um, count(0)), /no figures for this choice/)
 await assert.rejects(checkSelection(um, count(100741875)), /100,741,875 figures; at most 500,000/);
 await assert.rejects(checkSelection(um, count(Object.assign(new Error("HTTP 404"), { status: 404 }))), /gives no figures for it/);
 assert.equal(await checkSelection(um, count(new Error("no network"))), null);
+// Every municipality there ever was: more than CBS takes in one address, so asked in parts; no code is lost.
+{
+  const all = Array.from({ length: 605 }, (_, i) => `GM${String(i).padStart(4, "0")}`), url = dataUrl({ table: "71486ned", filter: { Perioden: ["2025JJ00"], RegioS: all } }), parts = questions(url);
+  assert.ok(parts.length > 1 && parts.every((x) => new URL(x).href.length <= 7000 && /Perioden eq '2025JJ00' and RegioS in /.test(decodeURIComponent(x))));
+  assert.deepEqual(parts.flatMap((x) => decodeURIComponent(x).match(/GM\d{4}/g)), all);
+  assert.equal(await checkSelection(url, count(100)), 100 * parts.length);
+  const asked = [], got = await fetchCsv(url, async (u) => { if (/Observations/.test(u)) { asked.push(u); return { value: [{ RegioS: "GM0000", Measure: "M", Value: 1 }] }; } return { value: /Dimensions$/.test(u) ? [{ Identifier: "RegioS", Title: "Regio" }] : [] }; });
+  assert.deepEqual([asked, got.rows], [parts, parts.length]);
+  assert.equal(questions(dataUrl({ table: "86161NED" })).length, 1);
+}
 console.log("cbs: addresses, filters that cannot be escaped, search, and a paged answer as one long CSV");

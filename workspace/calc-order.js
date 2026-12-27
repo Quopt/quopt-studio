@@ -126,7 +126,7 @@ export function readOrder(list, out, question, again = false) {
   // A name as it stands in the list, or the only column with this name or label in another table.
   const no = Number(out.table), said = list.tables.find((t) => t.no === no) ?? (list.tables.length === 1 ? list.tables[0] : null);
   const named = (n) => { const v = String(n ?? "").trim(); return /^(?:0|none|null|-)?$/i.test(v) ? null : v; };
-  const inTable = (t, n) => t.cols.find((c) => c.name === n) ?? t.cols.find((c) => text(c.name).trim() === text(n).trim() || (c.label && text(c.label).trim() === text(n).trim())) ?? null;
+  const inTable = (t, n) => t.cols.find((c) => c.name === n) ?? t.cols.find((c) => text(c.name).trim() === text(n).trim() || (c.label && text(c.label).trim() === text(n).trim())) ?? (/\S = \S/.test(n) ? inTable(t, n.split(" = ")[0].trim()) : null); // “population = Population [million]”: the name with its label, as the list shows them
   const at = (n, home = said) => { // first in the table of the column that is calculated
     if (!named(n)) return null;
     for (const t of new Set([home, said])) { const here = t && inTable(t, named(n)); if (here) return { table: t, column: here }; }
@@ -420,7 +420,7 @@ export function leftOver(list, calc, question) {
   if (calc.top || calc.by === "max" || calc.by === "min") plain.push(rx("^{calc_most}$", "iu"));
   return [...new Set(parts(String(question).replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")))].filter((w) => (/^\d/.test(w)
     ? !nums.some((v) => Math.abs(v) === Number(w)) && !(calc.top && calc.top.n === Number(w)) && !known.includes(w)
-    : w.length > 2 && !plain.some((re) => re.test(w)) && !known.some((k) => k.length > 2 && (alike(k, w) || slip(k, w))) && !SMALL().some((k) => slip(k, w)))).slice(0, 8);
+    : w.length > 2 && !(calc.top && phrases("num_units").some((x, i) => x === w && (i % 9) + 1 === calc.top.n)) && !plain.some((re) => re.test(w)) && !known.some((k) => k.length > 2 && (alike(k, w) || slip(k, w))) && !SMALL().some((k) => slip(k, w)))).slice(0, 8);
 }
 // The columns that sort the rows into kinds: a name that every row has for itself is none.
 const kindColumns = (t) => t.source.columns.filter((c) => !c.number && c.all !== false && c.values?.length > 1 && c.values.length <= 40 && !(t.rows && c.values.filter((v) => v !== null && v !== "").length >= t.rows));
@@ -654,6 +654,7 @@ export function chosen(answer, choices) {
   if (!w.length || w.length > 8) return -1;
   for (let i = 0; i < Math.min(choices.length, PLACE.length); i++) if (rx(`^(?:{pick_lead}\\s+)*(?:{pick_${PLACE[i]}}|${i + 1})(?:\\s+{pick_tail})?$`, "iu").test(a)) return i;
   if (rx("^(?:{pick_lead}\\s+)*{pick_last}(?:\\s+{pick_tail})?$", "iu").test(a)) return choices.length - 1;
+  if (w.length > 2 && /\?\s*$/.test(String(answer)) && rx("^{figure_ask}(?![\\p{L}\\p{N}])", "iu").test(a)) return -1; // “Welk type is Utrecht?” is a question of its own, not the choice “provincie = Utrecht”
   const full = choices.map((c, i) => [i, parts(c)]).filter(([, p]) => inside(w, p));
   if (full.length === 1) return full[0][0];
   if (w.length > 5) return -1;
