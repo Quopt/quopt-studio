@@ -15,7 +15,7 @@
     "ICC",
     "random slopes"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [
@@ -92,7 +92,7 @@
     "language": "python",
     "entry": "stats_mixed_model",
     "packages": [
-      "statsmodels"
+      "scipy"
     ]
   }
 }

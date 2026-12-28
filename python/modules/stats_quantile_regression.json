@@ -13,7 +13,7 @@
     "conditional quantiles",
     "Koenker"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [
@@ -96,7 +96,7 @@
     "language": "python",
     "entry": "stats_quantile_regression",
     "packages": [
-      "statsmodels"
+      "scipy"
     ]
   }
 }

@@ -14,7 +14,7 @@
     "two-step",
     "censored outcome"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [
@@ -87,7 +87,7 @@
     "language": "python",
     "entry": "stats_heckman",
     "packages": [
-      "statsmodels"
+      "scipy"
     ]
   }
 }

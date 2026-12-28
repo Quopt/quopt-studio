@@ -26,10 +26,11 @@ from statistics import NormalDist
 
 import numpy as np
 
+from block_common import group_keys
 from qstudio.keytable import Numbering, quantiles, quantiles_of
 from qstudio.table import NUMBER, STRING
 from rank_common import at_places, parts_of
-from stats_common import column, label, labels, numbers, result, table
+from stats_common import column, label, numbers, result, table
 
 GRID = 120
 QQ_MAX = 400
@@ -64,7 +65,7 @@ async def run(params, ctx, inputs=None):
     whole = ctx.store.key_table([NUMBER], ["sum"]) if one else None
     async for b in data:
         x = numbers(b, c)
-        g = groups.codes([np.array(labels(b, gb), dtype=object)]).astype(float) if gb and b.num_rows else np.zeros(b.num_rows)
+        g = groups.codes(group_keys(b, [gb])).astype(float) if gb and b.num_rows else np.zeros(b.num_rows)
         ok = np.isfinite(x)
         x, g = x[ok], g[ok]
         n = np.ones(len(x))

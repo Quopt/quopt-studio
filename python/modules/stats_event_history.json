@@ -14,7 +14,7 @@
     "policy adoption",
     "person-period data"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [
@@ -91,7 +91,7 @@
     "language": "python",
     "entry": "stats_event_history",
     "packages": [
-      "statsmodels"
+      "scipy"
     ]
   }
 }

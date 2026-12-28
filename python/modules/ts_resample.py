@@ -24,11 +24,12 @@ from datetime import date
 
 import numpy as np
 
-from block_common import Times, fields
+from block_common import Times, fields, group_keys
 from qstudio.keytable import Numbering, runs_of
 from rank_common import whole_runs
 from qstudio.table import NUMBER, STRING, Batch
-from stats_common import column, columns, labels, numbers, table
+from stats_common import column, columns, numbers, table
+from stats_common import label as name_of
 
 RANK = {"day": 0, "week": 1, "month": 2, "quarter": 3, "year": 4}
 FUNCS = ("sum", "mean", "last", "first", "min", "max", "count")
@@ -94,7 +95,7 @@ async def run(params, ctx, inputs=None):
         kind = check()
         u, inv = np.unique(o, return_inverse=True)
         per = np.array([to_period(kind, x, to) for x in u], dtype=float)[inv]
-        g = known.codes([np.array(labels(b, c), dtype=object) for c in groups]).astype(float) if groups else np.zeros(len(o))
+        g = known.codes(group_keys(b, groups)).astype(float) if groups else np.zeros(len(o))
         row = np.arange(at, at + len(o), dtype=float) * (-1 if fn == "last" else 1)
         at += len(o)
         figures = [np.ones(len(o))]
@@ -130,7 +131,7 @@ async def run(params, ctx, inputs=None):
                     xs = np.arange(len(ys))
                     ys[:] = np.interp(xs, xs[ok], ys[ok])
         k = len(per)
-        out.add(Batch(out.schema, {**{c: np.full(k, str(v), dtype=object) for c, v in zip(groups, names[int(g)])},
+        out.add(Batch(out.schema, {**{c: np.full(k, "None" if v is None else name_of(v), dtype=object) for c, v in zip(groups, names[int(g)])},
                                    tcol: np.array([label(to, int(x)) for x in per.tolist()], dtype=object), **dict(zip(vals, cols)), "rows": n}))
 
     # A group is written when all its periods are there.

@@ -15,7 +15,7 @@
     "clustered standard errors",
     "longitudinal regression"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

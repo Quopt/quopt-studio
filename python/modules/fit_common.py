@@ -22,8 +22,9 @@ and covariances of a table that never has to be in memory whole. Not a step itse
 """
 import numpy as np
 
-from block_common import ROW, group_keys
+from block_common import ROW, group_keys, new_segments
 from qstudio.keytable import KeyTable
+from qstudio.sorter import aligned
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
 from stats_common import column, is_missing, label, numbers, weights
 
@@ -241,9 +242,10 @@ class Model:
             yield X * u(b, X)[:, None], [b[c] for c in self.clusters]
 
 
-async def prepare(data, params, ctx, step, outcome, extra=()):
+async def prepare(data, params, ctx, step, outcome, extra=(), before=None):
     """The rows of a regression: those with every value and a weight above 0.
-    outcome(b): the outcome per row (NaN: missing). extra: {name: column} numbers to keep, that must be there."""
+    outcome(b): the outcome per row (NaN: missing). extra: {name: read(b)} numbers to keep, that
+    must be there. before: called when all rows are read, for a check of the outcome."""
     preds = list(params.get("predictors") or [])
     if not preds:
         raise ValueError("predictors: choose at least one column")
@@ -270,7 +272,7 @@ async def prepare(data, params, ctx, step, outcome, extra=()):
         cols, keep = terms.read(b)
         keep &= ~np.isnan(y) & (w > 0)
         for e, c in extra.items():
-            cols[e] = numbers(b, c)
+            cols[e] = c(b)
             keep &= ~np.isnan(cols[e])
         for i, g in enumerate(group_keys(b, cl)):
             cols[f"g{i}"] = g
@@ -278,6 +280,8 @@ async def prepare(data, params, ctx, step, outcome, extra=()):
         got = Batch(schema, {"y": y, "w": w, ROW: np.arange(total, total + b.num_rows, dtype=float), **cols}).filter(keep)
         kept.add(got)
         total += b.num_rows
+    if before:
+        before()
     terms.close()
     m = Model(terms, kept, total, errors, [f"g{i}" for i in range(len(cl))], int(params.get("lags", 1)))
     if m.n <= m.k:
@@ -360,3 +364,240 @@ class Estimates:
     def conf_int(self, alpha):
         q = self.dist.ppf(1 - alpha / 2)
         return np.column_stack([self.params - q * self.bse, self.params + q * self.bse])
+
+
+# ------------------------------------------------------------------ models that need several rounds
+def newton(fit, start, n, maxiter, tol=1e-8, ridge=1e-10):
+    """Newton's method as statsmodels does it (on the mean per row). fit(b) gives (log-likelihood, score, Hessian)
+    from one round over the rows. Returns (b, log-likelihood, Hessian) at the end."""
+    b, last = np.array(start, dtype=float), None
+    for _ in range(maxiter):
+        _, g, H = fit(b)
+        H = H / n
+        H[np.diag_indices(len(b))] -= ridge
+        try:
+            last, b = b, b - np.linalg.solve(H, g / n)
+        except np.linalg.LinAlgError:
+            break
+        if not np.any(np.abs(b - last) > tol):
+            break
+    ll, _, H = fit(b)
+    return b, ll, H
+
+
+def climb(fit, start, maxiter=500):
+    """The maximum of a likelihood that may be difficult: Newton steps, made shorter where they do not help."""
+    b, damp = np.array(start, dtype=float), 0.0
+    ll, g, H = fit(b)
+    for _ in range(maxiter):
+        A = -(H + H.T) / 2
+        size = np.abs(np.diag(A)).max() or 1.0
+        low = np.linalg.eigvalsh(A)[0]
+        while True:
+            step = np.linalg.solve(A + np.eye(len(b)) * (max(0.0, -low * 1.01 + 1e-8 * size) + damp * size), g) if low <= 1e-12 * size or damp else np.linalg.solve(A, g)
+            with np.errstate(all="ignore"):
+                got = fit(b + step)
+            if np.isfinite(got[0]) and got[0] >= ll - 1e-12 * abs(ll):
+                break
+            damp = damp * 10 if damp else 1e-4
+            if damp > 1e12:
+                return b, ll, H, False
+        done = float(g @ step) < 1e-14 * (1 + abs(ll)) or np.abs(step).max() < 1e-11
+        b, (ll, g, H) = b + step, got
+        damp = damp / 10 if damp > 1e-8 else 0.0
+        if done:
+            return b, ll, H, True
+    return b, ll, H, False
+
+
+def logit_parts(blocks, answers, k):
+    """fit(b) for newton(): a logit (answers 2) or multinomial logit (more). blocks(): a new round of (X, y, w or None),
+    y the number of the answer; b holds k coefficients per answer after the first."""
+    m = answers - 1
+
+    def fit(b):
+        B = np.asarray(b).reshape(m, k)
+        ll, g, H = 0.0, np.zeros((m, k)), np.zeros((m * k, m * k))
+        for X, y, w in blocks():
+            eta = np.column_stack([np.zeros(len(X)), X @ B.T])
+            top = eta.max(axis=1, keepdims=True)
+            e = np.exp(eta - top)
+            s = e.sum(axis=1, keepdims=True)
+            P = e / s
+            y = y.astype(np.intp)
+            lp = eta[np.arange(len(y)), y] - top[:, 0] - np.log(s[:, 0])
+            w = np.ones(len(y)) if w is None else w
+            ll += float(w @ lp)
+            for a in range(m):
+                g[a] += X.T @ (w * ((y == a + 1) - P[:, a + 1]))
+                for c in range(a, m):
+                    v = w * P[:, a + 1] * ((a == c) - P[:, c + 1])
+                    part = X.T @ (X * v[:, None])
+                    H[a * k:(a + 1) * k, c * k:(c + 1) * k] -= part
+                    if a != c:
+                        H[c * k:(c + 1) * k, a * k:(a + 1) * k] -= part.T
+        return ll, g.ravel(), H
+
+    return fit
+
+
+def probit_parts(blocks, k):
+    """fit(b) for newton(): a probit; blocks() as for logit_parts."""
+    from scipy import stats
+
+    def fit(b):
+        ll, g, H = 0.0, np.zeros(k), np.zeros((k, k))
+        for X, y, w in blocks():
+            q = 2 * y - 1
+            z = q * (X @ b)
+            lam = np.exp(stats.norm.logpdf(z) - stats.norm.logcdf(z))
+            w = np.ones(len(y)) if w is None else w
+            ll += float(w @ stats.norm.logcdf(z))
+            g += X.T @ (w * q * lam)
+            H -= X.T @ (X * (w * lam * (lam + z))[:, None])
+        return ll, g, H
+
+    return fit
+
+
+class Glm:
+    """A generalised linear model by iteratively reweighted least squares, one round over the rows per step,
+    with the start and the stop of statsmodels. link: logit, probit or log (Poisson); m: the Model of prepare()."""
+
+    def __init__(self, m, link, offset=None, maxiter=100, tol=1e-8):
+        from scipy import special, stats
+
+        self.m, self.link, self.offset = m, link, offset
+        self.pdf, self.cdf, self.ppf, self.gammaln = stats.norm.pdf, special.ndtr, special.ndtri, special.gammaln
+        k, eps = m.k, np.finfo(float).eps
+        self.eps = eps
+        mean = 0.0
+        if link == "log":
+            mean = sum(float(b["y"].sum()) for b in m.rows) / m.n
+        beta, dev, bread = None, np.inf, None
+        turn = np.linalg.inv(m.plain.matrix()[:k, :k])
+        for step in range(maxiter + 1):
+            A, now = np.zeros((k + 1, k + 1)), 0.0
+            for b, X in m:
+                y, w, off = b["y"], b["w"], b[offset] if offset else 0.0
+                if beta is None:
+                    mu = (y + mean) / 2 if link == "log" else (y + 0.5) / 2
+                    eta = np.log(mu) if link == "log" else np.log(mu / (1 - mu)) if link == "logit" else self.ppf(mu)
+                else:
+                    eta = X @ beta + off
+                    mu = self.mean(eta)
+                now += self.deviance(y, mu, w)
+                if link == "log":
+                    slope, v = 1 / mu, mu
+                else:
+                    p = np.clip(mu, eps, 1 - eps)
+                    v = p * (1 - p)
+                    slope = 1 / v if link == "logit" else 1 / self.pdf(self.ppf(p))
+                W = w / (slope ** 2 * v)
+                z = eta + slope * (y - mu) - off
+                U = np.column_stack([X @ turn, z])  # columns that hardly depend on each other: the products keep their digits
+                A += U.T @ (U * W[:, None])
+            if beta is not None and abs(dev - now) <= tol or step == maxiter:
+                break
+            dev = now
+            inv = np.linalg.inv(A[:k, :k])
+            beta, bread = turn @ (inv @ A[:k, k]), turn @ inv @ turn.T
+        self.b, self.inv, self.dev = beta, bread, now
+        self.N = sum(float(b["w"].sum()) for b in m.rows)
+
+    def mean(self, eta):
+        if self.link == "log":
+            return np.exp(eta)
+        return self.cdf(eta) if self.link == "probit" else 1 / (1 + np.exp(-eta))
+
+    def deviance(self, y, mu, w):
+        if self.link == "log":
+            some = y > 0
+            return 2 * float(w[some] @ (y[some] * np.log(y[some] / mu[some]))) - 2 * float(w @ (y - mu))
+        return -2 * self.ll(y, mu, w)
+
+    def ll(self, y, mu, w):
+        if self.link == "log":
+            with np.errstate(divide="ignore", invalid="ignore"):
+                return float(w @ (np.where(y > 0, y * np.log(np.where(y > 0, mu, 1.0)), 0.0) - mu - self.gammaln(y + 1)))
+        p = np.clip(mu, self.eps, 1 - self.eps)
+        return float(w @ (y * np.log(p) + (1 - y) * np.log(1 - p)))
+
+    def fitted(self):
+        """[(block, X, linear predictor, mean)]"""
+        for b, X in self.m:
+            eta = X @ self.b + (b[self.offset] if self.offset else 0.0)
+            yield b, X, eta, self.mean(eta)
+
+    def covariance(self, store):
+        m = self.m
+        if m.errors == "ordinary":
+            return self.inv
+        k, H = m.k, np.zeros((m.k, m.k))
+
+        def score(b, X, eta, mu):
+            """Per row the factor of X in the score, and minus the second derivative to the linear predictor."""
+            y = b["y"]
+            if self.link != "probit":
+                return y - mu, mu if self.link == "log" else mu * (1 - mu)
+            q = 2 * y - 1
+            lam = self.pdf(eta) / np.maximum(self.cdf(q * eta), 1e-300)
+            return q * lam, lam * (lam + q * eta)
+
+        for b, X, eta, mu in self.fitted():
+            H += X.T @ (X * (b["w"] * score(b, X, eta, mu)[1])[:, None])
+        root = (lambda w: w) if m.errors == "clustered" else np.sqrt
+        rows = lambda: ((X * (root(b["w"]) * score(b, X, eta, mu)[0])[:, None], [b[c] for c in m.clusters]) for b, X, eta, mu in self.fitted())
+        return robust(store, rows, np.linalg.inv(H), m.n, m.errors, len(m.clusters), m.lags)[0]
+
+
+class Runs:
+    """Rows in order of a key (kept rows or a sorter's), and the means of a matrix per run of rows with the same key.
+    rows(): a new round of (block, key columns, matrix). Going over it gives (block, matrix, size of the run, means
+    of the run) per row; .runs is a round over the runs: (sizes, means)."""
+
+    def __init__(self, store, rows, width):
+        self.rows, self.names = rows, [f"m{j}" for j in range(width)]
+        self.kept = store.keep(Schema([Field("n", NUMBER)] + [Field(c, NUMBER) for c in self.names]))
+        self.width, open_, last = width, None, None
+
+        def close(S):
+            with np.errstate(divide="ignore", invalid="ignore"):
+                self.kept.add(Batch(self.kept.schema, {"n": S[:, 0], **{c: S[:, j + 1] / S[:, 0] for j, c in enumerate(self.names)}}))
+
+        for _, keys, M in rows():
+            new = new_segments(keys, len(M), last)
+            last = [k[-1] for k in keys]
+            at = np.flatnonzero(new)
+            at = at if len(at) and at[0] == 0 else np.r_[0, at]
+            S = np.add.reduceat(np.column_stack([np.ones(len(M)), M]), at, axis=0)
+            if open_ is not None:
+                if new[0]:
+                    S = np.concatenate([open_, S])
+                else:
+                    S[0] += open_[0]
+            if len(S) > 1:
+                close(S[:-1])
+            open_ = S[-1:]
+        if open_ is not None:
+            close(open_)
+        self.count = self.kept.num_rows
+
+    @property
+    def runs(self):
+        for b in self.kept:
+            yield b["n"], np.column_stack([b[c] for c in self.names]) if self.width else np.zeros((b.num_rows, 0))
+
+    def __iter__(self):
+        take, last, now = aligned(self.kept), None, None
+        for b, keys, M in self.rows():
+            new = new_segments(keys, len(M), last)
+            last = [k[-1] for k in keys]
+            got = take(int(new.sum()))
+            A = np.column_stack([got["n"], *[got[c] for c in self.names]])
+            if now is not None:
+                A = np.concatenate([now, A])
+            code = np.cumsum(new) - (now is None)
+            now = A[-1:]
+            A = A[code]
+            yield b, M, A[:, 0], A[:, 1:]

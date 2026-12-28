@@ -13,7 +13,7 @@
     "odds ratio",
     "binary regression"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [
@@ -157,7 +157,7 @@
     "language": "python",
     "entry": "stats_logistic_regression",
     "packages": [
-      "statsmodels"
+      "scipy"
     ]
   }
 }

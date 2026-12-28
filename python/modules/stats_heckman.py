@@ -28,13 +28,13 @@ import math
 
 import numpy as np
 
+from fit_common import Terms, Triangle, newton, pieces, probit_parts
 from econ_common import COEF_COLS, classical, coef_rows, ols, se_of
-from qstudio.table import NUMBER, STRING
-from stats_common import column, columns, design, numbers, result, table
+from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from stats_common import column, columns, numbers, result, table
 
 
-def combine(params, ctx, inputs=None):
-    import statsmodels.api as sm
+async def run(params, ctx, inputs=None):
     from scipy import stats
 
     T = table(inputs, "Correct for selection")
@@ -45,50 +45,68 @@ def combine(params, ctx, inputs=None):
     if not zs:
         zs = list(xs)
     columns(T, zs, "selection_predictors")
-    X, xn, kx = design(T, xs)
-    Z, zn, kz = design(T, zs)
-    s = numbers(T, sc)
-    y = numbers(T, yc)
-    keep = kz & ~np.isnan(s)
-    if set(np.unique(s[keep])) - {0.0, 1.0}:
+    tx, tz = Terms(T, xs, what="x"), Terms(T, zs, what="z")
+    kept = ctx.store.keep(Schema([Field("s", NUMBER), Field("y", NUMBER), Field("sel", NUMBER), *tx.fields, *tz.fields]))
+    values = set()
+    async for b in T:
+        s, y = numbers(b, sc), numbers(b, yc)
+        (cx, kx), (cz, kz) = tx.read(b), tz.read(b)
+        keep = kz & ~np.isnan(s)
+        values.update(np.unique(s[keep]).tolist())
+        kept.add(Batch(kept.schema, {"s": s, "y": y, "sel": ((s == 1) & kx & ~np.isnan(y)).astype(float), **cx, **cz}).filter(keep))
+    tx.close(), tz.close()
+    xn, zn = tx.names, tz.names
+    if values - {0.0, 1.0}:
         raise ValueError("selected must be 1 (outcome observed) or 0 (not observed)")
-    Zk, sk = Z[keep], s[keep]
-    pr = sm.Probit(sk, Zk).fit(disp=0, maxiter=200)
-    g, Vg = pr.params, pr.cov_params()
-    zg_all = Z @ g
-    sel = keep & (s == 1) & kx & ~np.isnan(y)
-    if sel.sum() <= X.shape[1] + 2:
+    N = kept.num_rows
+    g, ll, H = newton(probit_parts(lambda: ((Z, b["s"], None) for b, Z in tz.over(kept)), tz.width), np.zeros(tz.width), N, 200)
+    Vg = np.linalg.inv(-H)
+    n, kx = 0, tx.width
+    n = sum(int(b["sel"].sum()) for b in kept)
+    if n <= kx + 2:
         raise ValueError("too few selected rows with an outcome")
-    zg = zg_all[sel]
-    lam = stats.norm.pdf(zg) / np.clip(stats.norm.cdf(zg), 1e-300, None)
-    Xs = np.column_stack([X[sel], lam])
-    ys = y[sel]
-    b, e, inv, _ = ols(Xs, ys)
-    n = len(ys)
-    delta = lam * (lam + zg)
+
+    def chosen():
+        """The rows with an outcome: Z, the predictors with the inverse Mills ratio beside them, the outcome, and Z g."""
+        for b in kept:
+            for p in pieces(b.filter(b["sel"] == 1), kx + tz.width + 1):
+                Z, X = tz.matrix(p), tx.matrix(p, extra=1)
+                zg = Z @ g
+                X[:, -1] = lam = stats.norm.pdf(zg) / np.clip(stats.norm.cdf(zg), 1e-300, None)
+                yield Z, X, p["y"], lam * (lam + zg)
+
+    tri, mean_delta = Triangle(kx + 2), 0.0
+    for _, X, y, delta in chosen():
+        tri.add(np.column_stack([X, y]))
+        mean_delta += float(delta.sum()) / n
+    R = tri.matrix()
+    b, e, inv, _ = ols(R[:, :-1], R[:, -1])
     bl = b[-1]
-    s2 = float(e @ e) / n + float(delta.mean()) * bl ** 2
+    s2 = float(e @ e) / n + mean_delta * bl ** 2
     sigma = math.sqrt(s2)
     rho = max(min(bl / sigma, 1.0), -1.0)
-    Zs = Z[sel]
-    XtDX = (Xs * (1 - rho ** 2 * delta)[:, None]).T @ Xs
-    XtDZ = (Xs * delta[:, None]).T @ Zs
+    XtDX, XtDZ = np.zeros((kx + 1, kx + 1)), np.zeros((kx + 1, tz.width))
+    for Z, X, _, delta in chosen():
+        XtDX += (X * (1 - rho ** 2 * delta)[:, None]).T @ X
+        XtDZ += (X * delta[:, None]).T @ Z
     Q = rho ** 2 * XtDZ @ Vg @ XtDZ.T
     V = s2 * inv @ (XtDX + Q) @ inv
     names = xn + ["inverse Mills ratio (lambda)"]
     coef = coef_rows(names, b, se_of(V))
-    bo, eo, invo, _ = ols(X[sel], ys)
-    naive = coef_rows(xn, bo, se_of(classical(eo, invo, n, X.shape[1])), df=n - X.shape[1])
+    bo, eo, invo, _ = ols(R[:, :kx], R[:, -1])
+    naive = coef_rows(xn, bo, se_of(classical(eo, invo, n, kx)), df=n - kx)
     selc = coef_rows(zn, g, se_of(np.asarray(Vg)))
     excl = sorted(set(zs) - set(xs))
     if hasattr(ctx, "note"):
-        ctx.note(selected=n, rows=int(keep.sum()), exclusion=len(excl))
+        ctx.note(selected=n, rows=N, exclusion=len(excl))
+    ones = sum(float(b["s"].sum()) for b in kept)
+    ll0 = sum(c * math.log(c / N) for c in (ones, N - ones) if c)
     lam_se = float(se_of(V)[-1])
     return {
         "outcome": result(COEF_COLS, coef),
         "selection": result(COEF_COLS, selc),
         "naive_ols": result(COEF_COLS, naive),
-        "summary": result([("statistic", STRING), ("value", NUMBER)], [["rows", int(keep.sum())], ["selected", n], ["rho", rho], ["sigma", sigma], ["lambda", float(bl)],
+        "summary": result([("statistic", STRING), ("value", NUMBER)], [["rows", N], ["selected", n], ["rho", rho], ["sigma", sigma], ["lambda", float(bl)],
                                                                         ["lambda_p", float(2 * stats.norm.sf(abs(bl / lam_se))) if lam_se > 0 else None], ["exclusion_restrictions", len(excl)],
-                                                                        ["probit_pseudo_r2", float(pr.prsquared)]]),
+                                                                        ["probit_pseudo_r2", 1 - ll / ll0]]),
     }

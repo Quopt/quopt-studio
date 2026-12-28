@@ -26,19 +26,19 @@ their last period. Also: the life table (at risk, events and the hazard per
 period and type).
 """
 import math
+from collections import Counter
 
 import numpy as np
 
+from fit_common import CELLS, Terms, logit_parts, newton
 from econ_common import COEF_COLS, coef_rows
-from qstudio.table import NUMBER, STRING
-from stats_common import column, design, is_missing, label, numbers, per_value, result, table
+from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from stats_common import column, is_missing, label, numbers, per_value, result, table
 
 BASE = ("dummies", "linear", "quadratic")
 
 
-def combine(params, ctx, inputs=None):
-    import statsmodels.api as sm
-
+async def run(params, ctx, inputs=None):
     T = table(inputs, "Model event histories")
     tc = column(T, params.get("time"), "time", numeric=True)
     ec = column(T, params.get("event"), "event")
@@ -46,60 +46,85 @@ def combine(params, ctx, inputs=None):
     base = params.get("baseline", "dummies")
     if base not in BASE:
         raise ValueError(f"baseline must be one of {', '.join(BASE)}")
-    t = numbers(T, tc)
-    X0, names, keep = design(T, preds, categorical=params.get("categorical") or [], constant=False) if preds else (np.empty((T.num_rows, 0)), [], np.ones(T.num_rows, dtype=bool))
-    keep &= ~np.isnan(t) & np.array(per_value(lambda v: not is_missing(v), T[ec]))
-    if (t[keep] < 1).any() or not np.allclose(t[keep], np.round(t[keep])):
-        raise ValueError("time must be whole periods from 1 (the period of the event or the last period seen)")
+    terms = Terms(T, preds, categorical=params.get("categorical") or [], constant=False)
+    kinds = {}  # what an event is called, numbered in the order they appear; 0: censored
     none_vals = {"0", "0.0", "no", "none", "censored", "false", ""}
-    kinds = per_value(lambda v: None if label(v).strip().lower() in none_vals else label(v), T[ec])
-    types = sorted({k for k, kp in zip(kinds, keep) if kp and k is not None})
+    kept = ctx.store.keep(Schema([Field("t", NUMBER), Field("kind", NUMBER), *terms.fields]))
+    whole, ends, events = True, Counter(), Counter()  # per last period (and kind): how many units
+
+    def code(v):
+        s = label(v)
+        return 0.0 if s.strip().lower() in none_vals else float(kinds.setdefault(s, len(kinds) + 1))
+
+    async for b in T:
+        t = numbers(b, tc)
+        cols, keep = terms.read(b)
+        keep &= ~np.isnan(t) & np.array(per_value(lambda v: not is_missing(v), b[ec]), dtype=bool)
+        t = t[keep]
+        whole = whole and not (t < 1).any() and np.allclose(t, np.round(t))
+        k = np.array(per_value(code, b[ec][keep]), dtype=float)
+        t = np.trunc(t)
+        kept.add(Batch(kept.schema, {"t": t, "kind": k, **{c: a[keep] for c, a in cols.items()}}))
+        ends.update(t.tolist())
+        events.update(zip(t.tolist(), k.tolist()))
+    terms.close()
+    names = terms.names
+    if not whole:
+        raise ValueError("time must be whole periods from 1 (the period of the event or the last period seen)")
+    types = sorted({k for k, c in kinds.items() if any(x == c for _, x in events)})
     if not types:
         raise ValueError("event: no events (all rows are censored)")
     competing = len(types) > 1
-    idx = np.where(keep)[0]
-    P = int(t[keep].max())
-    last = t[idx].astype(int)  # one row per unit and period, from 1 to its last period
-    end = np.cumsum(last)
-    pt = np.arange(1, end[-1] + 1) - np.repeat(end - last, last)
-    py = np.zeros(len(pt), dtype=int)
-    py[end - 1] = [0 if kinds[i] is None else types.index(kinds[i]) + 1 for i in idx]
-    PX = np.repeat(X0[idx], last, axis=0)
-    if base == "dummies":
-        periods = sorted(set(pt.tolist()))
-        B = np.column_stack([(pt == p).astype(float) for p in periods])
-        bnames = [f"period {p}" for p in periods]
-        X = np.column_stack([B, PX]) if PX.size else B
-        allnames = bnames + names
-    else:
-        cols_ = [np.ones(len(pt)), pt.astype(float)] + ([pt.astype(float) ** 2] if base == "quadratic" else [])
-        bnames = ["(constant)", "time"] + (["time squared"] if base == "quadratic" else [])
-        X = np.column_stack(cols_ + ([PX] if PX.size else []))
-        allnames = bnames + names
+    place = np.zeros(len(kinds) + 1)
+    for i, ty in enumerate(types, 1):
+        place[kinds[ty]] = i
+    P = int(max(ends))
+    n_rows = int(sum(t * c for t, c in ends.items()))
+    bnames = [f"period {p}" for p in range(1, P + 1)] if base == "dummies" else ["(constant)", "time"] + (["time squared"] if base == "quadratic" else [])
+    allnames = bnames + names
+    nb, width = len(bnames), len(allnames)
+
+    def blocks():
+        """One row per unit and period, from 1 to its last period, made for a few units at a time."""
+        for b in kept:
+            last = b["t"].astype(np.int64)
+            parts = np.cumsum(last) // max(1, CELLS // width)
+            starts = np.flatnonzero(np.r_[True, parts[1:] != parts[:-1]])
+            for i, j in zip(starts, np.r_[starts[1:], len(last)]):
+                s = Batch(b.schema, {c: a[i:j] for c, a in b.columns.items()})
+                n = last[i:j]
+                end = np.cumsum(n)
+                pt = np.arange(1, end[-1] + 1) - np.repeat(end - n, n)
+                y = np.zeros(len(pt))
+                y[end - 1] = place[s["kind"].astype(np.intp)]
+                X = np.zeros((len(pt), width))
+                if base == "dummies":
+                    X[np.arange(len(pt)), pt - 1] = 1
+                else:
+                    X[:, 0], X[:, 1] = 1, pt
+                    if base == "quadratic":
+                        X[:, 2] = pt.astype(float) ** 2
+                X[:, nb:] = np.repeat(terms.matrix(s), n, axis=0)
+                yield X, y, None
+
     life = []
+    at = kept.num_rows
     for p in range(1, P + 1):
-        m = pt == p
-        at = int(m.sum())
-        for k, ty in enumerate(types, 1):
-            e = int((py[m] == k).sum())
+        for ty in types:
+            e = events[(float(p), float(kinds[ty]))]
             life.append([p, ty, at, e, e / at if at else None])
+        at -= ends[float(p)]
     coef = []
-    if not competing:
-        fit = sm.Logit((py > 0).astype(float), X).fit(disp=0, maxiter=200, method="newton")
-        for r in coef_rows(allnames, fit.params, fit.bse, prefix=(types[0],)):
+    b, ll, H = newton(logit_parts(blocks, len(types) + 1, width), np.zeros(width * len(types)), n_rows, 300 if competing else 200)
+    se = np.sqrt(np.diag(np.linalg.inv(-H)))
+    for i, ty in enumerate(types):
+        own = slice(i * width, (i + 1) * width)
+        for r in coef_rows(allnames, b[own], se[own], prefix=(ty,)):
             coef.append(r + [math.exp(r[2]) if r[2] is not None and abs(r[2]) < 700 else None])
-        ll = float(fit.llf)
-    else:
-        fit = sm.MNLogit(py, X).fit(disp=0, maxiter=300, method="newton")
-        prm, bse = np.asarray(fit.params), np.asarray(fit.bse)
-        for k, ty in enumerate(types):
-            for r in coef_rows(allnames, prm[:, k], bse[:, k], prefix=(ty,)):
-                coef.append(r + [math.exp(r[2]) if r[2] is not None and abs(r[2]) < 700 else None])
-        ll = float(fit.llf)
     if hasattr(ctx, "note"):
-        ctx.note(units=len(idx), person_periods=len(pt), types=len(types))
+        ctx.note(units=kept.num_rows, person_periods=n_rows, types=len(types))
     return {
         "coefficients": result([("event_type", STRING)] + COEF_COLS + [("odds_ratio", NUMBER)], coef),
         "life_table": result([("period", NUMBER), ("event_type", STRING), ("at_risk", NUMBER), ("events", NUMBER), ("hazard", NUMBER)], life),
-        "summary": result([("statistic", STRING), ("value", NUMBER)], [["units", len(idx)], ["person_periods", len(pt)], ["events", int((py > 0).sum())], ["event_types", len(types)], ["log_likelihood", ll]]),
+        "summary": result([("statistic", STRING), ("value", NUMBER)], [["units", kept.num_rows], ["person_periods", n_rows], ["events", sum(c for (_, k), c in events.items() if k)], ["event_types", len(types)], ["log_likelihood", ll]]),
     }

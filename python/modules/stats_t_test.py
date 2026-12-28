@@ -22,8 +22,9 @@ the standard deviation of the differences (paired) or of the values
 import numpy as np
 
 from fit_common import Moments
+from qstudio.keytable import Numbering
 from qstudio.table import NUMBER, STRING
-from stats_common import column, label, numbers, per_value, result, table
+from stats_common import column, label, numbers, result, table
 
 TYPES = ("one_sample", "independent", "paired")
 R_COLS = [("test", STRING), ("assumption", STRING), ("mean_difference", NUMBER), ("t", NUMBER), ("df", NUMBER), ("p", NUMBER),
@@ -81,18 +82,15 @@ async def run(params, ctx, inputs=None):
         return {"result": result(R_COLS, [against(f"{v} - {s}", "paired", dd, 0.0)]), "groups": result(G_COLS, [_of(v, a), _of(s, c), _of(f"{v} - {s}", dd)])}
     g = column(data, params.get("group"), "group")
     want = [label(a) for a in params.get("groups") or []]
-    present, sums = set(), {}
+    present, sums, known = set(), {}, Numbering()
 
     def split(b):
         """The numbers of a block per group."""
-        lab = per_value(lambda gv: None if (gv is None or (isinstance(gv, float) and gv != gv)) else label(gv), b[g])
-        here = set(lab) - {None}
+        code, x = known.codes([b[g]]), numbers(b, v)
+        here = {label(k): i for i, (k,) in enumerate(known.keys) if k is not None}
         present.update(here)
-        if want:
-            here &= set(want)
-        lab, x = np.array(lab, dtype=object), numbers(b, v)
-        for lv in here:
-            z = x[np.equal(lab, lv).astype(bool)]
+        for lv in here if len(here) <= 2 or not want else set(want) & set(here):
+            z = x[code == here[lv]]
             yield lv, z[~np.isnan(z)][:, None]
 
     async for b in data:

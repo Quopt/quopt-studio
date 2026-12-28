@@ -21,10 +21,10 @@ modified z-score uses 0.6745 × (x - median) / MAD, which is the same).
 """
 import numpy as np
 
-from block_common import fields, rowwise
+from block_common import fields, group_keys, rowwise
 from qstudio.keytable import Numbering, medians, quantiles
 from qstudio.table import NUMBER, STRING, Batch
-from stats_common import column, columns, labels, numbers, table, with_columns
+from stats_common import column, columns, label, numbers, table, with_columns
 
 K = {"iqr": 1.5, "zscore": 3.0, "mad": 3.5}
 
@@ -45,7 +45,7 @@ async def run(params, ctx, inputs=None):
     store, groups = ctx.store, Numbering()
 
     def codes(b):
-        return groups.codes([np.array(labels(b, g), dtype=object) for g in group]) if group and b.num_rows else np.zeros(b.num_rows, dtype=np.intp)
+        return groups.codes(group_keys(b, group)) if group and b.num_rows else np.zeros(b.num_rows, dtype=np.intp)
 
     tables = [store.key_table([NUMBER], ["var"]) if method == "zscore" else store.key_table([NUMBER, NUMBER], ["sum"]) for _ in names]
     async for b in data:
@@ -89,7 +89,7 @@ async def run(params, ctx, inputs=None):
                 i, mad = g.astype(np.intp), 1.4826 * med
                 lo[i], hi[i], unit[i] = a[i] - k * mad, a[i] + k * mad, np.where(mad != 0, mad, 1)
         limits.append((judged, lo, hi, a, z, unit))
-    where = [", ".join(map(str, key)) for key in groups.keys] if group else [""]
+    where = [", ".join("None" if v is None else label(v) for v in key) for key in groups.keys] if group else [""]
     report = store.sorter(fields(("c", NUMBER), ("g", NUMBER), ("row", NUMBER), ("value", NUMBER), ("score", NUMBER)), ["c", "g", "row"])
 
     def judge(b, note=None):

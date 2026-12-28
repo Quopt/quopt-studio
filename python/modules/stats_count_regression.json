@@ -13,7 +13,7 @@
     "zero-inflated",
     "rate ratio"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [
@@ -137,7 +137,7 @@
     "language": "python",
     "entry": "stats_count_regression",
     "packages": [
-      "statsmodels"
+      "scipy"
     ]
   }
 }
