@@ -31,6 +31,7 @@ import zlib
 import numpy as np
 
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from source_common import Parts, blocks, in_parts, once, opened
 
 SYSMIS = -1.7976931348623157e308
 DATE_FORMATS = {20, 23, 24, 28, 29, 30, 38, 39}  # DATE ADATE JDATE MOYR QYR WKYR EDATE SDATE
@@ -44,14 +45,13 @@ class SavError(ValueError):
 
 
 class _R:
-    def __init__(self, b):
-        self.b, self.p, self.e = b, 0, "<"
+    def __init__(self, f):
+        self.f, self.e = f, "<"
 
     def take(self, n):
-        if self.p + n > len(self.b):
+        s = self.f.read(n)
+        if len(s) < n:
             raise SavError("the file ends too early: it is not a complete SPSS file")
-        s = self.b[self.p:self.p + n]
-        self.p += n
         return s
 
     def i32(self):
@@ -63,14 +63,19 @@ class _R:
 
 def read_sav(data):
     """{'vars': [...], 'rows': [[...]], 'label': str} from the bytes of a .sav or .zsav file."""
-    r = _R(data)
+    f = open_sav(io.BytesIO(data))
+    return {**f, "rows": [r for part in f["rows"] for r in part]}
+
+
+def open_sav(f):
+    """The same from a file object, with the rows in parts: a generator of lists of rows."""
+    r = _R(f)
     magic = r.take(4)
     if magic not in (b"$FL2", b"$FL3"):
         raise SavError("this is not an SPSS system file (.sav): it does not start with $FL2")
     r.take(60)
-    if struct.unpack("<i", data[64:68])[0] not in (2, 3):
+    if struct.unpack("<i", r.take(4))[0] not in (2, 3):
         r.e = ">"
-    r.i32()
     nominal = r.i32()
     compression = r.i32()
     r.i32()  # weight index
@@ -164,66 +169,92 @@ def read_sav(data):
                 var["values"][key] = dec(lab)
     # the case data
     if compression == 2:
-        zr = _R(data)
-        zr.e, zr.p = r.e, r.p
-        zr.take(8)
-        ztrailer_ofs = struct.unpack(r.e + "q", zr.take(8))[0]
-        zr.take(8)
-        tr = _R(data)
-        tr.e, tr.p = r.e, ztrailer_ofs
-        tr.take(16)
-        tr.i32()
-        nblocks = tr.i32()
-        parts = []
-        for _ in range(nblocks):
-            _u, c_ofs = struct.unpack(r.e + "qq", tr.take(16))
-            _us, c_size = tr.i32(), tr.i32()
-            parts.append(zlib.decompress(data[c_ofs:c_ofs + c_size]))
-        body = b"".join(parts)
-        stream = _bytecode(body, bias, r.e)
-    elif compression == 1:
-        stream = _bytecode(data[r.p:], bias, r.e)
+        r.take(8)
+        ztrailer_ofs = struct.unpack(r.e + "q", r.take(8))[0]
+        f.seek(ztrailer_ofs)
+        r.take(16)
+        r.i32()
+        places = []
+        for _ in range(r.i32()):
+            _u, c_ofs = struct.unpack(r.e + "qq", r.take(16))
+            places.append((c_ofs, (r.i32(), r.i32())[1]))
+
+        def body():
+            for at, size in places:
+                f.seek(at)
+                yield zlib.decompress(r.take(size))
     else:
-        body = data[r.p:]
-        stream = (body[i:i + 8] for i in range(0, len(body) - len(body) % 8, 8))
+        def body():
+            while True:
+                data = f.read(1 << 20)
+                if not data:
+                    return
+                yield data
+    stream = _bytecode(body(), bias, r.e) if compression else _elements(body())
     per_case = sum(v["elements"] for v in variables)
     if nominal not in (-1, per_case):
         pass  # some writers fill this in wrongly; the variable records are what counts
-    rows = []
-    it = iter(stream)
-    while ncases < 0 or len(rows) < ncases:
-        row = []
-        try:
-            for var in variables:
+    def cases():
+        n, number = 0, struct.Struct(r.e + "d").unpack
+        layout = [(var["width"], var["elements"]) for var in variables]
+        while ncases < 0 or n < ncases:
+            row = []
+            try:
+                for width, elements in layout:
+                    if width == 0:
+                        el = next(stream)
+                        row.append(None if el is None else number(el)[0])
+                    else:
+                        row.append(b"".join(b" " * 8 if e is None else e for e in [next(stream) for _ in range(elements)])[:width])
+            except StopIteration:
+                return
+            except RuntimeError as e:  # a StopIteration inside the list
+                raise SavError("the file ends too early: it is not a complete SPSS file") from e
+            n += 1
+            yield row
+
+    joined, _ = _very_long(variables, [], ext.get(14), enc)
+
+    def parts():
+        for rows in in_parts(cases()):
+            _, rows = _very_long(variables, rows, ext.get(14), enc)
+            for j, var in enumerate(joined):
                 if var["width"] == 0:
-                    el = next(it)
-                    row.append(None if el is None else struct.unpack(r.e + "d", el)[0])
+                    for row in rows:
+                        if row[j] is not None and (row[j] == SYS or row[j] <= SYSMIS):
+                            row[j] = None
                 else:
-                    els = [next(it) for _ in range(var["elements"])]
-                    row.append(b"".join(b" " * 8 if e is None else e for e in els))
-        except StopIteration:
-            break
-        rows.append(row)
-    for j, var in enumerate(variables):
-        if var["width"]:
-            for row in rows:
-                row[j] = row[j][:var["width"]]
-    variables, rows = _very_long(variables, rows, ext.get(14), enc)
-    for j, var in enumerate(variables):
-        if var["width"] == 0:
-            for row in rows:
-                if row[j] is not None and (row[j] == SYS or row[j] <= SYSMIS):
-                    row[j] = None
-        else:
-            for row in rows:
-                row[j] = dec(row[j])
-    return {"vars": variables, "rows": rows, "label": dec(file_label), "encoding": enc}
+                    for row in rows:
+                        row[j] = dec(row[j])
+            yield rows
+
+    return {"vars": joined, "rows": parts(), "label": dec(file_label), "encoding": enc}
 
 
-def _bytecode(body, bias, e):
-    """Elements of a bytecode-compressed case stream: 8 bytes, or None for system-missing."""
-    p, n = 0, len(body)
-    while p + 8 <= n:
+def _elements(body):
+    """The 8-byte elements of an uncompressed case stream."""
+    rest = b""
+    for data in body:
+        data = rest + data
+        n = len(data) - len(data) % 8
+        for i in range(0, n, 8):
+            yield data[i:i + 8]
+        rest = data[n:]
+
+
+def _bytecode(more, bias, e):
+    """Elements of a bytecode-compressed case stream: 8 bytes, or None for system-missing. more: the stream in pieces."""
+    body, p, n = b"", 0, 0
+    number = [struct.pack(e + "d", c - bias) for c in range(256)]
+    while True:
+        while n - p < 72:  # eight codes and at most eight elements after them
+            data = next(more, None)
+            if data is None:
+                break
+            body, p = body[p:] + data, 0
+            n = len(body)
+        if p + 8 > n:
+            return
         codes = body[p:p + 8]
         p += 8
         for c in codes:
@@ -241,7 +272,7 @@ def _bytecode(body, bias, e):
             elif c == 255:
                 yield None
             else:
-                yield struct.pack(e + "d", c - bias)
+                yield number[c]
 
 
 def _very_long(variables, rows, rec, enc):
@@ -301,23 +332,24 @@ def _label_of(values, v):
     return values.get(v, values.get(float(v)) if isinstance(v, (int, float)) else None)
 
 
-def _sav_columns(data, params):
-    f = read_sav(data)
+def _sav_columns(f, params):
+    """[(variable, values, their labels)] of the rows, part by part."""
     lab = params.get("labels", "labels")
     drop_missing = params.get("user_missing", "missing") == "missing"
-    cols = []
-    for j, var in enumerate(f["vars"]):
-        vals = [row[j] for row in f["rows"]]
-        if drop_missing:
-            vals = [None if _is_user_missing(var, v) else v for v in vals]
-        if var["width"] == 0 and (var["fmt"] in DATE_FORMATS or var["fmt"] in DATETIME_FORMATS):
-            cols.append((var, [_date(v, var["fmt"]) for v in vals], None))
-            continue
-        labelled = None
-        if var["values"] and lab != "codes":
-            labelled = [None if v is None else _label_of(var["values"], v) or (_num_text(v) if var["width"] == 0 else v) for v in vals]
-        cols.append((var, vals, labelled))
-    return f, cols
+    for rows in f["rows"]:
+        cols = []
+        for j, var in enumerate(f["vars"]):
+            vals = [row[j] for row in rows]
+            if drop_missing and (var["missing"] or var["range"]):
+                vals = [None if _is_user_missing(var, v) else v for v in vals]
+            if var["width"] == 0 and (var["fmt"] in DATE_FORMATS or var["fmt"] in DATETIME_FORMATS):
+                cols.append((var, [_date(v, var["fmt"]) for v in vals], None))
+                continue
+            labelled = None
+            if var["values"] and lab != "codes":
+                labelled = [None if v is None else _label_of(var["values"], v) or (_num_text(v) if var["width"] == 0 else v) for v in vals]
+            cols.append((var, vals, labelled))
+        yield cols
 
 
 def _num_text(v):
@@ -335,16 +367,33 @@ def _dictionary_rows(variables, kind):
     return out
 
 
-def _stata(data, params):
+def _stata(f, params):
+    """(variables, their columns part by part)"""
     import pandas as pd
 
+    keep_missing = params.get("user_missing", "missing") == "keep"
+    rd = pd.io.stata.StataReader(f, convert_categoricals=False, convert_missing=keep_missing, chunksize=1 << 14)
+    rd.__enter__()
+    first = next(rd, None)
+    if first is None:
+        first = rd.read()
+    about = rd.variable_labels(), rd.value_labels(), rd._lbllist if hasattr(rd, "_lbllist") else [""] * len(first.columns)
+    variables, cols = _stata_columns(first, about, params)
+
+    def parts():
+        yield cols
+        for df in rd:
+            yield _stata_columns(df, about, params)[1]
+
+    return variables, parts()
+
+
+def _stata_columns(df, about, params):
+    import pandas as pd
+
+    vlabels, value_labels, lbl_of = about
     lab = params.get("labels", "labels")
     keep_missing = params.get("user_missing", "missing") == "keep"
-    with pd.io.stata.StataReader(io.BytesIO(data), convert_categoricals=False, convert_missing=keep_missing) as rd:
-        df = rd.read()
-        vlabels = rd.variable_labels()
-        value_labels = rd.value_labels()
-        lbl_of = rd._lbllist if hasattr(rd, "_lbllist") else [""] * len(df.columns)
     variables, cols = [], []
     for j, name in enumerate(df.columns):
         s = df[name]
@@ -379,59 +428,59 @@ def _isnum(v):
 
 
 def scan(params, ctx):
-    path = params["path"]
-    f = ctx.open_file(path)
-    data = f.read()
-    close = getattr(f, "close", None)
-    if close:
-        close()
-    low = path.lower()
-    if low.endswith((".sav", ".zsav")) or data[:4] in (b"$FL2", b"$FL3"):
-        kind = "SPSS"
-        _, cols = _sav_columns(data, params)
-        variables = [c[0] for c in cols]
-    elif low.endswith(".dta"):
-        kind = "Stata"
-        variables, cols = _stata(data, params)
-    else:
-        raise ValueError(f"'{path}' is not an SPSS (.sav, .zsav) or Stata (.dta) file")
+    path, lab = params["path"], params.get("labels", "labels")
+    variables, size, parts, spss = once(ctx, "statistics", [path, *[params.get(k) for k in ("labels", "user_missing", "read")]], lambda store: _read(params, ctx, store))
     if params.get("read", "data") == "dictionary":
-        rows = _dictionary_rows(variables, lambda v: "date" if v.get("fmt") in DATE_FORMATS else "date and time" if v.get("fmt") in DATETIME_FORMATS else "number" if v["width"] == 0 else f"text ({v['width']})" if kind == "SPSS" else "text")
+        rows = _dictionary_rows(variables, lambda v: "date" if v.get("fmt") in DATE_FORMATS else "date and time" if v.get("fmt") in DATETIME_FORMATS else "number" if v["width"] == 0 else f"text ({v['width']})" if spss else "text")
         schema = Schema([Field(n, STRING) for n in ("variable", "label", "type", "value_labels", "missing_values")])
         arr = {n: np.array([r[i] for r in rows], dtype=object) for i, n in enumerate(schema.names)}
-        ctx.report(bytes_done=len(data), bytes_total=len(data), rows=len(rows))
+        ctx.report(bytes_done=size, bytes_total=size, rows=len(rows))
         return schema, iter([Batch(schema, arr)])
-    wanted = params.get("columns") or [v["name"] for v in variables]
     names = [v["name"] for v in variables]
+    wanted = params.get("columns") or names
     unknown = [c for c in wanted if c not in names]
     if unknown:
         raise ValueError(f"columns not in the file: {unknown}. Variables: {names}")
-    lab = params.get("labels", "labels")
-    fields, arrays = [], {}
+    given = {}  # column of the result -> column of the parts
+    fields = []
     for name in wanted:
-        var, vals, labelled = cols[names.index(name)]
-        is_num = var["width"] == 0 and (not vals or all(v is None or isinstance(v, float) for v in vals))
-        if labelled is not None and lab == "labels":
-            fields.append(Field(name, STRING))
-            arrays[name] = np.array(labelled, dtype=object)
-            continue
-        if is_num:
-            fields.append(Field(name, NUMBER))
-            arrays[name] = np.array(vals, dtype=float)
-        else:
-            fields.append(Field(name, STRING))
-            arrays[name] = np.array(vals, dtype=object)
-        if labelled is not None and lab == "both":
-            fields.append(Field(f"{name}_label", STRING))
-            arrays[f"{name}_label"] = np.array(labelled, dtype=object)
+        j = names.index(name)
+        labelled = f"{j} label" in parts.kinds
+        if not (labelled and lab == "labels"):
+            number = variables[j]["width"] == 0 and parts.kinds.get(str(j)) is not False
+            fields.append(Field(name, NUMBER if number else STRING))
+            given[name] = str(j)
+        if labelled:
+            into = name if lab == "labels" else f"{name}_label"
+            fields.append(Field(into, STRING))
+            given[into] = f"{j} label"
     schema = Schema(fields)
-    total = len(next(iter(arrays.values()))) if arrays else 0
-    size = max(1, int(params.get("batch_rows", 50000)))
+    return schema, blocks(ctx, parts, schema, max(1, int(params.get("batch_rows", 50000))), size, given)
 
-    def batches():
-        for start in range(0, max(total, 1), size):
-            end = min(total, start + size)
-            ctx.report(bytes_done=int(len(data) * end / max(total, 1)), bytes_total=len(data), rows=end)
-            yield Batch(schema, {n: a[start:end] for n, a in arrays.items()})
 
-    return schema, batches()
+def _read(params, ctx, store):
+    """(variables, size of the file, Parts with the columns numbered, whether it is an SPSS file)"""
+    path = params["path"]
+    f, size = opened(ctx, path)
+    low, start = path.lower(), f.read(4)
+    f.seek(0)
+    spss = low.endswith((".sav", ".zsav")) or start in (b"$FL2", b"$FL3")
+    if spss:
+        sav = open_sav(f)
+        variables, cols = sav["vars"], _sav_columns(sav, params)
+    elif low.endswith(".dta"):
+        variables, cols = _stata(f, params)
+    else:
+        raise ValueError(f"'{path}' is not an SPSS (.sav, .zsav) or Stata (.dta) file")
+    parts = Parts(store, lambda v: _num_text(v) if isinstance(v, float) else v)
+    if params.get("read", "data") != "dictionary":
+        for some in cols:
+            n = len(some[0][1]) if some else 0
+            parts.add({k: v for j, (_, vals, labelled) in enumerate(some) for k, v in ((str(j), vals), (f"{j} label", labelled)) if v is not None}, n)
+            ctx.report(rows=parts.num_rows)
+    for j, v in enumerate(variables):
+        parts.kinds.setdefault(str(j), None)
+        if spss and v["values"] and params.get("labels", "labels") != "codes" and not (v["width"] == 0 and (v["fmt"] in DATE_FORMATS or v["fmt"] in DATETIME_FORMATS)):
+            parts.kinds.setdefault(f"{j} label", None)
+    f.close()
+    return variables, size, parts, spss

@@ -28,12 +28,17 @@ be joined:
     <value>_flag   the observation flag or status, when the source gives one
     plus the dimension columns named in `keep`, lower case.
 
-An SDMX answer for one filtered series is small, so it is read whole.
+The rows are read one by one and go into the storage of the run, which also puts
+them in order of area and period.
 """
 import csv
 import io
 
+import numpy as np
+
+from qstudio.store import Store
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from source_common import in_parts, once, opened
 
 # Two-letter codes as Eurostat writes them (ISO 3166 alpha-2, except EL and UK).
 ISO2_TO_ISO3 = {
@@ -75,15 +80,31 @@ def _number(v):
 def read_sdmx_csv(text, value="value", keep=(), all_series=False):
     """(schema, rows) in the common shape, from the text of an SDMX-CSV answer.
     all_series: several series per area and period are no error; the dimensions they differ in are kept."""
-    text = text.lstrip("\ufeff")
-    reader = csv.reader(io.StringIO(text))
-    try:
-        header = next(reader)
-    except StopIteration:
-        raise ValueError("the SDMX answer is empty") from None
+    out = read_lines(io.StringIO(text.lstrip("\ufeff")), Store(), value, keep, all_series).table()
+    return out.schema, [[None if v != v else v for v in r] for r in zip(*[out[n].tolist() for n in out.schema.names])]
+
+
+def _code(x):
+    return x.split(":", 1)[0].strip()  # "NL: Netherlands" (with labels) -> NL
+
+
+def read_lines(lines, store, value="value", keep=(), all_series=False):
+    """The same from the lines of the file, as rows in the storage of the run."""
+    first = next(lines, None)
+    if first is None:
+        raise ValueError("the SDMX answer is empty")
+
+    def again():
+        yield first
+        yield from lines
+
+    reader = csv.reader(again())
+    header = next(reader)
     up = [h.split(":", 1)[0].strip().upper() for h in header]  # "geo: Geopolitical entity" (labels) -> GEO
     if "OBS_VALUE" not in up or "TIME_PERIOD" not in up:
-        if text.lstrip().startswith("<"):
+        while not first.strip():
+            first = next(lines, "<")
+        if first.lstrip().startswith("<"):
             raise ValueError("the source answered with XML, not SDMX-CSV; check the format in the source profile")
         raise ValueError(f"not an SDMX-CSV answer: no TIME_PERIOD and OBS_VALUE columns (columns: {header[:12]})")
     area = next((up.index(c) for c in AREA_COLUMNS if c in up), None)
@@ -95,59 +116,45 @@ def read_sdmx_csv(text, value="value", keep=(), all_series=False):
         if k.upper() not in up:
             raise ValueError(f"column {k!r} is not in the SDMX answer; dimensions: {[h for h in up if h not in META_COLUMNS]}")
         keep_idx.append((k.lower(), up.index(k.upper())))
-    raw = list(reader)
-    if all_series:
-        kept = {i for _, i in keep_idx}
-        keep_idx += [(up[i].lower(), i) for i, _ in _varying(header, up, raw, area, t, keep_idx) or [] if i not in kept]
-    rows = []
-    for r in raw:
-        if not r or len(r) < len(header):
-            continue
-        code = lambda x: x.split(":", 1)[0].strip()  # "NL: Netherlands" (with labels) -> NL
-        rows.append([area_code(code(r[area])) if area is not None else "", code(r[t]), year_of(code(r[t])), _number(r[v]), (r[flag].strip() or None) if flag is not None else None,
-                     *[r[i].split(":", 1)[0].strip() for _, i in keep_idx]])
-    if not all_series:
-        _one_series_per_period(header, up, raw, area, t, keep_idx)
-    rows.sort(key=lambda x: (x[0], x[1], *[str(y) for y in x[5:]]))
-    fields = [Field("ref_area", STRING), Field("period", STRING), Field("year", NUMBER), Field(value, NUMBER), Field(f"{value}_flag", STRING),
-              *[Field(n, STRING) for n, _ in keep_idx]]
-    return Schema(fields), rows
+    kept = list(dict.fromkeys(i for _, i in keep_idx))
+    dims = [i for i, h in enumerate(up) if h not in META_COLUMNS and i != area and i not in kept]  # the dimensions series may differ in
+    codes, series = {i: set() for i in dims}, store.key_table([STRING] * (2 + len(kept)), ["sum"])
+    own = kept + (dims if all_series else [])
+    raw = store.keep(Schema([Field("ref_area", STRING), Field("period", STRING), Field("year", NUMBER), Field("value", NUMBER), Field("flag", STRING), *[Field(str(i), STRING) for i in own]]))
 
+    def text(a, fn):
+        """fn once per different value of a column of texts."""
+        of = {x: fn(x) for x in set(a)}
+        return np.array([of[x] for x in a], dtype=object)
 
-def _varying(header, up, raw, area, t, keep_idx):
-    """The dimensions in which several series for one area and period differ, as
-    (column number, codes); None when there is one series per area and period."""
-    seen, dup = {}, False
-    kept = {i for _, i in keep_idx}
-    for r in raw:
-        if len(r) < len(header):
-            continue
-        k = (r[area] if area is not None else "", r[t], *[r[i] for i in kept])
-        if k in seen:
-            dup = True
-            break
-        seen[k] = r
-    if not dup:
-        return None
-    dims = [i for i, h in enumerate(up) if h not in META_COLUMNS and i != area and i not in kept]
-    varying = []
-    for i in dims:
-        vals = sorted({r[i] for r in raw if len(r) >= len(header)})
-        if len(vals) > 1:
-            varying.append((i, vals))
-    return varying
-
-
-def _one_series_per_period(header, up, raw, area, t, keep_idx):
-    """Several series for one area and period (a key with a wildcard) would
-    multiply rows in a join: say which dimensions vary, so the key can be narrowed."""
-    found = _varying(header, up, raw, area, t, keep_idx)
-    if found is None:
-        return
-    varying = [f"{header[i]} ({', '.join(vals[:5])}{'…' if len(vals) > 5 else ''})" for i, vals in found]
-    raise ValueError("the answer holds more than one series per area and period; they differ in "
-                     + (", ".join(varying) or "attributes only")
-                     + ". Narrow the key of this source to one code per dimension, or keep those dimensions (parameter keep).")
+    for part in in_parts(r for r in reader if len(r) >= len(header)):
+        cols, n = list(zip(*[r[:len(header)] for r in part])), len(part)
+        areas, blank = cols[area] if area is not None else [""] * n, [""] * n
+        series.add([np.array(a, dtype=object) for a in (areas, cols[t], *[cols[i] for i in kept])], [np.ones(n)])
+        for i in dims:
+            codes[i].update(cols[i])
+        period = text(cols[t], _code)
+        year, number = text(period.tolist(), year_of), np.array([_number(x) for x in cols[v]], dtype=float)
+        raw.add(Batch(raw.schema, {"ref_area": text(areas, lambda x: area_code(_code(x))) if area is not None else np.array(blank, dtype=object), "period": period, "year": year.astype(float), "value": number,
+                                   "flag": text(cols[flag], lambda x: x.strip() or None) if flag is not None else np.full(n, None, dtype=object), **{str(i): text(cols[i], _code) for i in own}}))
+    varying = [(i, sorted(codes[i])) for i in dims if len(codes[i]) > 1] if any((n > 1).any() for (n,) in series.unordered()) else None
+    if varying is not None and not all_series:
+        # Several series for one area and period (a key with a wildcard) would
+        # multiply rows in a join: say which dimensions vary, so the key can be narrowed.
+        said = [f"{header[i]} ({', '.join(vals[:5])}{'…' if len(vals) > 5 else ''})" for i, vals in varying]
+        raise ValueError("the answer holds more than one series per area and period; they differ in "
+                         + (", ".join(said) or "attributes only")
+                         + ". Narrow the key of this source to one code per dimension, or keep those dimensions (parameter keep).")
+    keep_idx += [(up[i].lower(), i) for i, _ in varying or []] if all_series else []
+    names = {"ref_area": "ref_area", "period": "period", "year": "year", value: "value", f"{value}_flag": "flag", **{n: str(i) for n, i in keep_idx}}
+    order = store.sorter(raw.schema, ["ref_area", "period", *dict.fromkeys(str(i) for _, i in keep_idx)])
+    for b in raw:
+        order.add(b)
+    raw.drop()
+    out = store.keep(Schema([Field(n, raw.schema[c].type) for n, c in names.items()]))
+    for b in order.blocks():
+        out.add(Batch(out.schema, {n: b[c] for n, c in names.items()}))
+    return out
 
 
 def scan_rows(params, ctx):
@@ -156,21 +163,11 @@ def scan_rows(params, ctx):
 
 
 def scan(params, ctx, all_series=False):
-    f = ctx.open_file(params["path"])
-    data = b""
-    while True:  # read in blocks: some file objects return at most one block per read
-        more = f.read(1 << 20)
-        if not more:
-            break
-        data += more
-    close = getattr(f, "close", None)
-    if close:
-        close()
-    schema, rows = read_sdmx_csv(data.decode("utf-8", errors="replace"), params.get("value", "value"), params.get("keep", []), all_series)
-    ctx.report(rows=len(rows))
+    def read(store):
+        f, _ = opened(ctx, params["path"])
+        with io.TextIOWrapper(f, encoding="utf-8-sig", errors="replace", newline="\n") as lines:
+            return read_lines(lines, store, params.get("value", "value"), params.get("keep", []), all_series)
 
-    def batches():
-        if rows:
-            yield Batch.from_rows(schema, rows)
-
-    return schema, batches()
+    rows = once(ctx, "sdmx", [params["path"], params.get("value"), params.get("keep"), all_series], read)
+    ctx.report(rows=rows.num_rows)
+    return rows.schema, iter(rows)

@@ -324,6 +324,15 @@ def _run(workflow, registry, ctx):
                 cached[0] += size
                 store.used += size
 
+    shown = {}  # output of a transform on rows a step made -> its first rows, for its result table
+
+    def show(key, b):
+        parts = shown.setdefault(key, [])
+        room = table_rows - sum(p.num_rows for p in parts)
+        if room > 0 or not parts:
+            h = b.head(max(room, 0))
+            parts.append(Batch(h.schema, {k: a.copy() for k, a in h.columns.items()}))
+
     def through(v):
         """The blocks of a stream, after the transforms between its root and here."""
         fresh = {op["step"]["id"] for op in v.chain if op["step"]["id"] not in counted_ops}
@@ -338,6 +347,8 @@ def _run(workflow, registry, ctx):
                     stats[sid]["rows_in"] += rows_in
                     stats[sid]["rows_out"] += b.num_rows
                     sample(op["step"], b)
+                    if v.root.made:
+                        show(op["out"], b)
             yield b
         counted_ops.update(fresh)
 
@@ -380,6 +391,8 @@ def _run(workflow, registry, ctx):
                         if s["id"] in fresh:
                             stats[s["id"]]["rows_out"] += res.num_rows
                             sample(s, res)
+                            if root.made:
+                                show(op["out"], res)
                     elif op["type"] == "streaming":
                         op["state"] = timed(s["id"], op["mod"].impl.update, op["state"], inp)
                     elif op["type"] == "reader":
@@ -642,6 +655,13 @@ def _run(workflow, registry, ctx):
                 b = Head(b.schema, b.columns)
                 b.total = root.rows
             tables[k] = b
+        elif v.root.made and k in shown:
+            b, n = Batch.concat(shown[k]), stats[k.split(".")[0]]["rows_out"]
+            if b.num_rows < n:
+                b = Head(b.schema, b.columns)
+                b.total = n
+            tables[k] = b
+            previews.pop(k, None)
     for sid, info in ctx.notes.items():
         if sid in stats:
             stats[sid]["info"] = info

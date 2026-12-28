@@ -12,14 +12,14 @@
 # FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
 #
 """Shared helpers of the JSON sources (io.json_source, io.odata_source, A19):
-read a file whole, find the list of records, flatten nested objects into
+read a file piece by piece, find the list of records, flatten nested objects into
 columns, and type each column."""
+import codecs
 import json
-import math
+import re
 
-from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from source_common import Parts, in_parts, opened
 
-MAX_COLUMNS = 500
 LIST_KEYS = ("value", "data", "results", "items", "records", "rows", "features", "objects", "hits")
 
 
@@ -35,6 +35,169 @@ def read_text(ctx, path):
     if close:
         close()
     return data.decode("utf-8-sig", errors="replace")
+
+
+DECODE = json.JSONDecoder().raw_decode
+SPACE = re.compile(r"[ \t\n\r]*")
+
+
+class Odd(Exception):
+    """The file is not laid out as the reader of large files expects."""
+
+
+class List(list):
+    """A list of records that is not in memory: its records went to parts."""
+
+    parts = None
+
+
+class Text:
+    """The text of a file, of which only the part around the place we are is held."""
+
+    def __init__(self, f):
+        self.f, self.decode = f, codecs.getincrementaldecoder("utf-8-sig")(errors="replace").decode
+        self.s, self.at, self.done = "", 0, False
+
+    def more(self):
+        """Read on: at least as much again as is held. False at the end of the file."""
+        if self.done:
+            return False
+        got, want = [], max(1 << 20, len(self.s) - self.at)
+        while want > 0:
+            raw = self.f.read(min(want, 1 << 24))
+            want -= len(raw)
+            got.append(self.decode(raw, final=not raw))
+            if not raw:
+                self.done = True
+                break
+        self.s, self.at = self.s[self.at:] + "".join(got), 0
+        return True
+
+    def next(self):
+        """The next character that is no white space, "" at the end."""
+        while True:
+            self.at = SPACE.match(self.s, self.at).end()
+            if self.at < len(self.s):
+                return self.s[self.at]
+            if not self.more():
+                return ""
+
+    def take(self, wanted):
+        if self.next() != wanted:
+            raise Odd
+        self.at += 1
+
+    def value(self):
+        """One JSON value, whole in memory."""
+        self.next()
+        while True:
+            try:
+                v, end = DECODE(self.s, self.at)
+                if end < len(self.s) or self.done:  # a number may go on
+                    self.at = end
+                    return v
+            except json.JSONDecodeError:
+                pass
+            if not self.more():
+                raise Odd
+
+
+def read_records(ctx, path, find, store, flat=True):
+    """(Parts of the flattened records, the size of the file). find(document) gives the list of records;
+    the lists of the document are not in memory but went to storage while the file was read."""
+    f, size = opened(ctx, path)
+    try:
+        text, found = Text(f), None
+        try:
+            if text.next() == "":
+                raise ValueError("the file is empty")
+            line = text.s.find("\n", text.at)
+            if line >= 0 and _is_json(text.s[text.at:line]):  # one object per line
+                found = _records(_lines(text), store, flat, ctx)
+            else:
+                doc = _walk(text, 0, store, flat, ctx)
+                if text.next() != "":
+                    raise Odd
+                try:
+                    doc = find(doc)
+                except ValueError:  # such as a path into a list
+                    raise Odd from None
+                found = doc.parts if isinstance(doc, List) else None
+        except Odd:
+            pass
+        if found is None:  # one record, or a list deep in the document: the document as one value, which also says what is wrong with it
+            f.seek(0)
+            found = _records(iter(find(parse(f.read().decode("utf-8-sig", errors="replace")))), store, flat, ctx)
+        return found, size
+    finally:
+        f.close()
+
+
+def _is_json(s):
+    try:
+        json.loads(s)
+        return True
+    except json.JSONDecodeError:
+        return False
+
+
+def _lines(text):
+    while text.next():
+        end = text.s.find("\n", text.at)
+        while end < 0 and text.more():
+            end = text.s.find("\n", text.at)
+        end = len(text.s) if end < 0 else end
+        try:
+            yield json.loads(text.s[text.at:end])
+        except json.JSONDecodeError:
+            raise Odd from None
+        text.at = end
+
+
+def _records(records, store, flat, ctx):
+    parts = Parts(store)
+    for some in in_parts(records):
+        parts.add_records([flatten(r, flat) for r in some])
+        ctx.report(rows=parts.num_rows)
+    return parts
+
+
+def _walk(text, depth, store, flat, ctx):
+    """The document, with a List for every list that is not inside another one. What is deeper than five objects is read whole."""
+    c = text.next()
+    if c == "[":
+        def items():
+            text.take("[")
+            if text.next() == "]":
+                text.take("]")
+                return
+            while True:
+                yield text.value()
+                if text.next() != ",":
+                    text.take("]")
+                    return
+                text.take(",")
+
+        out = List()
+        out.parts = _records(items(), store, flat, ctx)
+        return out
+    if c != "{" or depth > 5:
+        return text.value()
+    out = {}
+    text.take("{")
+    if text.next() == "}":
+        text.take("}")
+        return out
+    while True:
+        if text.next() != '"':
+            raise Odd
+        k = text.value()
+        text.take(":")
+        out[k] = _walk(text, depth + 1, store, flat, ctx)
+        if text.next() != ",":
+            text.take("}")
+            return out
+        text.take(",")
 
 
 def parse(text):
@@ -103,27 +266,3 @@ def flatten(rec, flat=True, prefix="", depth=0, out=None):
         else:
             out[name] = v
     return out
-
-
-def to_batch(rows, drop=lambda k: False):
-    names = []
-    seen = set()
-    for r in rows:
-        for k in r:
-            if k not in seen and not drop(k):
-                seen.add(k)
-                names.append(k)
-    if len(names) > MAX_COLUMNS:
-        raise ValueError(f"the records have {len(names)} different fields; give a record path deeper in the JSON, or turn flatten off")
-    fields, cols = [], {}
-    import numpy as np
-    for n in names:
-        vals = [r.get(n) for r in rows]
-        num = all(v is None or (isinstance(v, (int, float)) and not isinstance(v, bool)) for v in vals) and any(v is not None for v in vals)
-        if num:
-            fields.append(Field(n, NUMBER))
-            cols[n] = np.array([math.nan if v is None else float(v) for v in vals], dtype=float)
-        else:
-            fields.append(Field(n, STRING))
-            cols[n] = np.array([None if v is None else (("true" if v else "false") if isinstance(v, bool) else str(v)) for v in vals], dtype=object)
-    return Batch(Schema(fields), cols)

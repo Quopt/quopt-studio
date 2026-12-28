@@ -21,7 +21,8 @@ odata.nextLink, __next) so all pages are stored as one file; this step reads
 the records (value, or d.results) and drops OData's own annotations
 (@odata.etag, __metadata …). select keeps only the named columns.
 """
-from json_common import flatten, parse, read_text, records_at, to_batch
+from json_common import read_records, records_at
+from source_common import blocks, once
 
 
 def odata_records(doc):
@@ -39,18 +40,10 @@ def is_annotation(k):
 
 
 def scan(params, ctx):
-    doc = parse(read_text(ctx, params["path"]))
-    recs = odata_records(doc)
-    rows = [flatten(r, True) for r in recs]
     keep = list(params.get("select") or [])
-    b = to_batch(rows, drop=lambda k: is_annotation(k) or (bool(keep) and k not in keep))
-    missing = [c for c in keep if c not in b.schema.names]
-    if missing and rows:
-        raise ValueError(f"select: {', '.join(missing)} not in the answer. Fields: {', '.join(n for n in to_batch(rows[:50], drop=is_annotation).schema.names[:30])}")
-    ctx.report(rows=len(rows))
-
-    def batches():
-        if rows:
-            yield b
-
-    return b.schema, batches()
+    parts, size = once(ctx, "odata", params["path"], lambda store: read_records(ctx, params["path"], odata_records, store))
+    schema = parts.schema(drop=lambda k: is_annotation(k) or (bool(keep) and k not in keep))
+    missing = [c for c in keep if c not in schema.names]
+    if missing and parts.num_rows:
+        raise ValueError(f"select: {', '.join(missing)} not in the answer. Fields: {', '.join(parts.schema(drop=is_annotation).names[:30])}")
+    return schema, blocks(ctx, parts, schema, 1 << 18, size) if parts.num_rows else iter(())

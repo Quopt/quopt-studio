@@ -819,6 +819,10 @@
       "src": "python/modules/ml_grow.py"
     },
     {
+      "dest": "modules/source_common.py",
+      "src": "python/modules/source_common.py"
+    },
+    {
       "dest": "modules/ml_common.py",
       "src": "python/modules/ml_common.py"
     },

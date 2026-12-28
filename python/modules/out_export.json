@@ -6,7 +6,7 @@
   "title": "Export file",
   "summary": "Download the table as Excel or CSV.",
   "description": "Writes the input table as a file to download: an Excel workbook (.xlsx) with a bold header row, or a CSV file. Missing values become empty cells. The file is made in the browser and offered as a download button.",
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

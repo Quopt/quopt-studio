@@ -21,19 +21,12 @@ structures stay as JSON text. JSON lines (one object per line) work too.
 An API that pages its answer is followed by the page (next links), which
 stores all pages as one file before this step reads it.
 """
-from json_common import flatten, parse, read_text, records_at, to_batch
+from json_common import read_records, records_at
+from source_common import blocks, once
 
 
 def scan(params, ctx):
-    doc = parse(read_text(ctx, params["path"]))
-    recs = records_at(doc, (params.get("record_path") or "").strip())
-    flat = params.get("flatten", True)
-    rows = [flatten(r, flat) for r in recs]
-    b = to_batch(rows)
-    ctx.report(rows=len(rows))
-
-    def batches():
-        if rows:
-            yield b
-
-    return b.schema, batches()
+    where, flat = (params.get("record_path") or "").strip(), params.get("flatten", True)
+    parts, size = once(ctx, "json", [params["path"], where, flat], lambda store: read_records(ctx, params["path"], lambda doc: records_at(doc, where), store, flat))
+    schema = parts.schema()
+    return schema, blocks(ctx, parts, schema, 1 << 18, size) if parts.num_rows else iter(())

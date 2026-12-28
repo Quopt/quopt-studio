@@ -38,6 +38,7 @@ from xml.sax.saxutils import escape
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
       "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
       "rel": "http://schemas.openxmlformats.org/package/2006/relationships"}
+CELL, VALUE, SHEET_DATA = (f"{{{NS['m']}}}{t}" for t in ("c", "v", "sheetData"))
 MAX_ROWS = 1_048_576  # rows in one Excel sheet, header included
 MAX_COLS = 16_384
 BUILTIN_DATE_FORMATS = set(range(14, 23)) | {45, 46, 47}
@@ -135,6 +136,13 @@ def read_sheet(data, sheet=""):
     """The cells of one sheet as a list of rows (lists), short rows padded with
     None. `sheet` is a name or "" for the first sheet. Values are float, str or
     None."""
+    rows = list(iter_sheet(data, sheet))
+    width = max(map(len, rows), default=0)
+    return [row + [None] * (width - len(row)) for row in rows]
+
+
+def iter_sheet(data, sheet=""):
+    """The rows of one sheet one by one, front to back, as lists as long as their last cell."""
     with _open(data) as z:
         sheets = _sheets(z)
         if not sheets:
@@ -146,26 +154,28 @@ def read_sheet(data, sheet=""):
             info = found[0]
         else:
             info = sheets[0]
-        try:
-            shared = [_text(si) for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", NS)]
-        except KeyError:
-            shared = []
+        shared = []
+        if "xl/sharedStrings.xml" in z.namelist():
+            with z.open("xl/sharedStrings.xml") as f:
+                shared = [_text(si) for si in _elements(f, "si")]
         dates, times = _date_styles(z)
-        rows, width = [], 0
+        n = 0
         with z.open(info["path"]) as f:
-            for _, el in ET.iterparse(f, events=("end",)):
-                if el.tag != f"{{{NS['m']}}}row":
-                    continue
-                r = int(el.get("r", len(rows) + 1)) - 1
-                while len(rows) < r:
-                    rows.append([])
+            for el in _elements(f, "row"):
+                r = int(el.get("r", n + 1)) - 1
+                while n < r:
+                    n += 1
+                    yield []
                 cells = []
-                for c in el.findall("m:c", NS):
+                for c in el:
+                    if c.tag != CELL:
+                        continue
                     ref = c.get("r")
                     j = _col_index(ref) if ref else len(cells)
                     while len(cells) < j:
                         cells.append(None)
-                    t, v = c.get("t", "n"), c.findtext("m:v", default=None, namespaces=NS)
+                    t = c.get("t", "n")
+                    v = next((x.text or "" for x in c if x.tag == VALUE), None)
                     if t == "s":
                         val = shared[int(v)] if v is not None and int(v) < len(shared) else None
                     elif t == "inlineStr":
@@ -182,10 +192,23 @@ def read_sheet(data, sheet=""):
                         if s in dates:
                             val = _date_text(val, s in times)
                     cells.append(val)
-                rows.append(cells)
-                width = max(width, len(cells))
-                el.clear()
-    return [row + [None] * (width - len(row)) for row in rows]
+                n += 1
+                yield cells
+
+
+def _elements(f, name):
+    """The elements with this name one by one; what was read is let go."""
+    root, tag = None, f"{{{NS['m']}}}{name}"
+    for event, el in ET.iterparse(f, events=("start", "end")):
+        if root is None:
+            root = el
+        elif event == "end" and el.tag == tag:
+            yield el
+            el.clear()
+            for part in root:  # sheetData keeps an empty element per row otherwise
+                part.clear() if part.tag == SHEET_DATA else None
+            if name == "si":
+                root.clear()
 
 
 # ---------------------------------------------------------------- writing
@@ -225,26 +248,24 @@ def clean_sheet_name(name, taken=()):
     return n
 
 
-def write_workbook(sheets):
-    """Bytes of an .xlsx file. `sheets` is a list of (name, columns, rows):
-    columns a list of header names, rows a list of row lists."""
-    if not sheets:
-        raise XlsxError("a workbook needs at least one sheet")
-    names = []
-    for name, cols, rows in sheets:
-        if len(rows) + 1 > MAX_ROWS:
-            raise XlsxError(f"sheet {name!r} has {len(rows):,} rows; one Excel sheet holds at most {MAX_ROWS - 1:,} rows below the header")
-        if len(cols) > MAX_COLS:
-            raise XlsxError(f"sheet {name!r} has {len(cols):,} columns; Excel allows {MAX_COLS:,}")
-        names.append(clean_sheet_name(name, names))
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+class Workbook:
+    """An .xlsx file made row by row: the sheets in order, each with add(rows) as often as needed."""
+
+    def __init__(self, names):
+        if not names:
+            raise XlsxError("a workbook needs at least one sheet")
+        self.given, self.names, self.at = list(names), [], -1
+        for name in names:
+            self.names.append(clean_sheet_name(name, self.names))
+        self.buf = io.BytesIO()
+        self.zip = zipfile.ZipFile(self.buf, "w", zipfile.ZIP_DEFLATED)
+        self.part = None
+        names = self.names
+
         def put(path, text):
-            info = zipfile.ZipInfo(path, date_time=(1980, 1, 1, 0, 0, 0))
-            info.compress_type = zipfile.ZIP_DEFLATED
-            info.external_attr = 0o644 << 16
-            z.writestr(info, text.encode("utf-8"))
-        sheet_types = "".join(f'<Override PartName="/xl/worksheets/sheet{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' for i in range(len(sheets)))
+            self.zip.writestr(self._info(path), text.encode("utf-8"))
+
+        sheet_types = "".join(f'<Override PartName="/xl/worksheets/sheet{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' for i in range(len(names)))
         put("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
             '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
             '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -262,8 +283,8 @@ def write_workbook(sheets):
             + "</sheets></workbook>")
         put("xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
             '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-            + "".join(f'<Relationship Id="rId{i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i + 1}.xml"/>' for i in range(len(sheets)))
-            + f'<Relationship Id="rId{len(sheets) + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+            + "".join(f'<Relationship Id="rId{i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i + 1}.xml"/>' for i in range(len(names)))
+            + f'<Relationship Id="rId{len(names) + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
             "</Relationships>")
         put("xl/styles.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
             f'<styleSheet xmlns="{NS["m"]}">'
@@ -275,13 +296,55 @@ def write_workbook(sheets):
             '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>'
             '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
             '</styleSheet>')
-        for i, (name, cols, rows) in enumerate(sheets):
-            parts = [f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="{NS["m"]}">'
-                     '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
-                     "<sheetData>"]
-            parts.append('<row r="1">' + "".join(_cell(f"{_ref(j)}1", None if c is None else str(c), ' s="1"') for j, c in enumerate(cols)) + "</row>")
-            for k, row in enumerate(rows):
-                parts.append(f'<row r="{k + 2}">' + "".join(_cell(f"{_ref(j)}{k + 2}", v) for j, v in enumerate(row)) + "</row>")
-            parts.append("</sheetData></worksheet>")
-            put(f"xl/worksheets/sheet{i + 1}.xml", "".join(parts))
-    return buf.getvalue()
+
+    @staticmethod
+    def _info(path):
+        info = zipfile.ZipInfo(path, date_time=(1980, 1, 1, 0, 0, 0))
+        info.compress_type = zipfile.ZIP_DEFLATED
+        info.external_attr = 0o644 << 16
+        return info
+
+    def sheet(self, cols):
+        """Start the next sheet, with its header."""
+        self._end()
+        self.at += 1
+        if len(cols) > MAX_COLS:
+            raise XlsxError(f"sheet {self.given[self.at]!r} has {len(cols):,} columns; Excel allows {MAX_COLS:,}")
+        self.rows, self.refs = 0, [_ref(j) for j in range(len(cols))]
+        self.part = self.zip.open(self._info(f"xl/worksheets/sheet{self.at + 1}.xml"), "w", force_zip64=False)
+        self.part.write((f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="{NS["m"]}">'
+                         '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+                         '<sheetData><row r="1">' + "".join(_cell(f"{r}1", None if c is None else str(c), ' s="1"') for r, c in zip(self.refs, cols)) + "</row>").encode("utf-8"))
+
+    def add(self, rows):
+        k = self.rows + 2
+        self.rows += len(rows)
+        if self.rows + 1 > MAX_ROWS:
+            return  # finish() tells how many there were
+        refs = self.refs
+        self.part.write("".join([f'<row r="{i}">' + "".join([_cell(f"{r}{i}", v) for r, v in zip(refs, row)]) + "</row>" for i, row in enumerate(rows, k)]).encode("utf-8"))
+
+    def _end(self):
+        if self.part is None:
+            return
+        self.part.write(b"</sheetData></worksheet>")
+        self.part.close()
+        self.part = None
+        if self.rows + 1 > MAX_ROWS:
+            raise XlsxError(f"sheet {self.given[self.at]!r} has {self.rows:,} rows; one Excel sheet holds at most {MAX_ROWS - 1:,} rows below the header")
+
+    def finish(self):
+        """The bytes of the file."""
+        self._end()
+        self.zip.close()
+        return self.buf.getvalue()
+
+
+def write_workbook(sheets):
+    """Bytes of an .xlsx file. `sheets` is a list of (name, columns, rows):
+    columns a list of header names, rows a list of row lists."""
+    book = Workbook([name for name, _, _ in sheets])
+    for _, cols, rows in sheets:
+        book.sheet(cols)
+        book.add(rows)
+    return book.finish()

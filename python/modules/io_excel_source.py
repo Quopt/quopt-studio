@@ -13,9 +13,11 @@
 #
 """io.excel_source — read one sheet of an Excel workbook (.xlsx) (kind `source`).
 
-An .xlsx file is a zip archive, so it cannot be read in blocks like a CSV
-file: the sheet is read whole (an Excel sheet holds at most about a million
-rows) and then passed on in batches of `batch_rows` rows. The reader is our
+The sheet is read row by row (an Excel sheet holds at most about a million
+rows); its rows go into the storage of the run, because the type of a column
+is only known at the end, and are passed on in batches of at most
+`batch_rows` rows. The texts of the workbook stay in memory once each, as
+Excel stores them. The reader is our
 own (qstudio.xlsx, standard library only), so it runs in the browser
 without an extra package.
 
@@ -26,10 +28,9 @@ without a trailing ".0". Dates become ISO text (2024-03-31). Values listed in
 `missing_values` and empty cells become missing. Empty header cells get the
 name column_<n>; repeated names get a suffix (_2, _3).
 """
-import numpy as np
-
-from qstudio.table import NUMBER, STRING, Batch, Field, Schema
-from qstudio.xlsx import read_sheet
+from qstudio.table import NUMBER, STRING, Field, Schema
+from qstudio.xlsx import iter_sheet
+from source_common import Parts, blocks, in_parts, once, opened
 
 
 def _as_text(v):
@@ -53,42 +54,39 @@ def _names(cells):
 
 
 def scan(params, ctx):
-    f = ctx.open_file(params["path"])
-    data = f.read()
-    close = getattr(f, "close", None)
-    if close:
-        close()
-    rows = read_sheet(data, params.get("sheet", ""))
-    h = int(params.get("header_row", 1)) - 1
-    if h >= len(rows):
-        raise ValueError(f"the sheet has {len(rows)} rows, so row {h + 1} cannot be the header")
-    header = _names(rows[h])
-    body = [r for r in rows[h + 1:] if any(v is not None and v != "" for v in r)]
-    missing = {float(m) for m in params.get("missing_values", [])}
+    header, body, size = once(ctx, "excel", [params["path"], params.get("sheet", ""), params.get("header_row", 1), params.get("missing_values", [])], lambda store: _read(params, ctx, store))
     wanted = params.get("columns") or header
     unknown = [c for c in wanted if c not in header]
     if unknown:
         raise ValueError(f"columns not in the sheet: {unknown}. Columns: {header}")
-    fields, cols = [], {}
-    for n in wanted:
-        j = header.index(n)
-        vals = [r[j] if j < len(r) else None for r in body]
-        vals = [None if v == "" or (isinstance(v, float) and v in missing) else v for v in vals]
-        present = [v for v in vals if v is not None]
-        if present and all(isinstance(v, float) for v in present):
-            fields.append(Field(n, NUMBER))
-            cols[n] = np.array(vals, dtype=float)
-        else:
-            fields.append(Field(n, STRING))
-            cols[n] = np.array([_as_text(v) for v in vals], dtype=object)
-    schema = Schema(fields)
-    size = max(1, int(params.get("batch_rows", 50000)))
+    place = {n: str(header.index(n)) for n in wanted}
+    schema = Schema([Field(n, NUMBER if body.kinds.get(j) else STRING) for n, j in place.items()])
+    return schema, blocks(ctx, body, schema, max(1, int(params.get("batch_rows", 50000))), size, place)
 
-    def batches():
-        total = len(body)
-        for start in range(0, max(total, 1), size):
-            end = min(total, start + size)
-            ctx.report(bytes_done=len(data) if end >= total else int(len(data) * end / max(total, 1)), bytes_total=len(data), rows=end)
-            yield Batch(schema, {n: cols[n][start:end] for n in wanted})
 
-    return schema, batches()
+def _read(params, ctx, store):
+    """(the names of the columns, the rows below them with the columns numbered, the size of the file)"""
+    f, size = opened(ctx, params["path"])
+    h = int(params.get("header_row", 1)) - 1
+    header, first, body, width, n = None, [], Parts(store, _as_text), 0, 0
+    missing = {float(m) for m in params.get("missing_values", [])}
+
+    def clean(v):
+        return None if v == "" or (missing and isinstance(v, float) and v in missing) else v
+
+    for part in in_parts(iter_sheet(f, params.get("sheet", ""))):
+        n += len(part)
+        width = max(width, *map(len, part))
+        if header is None:
+            first += part
+            if n <= h:
+                continue
+            header, part, first = first[h], first[h + 1:], []
+        rows = [[clean(v) for v in r] + [None] * (width - len(r)) for r in part if any(v is not None and v != "" for v in r)]
+        if rows:
+            body.add_rows(list(map(str, range(width))), rows)
+        ctx.report(rows=body.num_rows)
+    f.close()
+    if header is None:
+        raise ValueError(f"the sheet has {n} rows, so row {h + 1} cannot be the header")
+    return _names(header + [None] * (width - len(header))), body, size
