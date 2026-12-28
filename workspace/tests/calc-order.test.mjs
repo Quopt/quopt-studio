@@ -343,3 +343,8 @@ test("rows per kind: the kind itself as the column, and a kind left from the que
   const each = go("How many cars are there per fuel?", { do: "count", column: "", per: "fuel", where: [{ column: "fuel", is: "=", value: "petrol" }] });
   assert.deepEqual([each.calc?.group, each.calc?.where], ["fuel", []], each.fault);
 });
+test("an empty field written as two quotes is empty, and a name in quotes is the name", () => {
+  const go = (q, o) => readOrder(orderList(q, [cars]), order(o), q);
+  const n = go("How many cars are electric?", { do: "count", column: '""', per: '""', or: "''", where: [{ column: '"fuel"', is: "=", value: "electric" }] });
+  assert.deepEqual([n.calc?.by, n.calc?.group, n.calc?.where], ["count", null, [{ column: "fuel", is: "=", value: "electric" }]], n.fault);
+});
