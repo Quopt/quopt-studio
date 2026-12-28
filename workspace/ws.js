@@ -32,7 +32,7 @@ import { stepHints, textHints, nameHints, settingsText, settingsNow, settingsSch
 import { removal, wrongDeletion } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint, fittingTables, tableNamed, namedRows, rowsNamed, bareWords } from "./result-lookup.js";
-import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, readForm as queryForm, namedFigures } from "./data-query.js";
+import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, readForm as queryForm, namedFigures, readSql, sqlTables, emptyJoin, countsGroups, groupsWith } from "./data-query.js";
 import { compareRows, compareText, mostUnlike, unlikeText, measures, onePeriod } from "./compare-row.js";
 import { questionKind } from "./question-kind.js";
 import { twoQuestions } from "./one-question.js";
@@ -2207,6 +2207,7 @@ async function askAgent(c, q, web = null, data = null) {
   const size = S.size, only = lookupOnly(size), prefer = web && !web.known ? web.tools : null, change = asksChange(q), before = change ? modelSnap() : ""; // S.size changes when the GPU stops
   const hasChanged = () => change && modelSnap() !== before;
   const doomed = removal(q, S.model, S.tab); // the steps the request wants deleted
+  let read = null; // the table that the last question to the data gave
   let noBuild = false; // a plain question about the data: say how to have a pipeline made
   let a;
   try {
@@ -2222,7 +2223,7 @@ async function askAgent(c, q, web = null, data = null) {
     const hints = prefer ? { tools: prefer } : only ? data : doomed ?? (S.agentNew ? addHints(S.agentNew, q) : null) ?? nameHints(q, S.model) ?? textHints(q, S.model) ?? stepHints(q, { wf: S.model.pipeline, defs: S.defs, model: S.model }) ?? changeHints(q, { wf: S.model.pipeline, defs: S.latest }) ?? (whether ? whetherHints(q, { wf: S.model.pipeline, defs: S.latest }) : null) ?? (web || change ? null : (data ??= hintsForData(q))); // the name of a step, a text of the model, or a step to add or change: its settings and columns
     a = await assistant.agent(q, { size, tools: loopTools(size).filter((t) => (!only || (data ? isDataTool : looksUp)(t.name)) && (!plain || !BUILDS.has(t.name)) && !(whether && needsConfirmation(t.name, "assistant"))), card: prefer ? "The question is about something outside the open model." : [workspaceCard(q), fit?.card, hints?.text].filter(Boolean).join("\n"), prefer: hints?.tools, asksChange: change, asksLookup: !!web, asksData: !!data && hints === data, hasChanged, recent: recentAnswers(), shape: (t, steps) => shapeTool(t, steps, q), askInstead: (id, args) => askSetting(id, args, q),
       runTool: (id, args) => { const wrong = wrongDeletion(q, doomed, id, args); if (wrong) throw new Error(wrong);
-        if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c, only }).then((r) => { if (META[id]?.kind === "W") S.agentDid = true; return r; }); },
+        if (META[id]?.category === "Web search") cellStatus(c, `🌐 Searching the web: ${Object.values(args ?? {}).filter((x) => typeof x === "string").join(", ").slice(0, 80)}…`); return runIntent(id, args, { origin: "assistant", cell: c, only }).then((r) => { if (META[id]?.kind === "W") S.agentDid = true; if (["query_data", "query_sql"].includes(id)) read = Object.entries(r?.tables ?? {})[0] ?? null; return r; }); },
       onStatus: (x) => cellStatus(c, x),
       onStep: (st) => { log("INFO", "assistant", `tool ${st.tool} ${argLine(st.args)}${st.error ? `: ${st.error}` : ""}`); },
       // the loop's raw JSON is no text for a person: only that the model is at work
@@ -2283,7 +2284,12 @@ async function askAgent(c, q, web = null, data = null) {
     Object.assign(c, { answer: a, text: done ? String(done.lines?.join(" ") ?? "").slice(0, 300) : fixedAnswer("not_sure", q), ...(S.webSources.length ? { sources: webFound() } : {}) });
     return true;
   }
+  // Asked for a statement or with SQL: the one that gave the answer stands with it.
+  const ran = /\b(?:sql|query)\b/i.test(q) ? (a.steps ?? []).findLast((x) => x.tool === "query_sql" && !x.error)?.args?.sql : null;
+  if (ran && !a.asked && !a.before.includes(ran)) a.before = `${a.before}\n\nSQL: ${ran}`;
   c.answer = a;
+  // Several rows are shown under the answer: a sentence names one or two of the twelve provinces.
+  if (read?.[1]?.rows?.length > 1 && !a.asked && !a.changed) c.tables = { [read[0]]: read[1] };
   if (a.asked) c.notes = ["The assistant asks you something back: answer it in the command bar."];
   if (noBuild && !a.asked) c.tip = fixedAnswer("to_build", q);
   // what came from outside is marked, with its sources
@@ -3018,6 +3024,8 @@ async function ask(q, obj = null) {
       log("INFO", "assistant", `two things in one question: “${two[0]}” and “${two[1]}”; asked for one at a time`);
       return;
     }
+    // A statement that the person writes: the app runs it as it stands, for every size and without a language model.
+    if (!sparked && !choices && await runWritten(c, q)) return;
     // "Which columns does the table orders have?" names a dataset, but asks for what the data tools read.
     const reads = !sparked && !choices && !change && !termsQ && !term && !helpT && !web && (!obj || obj.type === "dataset" || (obj.type === "pipeline" && rx("{which_step}").test(q))) && readsRather(q);
     if (reads) obj = null;
@@ -3027,6 +3035,8 @@ async function ask(q, obj = null) {
       log("INFO", "assistant", "the steps of the pipeline counted by the app");
       return;
     }
+    // "How many provinces have more than 30 municipalities?": the groups are known by name, so the app counts their rows itself.
+    if (!sparked && !choices && !change && !two && countGroups(c, q)) return;
     if (!sparked && !choices && !WHY_RE.test(q) && await askCalculation(c, q)) return;
     if (answersOnly) { c.text = fixedAnswer("only_answers", q).replace("{size}", S.size); return; }
     // In free words ("what do these cars cost?"): the language model says what to calculate, the app does it (calc-order.js).
@@ -3904,7 +3914,7 @@ const readable = (rows) => rows.map((r) => r.map((v) => (typeof v === "number" ?
 const tablesFor = (q) => fittingTables(askedTables(), q, aboutTables(), labelsOf(askedTables(), { ...resultNames("model"), ...variableTitles() }));
 // The results of the last run, or the data in the model file when it has not run.
 const askedTables = () => (S.results.model?.tables && !S.results.model.errors ? S.results.model.tables : Object.fromEntries(dataTables().filter((t) => t.rows).map((t) => [t.id, t])));
-const hintsForData = (q) => { const tables = askedTables(); return Object.keys(tables).length ? dataHints(q, { tables, about: aboutTables(), labels: labelsOf(tables, { ...resultNames("model"), ...variableTitles() }), simulation: isSimulation(), app: appTables().filter((t) => t.rows.length), form: rowForm(q) }) : null; };
+const hintsForData = (q) => { const tables = askedTables(); return Object.keys(tables).length ? dataHints(q, { tables, about: aboutTables(), labels: labelsOf(tables, { ...resultNames("model"), ...variableTitles() }), simulation: isSimulation(), app: appTables().filter((t) => t.rows.length), form: rowForm(q), sources: Object.fromEntries(dataTables().filter((t) => t.rows?.length && !tables[t.id]).map((t) => [t.id, t])) }) : null; };
 // A name of the data that has no table of its own, because a step fetches it: the table of that step.
 function sourceOrTable(tables, name) {
   const data = S.model.data ?? {}, k = tables.some((t) => t.id === name) ? null : Object.keys(data).find((x) => lc(x) === lc(name) || lc(data[x].title) === lc(name));
@@ -3918,10 +3928,28 @@ function readsRather(q) {
   const hint = isSimulation() || !canLookUp() ? null : hintsForData(q);
   if (!hint) return false;
   if (hint.tools[0] === "compare_row") return true; // what two rows differ in, or why one is unlike the others
+  if (hint.tools[0] === "query_sql") return true; // a calculation that takes a statement: above the average, a percentage, a difference
   if (rowForm(q)?.text || rx("{is_missing}").test(q) || rx("{from_where}").test(q) || rx("{which_step}").test(q) || rx("{which_table}").test(q) || rx("{log_level}").test(q)) return true;
   // a word such as step or source that is a column of the data too is about the data
   const said = [...q.matchAll(new RegExp(rx("{about_pipeline}").source, "gi"))].map((m) => lc(m[0]).slice(0, 4)).filter((w) => !rx("^{table_words}", "i").test(w)), cols = dataTables().flatMap((t) => [...t.columns, ...Object.values(t.names ?? {})]).flatMap((n) => bareWords(n));
   return said.length > 0 && !said.some((w) => cols.some((n) => n.startsWith(w)));
+}
+async function runWritten(c, q) {
+  if (!/^\s*(?:select\b[\s\S]*\bfrom\b|with\s+[\s\S]*\bas\s*\([\s\S]*\bselect\b|(?:show\s+tables|describe\s+\S+|summarize\s+\S+)\s*;?\s*$)/i.test(q)) return false;
+  try { const read = readSql(q); if (read.kind === "select") sqlTables(read, allTables()); else if (read.kind === "describe") findTable(allTables(), read.table); } catch { return false; } // words that only look like a statement
+  c.object = null;
+  try { const out = await AGENT_HANDLERS.query_sql({ sql: q }); Object.assign(c, { text: out.text, notes: out.notes, tables: out.tables }); } catch (e) { c.text = String(e?.message ?? e); }
+  log("INFO", "assistant", "a statement of the person was run; it only read");
+  return true;
+}
+function countGroups(c, q) {
+  const tables = dataTables().filter((t) => t.rows?.length && t.rows.length >= (t.num_rows ?? 0)), many = isSimulation() ? null : countsGroups(q, Object.fromEntries(tables.map((t) => [t.id, t])), aboutTables());
+  if (!many) return false;
+  const t = tables.find((x) => x.id === many.id), out = groupsWith(t, many);
+  c.object = null;
+  c.text = fixedAnswer("group_count", q).replace("{n}", out.length).replace("{column}", () => t.names?.[many.column] ?? many.column).replace("{is}", many.is).replace("{than}", shownNumber(many.than)).replace("{table}", () => t.title || t.id).replace("{names}", () => out.map(([v, n]) => `${v} ${shownNumber(n)}`).join(", ") || "–");
+  log("INFO", "assistant", `groups counted by the app: ${many.column} with ${many.is} ${many.than} rows in ${t.id}`);
+  return true;
 }
 function readNamed(c, q) {
   const form = rowForm(q), t = form && dataTables().find((x) => x.id === form.table);
@@ -3937,7 +3965,7 @@ function tableForForm(tables, name, columns, numbers = []) {
   let t = null, wrong = null;
   try { t = sourceOrTable(tables, name); } catch (e) { wrong = e; }
   const asked = columns.filter(Boolean), text = (x, c) => { const j = x.columns.indexOf(findColumn(x, c)), v = (x.rows ?? []).map((r) => r[j]).filter((y) => y !== null && y !== ""); return v.length > 0 && !v.some((y) => typeof y === "number"); };
-  const fits = (x) => asked.every((c) => findColumn(x, c)) && !numbers.some((c) => text(x, c)); // numbers: columns to calculate with; the raw data may hold them as text
+  const fits = (x) => asked.every((c) => findColumn(x, c)) && !(numbers.length && numbers.every((c) => text(x, c))); // numbers: columns to calculate with; the raw data may hold them as text
   if (t && fits(t)) return { t };
   const order = tablesFor(S.agentQuestion ?? ""), others = asked.length ? tables.filter(fits).sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999)) : [];
   if (others.length) return { t: others[0], note: t ? `${t.id} ${asked.every((c) => findColumn(t, c)) ? `holds ${numbers.join(", ")} as text` : `does not have ${asked.filter((c) => !findColumn(t, c)).join(", ")}`}; read from ${others[0].id}.` : `There is no table “${name}”; read from ${others[0].id}.` };
@@ -3968,13 +3996,39 @@ const AGENT_HANDLERS = {
     }
     const used = columnsUsed(t, form), whole = await everyRow(t, used?.length ? [...new Set([...used, ...(form.calculate?.length ? [] : [labelColumn({ ...t, rows: t.rows ?? [] })].filter(Boolean))])] : null, model);
     const out = queryTable(whole, form, { other: other ? await everyRow(other, null, model) : null, show: shownNumber });
-    return { text: `${which ? `Scenario ${which}: ` : ""}${out.text}`, notes: [...(note ? [note] : []), ...out.notes], tables: out.rows.length ? { [t.id]: { columns: out.columns, rows: readable(out.rows), num_rows: out.rows.length } } : {} };
+    return { text: `${which ? `Scenario ${which}: ` : ""}${out.text}`, notes: [...(note ? [note] : []), ...out.notes], tables: out.rows.length ? { [t.id]: { columns: out.columns, rows: readable(out.rows), num_rows: out.rows.length, all: [form.group_by ?? []].flat().length > 0 } } : {} };
+  },
+  query_sql: async ({ sql = "" } = {}) => {
+    const tables = allTables(), read = readSql(sql);
+    if (read.kind === "tables") return AGENT_HANDLERS.find_data({});
+    if (read.kind === "describe") return AGENT_HANDLERS.find_data({ table: read.table });
+    const { sql: query, used } = sqlTables(read, tables), whole = [];
+    for (const u of used) whole.push(await everyRow(u.table));
+    // Beside the model: copies of the tables as data, and one step that runs the statement on them.
+    const data = {}, steps = whole.map((t, i) => { const types = columnTypes(t); data[`t${i}`] = { title: t.id, embedded: { columns: t.columns.map((c, j) => ({ name: c, type: types[c] === "number" || (!types[c] && t.rows.some((r) => typeof r[j] === "number")) ? "number" : "string" })), rows: t.rows } }; return { id: `t${i}`, module: "io.embedded_source", version: defVersion("io.embedded_source"), params: { data: `t${i}` } }; });
+    steps.push({ id: "sql", module: "data.sql", version: defVersion("data.sql"), inputs: Object.fromEntries(whole.map((_, i) => [i ? `data${i + 1}` : "data", `t${i}.data`])), params: { query, aliases: used.map((u) => u.alias) } });
+    const model = { ...S.model, data, pipeline: { schema_version: "1.0", id: "sql", title: "SQL", steps } }, run = runnable(model.pipeline, model, S.baseDir);
+    delete run.__defs;
+    const reply = await runBeside(run, "SQL that only reads"), out = reply.tables?.["sql.data"];
+    const lacks = /column (?:named )?"([^"]+)"(?: not found|\.|$)/i.exec(String(reply.errors?.[0] ?? "").split("\n")[0])?.[1], has = lacks ? tables.filter((t) => findColumn(t, lacks) && !whole.some((x) => x.id === t.id)).sort((x, y) => (y.rows?.length ?? 0) - (x.rows?.length ?? 0)).slice(0, 3).map((t) => t.id.replace(/\.data$/, "")) : [];
+    const other = has.length && whole.length === 1 ? findTable(tables, has[0]) : null, both = other ? whole[0].columns.find((x) => other.columns.includes(x)) : null;
+    if (reply.errors || !out) throw new Error(`the statement did not run: ${String(reply.errors?.[0] ?? "no result").replace(/^.*?query: /s, "").slice(0, 300)}.${has.length ? ` ${lacks} is a column of ${has.join(", ")}.${both ? ` To use both: FROM ${used[0].alias} a JOIN ${has[0]} b ON a.${both} = b.${both}.` : ""}` : ""} Tables: ${whole.map((t, i) => `${used[i].alias} (${t.columns.slice(0, 25).join(", ")})`).join("; ")}`);
+    const apart = whole.length > 1 ? emptyJoin(query, used.map((u, i) => ({ alias: u.alias, table: whole[i] }))) : null;
+    if (apart) throw new Error(apart);
+    const columns = colNames(out.schema), n = out.num_rows ?? out.rows.length;
+    // a figure per group without the name of the group says nothing
+    const by = /\bgroup\s+by\s+(?:[\p{L}_][\p{L}\p{N}_]*\.)?"?([\p{L}_][\p{L}\p{N}_]*)"?\s*(?:$|having|order|limit)/iu.exec(query)?.[1];
+    if (by && n > 1 && !columns.some((x) => lc(x) === lc(by)) && whole.some((t) => findColumn(t, by)) && !out.rows.some((r) => r.some((v) => typeof v === "string"))) throw new Error(`the statement gives a figure per ${by} but not which ${by}: put ${by} in the SELECT too`);
+    const one = n === 1 && columns.length < 9 ? `Result: ${columns.map((c, i) => `${c} = ${typeof out.rows[0][i] === "number" ? shownNumber(out.rows[0][i]) : out.rows[0][i] ?? "–"}`).join("; ")}. ` : ""; // “1 row” was read as the answer 1
+    return { text: `${one}${one ? "Read" : `${n} row${n === 1 ? "" : "s"}`} from ${used.map((u, i) => `${u.table.id} (${whole[i].rows.length} rows)`).join(" and ")}. The statement only read; the model did not change.`, notes: n > 16 ? [`The first 10 of ${n} rows are shown; use ORDER BY and LIMIT, or a calculation.`] : [], tables: n ? { "sql.data": { columns, rows: readable(out.rows.slice(0, 40)), num_rows: n, all: n <= 16 } } : {} };
   },
   compare_row: async ({ table = null, row = null, with: other = null } = {}) => {
     const tables = dataTables(), q = S.agentQuestion ?? "", order = tablesFor(q), nameOf = (x) => (typeof x === "object" && x ? Object.values(x)[0] : x) || null;
     // The call names no row, but the question does: that one.
-    const meant = nameOf(row) === null ? Object.keys(namedRows(askedTables(), q)) : [], a = nameOf(row) ?? (meant.length <= 2 ? meant[0] ?? null : null), b = nameOf(other) ?? (meant.length === 2 ? meant[1] : null);
+    const meant = nameOf(row) === null ? Object.keys(namedRows(askedTables(), q)) : [], a = nameOf(row) ?? (meant.length <= 2 ? meant[0] ?? null : null); let b = nameOf(other) ?? (meant.length === 2 ? meant[1] : null);
     const named = table ? findTable(tables, table) : null, when = isWhenColumn;
+    // "with": "mean" or "others" is no row: that is what a row is compared with when there is no second one. A name of the question stays.
+    if (a !== null && b !== null && !bareWords(b).some((w) => bareWords(q).includes(w)) && !tables.some((t) => rowsNamed({ rows: t.rows ?? [] }, b).length)) b = null;
     const inRows = (t, x) => rowsNamed({ rows: t.rows ?? [] }, x), whole = (t) => !!t.rows && t.rows.length >= (t.num_rows ?? 0);
     const once = (t, x) => { const n = inRows(t, x).length; return n === 1 || (n > 1 && t.columns.some((name) => when({ name }))); }; // one row per name, or one per name and moment
     const has = (t) => !!t.rows && (a === null || once(t, a)) && (b === null || once(t, b));

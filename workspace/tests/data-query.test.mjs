@@ -13,7 +13,7 @@
 //
 // Run: node app/workspace/tests/data-query.test.mjs
 import assert from "node:assert/strict";
-import { findTable, findColumn, readFilter, valueMeant, joinTables, queryTable, describeTable, listTables, dataHints, columnsUsed, namedFigures, readSql, sqlTables } from "../data-query.js";
+import { findTable, findColumn, readFilter, valueMeant, joinTables, queryTable, describeTable, listTables, dataHints, countsGroups, groupsWith, columnsUsed, namedFigures, readSql, sqlTables, emptyJoin } from "../data-query.js";
 
 const towns = { id: "breed.data", title: "Towns", columns: ["code", "gemeente", "provincie", "inkomen", "woz"], names: { woz: "Value of a home (1 000 euro)" },
   rows: [["G1", "Laren (NH.)", "Noord", 215.3, 886], ["G2", "Blaricum", "Noord", 154.1, 840], ["G3", "Urk", "Flevo", 60, 300], ["G4", "Pekela", "Oost", 44, null], ["G5", "Bergen (NH.)", "Noord", 80, 500], ["G6", "Bergen (L.)", "Zuid", 60, 250]] };
@@ -113,3 +113,47 @@ assert.equal(pick("Which step took the longest?"), "query_data");
 assert.equal(pick("Hello, who are you?"), null);
 assert.equal(pick("Waarom lijkt Laren (NH) het minst op andere gemeentes?"), "compare_row");
 console.log("data query tests passed");
+
+// groups that are counted by their rows, and a statement for what a form cannot say
+{
+  const rows = Array.from({ length: 24 }, (_, i) => [`Town ${i}`, ["Noord", "Zuid", "Oost"][i % 3], 200 + i]), T = { "all.data": { columns: ["gemeente", "provincie", "woz"], rows }, "total.data": { columns: ["gemeenten"], rows: [[24]] } };
+  assert.deepEqual(countsGroups("Hoeveel provincies hebben meer dan 5 gemeenten?", T), { id: "all.data", table: "all", column: "provincie", rows: 24, is: ">", than: 5 }); assert.deepEqual(groupsWith(T["all.data"], { column: "provincie", is: ">=", than: 8 }), [["Noord", 8], ["Zuid", 8], ["Oost", 8]]); assert.match(dataHints("Hoeveel provincies hebben meer dan 5 gemeenten?", { tables: T }).text, /SELECT provincie FROM all GROUP BY provincie HAVING count\(\*\) > 5/); assert.equal(countsGroups("Hoeveel provincies hebben minstens 5 gemeenten?", T).is, ">="); assert.ok(!countsGroups("Hoeveel gemeenten hebben meer dan 100.000 inwoners?", T));
+  for (const q of ["Hoeveel gemeenten hebben een hogere woz dan het gemiddelde?", "Welke gemeente heeft per provincie de hoogste woz?", "What is the difference between the highest and the lowest woz?"]) { const h = dataHints(q, { tables: T }); assert.equal(h.tools[0], "query_sql", q); assert.match(h.text, /Tables: all \(gemeente, provincie, woz\)/); }
+  assert.match(dataHints("What percentage of the towns is in Noord?", { tables: T }).text, /“Noord” is a value of the column provincie; query_data on all with where \["provincie = Noord"\]/);
+  for (const q of ["Welke gemeente heeft de hoogste woz?", "Wat is de gemiddelde woz per provincie?", "Welke provincie heeft gemiddeld de hoogste woz?"]) assert.notEqual(dataHints(q, { tables: T })?.tools[0], "query_sql", q);
+}
+{
+  const t = { id: "t", title: "t", names: {}, columns: ["town", "province", "woz"], rows: [["A", "N", 1], ["B", "N", 3], ["C", "Z", 9], ["D", "Z", 4]] };
+  let r = queryTable(t, { columns: ["town", "woz"], group_by: ["province"], order: "highest" });
+  assert.deepEqual(r.columns, ["province", "town", "max_woz", "rows"]); assert.deepEqual(r.rows, [["Z", "C", 9, 2], ["N", "B", 3, 2]]);
+  r = queryTable(t, { columns: ["town", "woz"], group_by: ["province"], sort: "highest", limit: 1 }); assert.equal(r.rows.length, 2);
+  r = queryTable(t, { columns: ["woz"], group_by: ["province"], calculate: ["min"] }); assert.deepEqual(r.rows, [["N", "A", 1, 2], ["Z", "D", 4, 2]]);
+  r = queryTable(t, { columns: ["woz"], group_by: ["province"], calculate: ["mean"] }); assert.deepEqual(r.columns, ["province", "mean_woz", "rows"]);
+}
+{
+  const t = { id: "t.data", title: "t", names: {}, columns: ["code", "town", "woz"], rows: [["a1", "A", 1], ["b1", "B", 3], ["c1", "C", 8]] };
+  for (const v of ["average", "mean", "(SELECT avg(woz) FROM t)", "avg(woz)"]) { const r = queryTable(t, { where: [`woz > ${v}`], calculate: ["count"] }); assert.equal(r.rows[0][0], 1, v); assert.match(r.text, /woz > the mean 4\): 1 of 3 rows \(33\.33%\)/); }
+  const u = { ...t, id: "u.data" }, used = [{ alias: "t", table: t }, { alias: "u", table: u }];
+  assert.match(emptyJoin("SELECT count(*) FROM t AS a JOIN u b ON a.code = b.town", used), /No value of code in t\.data is a value of town in u\.data.*join on code/);
+  assert.equal(emptyJoin("SELECT count(*) FROM t JOIN u ON t.code = u.code", used), null);
+}
+{
+  const t = { id: "t", title: "t", names: {}, columns: ["town", "province", "woz"], rows: [["A", "N", 1], ["B", "N", 3], ["C", "Z", 9], ["D", "Z", null]] };
+  let r = queryTable(t, { columns: ["woz", "town", "province"], group_by: ["province"], calculate: ["max"], sort: "woz", order: "highest" });
+  assert.deepEqual(r.rows.map((x) => x.slice(0, 3)), [["Z", "C", 9], ["N", "B", 3]]);
+  r = queryTable(t, { columns: ["woz"], calculate: ["max", "min"] }); assert.match(r.notes.join(" "), /highest woz minus the lowest: 8/);
+  r = queryTable(t, { columns: ["woz", "town"], sort: "highest", limit: 1 }); assert.equal(r.rows[0][0], "C");
+  r = queryTable(t, { where: ["woz > 2"], calculate: ["count"] }); assert.match(r.text, /2 of 4 rows \(66\.67% of the 3 with a value in woz\)/);
+}
+assert.equal(countsGroups("How many islands have more than 100 penguins?", { penguins: { columns: ["island", "mass"], rows: Array.from({ length: 20 }, (_, i) => ["AB"[i % 2], i]) } })?.column, "island");
+{
+  const r = queryTable({ id: "t", title: "t", names: {}, columns: ["town", "a"], rows: [["Old", null], ["New", 3], ["Far", 4]] }, { columns: ["a"] });
+  assert.deepEqual(r.rows.map((x) => x[0]), ["New", "Far", "Old"]); assert.match(r.notes.join(), /2 rows have a value in a; the 1 without one come last/);
+}
+assert.equal(queryTable({ id: "t", title: "t", names: {}, columns: ["kind", "n"], rows: [["Gentoo", 1], ["Adelie", 2], ["Chinstrap", 3]] }, { where: ["kind = 'Gentoo'", "kind = 'Adelie'"] }).rows.length, 2);
+{ // the data of the model itself, when no result has a row per penguin
+  const penguins = { columns: ["species", "island", "body_mass_g"], rows: Array.from({ length: 40 }, (_, i) => ["AG"[i % 2], "XY"[i % 2], 4000 + i]) }, T = { "mass.data": { columns: ["species", "mean_mass_g"], rows: [["A", 1], ["G", 2]] } };
+  assert.match(dataHints("Use SQL: what is the average body mass per island?", { tables: T, sources: { penguins } }).text, /Tables: penguins \(species, island, body_mass_g\)\..*GROUP BY island\.$/);
+  assert.match(dataHints("How many islands have more than 100 penguins?", { tables: T, sources: { penguins } }).text, /SELECT island FROM penguins GROUP BY island HAVING count\(\*\) > 100/);
+}
+assert.equal(queryTable({ id: "t", title: "t", names: {}, columns: ["kind"], rows: [["a"], ["b"]] }, { columns: ["count"], calculate: ["count"] }).rows[0][0], 2);

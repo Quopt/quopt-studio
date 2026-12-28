@@ -84,3 +84,9 @@ assert.deepEqual(madeUp("add_table_data", { name: "sales", text: "a,b\n3,777" },
 assert.deepEqual(madeUp("add_table_data", { name: "example_sales", text: "a,b\n1,777" }, { changes: true, facts }), []);
 assert.deepEqual(madeUp("set_params", { step: "a", params: { n: 777 } }, { changes: true, facts }), []);
 console.log("number-check tests passed");
+
+{ // the highest of every group: two provinces and one town in a sentence
+  const facts = knownFacts({ tables: { t: { columns: ["province", "town", "max_woz"], rows: [["Holland", "Dale", 925], ["Gelre", "Rose", 747], ["Drenthe", "Moor", 495]] } }, question: "Which town has the highest woz per province?" });
+  assert.deepEqual(traceNumbers("The highest is in Holland with 925, then Rose in Gelre with 747.", facts).bad, []);
+  assert.deepEqual(traceNumbers("Rose in Gelre has 925.", facts).bad, ["925"]);
+}
