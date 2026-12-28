@@ -25,15 +25,24 @@
 // another browser the same entries are in Cache Storage (litert-worker.js).
 
 const LITERT_CACHE = "litertlm-models";
-const MANIFEST = "https://litertlm-model-cache.invalid/model/";
+export const MANIFEST = "https://litertlm-model-cache.invalid/model/", SECTION = "https://litertlm-model-cache.invalid/section/";
+export const NOTE = "https://quopt-studio.invalid/half/"; // of a download that is not finished (model-download.js)
 const urlOf = (r) => (typeof r === "string" ? r : r.url);
 // The id of a model is the name of its repository on Hugging Face (config.js weightsURL).
 const modelOf = (url) => decodeURIComponent(/(?:\/vendor\/models|^https:\/\/huggingface\.co\/[^/]+)\/([^/]+)\//.exec(url ?? "")?.[1] ?? "");
 const pageBuckets = () => globalThis.navigator?.storageBuckets;
 
+// The library's cache, made when it is not there yet, in the place and with the setting it uses itself.
+export async function openLitertCache({ buckets = pageBuckets(), store = globalThis.caches } = {}) {
+  const home = buckets?.open ? (await buckets.open(LITERT_CACHE, { durability: "strict" })).caches : store;
+  if (!home?.open) throw new Error("this browser has no storage for a language model");
+  return home.open(LITERT_CACHE);
+}
+
 // What the library keeps: {cache, bucket, models: [{url, size, sections, request}], keys}, or null.
+// halves: downloads that are not finished, [{url, size, parts, request}].
 // bucket is null where it is in Cache Storage.
-async function litertCache(buckets, store) {
+export async function litertCache(buckets = pageBuckets(), store = globalThis.caches) {
   const home = buckets?.keys ? buckets : store;
   if (!home?.keys || !(await home.keys()).includes(LITERT_CACHE)) return null;
   const bucket = home === buckets ? await buckets.open(LITERT_CACHE) : null, cache = await (bucket?.caches ?? store).open(LITERT_CACHE);
@@ -42,7 +51,12 @@ async function litertCache(buckets, store) {
     const m = await (await cache.match(r))?.json().catch(() => null);
     if (m) models.push({ url: m.url ?? "", size: m.size ?? 0, sections: (m.sections ?? []).map((s) => s.url), request: r });
   }
-  return { bucket, home, cache, keys, models };
+  const halves = [];
+  for (const r of keys.filter((k) => urlOf(k).startsWith(NOTE))) {
+    const h = await (await cache.match(r))?.json().catch(() => null);
+    if (h) halves.push({ url: h.url ?? "", size: h.size ?? 0, parts: h.parts ?? [], request: r });
+  }
+  return { bucket, home, cache, keys, models, halves };
 }
 
 // How much disk the first load of a model takes, for each byte it keeps. LiteRT-LM (config.js litert)
@@ -56,7 +70,7 @@ export async function storageRoom(storage = globalThis.navigator?.storage, bucke
   const est = await storage?.estimate?.().catch(() => null);
   if (!est?.quota) return null;
   const b = await litertCache(buckets).catch(() => null); // Cache Storage is in est.usage already
-  return Math.max(0, est.quota - (est.usage ?? 0) - ((await b?.bucket.estimate?.().catch(() => null))?.usage ?? 0));
+  return Math.max(0, est.quota - (est.usage ?? 0) - ((await b?.bucket?.estimate?.().catch(() => null))?.usage ?? 0));
 }
 
 export const WEBLLM_CACHES = ["webllm/model", "webllm/wasm", "webllm/config"];
@@ -81,7 +95,10 @@ export async function pruneWeights(store, models, buckets = pageBuckets()) {
     const old = lit.models.filter((m) => !ids.has(modelOf(m.url))), stay = new Set(lit.models.filter((m) => !old.includes(m)).flatMap((m) => m.sections));
     for (const m of old) { await lit.cache.delete(m.request); removed.push(m.url); }
     // Sections go only with their model: those without one may be half of a download.
-    const gone = new Set(old.flatMap((m) => m.sections).filter((s) => !stay.has(s)));
+    const oldHalves = lit.halves.filter((h) => !ids.has(modelOf(h.url)));
+    for (const h of lit.halves) if (!oldHalves.includes(h)) for (const p of h.parts) stay.add(p.url);
+    for (const h of oldHalves) { await lit.cache.delete(h.request); removed.push(h.url); }
+    const gone = new Set([...old.flatMap((m) => m.sections), ...oldHalves.flatMap((h) => h.parts.map((p) => p.url))].filter((s) => !stay.has(s)));
     for (const r of lit.keys) if (gone.has(urlOf(r))) await lit.cache.delete(r);
     kept += lit.models.length - old.length;
   }

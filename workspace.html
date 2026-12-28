@@ -39,6 +39,7 @@
     <input id="cmd" placeholder="Ask a question, or / for commands (Ctrl+K)" autocomplete="off" spellcheck="false" aria-label="Ask or give a command" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cmd-list">
     <ul id="cmd-list" class="cmdlist" role="listbox" aria-label="Commands" hidden></ul>
     <span class="pill llmstate" id="llm-state" title="Language model of the assistant"></span>
+    <button class="llmreload" id="llm-ahead-stop" title="Stop preparing the assistant" aria-label="Stop preparing the assistant" hidden>×</button>
     <button class="llmreload" id="llm-reload" title="Reload the language model" aria-label="Reload the language model" hidden>↻</button>
     <div class="llmbar cmdprog" id="llm-bar" hidden><div class="lbtext small"></div><div class="lbtrack"><i></i></div></div>
     <div class="llmbar cmdprog runbar" id="run-bar" hidden><div class="lbtext small"></div><div class="lbtrack" role="progressbar" aria-label="Run progress" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
@@ -61,7 +62,9 @@
         <div id="think-row" hidden><label><input type="checkbox" id="set-thinking"> <span id="think-lbl"></span></label>
         <span class="small muted" id="think-says"></span></div></div>
       <div class="setrow"><span class="setlbl">Start</span><label><input type="checkbox" id="set-autoload"> Load assistant at start</label>
-        <span class="small muted">Loads the chosen size in the background when its weights are already on this computer and no other tab uses the GPU.</span></div>
+        <span class="small muted">Loads the chosen size in the background when its weights are already on this computer and no other tab uses the GPU.</span>
+        <label><input type="checkbox" id="set-download"> Prepare the assistant in the background</label>
+        <span class="small muted">Downloads the language model for this computer once, so that the first question does not wait for it. <span id="download-says"></span></span></div>
       <div class="setrow"><span class="setlbl">Web search</span><label><input type="checkbox" id="set-websearch"> Let the assistant search the web</label>
         <span class="small muted" id="websources-lbl">Off by default. When on, the search words of a question may go to these sources, and every answer that used them says so.</span>
         <ul class="websources" id="websources" aria-labelledby="websources-lbl"></ul>

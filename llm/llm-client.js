@@ -19,6 +19,7 @@ import { llmConfig, siteFacts, VENDOR_URL, weightsURL } from "../config.js";
 import { createLiteRTEngine } from "./litert-engine.js";
 import { schemaTools } from "./litert-schema.js";
 import { weightsCached, storageRoom, firstLoad } from "./weights-cache.js";
+import { downloadModel, dropHalf, halfDownloaded, fileFacts } from "./model-download.js";
 
 // Is WebGPU there, and which GPU does the browser offer? Never throws. Where it is not, cause says
 // what a person can do about it: "browser" (update it) or "gpu" (this computer cannot do it).
@@ -105,6 +106,7 @@ export class LanguageModel {
   #warm = new Set(); // JSON Schemas whose grammar WebLLM has compiled
   #gpu = null; // the watch on this Worker's GPU device: {error, promise, reject}
   #busy = 0; // loads and requests running now
+  #fetching = null; // the rest of a download that began before this load (AbortController)
   onLost = null; // ({modelId, busy, reason, message}) when the GPU device is lost, not by unload()
 
   constructor() {
@@ -182,8 +184,11 @@ export class LanguageModel {
     // first load is outside that quota (firstLoad in weights-cache.js), so only the message names it.
     const bytes = Number(ready.headers.get("Content-Length")) || known.downloadGB * 1e9;
     if (!(await weightsCached(globalThis.caches, modelId))) {
-      const room = await storageRoom();
-      if (room !== null && room < bytes * 1.05) throw new Error(`the browser's storage quota leaves ${(room / 1e9).toFixed(1)} GB for this site; ${modelId} needs ${(bytes / 1e9).toFixed(1)} GB, and ${((bytes * firstLoad({ litert: true })) / 1e9).toFixed(1)} GB of free disk space while it downloads`);
+      const room = await storageRoom(), half = await halfDownloaded(model);
+      if (room !== null && room < (bytes - (half?.bytes ?? 0)) * 1.05) throw new Error(`the browser's storage quota leaves ${(room / 1e9).toFixed(1)} GB for this site; ${modelId} needs ${(bytes / 1e9).toFixed(1)} GB, and ${((bytes * firstLoad({ litert: true })) / 1e9).toFixed(1)} GB of free disk space while it downloads`);
+      // It began to download before it was asked for (model-download.js): the rest first, also when
+      // another tab is at it. The Worker would wait for that without a sign of life.
+      if (half) await this.#restOf({ id: modelId, url: model, ...fileFacts(ready) }, { aborts, onProgress });
     }
     this.contextTokens = contextTokens ?? 4096;
     if (aborts !== this.#aborts) throw reloaded();
@@ -207,6 +212,18 @@ export class LanguageModel {
       this.#busy--;
     }
     this.modelId = modelId;
+  }
+
+  async #restOf(file, { aborts, onProgress }) {
+    if (aborts !== this.#aborts) throw reloaded();
+    const gate = this.#fetching = new AbortController(), gb = (n) => (n / 1e9).toFixed(1);
+    try {
+      await downloadModel(file, { signal: gate.signal, onProgress: (got, all) => onProgress({ progress: all ? got / all : 0, text: `Downloading: ${gb(got)} of ${gb(all)} GB` }) });
+    } catch (e) {
+      if (aborts !== this.#aborts || e?.cause === "stopped") throw reloaded();
+      if (e?.cause === "network" || /quota/i.test(`${e?.name} ${e?.message}`)) throw e?.name === "QuotaExceededError" ? new Error(`the browser's storage quota is full: ${e.message}`) : e;
+      await dropHalf(file.url).catch(() => {}); // then the library downloads it in its own way
+    } finally { if (this.#fetching === gate) this.#fetching = null; }
   }
 
   // The GPU device of the model's Worker can be lost: out of memory, a driver reset, the
@@ -257,6 +274,7 @@ export class LanguageModel {
   // at work ends at once with an error whose cause is "reloaded", or "stalled" (#watchGpu).
   abort(error = reloaded()) {
     this.#aborts++;
+    this.#fetching?.abort();
     const gpu = this.#gpu, worker = this.#worker;
     this.#gpu = null; // from here on a lost device is this abort
     this.#engine = null;

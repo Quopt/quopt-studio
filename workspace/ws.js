@@ -17,8 +17,9 @@
 // No inline styles (CSP style-src 'self'): classes only, widths through the DOM.
 
 import "./storage-keys.js"; // first: moves old "statsnow.*" settings to "qs.*" (A29)
-import { config, llmConfig, abilityOf, scoreOf, factsOf, THINKING_TEXT, APP_VERSION, SITE } from "../config.js";
-import { pruneWeights, weightsCached } from "../llm/weights-cache.js";
+import { config, llmConfig, abilityOf, scoreOf, factsOf, THINKING_TEXT, APP_VERSION, SITE, siteFacts, weightsURL } from "../config.js";
+import { pruneWeights, weightsCached, storageRoom } from "../llm/weights-cache.js";
+import { downloadModel, downloadAhead, halfDownloaded, fileFacts } from "../llm/model-download.js";
 import { termsOf, termsOfSource, termsText, adapterOf } from "./data-terms.js";
 import { TOPICS, topicOf, helpTopicFor, helpText, helpPlain, licenceName } from "./help.js";
 import { NOTICES } from "./notices.js";
@@ -1402,7 +1403,7 @@ async function refineHardware() {
   dropXL();
   if (S.model) render();
   if (g.software && g.hasCard) setGpuBlocked(true); // a GPU this browser does not use now, as after a crash
-  if (g.ok) autoLoad(g).catch((e) => log("WARN", "assistant", `not loaded at start: ${e?.message ?? e}`));
+  if (g.ok) autoLoad(g).catch((e) => log("WARN", "assistant", `not loaded at start: ${e?.message ?? e}`)).then(() => prepareAhead());
 }
 // Load assistant at start (⚙ Settings, on unless switched off; owner, 2026-12-20): the
 // chosen size loads in the background when all its weights are already in this
@@ -1421,6 +1422,85 @@ async function autoLoad(g) {
   await preload(S.size);
   return { loaded: !!assistant.modelId, why: "" };
 }
+// Prepare the assistant (owner, 2026-12-28; model-download.js): the language model of this computer is
+// downloaded in the background once the page is quiet, and not started. One quiet line in the command
+// bar says so, with × to stop. Where no model can run nothing happens and nothing is shown.
+// Automated browsers (the tests) only with ?download=1; ?download=0 turns it off.
+const AHEAD_WAIT = 5000; // after the start, so that opening a model does not share its connection
+const aheadOn = () => { try { return localStorage.getItem("qs.download") !== "0"; } catch { return false; } }; // private mode keeps no model
+S.ahead = { state: "none", size: null, got: 0, all: 0, why: "" }; // none, running, done, stopped or failed
+let aheadGate = null, aheadPct = -1, aheadRun = Promise.resolve();
+function prepareAhead(wait = AHEAD_WAIT) { // one at a time
+  aheadRun = aheadRun.then(() => runAhead(wait)).catch((e) => log("WARN", "assistant", `not prepared in the background: ${e?.message ?? e}`));
+  return aheadRun;
+}
+async function runAhead(wait) {
+  const p = new URLSearchParams(location.search).get("download"), g = assistant.gpuInfo;
+  await new Promise((r) => setTimeout(r, wait));
+  await new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 5000 }) : setTimeout(r, 0)));
+  if (S.llm.state === "loading" || assistant.modelId) return; // it loads already, for a question or a choice
+  const size = deviceSize() ?? defaultSize(), m = modelAt(size);
+  const { weights } = await siteFacts(), url = m?.litert ? weightsURL(m, weights) : "";
+  const cached = await Promise.all(SIZES.filter((z) => !sizeOff(z)).map((z) => weightsCached(globalThis.caches, modelAt(z).id)));
+  const half = url ? await halfDownloaded(url) : null, room = await storageRoom();
+  const pick = downloadAhead({ on: aheadOn() && p !== "0", automated: !!navigator.webdriver && p !== "1", embedded: embed.on, model: g?.ok ? modelOff() || (url ? "" : `${size} is not downloaded ahead`) : g?.reason ?? "no language model here",
+    saveData: !!navigator.connection?.saveData, size, chosen: deviceSize() !== null, stored: cached.some(Boolean), half: !!half, needGB: m.downloadGB - (half?.bytes ?? 0) / 1e9, roomGB: room === null ? null : room / 1e9 });
+  if (!pick.size) { S.ahead = { state: "none", size: null, got: 0, all: 0, why: pick.why }; log("INFO", "assistant", `no language model prepared in the background: ${pick.why}`); return; }
+  const gate = aheadGate = new AbortController(), t0 = performance.now(), from = half?.bytes ?? 0;
+  const mine = S.ahead = { state: "running", size, got: from, all: m.downloadGB * 1e9, why: "" };
+  aheadPct = -1;
+  log("INFO", "assistant", `${size} (${m.downloadGB} GB) is downloaded in the background${from ? `, from ${(from / 1e9).toFixed(1)} GB on` : ""}; it does not start yet`);
+  paintLlm();
+  try {
+    const facts = fileFacts(await fetch(url, { method: "HEAD", signal: gate.signal }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r; }));
+    await downloadModel({ id: m.id, url, ...facts }, { signal: gate.signal, wait: false, onProgress: (got, all) => {
+      Object.assign(mine, { got, all });
+      const pct = Math.floor((100 * got) / all);
+      if (pct !== aheadPct) { aheadPct = pct; paintLlm(); }
+    } });
+    mine.state = "done";
+    log("INFO", "assistant", `${size} is on this computer, ${Math.round((performance.now() - t0) / 1000)} s after the download began; it starts when the assistant is opened`);
+  } catch (e) {
+    mine.state = gate.signal.aborted ? "stopped" : "failed";
+    mine.why = gate.signal.aborted ? "" : String(e?.message ?? e);
+    log("INFO", "assistant", `${size} was not downloaded in the background: ${gate.signal.aborted ? "stopped" : mine.why}. What is in stays; the first question downloads the rest`);
+  }
+  paintLlm();
+  if (mine.state === "done" && S.opened) assistantOpened();
+}
+// For read_assistant_size.
+function aheadText() {
+  const a = S.ahead, why = a.why ? `: ${a.why}` : "";
+  return `${aheadOn() ? "on" : "off"}; ${a.state === "running" ? `${a.size} now, ${(a.got / 1e9).toFixed(1)} of ${(a.all / 1e9).toFixed(1)} GB` : a.state === "none" ? `nothing downloaded${why}` : `${a.size} ${a.state}${why}`}`;
+}
+function setAhead(on) {
+  try { localStorage.setItem("qs.download", on ? "1" : "0"); } catch { /* private mode */ }
+  $("set-download").checked = !!on;
+  log("INFO", "assistant", `prepare the assistant in the background: ${on ? "on" : "off"}`);
+  if (on) prepareAhead(0); else aheadGate?.abort();
+}
+$("set-download").checked = aheadOn();
+$("set-download").onchange = (e) => setAhead(e.target.checked);
+$("llm-ahead-stop").addEventListener("click", () => { setAhead(false); const text = "Stopped. The first question downloads the rest. You can turn it on again under Settings, Start."; toast(text); announce(text); $("cmd").focus(); });
+// The assistant opens (owner, 2026-12-28): a person clicks in the command bar or types there. The language
+// model then starts while the question is being typed, if it is on this computer; this never downloads.
+// The page puts the cursor in the bar by itself, so the cursor alone says nothing.
+async function assistantOpened() {
+  S.opened = true;
+  const q = new URLSearchParams(location.search);
+  if (navigator.webdriver && q.get("autoload") !== "1" && q.get("download") !== "1") return;
+  const free = () => !assistant.modelId && S.llm.state === "idle" && !S.asking && assistant.gpuInfo?.ok && !modelOff() && !S.noAutoLoad && !S.gpuBlocked && !S.aiElsewhere && !embed.on;
+  if (S.opening || S.ahead.state === "running" || !free()) return; // running: it starts when the download is done
+  S.opening = true;
+  try {
+    const m = modelAt(S.size);
+    if (!m || !(await weightsCached(globalThis.caches, m.id)) || assistant.budget.othersHold() || !free()) return;
+    log("INFO", "assistant", `loading ${S.size}: the assistant was opened`);
+    await preload(S.size);
+  } finally { S.opening = false; }
+}
+$("cmd").addEventListener("pointerdown", () => assistantOpened());
+$("cmd").addEventListener("input", () => assistantOpened());
 $("set-websearch").checked = webOn();
 $("set-websearch").onchange = (e) => { setWebSearch(e.target.checked); renderHostSettings(); $("websearch-msg").textContent = e.target.checked ? "On. Reload the page once to use it." : "Off."; };
 $("set-autoload").checked = autoLoadOn();
@@ -3554,12 +3634,16 @@ const HANDLERS = {
     // Per size one line: the language model behind it; may it be chosen here, and if not why; a warning; measured speed. It stands first: the language model reads only the start of a long result.
     sizes: Object.fromEntries(SIZES.map((z) => { const x = S.gate?.sizes?.[z] ?? {}, off = sizeOff(z);
       return [z, [modelName(modelAt(z)), factsOf(modelAt(z)), `${modelAt(z).downloadGB} GB to download`, off ? (assistant.gpuInfo?.ok === false && !S.sizesOff?.[z] ? "disabled" : `disabled: ${off}`) : z === recommendedText() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), max_on_this_computer: S.hwMax ?? null, removed: Object.values(GONE).join("; "), no_language_model: assistant.gpuInfo?.ok === false ? { cause: assistant.gpuInfo.cause === "gpu" ? "graphics card" : "browser", why: assistant.gpuInfo.reason } : modelOff() ? { cause: "graphics card", why: modelOff() } : null, recommended: recommendedText(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: assistant.gpuInfo?.ok === false ? null : S.gate?.why ?? null, // no_language_model says why; the text for the language model is short
-    load_at_start: autoLoadOn(), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, gpu_blocked_by_browser: !!S.gpuBlocked, context_tokens: assistant.contextTokens ?? null, changed: changedText() }),
+    load_at_start: autoLoadOn(), background_download: aheadText(), language_model: S.llm.state, loaded: assistant.modelId ?? null, kept_on_this_computer: deviceSize() !== null, default_for_this_computer: S.sizeFit ? recommended() : null, failed_attempts: S.tries ?? null, browser_storage_gb: S.storageQuotaGB ? Number(S.storageQuotaGB.toFixed(1)) : null, graphics_card: assistant.gpuInfo?.card || assistant.gpuInfo?.gpu || null, graphics_memory_gb: S.sizeEst?.cardGB ?? "not told by the browser", last_gpu_crash: lastGpuCrash(), last_automatic_reload: S.autoReload ?? null, gpu_blocked_by_browser: !!S.gpuBlocked, context_tokens: assistant.contextTokens ?? null, changed: changedText() }),
   set_load_at_start: ({ on = true } = {}) => {
     try { localStorage.setItem("qs.autoload", on ? "1" : "0"); } catch { /* private mode */ }
     $("set-autoload").checked = !!on;
     log("INFO", "assistant", `load assistant at start: ${on ? "on" : "off"}`);
     return { load_at_start: !!on, text: on ? "The assistant loads at start when its weights are in this browser and no other tab uses the GPU." : "The assistant loads at the first question that needs it." };
+  },
+  set_background_download: ({ on = true } = {}) => {
+    setAhead(!!on);
+    return { background_download: !!on, text: on ? "The language model for this computer is downloaded in the background when none is here yet, and starts when the assistant is opened." : "Nothing is downloaded in the background; the first question that needs the language model downloads the rest." };
   },
   set_assistant_size: ({ size, extra_thinking: think }) => {
     if (size === undefined && think !== undefined) size = S.size;
@@ -5742,6 +5826,7 @@ function loadedSize() {
 function chooseSize(size) {
   if (!SIZES.includes(size) || sizeOff(size)) return;
   S.size = size; S.sizeChosen = true;
+  if (S.ahead.state === "running" && S.ahead.size !== size) aheadGate?.abort(); // the chosen size comes first
   try { localStorage.setItem("qs.size", size); } catch { /* private mode */ }
   if (S.noRoom && SIZES.indexOf(size) >= SIZES.indexOf(S.noRoom)) S.noRoom = null;
   applyGate();
@@ -5807,8 +5892,12 @@ function paintLlm() {
   }
   const canLoad = S.llm.state === "idle" || (S.llm.state === "error" && assistant.gpuInfo?.ok);
   const canPick = canLoad || S.llm.state === "ready" || (S.llm.state === "error" && assistant.gpuInfo?.ok !== false);
-  el.textContent = S.thinking ? "thinking…" : S.llm.state === "idle" ? `${modelOff() ? "no language model" : `${S.size} not loaded`} ▾` : `${S.llm.text}${canPick ? " ▾" : ""}`;
-  el.className = `pill llmstate ${S.llm.state}${canPick ? " clickable" : ""}`;
+  // Prepared in the background: one quiet line, only while there is nothing else to say (prepareAhead).
+  const ahead = S.ahead?.state === "running" && S.llm.state === "idle" && !S.thinking, pct = ahead ? Math.floor((100 * S.ahead.got) / (S.ahead.all || 1)) : 0;
+  $("llm-ahead-stop").hidden = !ahead;
+  $("download-says").textContent = S.ahead?.state === "running" ? `Now: ${S.ahead.size}, ${(S.ahead.got / 1e9).toFixed(1)} of ${(S.ahead.all / 1e9).toFixed(1)} GB.` : "";
+  el.textContent = S.thinking ? "thinking…" : ahead ? `Preparing assistant ${pct}% ▾` : S.llm.state === "idle" ? `${modelOff() ? "no language model" : `${S.size} not loaded`} ▾` : `${S.llm.text}${canPick ? " ▾" : ""}`;
+  el.className = `pill llmstate ${S.llm.state}${canPick ? " clickable" : ""}${ahead ? " ahead" : ""}`;
   el.hidden = !el.textContent;
   // Not a live region: a screen reader read its long tooltip (why there is no
   // language model) at every question, over "Answer ready" (NVDA, 2026-12-18).
@@ -5819,6 +5908,7 @@ function paintLlm() {
   // ↻ also works while a size loads: a load that hangs is one of its reasons.
   $("llm-reload").hidden = !navigator.gpu;
   if (canLoad && modelOff()) el.title = modelOff();
+  else if (ahead) el.title = `The language model for this computer (${S.ahead.size}, ${(S.ahead.all / 1e9).toFixed(1)} GB) is downloaded once, in the background, so that the assistant starts sooner. × stops it.`;
   else if (canLoad && S.llm.state === "idle") el.title = `Assistant size ${S.size}: choose a size or load it now (it also loads at the first question that needs it)`;
   else if (S.llm.state === "ready") el.title = `Assistant size ${S.size}: choose another size`;
 }
