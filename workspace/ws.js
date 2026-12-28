@@ -2177,7 +2177,9 @@ async function askOrder(c, q) {
       if (counted && rowChoices(list, r.calc).length) return askRows(r.calc, [counted]);
       if (strange.length && namesFigure(list, r.calc, q)) rest.unclear.push(...strange.filter((w) => !rest.unclear.includes(w)));
       else if (strange.length && !await isAbout(list, r.calc, strange, q, size, true)) { offerNearest(c, q, strange, list, r.calc); return true; }
-      const did = await runOrder(c, r.calc, q, wholeRow(list, r.calc, q)).catch((e) => ({ fault: String(e?.message ?? e).split("\n")[0] }));
+      const all = wholeRow(list, r.calc, q);
+      if (all.length) r.calc = { ...r.calc, stats: [], by: "value" };
+      const did = await runOrder(c, r.calc, q, all).catch((e) => ({ fault: String(e?.message ?? e).split("\n")[0] }));
       if (did.ok) {
         if (r.also) { // the second moment of the question
           const first = { text: c.text, calc: c.calc }, more = await runOrder(c, r.also, q).catch(() => ({ fault: "" }));

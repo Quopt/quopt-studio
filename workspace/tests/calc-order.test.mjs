@@ -360,5 +360,6 @@ test("one row, and the question names none of its figures: all of them", () => {
   assert.deepEqual(all("What is the average working week now?", { ...calc, columns: ["now"] }), []);
   assert.deepEqual(all("How much longer is the working week?"), []);
   assert.deepEqual(all("What is the average working week?", calc, { ...week, rows: 2 }), []);
-  assert.deepEqual(all("What is the average working week?", { ...calc, by: "mean", stats: ["mean"] }), []);
+  assert.deepEqual(all("What is the average working week?", { ...calc, by: "mean", stats: ["mean"] }), ["now", "longer"]);
+  assert.deepEqual(all("What is the average working week?", { ...calc, by: "count", stats: ["count"] }), []);
 });

@@ -660,9 +660,10 @@ export function otherNamed(list, calc, question) {
     && (words(c).some((w) => says(w) && !mine.some((x) => same(x, w))) || unit(c) || full(c))).map((c) => c.name);
 }
 // A table of one row whose title carries the question ("the average working week", with now and longer): when the question
-// names none of its number columns, one of them alone could be the wrong one. All of them, in their order, then.
+// names none of its number columns, one of them alone could be the wrong one. All of them, in their order, then. The mean,
+// total or highest of one figure is that figure.
 export function wholeRow(list, calc, question) {
-  const t = calc.by === "value" && !calc.where.length && list.tables.find((x) => x.id === calc.source), cols = t && t.rows === 1 ? t.source.columns.filter((c) => c.number) : [];
+  const t = ["value", "mean", "median", "sum", "min", "max"].includes(calc.by) && !calc.group && !calc.where.length && list.tables.find((x) => x.id === calc.source), cols = t && t.rows === 1 ? t.source.columns.filter((c) => c.number) : [];
   const alike = bent(question), q = parts(question).filter((w) => w.length > 2 && !plainWord(w) && !statWords(w));
   const named = (c) => inside(parts(question), parts(c.name)) || [c.name, c.label].flatMap((x) => parts(x ?? "")).some((w) => q.some((x) => alike(w, x)));
   return cols.length > 1 && cols.length <= 6 && cols.some((c) => c.name === calc.columns[0]) && !cols.some(named) ? cols.map((c) => c.name) : [];
