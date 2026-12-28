@@ -6,7 +6,7 @@
   "title": "Sort rows",
   "summary": "Put the rows in order of one or more columns.",
   "description": "Orders the rows by one or more columns, each ascending or descending. The sort is stable: ties keep their original order. Missing values go last or first. The table is read whole, up to 1,000,000 rows.",
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

@@ -13,7 +13,7 @@
 #
 """data.split — mark rows as train or test, or number them into k folds.
 
-Kind combine. Methods: random; stratified (each value of a column keeps its
+Kind `blocks`. Methods: random; stratified (each value of a column keeps its
 share in train and test); time (the last share of the periods is the test
 set: the future is never used to predict the past); group (all rows of a
 group go to the same side, so a person or school is never in both); kfold
@@ -22,14 +22,16 @@ or test) or `fold`.
 """
 import numpy as np
 
+from block_common import Times, group_keys, place_within, schema_with
+from qstudio.keytable import Numbering
 from qstudio.table import NUMBER, STRING
-from stats_common import column, labels, row_groups, table, with_columns
+from stats_common import column, labels, table, with_columns
 
 METHODS = ("random", "stratified", "time", "group", "kfold")
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "data.split")
+async def run(params, ctx, inputs):
+    data = table(inputs, "data.split")
     m = params.get("method", "random")
     if m not in METHODS:
         raise ValueError(f"method must be one of {', '.join(METHODS)}")
@@ -37,49 +39,101 @@ def combine(params, ctx, inputs=None):
     if not 0 < share < 1:
         raise ValueError("test share: between 0 and 1, for example 0.25")
     rng = np.random.default_rng(int(params.get("seed", 1)))
-    n = T.num_rows
     by = params.get("by")
+    into = params.get("into") or ("fold" if m == "kfold" else "split")
+    names = np.array(["train", "test"], dtype=object)
 
-    def keys(name, what):
-        column(T, name, what)
-        return labels(T, name)
+    def marked(test_of):
+        """The rows with train or test beside them; test_of() gives a function of a block, new for every pass."""
+        def start():
+            test = test_of()
+            return lambda b: with_columns(b, [(into, STRING, names[test(b).astype(np.int64)])])
 
-    if m == "kfold":
-        k = int(params.get("folds", 5))
-        if not 2 <= k <= min(n, 100):
-            raise ValueError(f"folds: between 2 and {min(n, 100)}")
-        fold = np.zeros(n)
-        start = 0
-        for g in [g for _, g in row_groups([keys(by, "by")])] if by else [np.arange(n)]:  # deal each stratum's shuffled rows round the folds
-            g = rng.permutation(g)
-            fold[g] = (np.arange(len(g)) + start) % k + 1
-            start += len(g)
-        return {"data": with_columns(T, [(params.get("into") or "fold", NUMBER, fold)])}
-    test = np.zeros(n, dtype=bool)
-    if m == "random":
-        test[rng.permutation(n)[:int(round(share * n))]] = True
-    elif m == "stratified":
-        if not by:
+        return data.map(schema_with(data.schema, [(into, STRING)]), start)
+
+    if m in ("random", "stratified", "kfold"):
+        if m == "stratified" and not by:
             raise ValueError("by: choose the column whose shares both sets keep (for example the target)")
-        for _, g in row_groups([keys(by, "by")]):
-            g = rng.permutation(g)
-            test[g[:int(round(share * len(g)))]] = True
-    elif m == "group":
+        strata = m != "random" and bool(by)
+        if strata:
+            column(data, by, "by")
+        groups = Numbering()
+
+        def codes(b):
+            return groups.codes(group_keys(b, [by])) if strata else np.zeros(b.num_rows, dtype=np.int64)
+
+        sizes = np.zeros(1, dtype=np.int64)
+        async for b in data:  # how many rows per stratum
+            c = np.bincount(codes(b), minlength=len(sizes)) if strata else np.array([b.num_rows])
+            c[:len(sizes)] += sizes
+            sizes = c
+        n = int(sizes.sum())
+        if m == "kfold":
+            k = int(params.get("folds", 5))
+            if not 2 <= k <= min(n, 100):
+                raise ValueError(f"folds: between 2 and {min(n, 100)}")
+        # One byte per row says where it goes: a draw without replacement has to know every row.
+        drawn, start = np.zeros(n, dtype=np.int8), 0
+        for size in sizes.tolist():
+            order = rng.permutation(size)
+            if m == "kfold":  # deal each stratum's shuffled rows round the folds
+                drawn[start + order] = (np.arange(size) + start) % k + 1
+            else:
+                drawn[start + order[:int(round(share * size))]] = 1
+            start += size
+        starts = np.cumsum(sizes) - sizes
+
+        def place_of():
+            seen = np.zeros(len(sizes), dtype=np.int64)
+
+            def of(b):
+                nonlocal seen
+                code = codes(b)
+                at = starts[code] + seen[code] + place_within(code)
+                seen = seen + np.bincount(code, minlength=len(seen))
+                return drawn[at]
+
+            return of
+
+        if m == "kfold":
+            def start_folds():
+                of = place_of()
+                return lambda b: with_columns(b, [(into, NUMBER, of(b).astype(float))])
+
+            return {"data": data.map(schema_with(data.schema, [(into, NUMBER)]), start_folds)}
+        n_test = int(drawn.sum())
+        ctx.note(train=n - n_test, test=n_test)
+        return {"data": marked(place_of)}
+    if m == "group":
         if not by:
             raise ValueError("by: choose the group column (person, school, region) whose rows stay together")
-        kv = keys(by, "by")
-        groups = sorted({v for v in kv if v is not None})
+        column(data, by, "by")
+        seen, n = ctx.store.key_table([STRING], ["sum"]), 0
+        async for b in data:
+            n += b.num_rows
+            seen.add([np.array(labels(b, by), dtype=object)], [np.ones(b.num_rows)])
+        groups, size = [], {}
+        for (v,), (c,) in seen.blocks():
+            groups += [x for x in v.tolist() if x is not None]
+            size.update(zip(v.tolist(), c.tolist()))
         pick = set(rng.permutation(groups)[:max(1, int(round(share * len(groups))))].tolist())
-        test = np.array([v in pick for v in kv])
-    else:
-        tcol = params.get("time")
-        if not tcol:
-            raise ValueError("time: choose the time column; the last periods become the test set")
-        from ts_common import times
-        _, o = times(T[column(T, tcol, "time")].tolist())
-        periods = np.unique(o)
-        cut = periods[max(0, len(periods) - max(1, int(round(share * len(periods)))))]
-        test = o >= cut
-    lab = np.where(test, "test", "train").astype(object)
-    ctx.note(train=int((~test).sum()), test=int(test.sum()))
-    return {"data": with_columns(T, [(params.get("into") or "split", STRING, lab)])}
+        n_test = int(sum(size[g] for g in pick))
+        ctx.note(train=n - n_test, test=n_test)
+        return {"data": marked(lambda: lambda b: np.array([v in pick for v in labels(b, by)], dtype=bool))}
+    tcol = params.get("time")
+    if not tcol:
+        raise ValueError("time: choose the time column; the last periods become the test set")
+    column(data, tcol, "time")
+    read, periods = Times(), ctx.store.key_table([NUMBER], ["sum"])
+    async for b in data:
+        periods.add([read(b[tcol])], [np.ones(b.num_rows)])
+    count = sum(len(k) for (k,), _ in periods.blocks())
+    skip, cut, n_train, n_test = max(0, count - max(1, int(round(share * count)))), np.nan, 0, 0
+    for (k,), (c,) in periods.blocks():  # the test set starts at this period
+        if np.isnan(cut) and skip < len(k):
+            cut = k[skip]
+        skip -= len(k)
+        late = k >= cut
+        n_train, n_test = n_train + int(c[~late].sum()), n_test + int(c[late].sum())
+    ctx.note(train=n_train, test=n_test)
+    return {"data": marked(lambda: lambda b: read(b[tcol]) >= cut)}

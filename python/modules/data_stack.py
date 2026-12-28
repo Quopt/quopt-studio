@@ -13,7 +13,7 @@
 #
 """data.stack — append the rows of two to five tables.
 
-Kind `combine`: the inputs are read whole (at most 1,000,000 rows each).
+Kind `blocks`: the inputs are read whole (at most 1,000,000 rows each).
 
 `match` "name" (default) lines up columns by name: the result has every
 column of every table, in first-seen order, and a table without a column
@@ -27,6 +27,7 @@ import math
 
 import numpy as np
 
+from qstudio.rows import Chain
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
 from stats_common import per_value
 
@@ -41,8 +42,7 @@ def _text(v):
     return str(v)
 
 
-def combine(params, ctx, inputs=None):
-    inputs = inputs or {}
+async def run(params, ctx, inputs):
     names = [n for n in INPUTS if n in inputs]
     if len(names) < 2:
         raise ValueError("connect at least two tables (data and data2)")
@@ -58,28 +58,34 @@ def combine(params, ctx, inputs=None):
         if len(widths) > 1:
             raise ValueError(f"match by position needs the same number of columns in every table; they have {sorted(widths)}")
         cols = tables[0].schema.names
-        aligned = [{cols[i]: (t.schema.fields[i].type, t[t.schema.fields[i].name]) for i in range(len(cols))} for t in tables]
+        place = [dict(zip(cols, t.schema.names)) for t in tables]  # column of the result -> column of the table
     else:
         cols = []
         for t in tables:
             cols += [c for c in t.schema.names if c not in cols]
-        aligned = [{c: (t.schema[c].type, t[c]) for c in t.schema.names} for t in tables]
-    fields, data = [], {}
-    for c in cols:
-        types = {a[c][0] for a in aligned if c in a}
-        typ = NUMBER if types == {NUMBER} else STRING
-        parts = []
-        for t, a in zip(tables, aligned):
-            if c not in a:
-                parts.append(np.full(t.num_rows, np.nan) if typ == NUMBER else np.array([None] * t.num_rows, dtype=object))
-            else:
-                parts.append(a[c][1] if a[c][0] == typ else np.array(per_value(_text, a[c][1]), dtype=object))
-        fields.append(Field(c, typ))
-        data[c] = np.concatenate(parts) if parts else np.array([])
+        place = [{c: c for c in t.schema.names} for t in tables]
+    fields = [Field(c, NUMBER if {t.schema[p[c]].type for t, p in zip(tables, place) if c in p} == {NUMBER} else STRING) for c in cols]
     src = (params.get("source_column") or "").strip()
     if src:
         if src in cols:
             raise ValueError(f"source_column '{src}' is a column already; choose another name")
         fields.append(Field(src, STRING))
-        data[src] = np.repeat(np.array([str(l) for l in labels[:len(tables)]], dtype=object), [t.num_rows for t in tables])
-    return {"data": Batch(Schema(fields), data)}
+    schema = Schema(fields)
+
+    def lined_up(t, p, name):
+        def line_up(b):
+            n, data = b.num_rows, {}
+            for f in schema.fields[:len(cols)]:
+                if f.name not in p:
+                    data[f.name] = np.full(n, np.nan) if f.type == NUMBER else np.full(n, None, dtype=object)
+                elif t.schema[p[f.name]].type == f.type:
+                    data[f.name] = b[p[f.name]]
+                else:
+                    data[f.name] = np.array(per_value(_text, b[p[f.name]]), dtype=object)
+            if src:
+                data[src] = np.full(n, str(name), dtype=object)
+            return Batch(schema, data)
+
+        return t.map(schema, lambda: line_up)
+
+    return {"data": Chain(schema, [lined_up(t, p, name) for t, p, name in zip(tables, place, labels)])}

@@ -13,8 +13,7 @@
 #
 """stats.frequencies — frequency table of one column, as SPSS shows it.
 
-Kind `combine` with one input: the table is read whole (at most 1,000,000
-rows).
+Kind `blocks`: the rows are read in blocks (qstudio/rows.py).
 
 One row per value: count, percent (of all rows), valid percent (of the
 rows with a value) and cumulative percent (of the valid percent, in table
@@ -27,8 +26,8 @@ largest first.
 
 import numpy as np
 
+from block_common import fields, tidy
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
-from stats_common import coded
 
 MISSING = "(missing)"
 
@@ -52,32 +51,48 @@ def weights(T, weight):
     return np.where(np.isnan(w) | (w < 0), 0.0, w)
 
 
-def combine(params, ctx, inputs=None):
-    inputs = inputs or {}
+async def run(params, ctx, inputs):
     if "data" not in inputs:
         raise ValueError("stats.frequencies needs an input table")
-    T = inputs["data"]
+    data = inputs["data"]
     col = params.get("column")
-    if col not in T.schema:
-        raise ValueError(f"column '{col}' does not exist. Columns: {T.schema.names}")
+    if col not in data.schema:
+        raise ValueError(f"column '{col}' does not exist. Columns: {data.schema.names}")
     sort = params.get("sort", "value")
     if sort not in ("value", "count"):
         raise ValueError("sort must be 'value' or 'count'")
-    w = weights(T, params.get("weight"))
-    num = T.schema[col].type == NUMBER
-    different, code = coded(T[col])
-    counts = dict(zip(different, np.bincount(code, weights=w, minlength=len(different))))
-    miss = counts.pop(None, 0.0)
-    total = sum(counts.values()) + miss
-    valid = sum(counts.values())
-    items = sorted(counts.items(), key=(lambda kv: (-kv[1], str(kv[0]))) if sort == "count" else (lambda kv: kv[0]))
-    out, cum = [], 0.0
-    for v, c in items:
-        vp = 100 * c / valid if valid else None
-        cum += vp or 0.0
-        out.append([_label(v), c, 100 * c / total if total else None, vp, cum])
-    if params.get("include_missing", True) and miss:
-        out.append([MISSING, miss, 100 * miss / total, None, None])
-    out.append(["Total", total, 100.0 if total else None, 100.0 if valid else None, None])
+    typ = data.schema[col].type
+    counts = ctx.store.key_table([typ], ["sum"])
+    valid = miss = 0.0
+    async for b in data:
+        w = weights(b, params.get("weight"))
+        there = ~np.isnan(b[col]) if typ == NUMBER else np.not_equal(b[col], None).astype(bool)
+        valid, miss = valid + float(w[there].sum()), miss + float(w[~there].sum())
+        counts.add([b[col][there]], [w[there]])
+    total = valid + miss
+
+    def in_table_order():
+        """(values, counts) in blocks."""
+        if sort == "value":
+            for (v,), (c,) in counts.blocks():
+                yield v, c
+            return
+        by_count = ctx.store.sorter(fields(("v", typ), ("text", STRING), ("c", NUMBER), ("order", NUMBER)), [("order", {"descending": True}), "text"])
+        for (v,), (c,) in counts.blocks():
+            by_count.add(Batch(by_count.schema, {"v": v, "text": np.array([str(x) for x in v.tolist()], dtype=object), "c": c, "order": tidy(c)}))
+        for b in by_count.blocks():
+            yield b["v"], b["c"]
+
     schema = Schema([Field(col, STRING), Field("count", NUMBER), Field("percent", NUMBER), Field("valid_percent", NUMBER), Field("cumulative_percent", NUMBER)])
-    return {"table": Batch.from_rows(schema, out)}
+    out, before = ctx.store.keep(schema), 0.0
+    for v, c in in_table_order():
+        run_ = np.cumsum(c) + before
+        before = run_[-1]
+        out.add(Batch(schema, {col: np.array([_label(x) for x in v.tolist()], dtype=object), "count": c, "percent": 100 * c / total if total else np.full(len(c), np.nan),
+                               "valid_percent": 100 * c / valid if valid else np.full(len(c), np.nan), "cumulative_percent": 100 * run_ / valid if valid else np.zeros(len(c))}))
+    last = []
+    if params.get("include_missing", True) and miss:
+        last.append([MISSING, miss, 100 * miss / total, None, None])
+    last.append(["Total", total, 100.0 if total else None, 100.0 if valid else None, None])
+    out.add(Batch.from_rows(schema, last))
+    return {"table": out}

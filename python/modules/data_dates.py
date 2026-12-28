@@ -13,7 +13,7 @@
 #
 """data.dates — take dates and period codes apart.
 
-Kind `combine`. Every value is read to a period: a day (ISO 2024-03-15,
+Kind `blocks`. Every value is read to a period: a day (ISO 2024-03-15,
 day-month-year, month-day-year, Excel serial numbers), or a CBS or SDMX
 period code: 2024JJ00 or 2024 (year), 2024KW01 or 2024-Q1 (quarter),
 2024MM03 or 2024-03 (month), 2024-W05 (ISO week). The parts asked for become
@@ -26,6 +26,7 @@ import re
 
 import numpy as np
 
+from block_common import rowwise
 from qstudio.table import NUMBER, STRING
 from stats_common import coded, column, is_missing, table, with_columns
 
@@ -124,9 +125,9 @@ def part(p, name):
     return None
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "data.dates")
-    c = column(T, params.get("column"), "column")
+async def run(params, ctx, inputs):
+    data = table(inputs, "data.dates")
+    c = column(data, params.get("column"), "column")
     fmt = params.get("format", "auto")
     if fmt not in FORMATS:
         raise ValueError(f"format must be one of {', '.join(FORMATS)}")
@@ -134,22 +135,34 @@ def combine(params, ctx, inputs=None):
     for p in parts:
         if p not in PARTS:
             raise ValueError(f"parts: '{p}' is not one of {', '.join(PARTS)}")
-    different, code = coded(T[c])  # every different value is read once
-    vals = [parse(v, fmt) for v in different]
-    if T.num_rows and not any(vals):
-        raise ValueError(f"column: no value of '{c}' reads as a date or period (first: {T[c][0]!r}); choose the format")
     pre = params.get("prefix") or f"{c}_"
-    new = []
-    for p in parts:
-        xs = [part(v, p) for v in vals]
-        if p in ("date", "period_type"):
-            new.append((pre + p, STRING, np.array(xs, dtype=object)[code]))
-        else:
-            new.append((pre + p, NUMBER, np.array(xs, dtype=float)[code]))
     other = params.get("difference_to") or ""
+    first, readable = None, False
+    async for b in data:  # until a value reads as a date: usually the first block will do
+        if first is None and b.num_rows:
+            first = b[c][:1]
+        if any(parse(v, fmt) for v in dict.fromkeys(b[c].tolist())):
+            readable = True
+            break
+    if first is not None and not readable:
+        raise ValueError(f"column: no value of '{c}' reads as a date or period (first: {first[0]!r}); choose the format")
     if other:
-        column(T, other, "difference to")
-        different, ocode = coded(T[other])
-        a, b = (np.array([None if v is None else v[1].toordinal() for v in vs], dtype=float) for vs in (vals, [parse(v, fmt) for v in different]))
-        new.append((f"days_{c}_to_{other}", NUMBER, b[ocode] - a[code]))
-    return {"data": with_columns(T, new)}
+        column(data, other, "difference to")
+
+    def take_apart(b):
+        different, code = coded(b[c])  # every different value is read once
+        vals = [parse(v, fmt) for v in different]
+        new = []
+        for p in parts:
+            xs = [part(v, p) for v in vals]
+            if p in ("date", "period_type"):
+                new.append((pre + p, STRING, np.array(xs, dtype=object)[code]))
+            else:
+                new.append((pre + p, NUMBER, np.array(xs, dtype=float)[code]))
+        if other:
+            different, ocode = coded(b[other])
+            x, y = (np.array([None if v is None else v[1].toordinal() for v in vs], dtype=float) for vs in (vals, [parse(v, fmt) for v in different]))
+            new.append((f"days_{c}_to_{other}", NUMBER, y[ocode] - x[code]))
+        return with_columns(b, new)
+
+    return {"data": rowwise(data, take_apart)}

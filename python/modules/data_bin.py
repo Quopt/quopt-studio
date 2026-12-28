@@ -13,7 +13,7 @@
 #
 """data.bin — put a number column into classes.
 
-Kind `combine`. Classes are closed on the left and open on the right,
+Kind `blocks`. Classes are closed on the left and open on the right,
 [20, 30), except the last equal-width class, which includes the maximum.
 Quantile classes use the quantiles of the values (classes may hold fewer
 when values tie). Custom breaks add open classes below the first and above
@@ -23,6 +23,8 @@ import math
 
 import numpy as np
 
+from block_common import rowwise
+from qstudio.keytable import quantiles_of
 from qstudio.table import NUMBER, STRING
 from stats_common import column, label, numbers, result, table, with_columns
 
@@ -31,21 +33,27 @@ def _fmt(x):
     return label(float(round(x, 10)))
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "data.bin")
-    c = column(T, params.get("column"), "column", numeric=True)
-    x = numbers(T, c)
-    ok = ~np.isnan(x)
-    if not ok.any():
-        raise ValueError(f"column: '{c}' has no numbers")
+async def run(params, ctx, inputs):
+    data = table(inputs, "data.bin")
+    c = column(data, params.get("column"), "column", numeric=True)
     method = params.get("method", "equal_width")
-    k = int(params.get("bins") or math.ceil(1 + math.log2(max(2, ok.sum()))))
-    lo, hi = float(x[ok].min()), float(x[ok].max())
+    values = ctx.store.key_table([NUMBER], ["sum"]) if method == "quantile" else None
+    n_ok, lo, hi = 0, np.inf, -np.inf
+    async for b in data:
+        x = numbers(b, c)
+        x = x[~np.isnan(x)]
+        if len(x):
+            n_ok, lo, hi = n_ok + len(x), min(lo, float(x.min())), max(hi, float(x.max()))
+            if values is not None:
+                values.add([x], [np.ones(len(x))], reduce=False)
+    if not n_ok:
+        raise ValueError(f"column: '{c}' has no numbers")
+    k = int(params.get("bins") or math.ceil(1 + math.log2(max(2, n_ok))))
     if method == "equal_width":
         edges = np.linspace(lo, hi, k + 1) if hi > lo else np.array([lo, lo + 1])
         open_lo = open_hi = False
     elif method == "quantile":
-        edges = np.unique(np.quantile(x[ok], np.linspace(0, 1, k + 1)))
+        edges = np.unique(quantiles_of(values, np.linspace(0, 1, k + 1)))
         if len(edges) < 2:
             edges = np.array([lo, lo + 1])
         open_lo = open_hi = False
@@ -75,11 +83,25 @@ def combine(params, ctx, inputs=None):
         if len(given) != n:
             raise ValueError(f"labels: give {n} names, one per class (you gave {len(given)})")
         labels = given
-    which = np.searchsorted(edges, x, side="right") - 1
-    which = np.where(x == edges[-1], n - 1, which)
-    inside = ok & (which >= 0) & (which < n)
-    cls = np.full(len(x), None, dtype=object)
-    cls[inside] = np.array(labels, dtype=object)[which[inside]]
+    names = np.array(labels, dtype=object)
     into = params.get("into") or f"{c}_class"
-    counts = [[labels[i], float(edges[i]) if np.isfinite(edges[i]) else None, float(edges[i + 1]) if np.isfinite(edges[i + 1]) else None, int((cls == labels[i]).sum())] for i in range(n)]
-    return {"data": with_columns(T, [(into, STRING, cls)]), "bins": result([("class", STRING), ("lower", NUMBER), ("upper", NUMBER), ("rows", NUMBER)], counts)}
+
+    def place(b):
+        x = numbers(b, c)
+        which = np.searchsorted(edges, x, side="right") - 1
+        which = np.where(x == edges[-1], n - 1, which)
+        return which, ~np.isnan(x) & (which >= 0) & (which < n)
+
+    def classify(b):
+        which, inside = place(b)
+        cls = np.full(b.num_rows, None, dtype=object)
+        cls[inside] = names[which[inside]]
+        return with_columns(b, [(into, STRING, cls)])
+
+    size = np.zeros(n, dtype=np.int64)
+    async for b in data:
+        which, inside = place(b)
+        size += np.bincount(which[inside], minlength=n)
+    per = {l: int(size[[i for i in range(n) if labels[i] == l]].sum()) for l in labels}
+    counts = [[labels[i], float(edges[i]) if np.isfinite(edges[i]) else None, float(edges[i + 1]) if np.isfinite(edges[i + 1]) else None, per[labels[i]]] for i in range(n)]
+    return {"data": rowwise(data, classify), "bins": result([("class", STRING), ("lower", NUMBER), ("upper", NUMBER), ("rows", NUMBER)], counts)}

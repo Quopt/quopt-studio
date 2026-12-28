@@ -30,6 +30,7 @@ of the table for a moment; a small n needs no more than n.
 """
 import numpy as np
 
+from block_common import place_within
 from qstudio.keytable import Numbering
 
 METHODS = ("first", "random", "share")
@@ -80,7 +81,7 @@ async def run(params, ctx, inputs):
             code = codes(b)
             if len(seen) < len(groups):
                 seen = np.r_[seen, np.zeros(len(groups) - len(seen), dtype=np.int64)]
-            place = seen[code] + _place_within(code)
+            place = seen[code] + place_within(code)
             seen = seen + np.bincount(code, minlength=len(seen))
             if method == "first":
                 return b.filter(place < int(n))
@@ -91,14 +92,3 @@ async def run(params, ctx, inputs):
         return pick
 
     return {"data": data.map(data.schema, start)}
-
-
-def _place_within(code):
-    """Per row, how many rows of its group came before it in this block."""
-    if not len(code) or code.max() == 0:
-        return np.arange(len(code))
-    order = np.argsort(code, kind="stable")
-    count = np.bincount(code)
-    out = np.empty(len(code), dtype=np.int64)
-    out[order] = np.arange(len(code)) - np.repeat(np.cumsum(count) - count, count)
-    return out

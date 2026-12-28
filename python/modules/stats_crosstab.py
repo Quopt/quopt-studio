@@ -13,8 +13,7 @@
 #
 """stats.crosstab — two-way table of counts with row, column and total percentages.
 
-Kind `combine` with one input: the table is read whole (at most 1,000,000
-rows).
+Kind `blocks`: the rows are read in blocks (qstudio/rows.py).
 
 One row per value of `rows`, one column per value of `columns`, with a
 Total column and a Total row. `show` chooses what the cells hold: counts,
@@ -32,60 +31,76 @@ expected counts. SciPy is imported only then.
 
 import numpy as np
 
+from block_common import new_segments
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
-from stats_common import coded
 from stats_frequencies import _label, weights
 
 SHOW = ("counts", "row_percent", "column_percent", "total_percent")
 
 
-def combine(params, ctx, inputs=None):
-    inputs = inputs or {}
+async def run(params, ctx, inputs):
     if "data" not in inputs:
         raise ValueError("stats.crosstab needs an input table")
-    T = inputs["data"]
+    data = inputs["data"]
     r, c = params.get("rows"), params.get("columns")
     for k, n in (("rows", r), ("columns", c)):
-        if n not in T.schema:
-            raise ValueError(f"{k}: column '{n}' does not exist. Columns: {T.schema.names}")
+        if n not in data.schema:
+            raise ValueError(f"{k}: column '{n}' does not exist. Columns: {data.schema.names}")
     if r == c:
         raise ValueError("rows and columns must be two different columns")
     show = params.get("show", "counts")
     if show not in SHOW:
         raise ValueError(f"show must be one of {', '.join(SHOW)}")
-    w = weights(T, params.get("weight"))
-    (rv, rk), (cv, ck) = coded(T[r]), coded(T[c])
-    n = len(cv)
-    total = np.bincount(rk.astype(np.int64) * n + ck, weights=w, minlength=len(rv) * n) if n else []
-    seen = np.unique(rk.astype(np.int64) * n + ck).tolist()
-    cells = {(rv[k // n], cv[k % n]): total[k] for k in seen if rv[k // n] is not None and cv[k % n] is not None}
-    gone = np.array([v is None for v in rv], dtype=bool)[rk] | np.array([v is None for v in cv], dtype=bool)[ck]
-    dropped = np.cumsum(w[gone])[-1] if gone.any() else 0.0  # added up row by row
-    rv, cv = sorted({a for a, _ in cells}), sorted({b for _, b in cells})
-    rt = {a: sum(cells.get((a, b), 0.0) for b in cv) for a in rv}
-    ct = {b: sum(cells.get((a, b), 0.0) for a in rv) for b in cv}
-    N = sum(rt.values())
+    cells = ctx.store.key_table([data.schema[r].type, data.schema[c].type], ["sum"])
+    dropped = 0.0
+    async for b in data:
+        w = weights(b, params.get("weight"))
+        there = np.ones(b.num_rows, dtype=bool)
+        for k in (r, c):
+            there &= ~np.isnan(b[k]) if data.schema[k].type == NUMBER else np.not_equal(b[k], None).astype(bool)
+        dropped += float(w[~there].sum())
+        cells.add([b[r][there], b[c][there]], [w[there]])
+    # The table itself: a number per combination of a row value and a column value.
+    rv, cv, found = [], {}, []
+    for (a, k), (n,) in cells.blocks():
+        new = new_segments([a], len(a), None if not rv else [rv[-1]])
+        row = np.cumsum(new) + len(rv) - 1
+        rv += a[new].tolist()
+        place = {v: cv.setdefault(v, len(cv)) for v in dict.fromkeys(k.tolist())}
+        found.append((row, np.array([place[v] for v in k.tolist()], dtype=np.int64), n))
+    order = sorted(cv, key=lambda v: v)
+    at = np.empty(len(cv), dtype=np.int64)
+    at[[cv[v] for v in order]] = np.arange(len(cv))
+    cv = order
+    O = np.zeros((len(rv), len(cv)))
+    for row, k, n in found:
+        O[row, at[k]] = n
+    rt, ct = O.sum(axis=1), O.sum(axis=0)
+    N = float(rt.sum())
 
-    def val(n, a=None, b=None):
+    def val(n, d):
+        """Counts as asked: as they are, or as a percentage of d."""
+        n, d = np.asarray(n, dtype=float), np.asarray(d, dtype=float)
         if show == "counts":
             return n
-        d = rt[a] if show == "row_percent" and a is not None else ct[b] if show == "column_percent" and b is not None else N
-        return 100 * n / d if d else None
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return np.where(d != 0, 100 * n / d, np.nan)
 
     labels = [_label(b) for b in cv]
     if len(set(labels + [_label(r)])) < len(labels) + 1 or "Total" in labels:
         raise ValueError(f"a value of '{c}' clashes with a column name of the table; recode it first")
-    rows = [[_label(a)] + [val(cells.get((a, b), 0.0), a, b) for b in cv] + [val(rt[a], a, None)] for a in rv]
-    rows.append(["Total"] + [val(ct[b], None, b) for b in cv] + [val(N)])
+    base = {"row_percent": rt[:, None], "column_percent": ct[None, :]}.get(show, N)
+    body = np.vstack([val(O, base), val(ct, ct if show == "column_percent" else N)])
+    side = np.append(val(rt, rt if show == "row_percent" else N), val(N, N))
+    names = np.array([_label(a) for a in rv] + ["Total"], dtype=object)
     schema = Schema([Field(r, STRING)] + [Field(l, NUMBER) for l in labels] + [Field("Total", NUMBER)])
     miss = Batch.from_rows(Schema([Field("left_out", NUMBER), Field("used", NUMBER)]), [[dropped, N]])
-    O = np.array([[cells.get((a, b), 0.0) for b in cv] for a in rv])
-    E = np.outer(O.sum(axis=1), O.sum(axis=0)) / N if N else O
-    out = {"table": Batch.from_rows(schema, rows), "missing": miss,
+    E = np.outer(rt, ct) / N if N else O
+    out = {"table": Batch(schema, dict(zip(schema.names, [names, *body.T, side]))), "missing": miss,
            "test": Batch.from_rows(Schema([Field("statistic", STRING), Field("value", NUMBER), Field("df", NUMBER), Field("p", NUMBER)]), []),
            "expected": Batch.from_rows(Schema([Field(r, STRING)] + [Field(l, NUMBER) for l in labels]), [])}
     if params.get("expected"):
-        out["expected"] = Batch.from_rows(out["expected"].schema, [[_label(a)] + list(E[i]) for i, a in enumerate(rv)])
+        out["expected"] = Batch(out["expected"].schema, dict(zip(out["expected"].schema.names, [names[:-1], *E.T])))
     if params.get("test"):
         out["test"] = chi_square(O, E, exact=params.get("exact", True))
     return out

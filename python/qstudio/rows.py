@@ -35,7 +35,8 @@ What a step may return per output:
 - data.map(schema, start): the rows of an input, each block changed by a
   function. start() is called at the beginning of every pass and returns that
   function, so it can count along (row numbers) and start again;
-- a Kept: rows the step kept or made, in memory or on disk (ctx.keep(schema)).
+- a Kept: rows the step kept or made, in memory or on disk (ctx.store.keep(schema));
+- a Chain: several of these after each other.
 """
 from .store import Kept, Store, empty
 from .table import Batch
@@ -77,6 +78,23 @@ class Reader:
 class Mapped:
     def __init__(self, rows, schema, start):
         self.rows, self.schema, self.start = rows, schema, start
+
+
+class Chain:
+    """Rows of several results after each other: Mapped, Kept or Batch, all with the same schema."""
+
+    def __init__(self, schema, parts):
+        self.schema, self.parts = schema, list(parts)
+
+
+def apply_each(fn, blocks):
+    """What a Mapped function gives for each block: a Batch, or several (a generator) when a block grows."""
+    for b in blocks:
+        got = fn(b)
+        if isinstance(got, Batch):
+            yield got
+        elif got is not None:
+            yield from got
 
 
 class Rows:
@@ -171,6 +189,9 @@ def _whole(v, block):
     if isinstance(v, Mapped):
         fn = v.start()
         src = v.rows if isinstance(v.rows, Kept) else blocks_of(_whole(v.rows, block), block)
-        parts = [fn(b) for b in src]
+        parts = list(apply_each(fn, src))
+        return Batch.concat(parts) if parts else empty(v.schema)
+    if isinstance(v, Chain):
+        parts = [_whole(p, block) for p in v.parts]
         return Batch.concat(parts) if parts else empty(v.schema)
     return v

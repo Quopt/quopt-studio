@@ -129,8 +129,9 @@ class KeyTable:
         if not n:
             return
         keys = [self._encode(i, k) for i, k in enumerate(keys)]
-        if reduce:
+        if reduce and self.patience == 1:
             keys, vals = self._reduce(keys, vals)
+            self.patience = 8 if len(keys[0]) > n * 0.7 and n > 1000 else 1
         self._part(keys, vals)
 
     def _part(self, keys, vals):
@@ -215,6 +216,16 @@ class KeyTable:
             self.spill()
         yield from self._merge()
 
+    def unordered(self):
+        """The figures of every key, without the keys and in no order: for what does not depend on either."""
+        if self.runs:
+            for _, vals in self.blocks():
+                yield vals
+        else:
+            self.compact()
+            for _, vals in self.parts:
+                yield vals
+
     def _merge(self):
         nk = len(self.types)
         waiting = [list(run) for run in self.runs]
@@ -285,3 +296,115 @@ class Numbering:
         for i in np.argsort(first).tolist():
             place[i] = self.keys.setdefault(here[i], len(self.keys))
         return place[codes]
+
+
+def runs_of(cols):
+    """(starts, codes) of rows that are already in order of their key."""
+    n = len(cols[0])
+    new = np.zeros(n, dtype=bool)
+    new[0] = True
+    for c in cols:
+        a, b = c[1:], c[:-1]
+        new[1:] |= (a != b) & ~((a != a) & (b != b)) if c.dtype != object else a != b
+    return np.flatnonzero(new), np.cumsum(new) - 1
+
+
+def key_at(cols, i):
+    return tuple(None if v != v else v for v in (c[i] for c in cols))
+
+
+def values_at(table, nk, want):
+    """Order statistics per group, from a KeyTable whose keys are the group (nk columns) and a number and
+    whose figure is a weight (or a count).
+
+    want(W) gives, for the total weights W of some groups, an array (groups, m) of weights to
+    reach. Yields (group keys, number of different values, W, values): values[g, j] is the first
+    value, in order, at which the running weight of the group reaches want[g, j].
+    A group may go on over many blocks; its total is then added up in a round before."""
+    totals, blocks = {}, table.blocks()
+    here = next(blocks, None)
+    after = next(blocks, None)
+    if after is not None:
+        for keys, (w,) in table.blocks():
+            new, code = runs_of(keys[:nk])
+            sums = np.bincount(code, weights=w)
+            for j in {0, len(new) - 1}:
+                k = key_at(keys[:nk], new[j])
+                totals[k] = totals.get(k, 0.0) + float(sums[j])
+        blocks = table.blocks()
+        here, after = next(blocks), next(blocks, None)
+    open_ = None  # the group that goes on in the next block: key, running weight, different values, values found
+    while here is not None:
+        keys, (w,) = here
+        new, code = runs_of(keys[:nk])
+        g, x = len(new), keys[nk]
+        ends = np.r_[new[1:], len(x)]
+        W = np.add.reduceat(w, new)
+        n = (ends - new).astype(float)
+        before = np.zeros(g)
+        if totals:
+            for j in {0, g - 1}:
+                W[j] = totals.get(key_at(keys[:nk], new[j]), W[j])
+        if open_ is not None:
+            before[0] = open_["run"]
+            n[0] += open_["n"]
+        run = np.cumsum(w)
+        base = np.r_[0.0, run][new] - before
+        aim = want(W)
+        at = np.searchsorted(run, aim + base[:, None])
+        found = (at >= new[:, None]) & (at < ends[:, None]) & (aim > before[:, None])
+        # rounding of the running weight must not push the last value out of its group
+        last = (at >= ends[:, None]) & (aim >= W[:, None] * (1 - 1e-9))
+        got = np.where(found, x[np.minimum(at, len(x) - 1)], np.nan)
+        goes_on = after is not None and key_at(keys[:nk], new[-1]) == key_at(after[0][:nk], 0)
+        done = g - 1 if goes_on else g
+        got[:done] = np.where(last[:done] & ~found[:done], x[ends[:done] - 1][:, None], got[:done])
+        if open_ is not None:
+            got[0] = np.where(np.isnan(open_["got"]), got[0], open_["got"])
+        if done:
+            yield [k[new[:done]] for k in keys[:nk]], n[:done], W[:done], got[:done]
+        open_ = {"run": float(run[-1] - base[-1]), "n": n[-1], "got": got[-1]} if goes_on else None
+        here, after = after, next(blocks, None) if after is not None else None
+
+
+HALF = 1e-9  # rounding of a running weight that lands exactly on half
+
+
+def medians(table, nk):
+    """(group keys, number of different values, W, weighted median): the value where the running weight passes
+    half, or the mean of the two values around it when it lands on half exactly."""
+    for keys, n, W, got in values_at(table, nk, lambda W: np.column_stack([W / 2 * (1 - HALF), W / 2 * (1 + HALF)])):
+        yield keys, n, W, np.where(got[:, 0] == got[:, 1], got[:, 0], (got[:, 0] + got[:, 1]) / 2)
+
+
+def quantiles(table, nk, ps):
+    """(group keys, count, values[g, len(ps)]): the quantiles as np.quantile gives them (linear), from counts."""
+    ps = np.asarray(ps, dtype=float)
+
+    def want(W):
+        h = (W[:, None] - 1) * ps
+        return np.concatenate([np.floor(h) + 1, np.ceil(h) + 1], axis=1)
+
+    for keys, _, W, got in values_at(table, nk, want):
+        h = (W[:, None] - 1) * ps
+        a, b = got[:, :len(ps)], got[:, len(ps):]
+        with np.errstate(invalid="ignore"):
+            yield keys, W, np.where(a == b, a, a + (b - a) * (h - np.floor(h)))
+
+
+def quantiles_of(table, ps):
+    """The quantiles of one column of numbers, from a KeyTable of its values with their counts."""
+    for _, _, q in quantiles(_with_constant(table), 1, ps):
+        return q[0]
+    return np.full(len(ps), np.nan)
+
+
+class _with_constant:  # noqa: N801
+    """A KeyTable with one key (a number) seen as a table with one group."""
+
+    def __init__(self, table):
+        self.table = table
+
+    def blocks(self):
+        for keys, vals in self.table.blocks():
+            yield [np.zeros(len(keys[0])), *keys], vals

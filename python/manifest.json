@@ -27,6 +27,10 @@
       "src": "python/qstudio/keytable.py"
     },
     {
+      "dest": "core/qstudio/sorter.py",
+      "src": "python/qstudio/sorter.py"
+    },
+    {
       "dest": "core/qstudio/schema.py",
       "src": "python/qstudio/schema.py"
     },
@@ -421,6 +425,10 @@
     {
       "dest": "modules/stats_choice_regression.py",
       "src": "python/modules/stats_choice_regression.py"
+    },
+    {
+      "dest": "modules/block_common.py",
+      "src": "python/modules/block_common.py"
     },
     {
       "dest": "modules/stats_common.py",

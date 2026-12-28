@@ -13,8 +13,7 @@
 #
 """data.distinct — keep one row per combination of key columns.
 
-Kind `combine` with one input: the table is read whole (at most 1,000,000
-rows), because a duplicate may be the last row.
+Kind `blocks`: the rows are read in blocks (qstudio/rows.py).
 
 `keys` are the columns that make a row unique (empty: all columns, so only
 exact duplicates go). `keep` "first" keeps the first row of each
@@ -23,25 +22,27 @@ Missing values count as equal to each other, as in SQL DISTINCT.
 """
 import numpy as np
 
-from qstudio.table import Batch
-from stats_common import row_codes
+from block_common import ROW, fields, in_order, pick_rows
+from qstudio.table import NUMBER, Batch
 
 
-def combine(params, ctx, inputs=None):
-    inputs = inputs or {}
+async def run(params, ctx, inputs):
     if "data" not in inputs:
         raise ValueError("data.distinct needs an input table")
-    T = inputs["data"]
-    keys = params.get("keys") or T.schema.names
+    data = inputs["data"]
+    keys = params.get("keys") or data.schema.names
     for c in keys:
-        if c not in T.schema:
-            raise ValueError(f"keys: column '{c}' does not exist. Columns: {T.schema.names}")
+        if c not in data.schema:
+            raise ValueError(f"keys: column '{c}' does not exist. Columns: {data.schema.names}")
     keep = params.get("keep", "first")
     if keep not in ("first", "last"):
         raise ValueError("keep must be 'first' or 'last'")
-    code = row_codes([T[c] for c in keys])
-    if keep == "first":
-        idx = np.sort(np.unique(code, return_index=True)[1])
-    else:
-        idx = np.sort(len(code) - 1 - np.unique(code[::-1], return_index=True)[1])
-    return {"data": Batch(T.schema, {n: T[n][idx] for n in T.schema.names})}
+    seen = ctx.store.key_table([data.schema[c].type for c in keys], ["min" if keep == "first" else "max"])
+    at = 0
+    async for b in data:
+        seen.add([b[c] for c in keys], [np.arange(at, at + b.num_rows, dtype=float)])
+        at += b.num_rows
+    rows = ctx.store.sorter(fields((ROW, NUMBER)), [ROW])
+    for (r,) in seen.unordered():
+        rows.add(Batch(rows.schema, {ROW: r}))
+    return {"data": pick_rows(data, in_order(ctx.store, rows, rows.schema))}

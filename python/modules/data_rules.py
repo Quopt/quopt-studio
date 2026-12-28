@@ -13,8 +13,7 @@
 #
 """data.rules — flag rows by named rules, score them and say why.
 
-Kind `combine` with one input: the table is read whole (at most 1,000,000
-rows), because the flagged rows are sorted by their score.
+Kind `blocks`: the rows are read in blocks (qstudio/rows.py).
 
 Each rule has a `name`, a condition `when` written like a data.compute
 expression (`amount > order_amount * 1.1`, `is_missing(order_id)`,
@@ -39,9 +38,10 @@ import re
 
 import numpy as np
 
-from qstudio.table import NUMBER, STRING
+from block_common import ROW, beside, fields, in_order, schema_with
+from qstudio.table import NUMBER, STRING, Batch
 from data_compute import parse, _run
-from stats_common import keep_rows, label, result, table, with_columns
+from stats_common import label, result, table, with_columns
 
 NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,40}$")
 FIELD = re.compile(r"\{([^{}]+)\}")
@@ -100,33 +100,41 @@ def _reason(text, T, i):
     return FIELD.sub(lambda m: _fmt(T[m.group(1).strip()][i]), text)
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "data.rules")
-    rules = _rules(params, T)
+async def run(params, ctx, inputs):
+    data = table(inputs, "data.rules")
+    rules = _rules(params, data)
     try:
         min_score = float(params.get("min_score", 1))
     except (TypeError, ValueError):
         raise ValueError("min_score must be a number") from None
-    n = T.num_rows
-    types = {f.name: f.type for f in T.schema.fields}
-    hits, score = [], np.zeros(n)
-    reasons = [[] for _ in range(n)]
-    for r in rules:
-        v = _run(r["tree"], r["names"], T.columns, types, n, T.schema.names)
-        a = np.asarray(v.a, dtype=float)
-        met = ~np.isnan(a) & (a != 0)
-        hits.append(met)
-        score += np.where(met, r["weight"], 0.0)
-        for i in np.flatnonzero(met):
-            reasons[i].append(_reason(r["reason"], T, int(i)))
-    flagged = score >= min_score
-    new = [(f"rule_{r['name']}", NUMBER, h.astype(float)) for r, h in zip(rules, hits)]
-    new += [("rule_score", NUMBER, score), ("rule_reasons", STRING, ["; ".join(x) if x else None for x in reasons]),
-            ("flagged", NUMBER, flagged.astype(float))]
-    D = with_columns(T, new)
-    idx = np.flatnonzero(flagged)
-    idx = idx[np.argsort(-score[idx], kind="stable")]
-    summary = [[r["name"], r["when"], r["weight"], float(h.sum()), float(h.sum() / n) if n else None] for r, h in zip(rules, hits)]
-    summary.append(["(flagged)", f"rule_score >= {label(min_score)}", None, float(flagged.sum()), float(flagged.sum() / n) if n else None])
-    return {"data": D, "flagged": keep_rows(D, idx),
+    types = {f.name: f.type for f in data.schema.fields}
+    store = ctx.store
+    new = [(f"rule_{r['name']}", NUMBER) for r in rules] + [("rule_score", NUMBER), ("rule_reasons", STRING), ("flagged", NUMBER)]
+    found = store.keep(fields(*new))  # what the rules say of every row, to stand beside the rows
+    full = schema_with(data.schema, new)
+    order = fields((ROW, NUMBER), *[(f.name, f.type) for f in full])
+    ranked = store.sorter(order, [("rule_score", {"descending": True}), ROW])
+    met_rows, n, n_flagged = np.zeros(len(rules)), 0, 0
+    async for b in data:
+        m = b.num_rows
+        cols, score, reasons = {}, np.zeros(m), [[] for _ in range(m)]
+        for k, r in enumerate(rules):
+            v = _run(r["tree"], r["names"], b.columns, types, m, b.schema.names)
+            a = np.asarray(v.a, dtype=float)
+            met = ~np.isnan(a) & (a != 0)
+            cols[f"rule_{r['name']}"] = met.astype(float)
+            met_rows[k] += met.sum()
+            score += np.where(met, r["weight"], 0.0)
+            for i in np.flatnonzero(met).tolist():
+                reasons[i].append(_reason(r["reason"], b, i))
+        flagged = score >= min_score
+        cols.update(rule_score=score, rule_reasons=np.array(["; ".join(x) if x else None for x in reasons], dtype=object), flagged=flagged.astype(float))
+        found.add(Batch(found.schema, cols))
+        if flagged.any():
+            hit = with_columns(b, [(c, t, cols[c]) for c, t in new]).filter(flagged)
+            ranked.add(Batch(order, {ROW: np.flatnonzero(flagged) + float(n), **hit.columns}))
+        n, n_flagged = n + m, n_flagged + int(flagged.sum())
+    summary = [[r["name"], r["when"], r["weight"], float(h), float(h / n) if n else None] for r, h in zip(rules, met_rows.tolist())]
+    summary.append(["(flagged)", f"rule_score >= {label(min_score)}", None, float(n_flagged), float(n_flagged / n) if n else None])
+    return {"data": beside(data, found), "flagged": in_order(store, ranked, full),
             "summary": result([("rule", STRING), ("condition", STRING), ("weight", NUMBER), ("rows", NUMBER), ("share", NUMBER)], summary)}

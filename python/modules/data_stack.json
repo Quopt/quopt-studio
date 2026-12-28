@@ -6,7 +6,7 @@
   "title": "Stack tables",
   "summary": "Put the rows of several tables under each other.",
   "description": "Appends the rows of two to five tables, lining up columns by name (a column a table lacks gets missing values) or by position. A column that is a number in one table and text in another becomes text. Optionally adds a column saying where each row came from.",
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

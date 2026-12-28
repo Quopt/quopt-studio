@@ -15,7 +15,7 @@
     "cramer's v",
     "fisher's exact"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

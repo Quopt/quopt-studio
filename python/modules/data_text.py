@@ -13,7 +13,7 @@
 #
 """data.text — clean or change a text column.
 
-Kind `combine`. Uses Python's own re (regular expressions) and unicodedata
+Kind `blocks`. Uses Python's own re (regular expressions) and unicodedata
 (accents). A missing value stays missing. A Dutch postcode is four digits
 (not starting with 0) and two letters (not SA, SD or SS), written 1234 AB;
 anything else becomes empty.
@@ -23,6 +23,7 @@ import unicodedata
 
 import numpy as np
 
+from block_common import rowwise
 from qstudio.table import NUMBER, STRING
 from stats_common import column, is_missing, table, with_columns
 
@@ -37,13 +38,16 @@ def _pattern(find, regex):
         raise ValueError(f"find: not a valid pattern ({e})") from None
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "data.text")
-    c = column(T, params.get("column"), "column")
+async def run(params, ctx, inputs):
+    data = table(inputs, "data.text")
+    c = column(data, params.get("column"), "column")
     op = params.get("operation", "trim")
     if op not in OPS:
         raise ValueError(f"operation must be one of {', '.join(OPS)}")
-    vals = [None if is_missing(v) else str(v) if not isinstance(v, float) or not v.is_integer() else str(int(v)) for v in T[c].tolist()]
+
+    def texts(b):
+        return [None if is_missing(v) else str(v) if not isinstance(v, float) or not v.is_integer() else str(int(v)) for v in b[c].tolist()]
+
     find = params.get("find") or ""
     rx = bool(params.get("regex"))
     into = params.get("into") or ""
@@ -52,12 +56,15 @@ def combine(params, ctx, inputs=None):
     if op == "split":
         k = int(params.get("parts", 2))
         pat = _pattern(find, rx)
-        cut = [pat.split(v, maxsplit=k - 1) if v is not None else [] for v in vals]
         base = into or c
-        new = [(f"{base}_{i + 1}", STRING, [p[i].strip() if len(p) > i else None for p in cut]) for i in range(k)]
-        return {"data": with_columns(T, new)}
+
+        def split(b):
+            cut = [pat.split(v, maxsplit=k - 1) if v is not None else [] for v in texts(b)]
+            return with_columns(b, [(f"{base}_{i + 1}", STRING, [p[i].strip() if len(p) > i else None for p in cut]) for i in range(k)])
+
+        return {"data": rowwise(data, split)}
     if op == "length":
-        return {"data": with_columns(T, [(into or f"{c}_length", NUMBER, [np.nan if v is None else float(len(v)) for v in vals])])}
+        return {"data": rowwise(data, lambda b: with_columns(b, [(into or f"{c}_length", NUMBER, [np.nan if v is None else float(len(v)) for v in texts(b)])]))}
     if op == "trim":
         f = lambda s: re.sub(r"\s+", " ", s).strip()
     elif op == "lower":
@@ -82,5 +89,4 @@ def combine(params, ctx, inputs=None):
             if not m or m.group(2).upper() in ("SA", "SD", "SS"):
                 return None
             return f"{m.group(1)} {m.group(2).upper()}"
-    out = [None if v is None else f(v) for v in vals]
-    return {"data": with_columns(T, [(into or c, STRING, out)])}
+    return {"data": rowwise(data, lambda b: with_columns(b, [(into or c, STRING, [None if v is None else f(v) for v in texts(b)])]))}

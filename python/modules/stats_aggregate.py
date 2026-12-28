@@ -46,13 +46,10 @@ or are missing (numbers).
 """
 import numpy as np
 
-from qstudio.keytable import KeyTable
+from qstudio.keytable import KeyTable, medians, runs_of
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
 
 FNS = ("count", "count_distinct", "missing", "sum", "mean", "median", "min", "max", "std", "share")
-
-
-HALF = 1e-12  # rounding of a running sum of weights that lands exactly on half
 
 
 def plan(params, schema):
@@ -96,101 +93,6 @@ def plan(params, schema):
 def _present(b, col, schema):
     a = b[col]
     return ~np.isnan(a) if schema[col].type == NUMBER else np.fromiter((v is not None for v in a.tolist()), dtype=bool, count=len(a))
-
-
-def middles(table, nk):
-    """Per group its number of different values and its weighted median, from a KeyTable whose keys are
-    the group (nk columns) and a number, and whose figure is the weight: yields (group keys, count, median).
-
-    The values come in order, so the median is where the running weight passes half the group's
-    weight. A group may go on over many blocks; its weight is then added up in a round before."""
-    totals = {}
-    blocks = table.blocks()
-    first = next(blocks, None)
-    if first is None:
-        return
-    second = next(blocks, None)
-    if second is not None:  # more than one block: first the weight of the groups that cross a border
-        at = 0
-        for keys, (w,) in table.blocks():
-            new, code = _runs(keys[:nk])
-            sums = np.bincount(code, weights=w)
-            for j in {0, len(new) - 1}:
-                k = _key(keys[:nk], new[j])
-                totals[k] = totals.get(k, 0.0) + float(sums[j])
-            at += 1
-        blocks = table.blocks()
-        first = next(blocks)
-        second = next(blocks, None)
-    open_ = None  # the group that goes on: key, keys as arrays, running weight, count, median, value waiting for its successor
-    here = first
-    while here is not None:
-        keys, (w,) = here
-        after = second
-        new, code = _runs(keys[:nk])
-        g = len(new)
-        size = np.bincount(code)
-        run = np.cumsum(w)
-        base = np.r_[0.0, run][new]  # the running weight before each group
-        W = np.add.reduceat(w, new)
-        before = np.zeros(g)
-        if totals:
-            for j in {0, g - 1}:
-                W[j] = totals.get(_key(keys[:nk], new[j]), W[j])
-        x = keys[nk]
-        cont = open_ is not None and open_["key"] == _key(keys[:nk], new[0])
-        if open_ is not None and not cont:
-            yield open_["keys"], open_["n"], open_["med"]
-            open_ = None
-        if cont:
-            before[0] = open_["run"]
-        c = run - base[code] + before[code]
-        half = W / 2
-        hit = c >= (half * (1 - HALF))[code]
-        # the first hit of every group
-        at = np.full(g, -1, dtype=np.int64)
-        hits = np.flatnonzero(hit)
-        at[code[hits][::-1]] = hits[::-1]
-        if cont and open_["found"]:
-            at[0] = -1
-        med = np.full(g, np.nan)
-        ok = at >= 0
-        i = at[ok]
-        exact = np.abs(c[i] - half[ok]) <= HALF * half[ok]
-        last = i + 1 >= np.r_[new[1:], len(x)][ok]  # the group's last value in this block
-        nxt = np.minimum(i + 1, len(x) - 1)
-        med[ok] = np.where(exact & ~last, (x[i] + x[nxt]) / 2, x[i])
-        waits = np.zeros(g, dtype=bool)
-        waits[ok] = exact & last
-        n = size.astype(float)
-        found = ok.copy()
-        if cont:
-            n[0] += open_["n"][0]
-            if open_["found"]:
-                found[0] = True
-                med[0] = (open_["med"][0] + x[0]) / 2 if open_["waits"] else open_["med"][0]
-        goes_on = after is not None
-        done = g - 1 if goes_on else g
-        if done:
-            yield [k[new[:done]] for k in keys[:nk]], n[:done], med[:done]
-        open_ = {"key": _key(keys[:nk], new[-1]), "keys": [k[new[-1:]] for k in keys[:nk]], "run": before[-1] + run[-1] - base[-1],
-                 "n": n[-1:], "med": med[-1:], "found": bool(found[-1]), "waits": bool(waits[-1])} if goes_on else None
-        here, second = after, next(blocks, None) if after is not None else None
-
-
-def _runs(cols):
-    """(starts, codes) of rows that are already in order of their key."""
-    n = len(cols[0])
-    new = np.zeros(n, dtype=bool)
-    new[0] = True
-    for c in cols:
-        a, b = c[1:], c[:-1]
-        new[1:] |= (a != b) & ~((a != a) & (b != b)) if c.dtype != object else a != b
-    return np.flatnonzero(new), np.cumsum(new) - 1
-
-
-def _key(cols, i):
-    return tuple(None if v != v else v for v in (c[i] for c in cols))
 
 
 async def run(params, ctx, inputs):
@@ -266,7 +168,7 @@ async def run(params, ctx, inputs):
         all_rows.add([zero], vals)
 
     def fold(table, into, c, nk):
-        for keys, count, med in middles(table, nk) if numeric[c] else _counts(table, nk):
+        for keys, count, _, med in medians(table, nk) if numeric[c] else _counts(table, nk):
             vals = [np.zeros(len(count)) for _ in range(width)]
             for (_, what), i in at.items():
                 if what in ("min", "max", "median"):
@@ -337,5 +239,5 @@ def _nothing(width, at):
 def _counts(table, nk):
     """Per group its number of different values, from a KeyTable in key order."""
     for keys, _ in table.blocks():
-        new, code = _runs(keys[:nk])
-        yield [k[new] for k in keys[:nk]], np.bincount(code).astype(float), None
+        new, code = runs_of(keys[:nk])
+        yield [k[new] for k in keys[:nk]], np.bincount(code).astype(float), None, None

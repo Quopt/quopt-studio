@@ -14,7 +14,7 @@
     "best",
     "highest per group"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

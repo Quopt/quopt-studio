@@ -41,7 +41,7 @@ several workflows in parallel and the cache live in the worker pool
 import random
 import time
 
-from .rows import END, Mapped, Rows, blocks_of
+from .rows import END, Chain, Mapped, Rows, apply_each, blocks_of
 from .store import Kept, Store, batch_bytes, empty
 from .table import Batch
 
@@ -466,32 +466,44 @@ def _run(workflow, registry, ctx):
                 b = b.map(b.schema, lambda: (lambda batch: batch))
             if isinstance(b, Kept) and b.in_memory and b.held <= store.budget // 4:
                 b = b.table()
-            if isinstance(b, Mapped) and isinstance(b.rows, Rows) and isinstance(b.rows.value, _Table):
-                src, fn = b.rows, timed(sid, b.start)
-                parts = [timed(sid, fn, x if src.names is None else x.select(src.names)) for x in blocks_of(src.value.batch)]
-                b = parts[0] if len(parts) == 1 else Batch.concat(parts)
+            if at_hand(b):
+                parts = list(made_blocks(sid, b))
+                b = parts[0] if len(parts) == 1 else Batch.concat(parts) if parts else empty(b.schema)
             if isinstance(b, Batch):
                 values[key] = _Table(b)
                 stats[sid]["rows_out"] += b.num_rows
                 if key == main_output[sid]:
                     sample(step, b)
                 continue
-            root = roots[key] = _Root(key, step, b.schema, made_scan(sid, b), made=True)
+            root = roots[key] = _Root(key, step, b.schema, lambda sid=sid, b=b: made_blocks(sid, b), made=True)
             values[key] = _Stream(root, b.schema, [])
 
-    def made_scan(sid, b):
-        def scan():
-            if isinstance(b, Kept):
-                yield from b
-                return
-            fn = timed(sid, b.start)
-            for x in b.rows if isinstance(b.rows, Kept) else through(b.rows.value):
-                if isinstance(b.rows, Rows) and b.rows.names is not None:
-                    x = x.select(b.rows.names)
-                ctx.step_id = sid
-                yield timed(sid, fn, x)
+    def at_hand(b):
+        """Rows made from a small table that is in memory: made at once, and a table again."""
+        if isinstance(b, Chain):
+            return all(isinstance(p, Batch) or at_hand(p) for p in b.parts)
+        return isinstance(b, Mapped) and isinstance(b.rows, Rows) and isinstance(b.rows.value, _Table)
 
-        return scan
+    def made_blocks(sid, b):
+        if isinstance(b, Batch):
+            yield b
+        elif isinstance(b, Kept):
+            yield from b
+        elif isinstance(b, Chain):
+            for p in b.parts:
+                yield from made_blocks(sid, p)
+        else:
+            fn = timed(sid, b.start)
+            src = b.rows if isinstance(b.rows, Kept) else blocks_of(b.rows.value.batch) if isinstance(b.rows.value, _Table) else through(b.rows.value)
+            if isinstance(b.rows, Rows) and b.rows.names is not None:
+                src = (x.select(b.rows.names) for x in src)
+            it = apply_each(lambda x: timed(sid, fn, x), src)
+            while True:
+                got = next(it, None)
+                ctx.step_id = sid
+                if got is None:
+                    return
+                yield got
 
     def materialize(step, ref):
         """A whole input as one table, for a simulation or a step that needs all its rows at once."""

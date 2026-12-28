@@ -128,6 +128,16 @@ class Store:
         """Room for rows a step makes itself."""
         return Kept(self, schema)
 
+    def sorter(self, schema, by):
+        from .sorter import Sorter
+
+        return Sorter(self, schema, by)
+
+    def key_table(self, types, ops):
+        from .keytable import KeyTable
+
+        return KeyTable(self, types, ops)
+
     def close(self):
         if self.file is not None:
             try:
@@ -180,6 +190,16 @@ class Kept:
     def __iter__(self):
         for p in list(self.parts):
             yield self._load(p)
+
+    def backwards(self):
+        """The blocks from the last to the first; the rows within a block keep their order."""
+        for p in reversed(list(self.parts)):
+            yield self._load(p)
+
+    def flip(self):
+        """These blocks were made from the last to the first: put them the right way round."""
+        self.parts.reverse()
+        return self
 
     def table(self):
         """Everything as one Batch: only for what is known to be small."""
