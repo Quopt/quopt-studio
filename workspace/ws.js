@@ -1109,7 +1109,12 @@ assistant.onSpeed = (id, tps) => onSpeed(id, tps); // size gate: the measured wr
 // ?reset=1: seconds of rest for the GPU between two models (the regression test).
 { const n = Number(new URLSearchParams(location.search).get("reset")); if (n > 0 && n <= 60) assistant.llm.resetMs = n * 1000; }
 { const n = Number(new URLSearchParams(location.search).get("ctx")); if (Number.isInteger(n) && n >= 1024 && n <= 32768) assistant.contextOverride = n; }
+// A load nobody asked for (at start, or because the assistant was opened) shows no bar, only the size
+// next to the command bar, until a question waits for it (owner, 2026-12-28).
+let barNow = null;
 function showBar(p) {
+  barNow = p;
+  if (S.quietLoad && !S.asking) p = null;
   for (const id of ["llm-bar", "pr-bar"]) {
     const el = $(id);
     if (!el) continue;
@@ -1419,7 +1424,7 @@ async function autoLoad(g) {
   if (!m || !(await weightsCached(globalThis.caches, m.id))) { log("INFO", "assistant", `${S.size} not loaded at start: its weights are not in this browser yet (the first question loads them)`); return { loaded: false, why: "not cached" }; }
   if (assistant.budget.othersHold()) { log("INFO", "assistant", `${S.size} not loaded at start: another Quopt Studio tab holds a language model`); return { loaded: false, why: "other tab" }; }
   log("INFO", "assistant", `loading ${S.size} at start (its weights are in this browser)`);
-  await preload(S.size);
+  await preload(S.size, true);
   return { loaded: !!assistant.modelId, why: "" };
 }
 // Prepare the assistant (owner, 2026-12-28; model-download.js): the language model of this computer is
@@ -1496,7 +1501,7 @@ async function assistantOpened() {
     const m = modelAt(S.size);
     if (!m || !(await weightsCached(globalThis.caches, m.id)) || assistant.budget.othersHold() || !free()) return;
     log("INFO", "assistant", `loading ${S.size}: the assistant was opened`);
-    await preload(S.size);
+    await preload(S.size, true);
   } finally { S.opening = false; }
 }
 $("cmd").addEventListener("pointerdown", () => assistantOpened());
@@ -3088,6 +3093,7 @@ async function ask(q, obj = null) {
     return;
   }
   S.asking = true;
+  showBar(barNow); // a quiet load shows its bar from here on
   stopThinking();
   const c = newAskCell(q, obj);
   paintCmd();
@@ -5940,9 +5946,10 @@ function llmReady() {
   paintLlm();
   if (current() === "prompt") renderPrompt();
 }
-function preload(size) {
+function preload(size, quiet = false) { // quiet: nobody asked for it, so without the bar (showBar)
   const run = async () => {
     if (size !== S.size || S.asking || modelOff()) return;
+    S.quietLoad = quiet;
     S.llm = { state: "loading", text: `loading ${size}…` }; paintLlm();
     try {
       const first = S.datasets[0];
@@ -5963,14 +5970,14 @@ function preload(size) {
         S.llm = { state: "idle", text: next === size ? `${size} failed; trying again (${S.tries?.n ?? 1} of ${TRIES})` : `${size} failed; loading ${next}` };
         paintLlm();
         S.size = next; renderOverview();
-        setTimeout(() => preload(next), 0); // after this load ends: preload chains one load at a time
+        setTimeout(() => preload(next, quiet), 0); // after this load ends: preload chains one load at a time
         return;
       }
       S.llm = { state: "error", text: `${size} not loaded` };
       paintLlm();
       $("llm-state").title = `${size} could not be loaded: ${why}. Click to try again.`;
       log("ERROR", "assistant", `size ${size} not loaded: ${why}`);
-    }
+    } finally { S.quietLoad = false; }
   };
   S.preload = (S.preload ?? Promise.resolve()).catch(() => {}).then(run);
   return S.preload;
