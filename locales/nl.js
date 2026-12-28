@@ -504,6 +504,7 @@ export default {
     calc_mean_which: "Welke bedoel je?",
     calc_unplaced: "Ik heb dit nog niet uitgerekend: ik vind {words} niet in deze tabel. Welke rijen bedoel je?",
     calc_all_rows: "alle rijen",
+    calc_unit: "De tabel zegt niet in welke eenheid dit getal is. Kijk dus na of het {words} is.",
     calc_unused: "Niet gebruikt in deze berekening: {words}. Bepaalt een van deze woorden welke rijen meetellen, stel de vraag dan opnieuw met het woord zoals het in de tabel staat.",
     calc_which: "Van welke kolom? Deze bevatten getallen: {columns}.",
     to_build: "Voor deze vraag is geen pijplijn gemaakt. Wil je er wel een? Begin met “Maak” of “Bouw”, bijvoorbeeld: “Maak een rapport van de omzet per maand”.",

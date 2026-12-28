@@ -13,7 +13,7 @@
 //
 // Run: node app/workspace/tests/compare-row.test.mjs
 import assert from "node:assert/strict";
-import { measures, onePeriod, compareRows, mostUnlike, compareText } from "../compare-row.js";
+import { mostlyCodes, measures, onePeriod, compareRows, mostUnlike, compareText } from "../compare-row.js";
 
 const rows = Array.from({ length: 40 }, (_, i) => [i + 1, `T${i}`, 50.5 + (i % 7), 200.5 + (i % 5) * 10, i % 3]);
 rows[4] = [5, "T4", 150, 205, 1];
@@ -35,3 +35,4 @@ const last = onePeriod(y, [0, 2], when);
 assert.deepEqual([last.period, last.table.rows.length, last.rows], [2021, 2, [0]]);
 assert.equal(onePeriod(y, [0, 2], when, 2020).period, 2020);
 console.log("compare row tests passed");
+assert.ok(mostlyCodes(["TOD285", "1050010_5", "M8413", "x"]) && !mostlyCodes(["TOD285", "1050010_5"], { TOD285: "WOZ", "1050010_5": "income" }) && !mostlyCodes(["2019", "2020", "2021"]) && !mostlyCodes(["income", "x1", "x2"]));

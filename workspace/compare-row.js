@@ -39,6 +39,8 @@ export function measures(t, { names = null, when = () => false, isKey = -1 } = {
   return out;
 }
 
+// Columns that are called by the code of an office (TOD285, 1050010_5) and have no readable name; a year is no code.
+export const mostlyCodes = (columns, names = {}) => { const n = columns.filter((c) => /^[A-Z]{0,4}\d{3,}(?:_\d+)?$/.test(c) && !/^(?:1[5-9]|2[01])\d\d$/.test(c) && !names[c]).length; return n > columns.length / 2; };
 // A table with a row per name and period (country, year): only the rows of one period can be compared.
 // {table, period} with the period of the row asked for: the given one, else the last.
 export function onePeriod(t, rows, when, period = null) {

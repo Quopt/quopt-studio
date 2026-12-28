@@ -335,6 +335,9 @@ export function namedFigures(q, tables, order = []) {
 const NO_TEXT = /'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g;
 const TABLE_AT = /\b(from|join)\s+("[^"]+"(?:\."?[\p{L}\p{N}_]+"?)?|[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{N}_]*)?)(\s*\()?/giu;
 const ROW_MAKERS = /^(?:range|generate_series|unnest)$/i;
+// Certainly a statement, not a sentence that begins with such a word ("select the best from these"): when it cannot be run, the person hears why.
+export const isStatement = (q) => /^\s*(?:(?:SELECT|WITH)\s[\s\S]*\bFROM\b|DELETE\s+FROM\s|DROP\s+(?:TABLE|VIEW)\s|INSERT\s+INTO\s|UPDATE\s+\S+\s+SET\s|(?:CREATE|ALTER)\s+(?:OR\s+REPLACE\s+)?(?:TEMP\s+)?(?:TABLE|VIEW)\s|COPY\s+[\s\S]*\bTO\b|(?:ATTACH|INSTALL|LOAD|PRAGMA|EXPLAIN)\s+\S)/.test(q)
+  || /^\s*(?:select\s+(?:\*|count\s*\(|[\s\S]*\bfrom\s+(?:'|[a-z_]+\s*\())|drop\s+table\s+\S+\s*;?\s*$|delete\s+from\s+\S+\s*(?:;|where\b[\s\S]*[=<>]|$)|insert\s+into\s+\S+[\s\S]*\b(?:values|select)\b|update\s+\S+\s+set\s+\S+\s*=)/i.test(q);
 export function readSql(text) {
   const sql = String(text ?? "").trim().replace(/^```(?:sql)?\s*|\s*```$/g, "").trim().replace(/;\s*$/, ""), bare = sql.replace(NO_TEXT, (m) => (m[0] === "'" ? "''" : " "));
   if (!sql) throw fault("sql is empty: write one SELECT");

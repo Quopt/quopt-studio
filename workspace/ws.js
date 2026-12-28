@@ -32,8 +32,8 @@ import { stepHints, textHints, nameHints, settingsText, settingsNow, settingsSch
 import { removal, wrongDeletion } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint, fittingTables, tableNamed, namedRows, rowsNamed, bareWords } from "./result-lookup.js";
-import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, readForm as queryForm, namedFigures, readSql, sqlTables, emptyJoin, countsGroups, groupsWith } from "./data-query.js";
-import { compareRows, compareText, mostUnlike, unlikeText, measures, onePeriod } from "./compare-row.js";
+import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, readForm as queryForm, namedFigures, isStatement, readSql, sqlTables, emptyJoin, countsGroups, groupsWith } from "./data-query.js";
+import { mostlyCodes, compareRows, compareText, mostUnlike, unlikeText, measures, onePeriod } from "./compare-row.js";
 import { questionKind } from "./question-kind.js";
 import { twoQuestions } from "./one-question.js";
 import { STATS, calculation, asksStatistic, asksToCalculate, aggregateParams, figuresOf, figureColumn } from "./calc-once.js";
@@ -2142,7 +2142,7 @@ async function askOrder(c, q) {
         if (strange.length) { c.text = notFound(q, strange); return true; }
         rest.unclear.push(...rest.unknown.splice(0).filter((w) => !rest.unclear.includes(w)));
       }
-      rest.unclear.push(...(rest.figure ?? []).filter((w) => isUnit(w) && !rest.unclear.includes(w))); // "in kilograms", and the table does not say so: named under the answer
+      const units = (rest.figure ?? []).filter((w) => isUnit(w)); // "in kilograms", and the table does not say so: named under the answer
       if (rest.unknown.length) { // no figure while a condition has no place: it would be the figure of something else
         return askRows(r.calc, rest.unknown);
       }
@@ -2182,6 +2182,7 @@ async function askOrder(c, q) {
           const first = { text: c.text, calc: c.calc }, more = await runOrder(c, r.also, q).catch(() => ({ fault: "" }));
           c.text = more.ok ? `${first.text}\n\n${c.text}` : first.text; c.calc = first.calc; S.lastCalc = first.calc;
         }
+        if (units.length) c.tip = fixedAnswer("calc_unit", q).replace("{words}", units.map((x) => `“${x}”`).join(", "));
         if (rest.unclear.length) c.notes = [...(c.notes ?? []), fixedAnswer("calc_unused", q).replace("{words}", rest.unclear.map((x) => `“${x}”`).join(", "))];
         return true;
       }
@@ -3935,8 +3936,15 @@ function readsRather(q) {
   return said.length > 0 && !said.some((w) => cols.some((n) => n.startsWith(w)));
 }
 async function runWritten(c, q) {
-  if (!/^\s*(?:select\b[\s\S]*\bfrom\b|with\s+[\s\S]*\bas\s*\([\s\S]*\bselect\b|(?:show\s+tables|describe\s+\S+|summarize\s+\S+)\s*;?\s*$)/i.test(q)) return false;
-  try { const read = readSql(q); if (read.kind === "select") sqlTables(read, allTables()); else if (read.kind === "describe") findTable(allTables(), read.table); } catch { return false; } // words that only look like a statement
+  const sure = isStatement(q);
+  if (!sure && !/^\s*(?:select\b[\s\S]*\bfrom\b|with\s+[\s\S]*\bas\s*\([\s\S]*\bselect\b|(?:show\s+tables|describe\s+\S+|summarize\s+\S+)\s*;?\s*$)/i.test(q)) return false;
+  try { const read = readSql(q); if (read.kind === "select") sqlTables(read, allTables()); else if (read.kind === "describe") findTable(allTables(), read.table); }
+  catch (e) {
+    if (!sure) return false; // words that only look like a statement
+    c.object = null; c.text = `This statement was not run: ${String(e?.message ?? e).replace("this tool only reads", "the command bar only reads").replace("find_data lists the tables", "SHOW TABLES lists the tables").replace(/\.?$/, ".")}`;
+    log("INFO", "assistant", "a statement of the person was refused; nothing was changed");
+    return true;
+  }
   c.object = null;
   try { const out = await AGENT_HANDLERS.query_sql({ sql: q }); Object.assign(c, { text: out.text, notes: out.notes, tables: out.tables }); } catch (e) { c.text = String(e?.message ?? e); }
   log("INFO", "assistant", "a statement of the person was run; it only read");
@@ -4034,10 +4042,11 @@ const AGENT_HANDLERS = {
     const has = (t) => !!t.rows && (a === null || once(t, a)) && (b === null || once(t, b));
     // Without a table, or with one that does not hold the row or hardly a figure of it: the table that says most of it.
     const count = new Map(), wealth = (t) => { if (!count.has(t.id)) count.set(t.id, t.rows.length > (b === null ? 4 : 2) && labelColumn(t) ? measures(t, { when }).length : 0); return count.get(t.id); };
-    const best = () => tables.filter((t) => t.id.includes(".") && t.rows && has(t) && wealth(t) > 1).sort((x, y) => wealth(y) - wealth(x) || (order.indexOf(x.id) + 1 || 999) - (order.indexOf(y.id) + 1 || 999))[0] ?? tables.find((t) => t.rows && has(t) && wealth(t) > 0) ?? null;
+    const inCodes = (t) => +mostlyCodes(measures(t, { when }).map((x) => x.name), t.names ?? {}); // TOD285 tells a person nothing: a table with words goes first
+    const best = () => tables.filter((t) => t.id.includes(".") && t.rows && has(t) && wealth(t) > 1).sort((x, y) => inCodes(x) - inCodes(y) || wealth(y) - wealth(x) || (order.indexOf(x.id) + 1 || 999) - (order.indexOf(y.id) + 1 || 999))[0] ?? tables.find((t) => t.rows && has(t) && wealth(t) > 0) ?? null;
     // A table that the model chose, not the person, and with far fewer figures than another gives a thin reason ("its distance is large").
-    const said = named && ` ${bareWords(q).join(" ")} `.includes(` ${bareWords(named.id.replace(/\.data$/, "")).join(" ")} `), thin = (x) => wealth(x) < 2 || (!said && wealth(best() ?? x) > 2 * wealth(x));
-    let t = named && (!named.rows || (has(named) && !thin(named))) ? named : best() ?? named, note = named && t !== named ? `${named.id} ${has(named) ? "has few figures to compare" : `has not one row for ${[a, b].filter((x) => x !== null && !once(named, x)).join(" or ")}`}; compared in ${t.id}.` : null;
+    const said = named && ` ${bareWords(q).join(" ")} `.includes(` ${bareWords(named.id.replace(/\.data$/, "")).join(" ")} `), thin = (x) => wealth(x) < 2 || (!said && (wealth(best() ?? x) > 2 * wealth(x) || inCodes(best() ?? x) < inCodes(x)));
+    let t = named && (!named.rows || (has(named) && !thin(named))) ? named : best() ?? named, note = named && t !== named ? `${named.id} ${has(named) ? (inCodes(named) ? "names its columns with codes" : "has few figures to compare") : `has not one row for ${[a, b].filter((x) => x !== null && !once(named, x)).join(" or ")}`}; compared in ${t.id}.` : null;
     if (!t) throw new Error(a === null ? "no table has rows with a name and number columns to compare" : `no table has a row “${a}”${b !== null ? ` and a row “${b}”` : ""}; find_data with words finds names in the data`);
     if (!whole(t)) t = await everyRow(t);
     const label = labelColumn(t) ?? t.columns[0], at = t.columns.indexOf(label), show = shownNumber, called = (c) => (t.names?.[c] ? `${c} (${t.names[c]})` : c);
