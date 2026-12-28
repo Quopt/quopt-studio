@@ -139,12 +139,13 @@ export async function downloadModel({ id, url, size, mark = "" }, { onProgress =
 /**
  * Which size to download without being asked, or none and why (owner, 2026-12-28): the size of this
  * computer, a person's choice first, and nothing where no language model can run or one is there already.
- * @param {{on, automated, embedded, model, saveData, size, chosen, stored, half, needGB, roomGB}} f  model: "" or why there is none;
+ * @param {{on, automated, embedded, hidden, model, saveData, size, chosen, stored, half, needGB, roomGB}} f  model: "" or why there is none;
  *   stored: a size this computer can run is stored; half: the download of this size had begun
  */
-export function downloadAhead({ on = true, automated = false, embedded = false, model = "", saveData = false, size = null, chosen = false, stored = false, half = false, needGB = 0, roomGB = null }) {
+export function downloadAhead({ on = true, automated = false, embedded = false, hidden = false, model = "", saveData = false, size = null, chosen = false, stored = false, half = false, needGB = 0, roomGB = null }) {
   const no = (why) => ({ size: null, why });
   if (embedded) return no("a model on another website has no assistant");
+  if (hidden) return no("this model hides the assistant for its readers");
   if (model) return no(model);
   if (!on) return no("switched off in Settings");
   if (automated) return no("a browser that a program drives");

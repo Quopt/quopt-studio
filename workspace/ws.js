@@ -1443,7 +1443,7 @@ async function runAhead(wait) {
   const { weights } = await siteFacts(), url = m?.litert ? weightsURL(m, weights) : "";
   const cached = await Promise.all(SIZES.filter((z) => !sizeOff(z)).map((z) => weightsCached(globalThis.caches, modelAt(z).id)));
   const half = url ? await halfDownloaded(url) : null, room = await storageRoom();
-  const pick = downloadAhead({ on: aheadOn() && p !== "0", automated: !!navigator.webdriver && p !== "1", embedded: embed.on, model: g?.ok ? modelOff() || (url ? "" : `${size} is not downloaded ahead`) : g?.reason ?? "no language model here",
+  const pick = downloadAhead({ on: aheadOn() && p !== "0", automated: !!navigator.webdriver && p !== "1", embedded: embed.on, hidden: storyUI.hidesAssistant(), model: g?.ok ? modelOff() || (url ? "" : `${size} is not downloaded ahead`) : g?.reason ?? "no language model here",
     saveData: !!navigator.connection?.saveData, size, chosen: deviceSize() !== null, stored: cached.some(Boolean), half: !!half, needGB: m.downloadGB - (half?.bytes ?? 0) / 1e9, roomGB: room === null ? null : room / 1e9 });
   if (!pick.size) { S.ahead = { state: "none", size: null, got: 0, all: 0, why: pick.why }; log("INFO", "assistant", `no language model prepared in the background: ${pick.why}`); return; }
   const gate = aheadGate = new AbortController(), t0 = performance.now(), from = half?.bytes ?? 0;

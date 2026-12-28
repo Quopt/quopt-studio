@@ -29,6 +29,7 @@ export function createStoryUI(host) {
   const special = () => !!S.model && (St.hasStory(S.model) || St.viewOf(S.model).hide.length > 0);
   // On another website its owner chooses the view (ADR-0043); "both" gives the visitor the button.
   const fixed = () => (host.embed.on && host.embed.options.view !== "both" ? host.embed.options.view : null);
+  const hidesAssistant = () => !!S.model && reader() && St.viewOf(S.model).hide.includes("assistant"); // no language model is downloaded ahead then (ws.js)
   const reader = () => { if (!special()) return false; if (fixed()) return fixed() === "reader"; try { return localStorage.getItem(fullKey()) !== "1"; } catch { return true; } };
   function applyView() {
     const on = reader(), hide = S.model ? St.viewOf(S.model).hide : [];
@@ -298,5 +299,5 @@ export function createStoryUI(host) {
   };
   // A question the maker answered, typed or clicked: its answer with the figures of now, or null.
   const answer = (q) => { const f = S.model && St.findQuestion(S.model, q); return f && { text: St.fillText(f.answer, figures()), notes: [`Written by the maker of this model.${St.missingIn(f.answer, figures()).length ? " … stands for a figure that appears when the model has run." : ""}`] }; };
-  return { answer, chosen: time.chosen, calcAlone, questions: () => (S.model ? St.questionsOf(S.model) : []), applyView, reader, opened, startPage, has: () => !!S.model && St.hasStory(S.model), draw, fill, figures, shownRun, cardHTML, wireCard, forExport, handlers, scenarioFigures: (name, tables) => St.scenarioFigures(S.model, name, tables) };
+  return { answer, chosen: time.chosen, calcAlone, hidesAssistant, questions: () => (S.model ? St.questionsOf(S.model) : []), applyView, reader, opened, startPage, has: () => !!S.model && St.hasStory(S.model), draw, fill, figures, shownRun, cardHTML, wireCard, forExport, handlers, scenarioFigures: (name, tables) => St.scenarioFigures(S.model, name, tables) };
 }

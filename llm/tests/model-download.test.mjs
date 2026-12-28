@@ -19,7 +19,7 @@ import { pruneWeights, weightsCached } from "../weights-cache.js";
 const base = { size: "S", needGB: 3.4, roomGB: 10 };
 const pick = (f) => downloadAhead({ ...base, ...f });
 assert.deepEqual(pick({}), { size: "S", why: "" });
-for (const f of [{ embedded: true }, { model: "no GPU" }, { on: false }, { automated: true }, { stored: true }, { saveData: true }, { roomGB: 3 }]) assert.ok(pick(f).size === null && pick(f).why, JSON.stringify(f));
+for (const f of [{ embedded: true }, { hidden: true }, { model: "no GPU" }, { on: false }, { automated: true }, { stored: true }, { saveData: true }, { roomGB: 3 }]) assert.ok(pick(f).size === null && pick(f).why, JSON.stringify(f));
 assert.equal(pick({ roomGB: null }).size, "S", "the browser does not say how much room there is");
 assert.equal(pick({ stored: true, half: true }).size, null, "the recommended size, half in, while another one is here");
 assert.equal(pick({ stored: true, half: true, chosen: true }).size, "S", "a chosen size goes on");
