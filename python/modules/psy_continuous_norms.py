@@ -30,32 +30,56 @@ import math
 
 import numpy as np
 
-from qstudio.table import NUMBER, STRING
+from block_common import fields, schema_with
+from fit_common import Moments, Triangle
+from qstudio.keytable import KeyTable, quantiles_of, runs_of
+from qstudio.table import NUMBER, STRING, Batch
 from stats_common import column, numbers, result, table, weights, with_columns
 
 LMIN, LMAX = -3.5, 3.5
 SCALES = {"T": (50, 10), "z": (0, 1), "IQ": (100, 15), "wechsler": (10, 3)}
 
 
-def ranks_in_groups(r, w, g):
+def ranked_rows(store, kept, edges, groups):
+    """[(normal score L, age, raw score, weight)]: the rows in order of age group and raw score, with the rank within the group."""
     from scipy.stats import norm
 
-    L = np.full(len(r), np.nan)
-    for gv in np.unique(g):
-        m = g == gv
-        rr, ww = r[m], w[m]
-        order = np.argsort(rr, kind="stable")
-        vals = np.unique(rr)
-        cum = 0.0
-        tot = ww.sum()
-        pr = np.zeros(len(rr))
-        for v in vals:
-            s = rr == v
-            wv = ww[s].sum()
-            pr[s] = (cum + wv / 2) / tot
-            cum += wv
-        L[np.where(m)[0]] = norm.ppf(np.clip(pr, 1e-6, 1 - 1e-6))
-    return L
+    order, table = store.sorter(fields(("g", NUMBER), ("r", NUMBER), ("age", NUMBER), ("w", NUMBER)), ["g", "r"]), KeyTable(store, [NUMBER, NUMBER], ["sum", "sum"])
+    total = np.zeros(groups)
+    for b in kept:
+        g = np.clip(np.searchsorted(edges, b["age"], side="right") - 1, 0, groups - 1)
+        order.add(Batch(order.schema, {"g": g.astype(float), **b.columns}))
+        table.add([g.astype(float), b["r"]], [b["w"], np.ones(b.num_rows)])
+        total += np.bincount(g, weights=b["w"], minlength=groups)
+    marks, below, last = store.keep(fields(("n", NUMBER), ("L", NUMBER))), 0.0, None
+    for (g, r), (w, n) in table.blocks():
+        cum = np.cumsum(w) - w
+        new, code = runs_of([g])
+        start = cum[new]
+        if g[0] == last:
+            start[0] -= below
+        pr = (cum - start[code] + w / 2) / total[g.astype(np.intp)]
+        below, last = float(cum[-1] + w[-1] - start[-1]), g[-1]
+        marks.add(Batch(marks.schema, {"n": n, "L": norm.ppf(np.clip(pr, 1e-6, 1 - 1e-6))}))
+    it, have = iter(marks), None  # how many rows still have the mark, and the mark
+    for b in order.blocks():
+        parts, need = [], b.num_rows
+        while need:
+            if have is None or not len(have[0]):
+                m = next(it)
+                have = [m["n"].astype(np.int64), m["L"]]
+            n, L = have
+            i = int(np.searchsorted(np.cumsum(n), need, side="right"))
+            take = np.repeat(L[:i], n[:i])
+            need -= len(take)
+            n, L = n[i:].copy(), L[i:]
+            if need and len(n):
+                take = np.r_[take, np.full(need, L[0])]
+                n[0] -= need
+                need = 0
+            parts.append(take)
+            have = [n, L]
+        yield np.concatenate(parts), b["age"], b["r"], b["w"]
 
 
 def terms(k):
@@ -66,42 +90,56 @@ def design(L, A, tl):
     return np.column_stack([np.ones(len(L))] + [L ** i * A ** j for i, j in tl])
 
 
-def combine(params, ctx, inputs=None):
+async def run(params, ctx, inputs=None):
     from scipy.stats import norm
 
     T = table(inputs, "Build continuous norms")
     sc = column(T, params.get("score"), "score", numeric=True)
     ac = column(T, params.get("age"), "age", numeric=True)
     wc = params.get("weight")
-    r, age = numbers(T, sc), numbers(T, ac)
-    w = weights(T, wc) if wc else np.ones(T.num_rows)
-    keep = ~np.isnan(r) & ~np.isnan(age) & ~np.isnan(w)
-    idx = np.where(keep)[0]
-    r, age, w = r[keep], age[keep], w[keep]
-    n = len(r)
+    kept, about = ctx.store.keep(fields(("r", NUMBER), ("age", NUMBER), ("w", NUMBER))), Moments(1)
+    ages_seen, low, high = KeyTable(ctx.store, [NUMBER], ["sum"]), np.full(2, np.inf), np.full(2, -np.inf)
+
+    def rows_of(b):
+        r, age = numbers(b, sc), numbers(b, ac)
+        w = weights(b, wc) if wc else np.ones(b.num_rows)
+        return r, age, w, ~np.isnan(r) & ~np.isnan(age) & ~np.isnan(w)
+
+    async for b in T:
+        r, age, w, keep = rows_of(b)
+        got = Batch(kept.schema, {"r": r, "age": age, "w": w}).filter(keep)
+        if got.num_rows:
+            kept.add(got)
+            both = np.column_stack([got["r"], got["age"]])
+            low, high = np.minimum(low, both.min(axis=0)), np.maximum(high, both.max(axis=0))
+            about.add(both[:, :1], got["w"])
+            ages_seen.add([got["age"]], [np.ones(got.num_rows)])
+    n = kept.num_rows
     if n < 100:
         raise ValueError(f"{n} rows: continuous norms need at least about 100, better several hundred")
     k = int(params.get("degree", 4))
     if not 1 <= k <= 6:
         raise ValueError("degree must be between 1 and 6")
     ng = int(params.get("age_groups") or max(3, min(20, round(n / 150))))
-    edges = np.quantile(age, np.linspace(0, 1, ng + 1))
-    g = np.clip(np.searchsorted(edges, age, side="right") - 1, 0, ng - 1)
-    L = ranks_in_groups(r, w, g)
+    edges = quantiles_of(ages_seen, np.linspace(0, 1, ng + 1))
     # Scale age to [-1, 1] so powers stay well conditioned.
-    a0, a1 = float(age.min()), float(age.max())
-    A = (age - a0) / (a1 - a0) * 2 - 1 if a1 > a0 else np.zeros(n)
+    (r0, a0), (r1, a1) = low.tolist(), high.tolist()
+    scaled = (lambda age: (age - a0) / (a1 - a0) * 2 - 1) if a1 > a0 else np.zeros_like
     allt = terms(k)
     target = float(params.get("target_r2", 0.99))
     maxt = int(params.get("max_terms", 0)) or len(allt)
     chosen = []
-    sw = np.sqrt(w)
-    tss = float(np.sum(w * (r - np.average(r, weights=w)) ** 2))
+    tss = float(about.S[0, 0])
+    # All rows as one triangle of the constant, every term and the raw score: each choice of terms follows from it.
+    tri = Triangle(len(allt) + 2)
+    for L, A, r, w in ranked_rows(ctx.store, kept, edges, ng):
+        tri.add(np.column_stack([design(L, scaled(A), allt), r]) * np.sqrt(w)[:, None])
+    R = tri.matrix()
 
     def fit(tl):
-        X = design(L, A, tl)
-        c, *_ = np.linalg.lstsq(X * sw[:, None], r * sw, rcond=None)
-        rss = float(np.sum(w * (r - X @ c) ** 2))
+        X = R[:, [0, *[1 + allt.index(t) for t in tl]]]
+        c, *_ = np.linalg.lstsq(X, R[:, -1], rcond=None)
+        rss = float(np.sum((R[:, -1] - X @ c) ** 2))
         r2 = 1 - rss / tss
         p = len(tl)
         adj = 1 - (1 - r2) * (n - 1) / max(n - p - 1, 1)
@@ -143,7 +181,7 @@ def combine(params, ctx, inputs=None):
         return float(x0 + (raw - y0) * (x1 - x0) / (y1 - y0)) if y1 != y0 else float(x0), mono, ""
 
     ages = params.get("ages") or list(np.unique(np.round(np.linspace(a0, a1, min(int(a1 - a0) + 1, 41)), 2)) if a1 - a0 >= 1 else [a0, a1])
-    rmin, rmax = float(np.floor(r.min())), float(np.ceil(r.max()))
+    rmin, rmax = float(np.floor(r0)), float(np.ceil(r1))
     step = float(params.get("raw_step", 1)) or 1.0
     raws = np.arange(rmin, rmax + step / 2, step)
     norm_rows, viol = [], []
@@ -156,9 +194,16 @@ def combine(params, ctx, inputs=None):
         for rv in raws:
             Lv, mono, note = invert(rv, Av)
             norm_rows.append([float(ag), float(rv), float(mean0 + sd0 * Lv), float(norm.cdf(Lv) * 100), note])
-    person = np.full(T.num_rows, np.nan)
-    pairs, which = np.unique(np.column_stack([A, r]), axis=0, return_inverse=True)  # persons of one age and score get one norm
-    person[idx] = np.array([mean0 + sd0 * invert(rv, Av)[0] for Av, rv in pairs])[which.reshape(-1)]
+    new = [(f"{sc}_norm", NUMBER)]
+
+    def person(b):
+        r, age, w, keep = rows_of(b)
+        out = np.full(b.num_rows, np.nan)
+        if keep.any():
+            pairs, which = np.unique(np.column_stack([scaled(age[keep]), r[keep]]), axis=0, return_inverse=True)  # persons of one age and score get one norm
+            out[keep] = np.array([mean0 + sd0 * invert(rv, Av)[0] for Av, rv in pairs])[which.reshape(-1)]
+        return with_columns(b, [(*new[0], out)])
+
     curves = []
     for ag in ages:
         Av = (float(ag) - a0) / (a1 - a0) * 2 - 1 if a1 > a0 else 0.0
@@ -169,7 +214,7 @@ def combine(params, ctx, inputs=None):
         ctx.note(rows=n, terms=len(chosen), r2=r2, age_groups=ng)
     return {
         "norms": result([("age", NUMBER), ("raw_score", NUMBER), ("norm_score", NUMBER), ("percentile", NUMBER), ("note", STRING)], norm_rows),
-        "data": with_columns(T, [(f"{sc}_norm", NUMBER, person)]),
+        "data": T.map(schema_with(T.schema, new), lambda: person),
         "model": result([("term", STRING), ("power_L", NUMBER), ("power_age", NUMBER), ("coefficient", NUMBER)], model_rows),
         "percentile_curves": result([("age", NUMBER), ("percentile", NUMBER), ("raw_score", NUMBER)], curves),
         "selection": result([("terms", NUMBER), ("added", STRING), ("r2", NUMBER), ("adjusted_r2", NUMBER)], path),

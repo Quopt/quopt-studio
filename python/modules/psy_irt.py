@@ -32,7 +32,10 @@ import math
 
 import numpy as np
 
-from qstudio.table import NUMBER, STRING
+from block_common import fields
+from fit_common import CELLS, Levels, Moments, logit_parts, newton, pieces, solve
+from qstudio.keytable import KeyTable
+from qstudio.table import NUMBER, STRING, Batch, Field, Schema
 from stats_common import column, columns, label, numbers, result, table
 
 Q = np.linspace(-6, 6, 61)
@@ -67,7 +70,7 @@ def pack(a, b):
     return np.concatenate([[math.log(a)], [b[0]], np.log(np.maximum(np.diff(b), 1e-3))])
 
 
-def combine(params, ctx, inputs=None):
+async def run(params, ctx, inputs=None):
     from scipy.optimize import minimize
     from scipy import stats
 
@@ -76,25 +79,62 @@ def combine(params, ctx, inputs=None):
     model = params.get("model", "2pl")
     if model not in ("rasch", "2pl", "graded"):
         raise ValueError("model must be rasch, 2pl or graded")
-    X = np.column_stack([numbers(D, i) for i in items])
-    keep = ~np.isnan(X).all(axis=1)
-    X = X[keep]
-    obs = ~np.isnan(X)
-    Xi = np.where(obs, X, 0).astype(int)
-    if (X[obs] < 0).any() or not np.allclose(X[obs], np.round(X[obs])):
+    J = len(items)
+    pid, grp = params.get("id"), params.get("group")
+    if pid:
+        column(D, pid, "id")
+    if grp:
+        column(D, grp, "group")
+    # Persons with the same answers count as one: per pattern of answers how many persons gave it.
+    patterns = KeyTable(ctx.store, [NUMBER] * J, ["sum"])
+    by_group = Levels()
+    N, ok = 0, True
+
+    def answered(b):
+        X = np.column_stack([numbers(b, i) for i in items])
+        return X, ~np.isnan(X).all(axis=1)
+
+    async for b in D:
+        X, keep = answered(b)
+        X = X[keep]
+        x = X[~np.isnan(X)]
+        ok = ok and not (x < 0).any() and np.allclose(x, np.round(x))
+        N += len(X)
+        patterns.add(list(X.T), [np.ones(len(X))])
+        if grp:
+            by_group.codes(np.array([label(v) for v in b[grp][keep].tolist()], dtype=object))
+    if not ok:
         raise ValueError("items: answers must be whole numbers from 0 (0/1 for right/wrong, 0..K-1 for ordered answers)")
-    N, J = X.shape
-    K = [int(np.nanmax(X[:, j])) + 1 for j in range(J)]
+    kept = ctx.store.keep(Schema([Field(f"i{j}", NUMBER) for j in range(J)] + [Field("n", NUMBER)]))
+    for keys, (n,) in patterns.blocks():
+        kept.add(Batch(kept.schema, {**{f"i{j}": k for j, k in enumerate(keys)}, "n": n}))
+
+    def answers():
+        """[(answers, whether there is one, answers as whole numbers, persons)] over the patterns."""
+        for b in kept:
+            for s in pieces(b, len(Q) + J):
+                X = np.column_stack([s[f"i{j}"] for j in range(J)])
+                there = ~np.isnan(X)
+                yield X, there, np.where(there, X, 0).astype(int), s["n"]
+
+    top = np.zeros(J)
+    for X, there, Xi, _ in answers():
+        top = np.maximum(top, Xi.max(axis=0))
+    K = [int(k) + 1 for k in top]
     if model in ("rasch", "2pl") and max(K) > 2:
         raise ValueError(f"{model} needs 0/1 answers; use model graded for ordered answers")
     for j, k in enumerate(K):
         if k < 2:
             raise ValueError(f"item '{items[j]}' has only one answer value")
+    seen = [np.zeros(k) for k in K]  # per item how often each answer was given
+    for X, there, Xi, n in answers():
+        for j in range(J):
+            seen[j] += np.bincount(Xi[there[:, j], j], weights=n[there[:, j]], minlength=K[j])
     # Start: b from the logit of the proportions at or above each category.
     vs = []
     for j in range(J):
-        x = X[obs[:, j], j]
-        b0 = [-math.log(max(min((x >= k).mean(), 0.99), 0.01) / (1 - max(min((x >= k).mean(), 0.99), 0.01))) / 1.0 for k in range(1, K[j])]
+        share = np.clip(np.cumsum(seen[j][::-1])[::-1] / seen[j].sum(), 0.01, 0.99)
+        b0 = [-math.log(s / (1 - s)) / 1.0 for s in share[1:].tolist()]
         b0 = np.maximum.accumulate(np.array(b0) + np.arange(len(b0)) * 1e-3)
         vs.append(pack(1.0, b0))
     loga = 0.0  # Rasch: common log a
@@ -114,27 +154,34 @@ def combine(params, ctx, inputs=None):
             out.append(cat_probs(a, b))
         return out
 
-    def estep(P):
-        logL = np.zeros((N, len(Q)))
+    def posterior(P, there, Xi):
+        """(the posterior of every person over the ability points, the log-likelihood of every person)"""
+        logL = np.zeros((len(Xi), len(Q)))
         for j in range(J):
-            lp = np.log(P[j])  # (Q, K)
-            logL += np.where(obs[:, j][:, None], lp[:, Xi[:, j]].T, 0.0)
+            lp = np.log(P[j]).T  # (K, Q)
+            logL += np.where(there[:, j][:, None], lp[Xi[:, j]], 0.0)
         m = logL.max(axis=1, keepdims=True)
         Lw = np.exp(logL - m) * W0
         s = Lw.sum(axis=1, keepdims=True)
-        return Lw / s, float(np.sum(np.log(s) + m))
+        return Lw / s, (np.log(s) + m)[:, 0]
+
+    def estep(P):
+        """The expected number of persons per ability point and answer of every item, and the log-likelihood."""
+        R, ll = [np.zeros((len(Q), k)) for k in K], 0.0
+        for X, there, Xi, n in answers():
+            post, one = posterior(P, there, Xi)
+            ll += float(n @ one)
+            post *= n[:, None]
+            for j in range(J):
+                here = np.zeros((len(Xi), K[j]))
+                here[np.arange(len(Xi)), Xi[:, j]] = there[:, j]
+                R[j] += post.T @ here
+        return R, ll
 
     ll_old = -math.inf
     max_iter = int(params.get("max_iter", 500))
     for it in range(max_iter):
-        post, ll = estep(probs_all())
-        R = []
-        for j in range(J):
-            r = np.zeros((len(Q), K[j]))
-            for k in range(K[j]):
-                sel = obs[:, j] & (Xi[:, j] == k)
-                r[:, k] = post[sel].sum(axis=0)
-            R.append(r)
+        R, ll = estep(probs_all())
         if model == "rasch":
             def f_all(z):
                 nonlocal loga
@@ -157,12 +204,10 @@ def combine(params, ctx, inputs=None):
             break
         ll_old = ll
     P = probs_all()
-    post, ll = estep(P)
+    R, ll = estep(P)
     # Standard errors: cross-product of person scores, with d log P / d parameter by finite differences.
-    blocks, names = [], []
+    slopes, names = [], []
     for j in range(J):
-        npar = 1 + (K[j] - 1) if model != "rasch" else (K[j] - 1)
-        base = np.log(P[j])
         dl = np.zeros((len(Q), K[j], K[j]))  # (Q, category, parameter in natural units a, b1..)
         a, b = unpack(vs[j], K[j])
         if model == "rasch":
@@ -176,15 +221,23 @@ def combine(params, ctx, inputs=None):
             dl[:, :, t] = (np.log(cat_probs(up[0], up[1:])) - np.log(cat_probs(dn[0], dn[1:]))) / (2 * h)
         if model == "rasch":
             dl = dl[:, :, 1:]
-        Sj = np.einsum("nq,nqp->np", post, dl[:, Xi[:, j], :].transpose(1, 0, 2)) * obs[:, j][:, None]
-        blocks.append(Sj)
+        slopes.append(dl)
         names += ([f"{items[j]}:a"] if model != "rasch" else []) + [f"{items[j]}:b{k}" for k in range(1, K[j])]
-    Sc = np.hstack(blocks)
+    size = sum(d.shape[2] for d in slopes)
+    cross, spread, noise, mass = np.zeros((size, size)), Moments(1), 0.0, np.zeros((J, len(Q)))
+    for X, there, Xi, n in answers():
+        post, _ = posterior(P, there, Xi)
+        Sc = np.hstack([np.einsum("nq,nqp->np", post, slopes[j].transpose(1, 0, 2)[Xi[:, j]]) * there[:, j][:, None] for j in range(J)])
+        cross += Sc.T @ (Sc * n[:, None])
+        eap = post @ Q
+        spread.add(eap[:, None], n)
+        noise += float(n @ np.maximum(post @ Q ** 2 - eap ** 2, 0))
+        mass += (there * n[:, None]).T @ post
     try:
-        cov = np.linalg.inv(Sc.T @ Sc)
+        cov = np.linalg.inv(cross)
         se = np.sqrt(np.clip(np.diag(cov), 0, None))
     except np.linalg.LinAlgError:
-        se = np.full(Sc.shape[1], np.nan)
+        se = np.full(size, np.nan)
     se_of = dict(zip(names, se))
     item_rows = []
     info = np.zeros(len(Q))
@@ -198,72 +251,87 @@ def combine(params, ctx, inputs=None):
         pc = cat_probs(a, b)
         dP = a * (full[:, :-1] * (1 - full[:, :-1]) - full[:, 1:] * (1 - full[:, 1:]))
         info += np.sum(dP ** 2 / pc, axis=1)
-        mass = post[obs[:, j]].sum(axis=0)
-        obs_score = (post[obs[:, j]] * X[obs[:, j], j][:, None]).sum(axis=0) / np.maximum(mass, 1e-12)
+        obs_score = R[j] @ np.arange(K[j]) / np.maximum(mass[j], 1e-12)
         exp_score = pc @ np.arange(K[j])
-        wq = mass / mass.sum()
+        wq = mass[j] / mass[j].sum()
         r_ = math.sqrt(float(np.sum(wq * (obs_score - exp_score) ** 2))) / (K[j] - 1)
         rmsd.append(r_)
-        row = [items[j], a, se_of.get(f"{items[j]}:a"), float(np.mean(b)), int(obs[:, j].sum()), float(np.nanmean(X[:, j])), r_]
+        row = [items[j], a, se_of.get(f"{items[j]}:a"), float(np.mean(b)), int(seen[j].sum()), float(seen[j] @ np.arange(K[j]) / seen[j].sum()), r_]
         row += [float(b[k]) if k < len(b) else None for k in range(max(K) - 1)]
         row += [se_of.get(f"{items[j]}:b{k + 1}") if k < len(b) else None for k in range(max(K) - 1)]
         item_rows.append(row)
-    eap = post @ Q
-    psd = np.sqrt(np.maximum(post @ Q ** 2 - eap ** 2, 0))
-    rel = float(np.var(eap) / (np.var(eap) + np.mean(psd ** 2)))
-    pid = params.get("id")
-    ids = [label(v) for v in D[pid].tolist()] if pid else [str(i + 1) for i in range(D.num_rows)]
-    ids = [v for v, k in zip(ids, keep) if k]
-    persons = [[i, float(t), float(s), float(np.nansum(x)), int(np.sum(~np.isnan(x)))] for i, t, s, x in zip(ids, eap, psd, X)]
+    var = float(spread.S[0, 0] / spread.w)
+    rel = float(var / (var + noise / N))
+    schema = fields(("id", STRING), ("theta", NUMBER), ("theta_se", NUMBER), ("sum_score", NUMBER), ("answered", NUMBER))
+
+    def persons():
+        at = 0
+
+        def one(b):
+            nonlocal at
+            X, keep = answered(b)
+            ids = [label(v) for v in b[pid].tolist()] if pid else [str(at + i + 1) for i in range(b.num_rows)]
+            at += b.num_rows
+            X, there = X[keep], ~np.isnan(X[keep])
+            Xi, step = np.where(there, X, 0).astype(int), max(64, CELLS // len(Q))
+            both = [np.zeros((0, 2))]
+            for i in range(0, len(X), step):
+                post, _ = posterior(P, there[i:i + step], Xi[i:i + step])
+                eap = post @ Q
+                both.append(np.column_stack([eap, np.sqrt(np.maximum(post @ Q ** 2 - eap ** 2, 0))]))
+            both = np.concatenate(both)
+            return Batch(schema, {"id": np.array(ids, dtype=object)[keep], "theta": both[:, 0], "theta_se": both[:, 1], "sum_score": np.nansum(X, axis=1), "answered": there.sum(axis=1).astype(float)})
+
+        return one
+
     info_rows = [[float(q), float(v), float(1 / math.sqrt(v + 1)) if v >= 0 else None] for q, v in zip(Q, info) if -4 <= q <= 4]
     dif_rows = []
-    grp = params.get("group")
     if grp:
-        import statsmodels.api as sm
-
-        column(D, grp, "group")
-        gv = np.array([label(v) for v in D[grp].tolist()], dtype=object)[keep]
-        lv = sorted(set(gv))
+        lv = sorted(by_group.place)
         if len(lv) != 2:
             raise ValueError(f"group: DIF needs exactly two groups; '{grp}' has {len(lv)}")
-        g01 = (gv == lv[1]).astype(float)
+        most = sum(k - 1 for k in K) + 1
+        cells = [np.zeros((most, K[j], 2)) for j in range(J)]  # persons per rest score, answer and group
+        async for b in D:
+            X, keep = answered(b)
+            keep &= ~np.isnan(X).any(axis=1)
+            X, g = X[keep].astype(int), np.array([label(v) == lv[1] for v in b[grp][keep].tolist()], dtype=int)
+            for j in range(J):
+                rest = X.sum(axis=1) - X[:, j]
+                cells[j] += np.bincount((rest * K[j] + X[:, j]) * 2 + g, minlength=cells[j].size).reshape(cells[j].shape)
         for j in range(J):
-            m = obs[:, j] & ~np.isnan(X).any(axis=1)
-            rest = np.nansum(np.delete(X, j, axis=1), axis=1)[m]
-            y, gg = X[m, j], g01[m]
+            rest, y, gg = (a.astype(float) for a in np.nonzero(cells[j]))
+            w = cells[j][cells[j] > 0]
+            ones = np.ones(len(w))
             if K[j] == 2:
-                f0 = sm.Logit(y, np.column_stack([np.ones(m.sum()), rest])).fit(disp=0)
-                f1 = sm.Logit(y, np.column_stack([np.ones(m.sum()), rest, gg])).fit(disp=0)
-                f2 = sm.Logit(y, np.column_stack([np.ones(m.sum()), rest, gg, rest * gg])).fit(disp=0)
-                u_chi, n_chi = 2 * (f1.llf - f0.llf), 2 * (f2.llf - f1.llf)
+                f0, f1, f2 = (newton(logit_parts(lambda: [(M, y, w)], 2, M.shape[1]), np.zeros(M.shape[1]), w.sum(), 35)[1] for M in (np.column_stack(c) for c in ([ones, rest], [ones, rest, gg], [ones, rest, gg, rest * gg])))
+                u_chi, n_chi = 2 * (f1 - f0), 2 * (f2 - f1)
                 # Mantel-Haenszel common odds ratio over rest-score strata
                 num = den = 0.0
-                for sc in np.unique(rest):
-                    s_ = rest == sc
-                    A_ = np.sum((gg[s_] == 0) & (y[s_] == 1)); B_ = np.sum((gg[s_] == 0) & (y[s_] == 0))
-                    C_ = np.sum((gg[s_] == 1) & (y[s_] == 1)); D_ = np.sum((gg[s_] == 1) & (y[s_] == 0))
-                    tot = s_.sum()
-                    num += A_ * D_ / tot
-                    den += B_ * C_ / tot
+                for (B_, D_), (A_, C_) in cells[j]:
+                    tot = A_ + B_ + C_ + D_
+                    if tot:
+                        num += A_ * D_ / tot
+                        den += B_ * C_ / tot
                 alpha = num / den if den > 0 else math.nan
                 delta = -2.35 * math.log(alpha) if alpha and alpha > 0 else math.nan
                 pu = float(stats.chi2.sf(u_chi, 1))
                 cls = "C" if abs(delta) >= 1.5 and pu < 0.05 else ("A" if abs(delta) < 1 or pu >= 0.05 else "B")
                 dif_rows.append([items[j], float(u_chi), pu, float(n_chi), float(stats.chi2.sf(n_chi, 1)), float(delta), cls])
             else:
-                f1 = sm.OLS(y, np.column_stack([np.ones(m.sum()), rest])).fit()
-                f2 = sm.OLS(y, np.column_stack([np.ones(m.sum()), rest, gg])).fit()
-                f3 = sm.OLS(y, np.column_stack([np.ones(m.sum()), rest, gg, rest * gg])).fit()
-                Fu = (f1.ssr - f2.ssr) / (f2.ssr / f2.df_resid)
-                Fn = (f2.ssr - f3.ssr) / (f3.ssr / f3.df_resid)
-                dif_rows.append([items[j], float(Fu), float(stats.f.sf(Fu, 1, f2.df_resid)), float(Fn), float(stats.f.sf(Fn, 1, f3.df_resid)), None, None])
+                root = np.sqrt(w)
+                f1, f2, f3 = (solve(M * root[:, None], y * root)[2] for M in (np.column_stack(c) for c in ([ones, rest], [ones, rest, gg], [ones, rest, gg, rest * gg])))
+                d2, d3 = w.sum() - 3, w.sum() - 4
+                Fu = (f1 - f2) / (f2 / d2)
+                Fn = (f2 - f3) / (f3 / d3)
+                dif_rows.append([items[j], float(Fu), float(stats.f.sf(Fu, 1, d2)), float(Fn), float(stats.f.sf(Fn, 1, d3)), None, None])
     kmax = max(K) - 1
     if hasattr(ctx, "note"):
         ctx.note(persons=N, items=J, iterations=it + 1, model=model)
     out = {
         "items": result([("item", STRING), ("discrimination", NUMBER), ("discrimination_se", NUMBER), ("difficulty", NUMBER), ("n", NUMBER), ("mean_score", NUMBER), ("rmsd", NUMBER)]
                         + [(f"threshold_{k + 1}", NUMBER) for k in range(kmax)] + [(f"threshold_{k + 1}_se", NUMBER) for k in range(kmax)], item_rows),
-        "persons": result([("id", STRING), ("theta", NUMBER), ("theta_se", NUMBER), ("sum_score", NUMBER), ("answered", NUMBER)], persons),
+        "persons": D.map(schema, persons),
         "information": result([("theta", NUMBER), ("test_information", NUMBER), ("theta_se", NUMBER)], info_rows),
         "summary": result([("statistic", STRING), ("value", NUMBER)], [["persons", N], ["items", J], ["log_likelihood", ll], ["iterations", it + 1], ["marginal_reliability", rel],
                                                                         ["items_rmsd_above_0.1", int(sum(r > 0.1 for r in rmsd))]]),
