@@ -504,6 +504,8 @@ export default {
     calc_mean_which: "Which one do you mean?",
     calc_unplaced: "I did not calculate this yet: I cannot find {words} in this table. Which rows do you mean?",
     calc_all_rows: "all rows",
+    name_read: "“{said}” is read as “{name}”.",
+    name_which: "“{said}” is not in this model. Which one do you mean?",
     calc_unit: "The table does not say in which unit this figure is, so check whether it is in {words}.",
     calc_unused: "Not used in this calculation: {words}. If one of these limits which rows count, ask again with the word as it stands in the table.",
     calc_which: "Of which column? These hold numbers: {columns}.",

@@ -19,7 +19,7 @@ export default {
   name: "Dutch",
   // rode -> rood, witte -> wit, grijze -> grijs: what makes both forms the same (calc-order.js)
   inflections: [["(.)\\1?e$", "$1"], ["([aeou])\\1", "$1"], ["z$", "s"], ["v$", "f"]],
-  detect: ["de", "het", "een", "en", "van", "waarom", "wat", "hoe", "welke", "welk", "waar", "wie", "waarin", "bij", "heeft", "hebben", "is er", "zijn", "deze", "dit", "daalt", "stijgt", "toon", "laat", "geef", "hoeveel", "per jaar", "gemiddelde", "niet"],
+  detect: ["de", "het", "een", "en", "van", "waarom", "wat", "hoe", "welke", "welk", "waar", "wie", "waarin", "bij", "heeft", "hebben", "is er", "zijn", "deze", "dit", "daalt", "stijgt", "toon", "laat", "geef", "hoeveel", "per jaar", "gemiddelde", "niet", "vergelijk"],
   words: {
     question_words: ["waarom","hoe","komt","het","dat","de","een","van","in","op","na","voor","rond","sinds","tot","door","met","en","of","wat","wanneer","waar","welke","dit","deze","die","zo","veel","meer","minder","dan","er","daalt","dalen","daalde","zakt","stijgt","stijgen","steeg","groeit","groeien","groeide","neemt","nam","toe","af","piekt","piek","verandert","veranderen","blijft","gaat","omhoog","omlaag","hoog","laag","hoger","lager","jaar","jaren","model","grafiek","zoveel"],
     reload_llm: ["(?:herlaad|laad) (?:het taalmodel|het llm|de llm|llm|de assistent)(?: opnieuw)?"],
@@ -505,6 +505,8 @@ export default {
     calc_mean_which: "Welke bedoel je?",
     calc_unplaced: "Ik heb dit nog niet uitgerekend: ik vind {words} niet in deze tabel. Welke rijen bedoel je?",
     calc_all_rows: "alle rijen",
+    name_read: "“{said}” is gelezen als “{name}”.",
+    name_which: "“{said}” staat niet in dit model. Welke bedoel je?",
     calc_unit: "De tabel zegt niet in welke eenheid dit getal is. Kijk dus na of het {words} is.",
     calc_unused: "Niet gebruikt in deze berekening: {words}. Bepaalt een van deze woorden welke rijen meetellen, stel de vraag dan opnieuw met het woord zoals het in de tabel staat.",
     calc_which: "Van welke kolom? Deze bevatten getallen: {columns}.",

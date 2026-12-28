@@ -43,7 +43,9 @@ assert.deepEqual(valueMeant(["Bergen (NH.)", "Bergen (L.)"], "Bergen"), ["Bergen
 let r = queryTable(towns, { columns: ["inkomen"], where: [{ column: "gemeente", is: "=", value: "Laren" }] });
 assert.deepEqual([r.columns, r.rows], [["gemeente", "inkomen"], [["Laren (NH.)", 215.3]]]);
 assert.match(r.text, /only gemeente = Laren \(NH\.\)\): 1 of 6 rows/);
-says(() => queryTable(towns, { where: [{ column: "gemeente", is: "=", value: "Larne" }] }), /no row of breed\.data has “Larne”.*Laren/);
+r = queryTable(towns, { columns: ["inkomen"], where: [{ column: "gemeente", is: "=", value: "Larne" }] }); // a slip of the finger is read, and said (name-slips.js)
+assert.deepEqual([r.rows, /“Larne”.*read as “Laren/.test(r.notes.join(" "))], [[["Laren (NH.)", 215.3]], true]);
+says(() => queryTable(towns, { where: [{ column: "gemeente", is: "=", value: "Lardena" }] }), /no row of breed\.data has “Lardena”.*Laren/);
 says(() => queryTable(towns, { where: [{ column: "inkomen", is: ">", value: "much" }] }), /holds numbers/);
 r = queryTable(towns, { where: ["inkomen > 1000"] });
 assert.deepEqual([r.rows, /No row fits/.test(r.text)], [[], true]);

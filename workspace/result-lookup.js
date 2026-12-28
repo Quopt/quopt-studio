@@ -23,6 +23,7 @@ const words = (s) => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[\
 const same = (a, b) => a.length > 0 && a.join(" ") === b.join(" ");
 const within = (a, b) => a.length > 0 && a.every((w) => b.includes(w));
 const colsOf = (t) => (t.schema ?? t.columns ?? []).map((c) => (typeof c === "string" ? c : c.name));
+export const columnsOf = colsOf;
 const HIDDEN = /\.(labels|structure)$/; // names and links of a chart or a model, no figures
 
 // How well a name fits: 3 the same, 2 the same without its unit "[persons]" or "(x 1 000)", 1 all its words are in there.

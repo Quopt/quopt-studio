@@ -33,6 +33,7 @@ import { removal, wrongDeletion } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint, fittingTables, tableNamed, namedRows, rowsNamed, bareWords } from "./result-lookup.js";
 import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, readForm as queryForm, namedFigures, isStatement, readSql, sqlTables, emptyJoin, countsGroups, groupsWith } from "./data-query.js";
+import { nameMeant, namesIn, readAs, readNames } from "./name-slips.js";
 import { mostlyCodes, compareRows, compareText, mostUnlike, unlikeText, measures, onePeriod } from "./compare-row.js";
 import { questionKind } from "./question-kind.js";
 import { twoQuestions } from "./one-question.js";
@@ -1493,6 +1494,7 @@ function askCellHTML(c, compactView) {
     ${!a && c.chain ? `<pre class="chainshort">${esc(c.chain.slice(0, 6).join("\n"))}</pre>` : ""}
     ${list("errs", c.errors)}${result}${showChart}
     ${c.calc && !S.readOnly ? `<button class="small" data-addcalc="${c.n}" title="Add this calculation to the model pipeline as a step">+ Add as a step</button>` : ""}
+    ${c.read ? `<p class="small muted tip">${esc(c.read)}</p>` : ""}
     ${c.tip ? `<p class="small muted tip">${esc(c.tip)}</p>` : ""}
     ${more.length ? `<details class="more"><summary class="small">Details</summary>${more.join("")}</details>` : ""}`;
 }
@@ -2929,6 +2931,40 @@ async function choicesFacts({ kind, id, label }) {
     r.columns.length ? `The columns to choose from: ${r.columns.map((x) => `${x.name} (${x.type})`).join(", ")}.` : r.columns_not_known ? `The columns are not known yet: ${r.columns_not_known}.` : ""].filter(Boolean).join(" ");
   return { text, notes: ["Click the step on the Model page to change its settings."], tables: { settings: { columns: ["setting", "now", "choices", "what it does"], rows, num_rows: rows.length } } };
 }
+// The names in the data of the model, and the words it uses (name-slips.js).
+const spellings = () => namesIn(dataTables().filter((t) => t.rows), [S.model.title, ...S.model.pipeline.steps.map(stepLabel), ...Object.values(aboutTables()).map((x) => x.title), ...Object.values(variableTitles()), ...modelVariables().map((v) => v.title)].filter((x) => typeof x === "string"));
+// A name in the question with a slip of the finger (owner, 2026-12-28): the question goes on with the name of the data and the
+// answer says so; when two names fit, the person says which one ({ask: true}). The app does it, the same with every language
+// model and without one. A change to the model and a written statement stay as they are.
+function nameSlips(c, q) {
+  const before = S.cells.filter((x) => x !== c && x.kind === "ask").reduce((a, b) => (!a || b.n > a.n ? b : a), null), a = before?.nameAsk, i = a ? chosen(q, a.choices) : -1;
+  if (i >= 0) {
+    c.read = fixedAnswer("name_read", a.q).replace("{said}", () => a.said).replace("{name}", () => a.choices[i]);
+    return { q: a.q.replace(a.said, () => a.choices[i]) };
+  }
+  if (isStatement(q) || changeAsked(q, S.model.pipeline, S.latest) || asksChange(q)) return { q };
+  const r = readNames(q, spellings());
+  if (r.ask) {
+    c.text = `${fixedAnswer("name_which", q).replace("{said}", () => r.ask.said)}\n\n${r.ask.choices.map((x, j) => `${j + 1}. ${x}`).join("\n")}`;
+    c.nameAsk = { q: r.question, said: r.ask.said, choices: r.ask.choices };
+    log("INFO", "assistant", `the name “${r.ask.said}” is not in the data; asked which one is meant: ${r.ask.choices.join(", ")}`);
+    return { q, ask: true };
+  }
+  if (r.read.length) {
+    c.read = r.read.map((x) => fixedAnswer("name_read", q).replace("{said}", () => x.said).replace("{name}", () => x.name)).join(" ");
+    log("INFO", "assistant", `names read: ${r.read.map((x) => `“${x.said}” as “${x.name}”`).join(", ")}`);
+  }
+  return { q: r.question };
+}
+// A name that a tool gets, as it is written in the data: {name, notes}; without one the names that come close: {maybe}.
+function spelled(x) {
+  if (typeof x !== "string") return { name: x, notes: [] };
+  const all = spellings(), hit = nameMeant(x, all.names), r = hit ? null : readNames(x, all);
+  if (hit?.name) return { name: hit.name, notes: [readAs({ said: x, name: hit.name })] };
+  return { name: r?.question ?? x, notes: (r?.read ?? []).map(readAs), maybe: hit?.maybe ?? r?.ask?.choices ?? null };
+}
+const closeNames = (x) => (x?.maybe ? ` Names that come close: ${x.maybe.join(", ")}.` : "");
+
 async function ask(q, obj = null) {
   if (embed.on) { toast("There is no assistant on this website."); return; }
   const sparked = obj, clicked = !!obj && (!String(q ?? "").trim() || obj.type === "catalogue"); // ✦ itself, not a question typed about the object
@@ -2980,6 +3016,16 @@ async function ask(q, obj = null) {
   if (S.llm.state === "loading") cellStatus(c, clicked ? "The app's answer is below; the language model is still loading…" : "Waiting for the language model to finish loading…");
   await S.preload?.catch(() => {}); // a size that is still loading finishes first
   log("INFO", "assistant", `question${obj ? ` about ${obj.type} ${obj.label}` : ""}: ${q}`);
+  if (!clicked) {
+    const slip = nameSlips(c, q);
+    q = slip.q;
+    if (slip.ask) {
+      S.asking = false; c.status = "";
+      announce(`Answer ready: ${c.text}`);
+      saveNotebook(); renderNotebooks(); showCell(c.n); paintCmd();
+      return;
+    }
+  }
   if (obj?.type === "chart" && obj.variable && !WHY_RE.test(q)) noteUse(obj.variable, obj.label);
   // A question about the pipeline or the run without an object is about the pipeline on screen.
   // "Add a step that sorts the regions": a change for the tool loop, although it names a step, rows or columns.
@@ -3992,7 +4038,9 @@ const AGENT_HANDLERS = {
       return describeTable(await everyRow(t).catch(() => ({ ...t, rows: t.rows ?? [] })), { show: shownNumber });
     }
     const readableRows = tables.map((t) => ({ ...t, rows: t.rows ?? [] }));
-    return listTables(readableRows, words, { order: words ? tablesFor(words) : [], show: shownNumber });
+    const near = words ? spelled(words) : null, asked = near?.name ?? words;
+    const found = listTables(readableRows, asked, { order: asked ? tablesFor(asked) : [], show: shownNumber });
+    return { ...found, text: `${found.text}${closeNames(near)}`, notes: [...(near?.notes ?? []), ...found.notes] };
   },
   query_data: async (form = {}) => {
     form = queryForm(form);
@@ -4034,6 +4082,10 @@ const AGENT_HANDLERS = {
     return { text: `${one}${one ? "Read" : `${n} row${n === 1 ? "" : "s"}`} from ${used.map((u, i) => `${u.table.id} (${whole[i].rows.length} rows)`).join(" and ")}. The statement only read; the model did not change.`, notes: n > 16 ? [`The first 10 of ${n} rows are shown; use ORDER BY and LIMIT, or a calculation.`] : [], tables: n ? { "sql.data": { columns, rows: readable(out.rows.slice(0, 40)), num_rows: n, all: n <= 16 } } : {} };
   },
   compare_row: async ({ table = null, row = null, with: other = null } = {}) => {
+    // A name that no table has, with a slip of the finger: the one that was meant.
+    const plain = (x) => (typeof x === "object" && x ? Object.values(x)[0] : x), there = (x) => dataTables().some((t) => rowsNamed({ rows: t.rows ?? [] }, x).length);
+    const near = [row, other].map((x) => (typeof plain(x) === "string" && !there(plain(x)) ? spelled(plain(x)) : null)), read = near.flatMap((x) => x?.notes ?? []);
+    if (read.length) { const r = await AGENT_HANDLERS.compare_row({ table, row: near[0]?.name ?? row, with: near[1]?.name ?? other }); return { ...r, notes: [...read, ...(r.notes ?? [])] }; }
     const tables = dataTables(), q = S.agentQuestion ?? "", order = tablesFor(q), nameOf = (x) => (typeof x === "object" && x ? Object.values(x)[0] : x) || null;
     // The call names no row, but the question does: that one.
     const meant = nameOf(row) === null ? Object.keys(namedRows(askedTables(), q)) : [], a = nameOf(row) ?? (meant.length <= 2 ? meant[0] ?? null : null); let b = nameOf(other) ?? (meant.length === 2 ? meant[1] : null);
@@ -4050,7 +4102,7 @@ const AGENT_HANDLERS = {
     // A table that the model chose, not the person, and with far fewer figures than another gives a thin reason ("its distance is large").
     const said = named && ` ${bareWords(q).join(" ")} `.includes(` ${bareWords(named.id.replace(/\.data$/, "")).join(" ")} `), thin = (x) => wealth(x) < 2 || (!said && (wealth(best() ?? x) > 2 * wealth(x) || inCodes(best() ?? x) < inCodes(x)));
     let t = named && (!named.rows || (has(named) && !thin(named))) ? named : best() ?? named, note = named && t !== named ? `${named.id} ${has(named) ? (inCodes(named) ? "names its columns with codes" : "has few figures to compare") : `has not one row for ${[a, b].filter((x) => x !== null && !once(named, x)).join(" or ")}`}; compared in ${t.id}.` : null;
-    if (!t) throw new Error(a === null ? "no table has rows with a name and number columns to compare" : `no table has a row “${a}”${b !== null ? ` and a row “${b}”` : ""}; find_data with words finds names in the data`);
+    if (!t) throw new Error(a === null ? "no table has rows with a name and number columns to compare" : `no table has a row “${a}”${b !== null ? ` and a row “${b}”` : ""}; find_data with words finds names in the data${closeNames(near[0]?.maybe ? near[0] : near[1])}`);
     if (!whole(t)) t = await everyRow(t);
     const label = labelColumn(t) ?? t.columns[0], at = t.columns.indexOf(label), show = shownNumber, called = (c) => (t.names?.[c] ? `${c} (${t.names[c]})` : c);
     const rowOf = (x) => { const hit = inRows(t, x); if (!hit.length) throw new Error(`no row “${x}” in ${t.id}; its rows are, for example, ${t.rows.slice(0, 6).map((r) => r[at]).join(", ")}`); return hit; };
@@ -4152,6 +4204,8 @@ const AGENT_HANDLERS = {
       const col = column ?? (named ? output : null), out = named ? null : output;
       const hit = inResults({ step, output: out, row, column: col }, kind, Math.min(40, limit)) ?? inResults({ row, column: col }, kind, Math.min(40, limit));
       if (hit) return hit;
+      const near = typeof row === "string" ? spelled(row) : null; // a name with a slip of the finger
+      if (near?.notes.length) { const r = AGENT_HANDLERS.read_result({ step, output, row: near.name, column, offset, limit, pipeline }); return { ...r, notes: [...near.notes, ...(r.notes ?? [])] }; }
       if (row !== null || column || !step) throw new Error(`no ${[row !== null && `row “${row}”`, col && `column “${col}”`].filter(Boolean).join(" with ") || `output ${output}`} in the last ${kind} run. ${rowHint(res.tables, { step, output: out, row, column: col }, labelsOf(res.tables, { ...resultNames(kind), ...variableTitles() })) || resultCard(res.tables)}`);
     }
     const key = output ? `${step}.${output}` : keys[0];
@@ -10794,7 +10848,7 @@ boot().finally(endStart); // also when the browser is not supported or the start
 // drive the assistant through this, as a person would through the command bar:
 // a command runs as a command, anything else is a question, optionally about an
 // object (the same objects the ✦ buttons pass). Answers are what the notebook shows.
-const cellPlain = (c) => (!c ? "" : [c.answer?.before, c.answer?.after, c.text, ...(c.sources ?? []).map((x) => `Source: ${x.title}, ${x.name}: ${x.url}`), ...(c.notes ?? []), ...(c.warnings ?? [])].filter(Boolean).join("\n"));
+const cellPlain = (c) => (!c ? "" : [c.answer?.before, c.answer?.after, c.text, c.read, ...(c.sources ?? []).map((x) => `Source: ${x.title}, ${x.name}: ${x.url}`), ...(c.notes ?? []), ...(c.warnings ?? [])].filter(Boolean).join("\n"));
 const QS_API = window.QuoptStudio = {
   ready: () => !!S.model && !S.booting && !!S.started && !!S.defs?.length,
   // The slash commands, as tools of the assistant (AI-first): their names and

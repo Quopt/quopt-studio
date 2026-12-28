@@ -18,6 +18,7 @@
 // A table here: {id, title, columns: [name], rows: [[…]], names: {column: readable name}, about}.
 // Pure, no DOM; tested in Node: tests/data-query.test.mjs.
 import { rx } from "../locales/index.js";
+import { nameList, nameMeant, readAs } from "./name-slips.js";
 import { nearNames, tableNamed, rowsNamed, rowNames, bareWords, namedRows, scoredTables } from "./result-lookup.js";
 
 export const COMPARE = ["=", "not", ">", ">=", "<", "<=", "contains", "empty", "not empty"];
@@ -106,10 +107,10 @@ function keeper(t, f, show) {
   }
   if (is === "=" || is === "not") {
     // several values at once: ["Laren", "Blaricum"]
-    const whole = list(value), parts = whole.length === 1 && !valueMeant(vals, whole[0]).length ? String(whole[0]).split(/\s+or\s+|\s*,\s*/i).filter(Boolean) : whole, asked = parts.length > 1 && parts.every((v) => valueMeant(vals, v).length) ? parts : whole, hits = asked.map((v) => valueMeant(vals, v)), none = asked.filter((_, i) => !hits[i].length);
+    const whole = list(value), parts = whole.length === 1 && !valueMeant(vals, whole[0]).length ? String(whole[0]).split(/\s+or\s+|\s*,\s*/i).filter(Boolean) : whole, asked = parts.length > 1 && parts.every((v) => valueMeant(vals, v).length) ? parts : whole, read = [], hits = asked.map((v) => { const hit = valueMeant(vals, v), near = hit.length ? null : nameMeant(v, nameList(vals))?.name; if (near) read.push({ said: String(v), name: near }); return near ? valueMeant(vals, near) : hit; }), none = asked.filter((_, i) => !hits[i].length);
     if (none.length) { const near = nearNames([...new Set(vals.map(String))], String(none[0])); throw fault(`no row of ${t.id} has ${quote(none[0])} in ${c}. ${near.length ? `Closest: ${near.join(", ")}.` : `It holds, for example, ${[...new Set(vals.map(String))].slice(0, 6).join(", ")}.`}`); }
     const set = new Set(hits.flat());
-    return { keep: (r) => (is === "=" ? set.has(r[j]) : !isEmpty(r[j]) && !set.has(r[j])), text: `${name} ${is === "not" ? "is not" : "="} ${[...set].slice(0, 5).join(" or ")}`, column: c, one: is === "=" && set.size === 1 };
+    return { keep: (r) => (is === "=" ? set.has(r[j]) : !isEmpty(r[j]) && !set.has(r[j])), text: `${name} ${is === "not" ? "is not" : "="} ${[...set].slice(0, 5).join(" or ")}`, column: c, one: is === "=" && set.size === 1, read };
   }
   const x = String(value), cmp = (v) => String(v).localeCompare(x, "en", { numeric: true });
   const test = { ">": (n) => n > 0, ">=": (n) => n >= 0, "<": (n) => n < 0, "<=": (n) => n <= 0 }[is];
@@ -193,6 +194,7 @@ export function queryTable(t, form = {}, { other = null, show = String } = {}) {
   const notes = [], said = [];
   if (other) { const j = joinTables(t, other, form.join_on); t = j.table; notes.push(...j.notes); said.push(`joined with ${other.id} on ${j.on}`); }
   const all = t.rows.length, filters = eitherOf(t, filtersOf(form.where)).map((f) => keeper(t, f, show));
+  for (const x of filters.flatMap((f) => f.read ?? [])) notes.push(readAs(x));
   const at = (c) => t.columns.indexOf(c);
   let rows = filters.length ? t.rows.filter((r) => filters.every((f) => f.keep(r))) : t.rows;
   if (filters.length) said.push(`only ${filters.map((f) => f.text).join(" and ")}`);
