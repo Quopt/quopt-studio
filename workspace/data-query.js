@@ -220,7 +220,9 @@ export function queryTable(t, form = {}, { other = null, show = String } = {}) {
   if (groups.length && !stats.length && way) { const c = cols.find(isFigure) ?? (form.sort ? [findColumn(t, form.sort)].find(isFigure) : null); if (c) { stats = [way < 0 ? "max" : "min"]; cols = [c]; } }
   // Names and groups beside a figure are no columns to calculate with: the figure is meant.
   if (stats.some((s) => !["count", "different"].includes(s)) && cols.some(isFigure)) cols = cols.filter(isFigure);
-  let limit = Math.max(1, Math.min(MAX_SHOWN, Math.round(Number(form.limit)) || (groups.length ? 15 : 10)));
+  // A short table is shown whole, and so is a series of years: ten of its fourteen would end the story in 2020.
+  const whole = rows.length <= 16 || (rows.length <= MAX_SHOWN && t.columns.some((c) => rx("^{when_column}$", "iu").test(c.replace(/_/g, " "))));
+  let limit = Math.max(1, Math.min(MAX_SHOWN, Math.round(Number(form.limit)) || (groups.length ? 15 : whole ? MAX_SHOWN : 10)));
   if (!rows.length) return { text: `${from}. No row fits, so there is no figure.`, notes, columns: [], rows: [], total: 0 };
   let columns, out, what;
   if (stats.length || groups.length) {

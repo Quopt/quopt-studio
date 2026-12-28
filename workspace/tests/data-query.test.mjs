@@ -165,3 +165,9 @@ for (const q of ["select the best from these", "Delete the step chart", "delete 
   for (const q of ["En de stap mass ook", "And the step mass too.", "Now the step mass as well"]) assert.equal(dataHints(q, { tables: T, app }), null, q);
   assert.ok(dataHints("Which step is slow, and which table does it read too?", { tables: T, app })); assert.ok(dataHints("Welke stap duurde het langst?", { tables: T, app }));
 }
+{ // a series of years is read to its last year, a short table whole
+  const years = (n) => ({ id: "s", title: "s", names: {}, columns: ["year", "years_of_income"], rows: Array.from({ length: n }, (_, i) => [2000 + i, i / 2]) });
+  assert.equal(queryTable(years(14), { columns: ["year", "years_of_income"] }).rows.length, 14); assert.equal(queryTable(years(25), {}).rows.length, 25);
+  assert.equal(queryTable(years(14), { limit: 3 }).rows.length, 3);
+  assert.equal(queryTable({ id: "t", title: "t", names: {}, columns: ["town", "n"], rows: Array.from({ length: 20 }, (_, i) => [`T${i}`, i]) }, {}).rows.length, 10);
+}
