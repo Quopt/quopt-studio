@@ -156,3 +156,4 @@ assert.equal(queryTable({ id: "t", title: "t", names: {}, columns: ["kind", "n"]
   assert.match(dataHints("Use SQL: what is the average body mass per island?", { tables: T, sources: { penguins } }).text, /Tables: penguins \(species, island, body_mass_g\)\..*GROUP BY island\.$/);
   assert.match(dataHints("How many islands have more than 100 penguins?", { tables: T, sources: { penguins } }).text, /SELECT island FROM penguins GROUP BY island HAVING count\(\*\) > 100/);
 }
+assert.equal(queryTable({ id: "t", title: "t", names: {}, columns: ["kind"], rows: [["a"], ["b"]] }, { columns: ["count"], calculate: ["count"] }).rows[0][0], 2);

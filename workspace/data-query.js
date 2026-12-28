@@ -175,7 +175,9 @@ export function readForm(form = {}) {
     calculate.push(stat);
     if (of && of !== "*") columns.push(of);
   }
-  return { ...form, columns: [...new Set(columns)], calculate: [...new Set(calculate)] };
+  // {"columns":["count"],"calculate":["count"]}: the count itself is meant, not a column of that name.
+  const counted = calculate.includes("count") ? columns.filter((c) => !/^\s*(?:\*|rows?|count(?:\s*\(.*\))?)\s*$/i.test(String(c))) : columns;
+  return { ...form, columns: [...new Set(counted)], calculate: [...new Set(calculate)] };
 }
 
 // The columns a form needs of its first table, so that only those are read of a large one; null: all.
