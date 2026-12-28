@@ -37,6 +37,7 @@ import { digitsIn, TokenCounter, fitMessages, promptLimit, historyLimit, thinkin
 import { runAgent } from "./agent.js";
 import { LOOKUPS } from "./tool-meta.js";
 import { knownFacts, tablesIn, onlyKnown, onlyLinks, urlsIn, madeUp } from "./number-check.js";
+import { addRequest, noCost } from "./answer-cost.js";
 
 export const TIER = { XS: 1, S: 2, M: 3 };
 // Typical seconds to prepare a size for a dataset (compile the answer format,
@@ -313,6 +314,7 @@ export class Assistant {
   // engine / gpuCheck: a fake language model for the page tests.
   constructor({ log = () => {}, progress = () => {}, engine = null, gpuCheck = null } = {}) {
     this.log = log;
+    this.spent = noCost(); // of the question at work: ws.js ask starts it again (answer-cost.js)
     this.progress = progress; // ({phase:"load"|"prepare", label, frac}) while busy; null when done
     this.llm = engine ?? new LanguageModel();
     this.gpuCheck = gpuCheck ?? checkWebGPU;
@@ -459,7 +461,7 @@ export class Assistant {
     // After thinking the engine counts only the last part it read, so the token counter does not learn from that.
     if (think) this.onThinking?.(true);
     this.gpuTry.begin(this.#sizeOf(this.llm.modelId), "writing");
-    const learn = (res) => { if (!think && res?.usage?.prompt_tokens) counter.calibrate(msgs.reduce((n, x) => n + String(x.content ?? "").length, form.length), res.usage.prompt_tokens, msgs.reduce((n, x) => n + digitsIn(x.content), digitsIn(form))); this.#speed(res?.usage?.extra?.decode_tokens_per_s, res?.usage?.completion_tokens); return res; };
+    const learn = (res) => { if (!think && res?.usage?.prompt_tokens) counter.calibrate(msgs.reduce((n, x) => n + String(x.content ?? "").length, form.length), res.usage.prompt_tokens, msgs.reduce((n, x) => n + digitsIn(x.content), digitsIn(form))); addRequest(this.spent, res?.usage); this.#speed(res?.usage?.extra?.decode_tokens_per_s, res?.usage?.completion_tokens); return res; };
     try {
       return learn(await this.#again(() => this.llm.complete(msgs, schema, request)));
     } catch (e) {
@@ -586,6 +588,7 @@ export class Assistant {
       throw e?.message ? e : new Error(String(e));
     } finally {
       this.gpuTry.end();
+      this.spent.loading += (performance.now() - t0) / 1000;
     }
     this.#barDone();
     this.conv = { key: null, turns: [] };

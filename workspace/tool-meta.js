@@ -50,7 +50,7 @@ export const AGENT_INTENTS = [
   { id: "list_runs", kind: "tool", description: "The runs in the notebook: cell number, time, seconds, scenarios and whether it failed" },
   { id: "read_log", kind: "tool", description: "Log lines, newest first: filter by level (ERROR, WARN, INFO) and step, the last n", params: { level: S, step: S, last: I }, required: [] },
   { id: "list_cells", kind: "tool", description: "The notebook cells, newest first: number, kind, question and a short outcome", params: { offset: I, limit: I }, required: [] },
-  { id: "read_cell", kind: "tool", description: "One notebook cell by its number: the question or run, the answer, its notes, its charts and maps, and its tables", params: { n: I }, required: ["n"] },
+  { id: "read_cell", kind: "tool", description: "One notebook cell by its number: the question or run, the answer, how long it took and how many tokens, its notes, its charts and maps, and its tables", params: { n: I }, required: ["n"] },
   { id: "read_variants", kind: "tool", description: "The variants of the model's tables: what each changes (row, column, old and new value)" },
   { id: "read_scenarios", kind: "tool", description: "The scenarios: which variants each uses, and the comparison with the base after a run" },
   // Computing: the app computes, the language model never does.

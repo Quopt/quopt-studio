@@ -47,6 +47,7 @@ import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResul
   doiOf, crossrefDoiUrl, crossrefSearchUrl, crossrefWork, crossrefResults, dataciteDoiUrl, dataciteWork, doajSearchUrl, doajResults, WIKIDATA_HOST } from "./web-search.js";
 import { TERM_PAGES, termMatcher, linkTerms, termExplanation } from "./terms.js";
 import { normCell } from "../llm/legacy-0.1.js";
+import { noCost, costOf, costText, costDetail } from "./answer-cost.js";
 import { createPool } from "../editor/pool.js";
 import { latestDefs, findDef, addStep, removeStep, moveStep, defaultParams, uniqueId, renameStep } from "../editor/model.js";
 import { explainPipeline, contributionStep, predictionStep, spreadStep, SPREAD_MODULES, scenarioSpread, toolTable, importanceText } from "./explain-tools.js";
@@ -1556,7 +1557,7 @@ const argLine = (args) => Object.entries(args ?? {}).map(([k, v]) => `${k}=${typ
 function askCellHTML(c, compactView) {
   const used = new Set(), terms = (s) => linkTerms(esc(s), TERMS, used);
   const list = (cls, xs) => (xs?.length ? `<ul class="${cls}">${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
-  const a = c.answer;
+  const a = c.answer, cost = !c.status && costText(c.cost) ? `<span class="cost" title="${esc(costDetail(c.cost))}">${esc(costText(c.cost))}</span>` : "";
   const short = a?.before ? `${a.before}${a.after ? `\n\n${a.after}` : ""}` : c.text ?? "";
   const check = a?.bad?.length ? `<div class="small warn">⚠ Not in the result or the pipeline: ${esc(a.bad.join(", "))}. Treat these numbers as unreliable.</div>`
     : saysLeftOut(a) ? `<div class="small muted leftout">${LEFT_OUT}</div>`
@@ -1574,7 +1575,8 @@ function askCellHTML(c, compactView) {
   return `<div class="askq">${objChip(c)}<i>${esc(c.question)}</i></div>
     ${c.status ? `<div class="cstatus small muted"><span class="spin"></span><span class="st">${esc(c.status)}</span></div>` : ""}
     ${c.lead ? `<div class="ans plain"><p>${terms(c.lead)}</p></div>` : ""}
-    ${a?.before ? `<div class="ans"><div class="small muted">${esc(ANSWER_HEAD(a))}</div>${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}${check}</div>` : short ? `<div class="ans plain">${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}</div>` : ""}
+    ${a?.before ? `<div class="ans"><div class="small muted">${esc(ANSWER_HEAD(a))}${cost ? ` · ${cost}` : ""}</div>${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}${check}</div>` : short ? `<div class="ans plain">${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}</div>` : ""}
+    ${!a?.before && cost ? `<div class="small muted">Language model: ${cost}</div>` : ""}
     ${sources.length ? `<div class="small websources">Sources: ${sources.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a> (${esc(x.name)})`).join("; ")}</div>` : ""}
     ${!a && c.chain ? `<pre class="chainshort">${esc(c.chain.slice(0, 6).join("\n"))}</pre>` : ""}
     ${list("errs", c.errors)}${result}${showChart}
@@ -3095,12 +3097,13 @@ async function ask(q, obj = null) {
   S.asking = true;
   showBar(barNow); // a quiet load shows its bar from here on
   stopThinking();
-  const c = newAskCell(q, obj);
+  const c = newAskCell(q, obj), asked = performance.now(), spent = assistant.spent = noCost();
   paintCmd();
   if (clicked) { c.text = appAnswer(obj, q).text; cellStatus(c, "The app's answer is below; the assistant is looking further…"); renderNotebooks(); showCell(c.n); }
   await S.thinkP?.catch(() => {});
   if (S.llm.state === "loading") cellStatus(c, clicked ? "The app's answer is below; the language model is still loading…" : "Waiting for the language model to finish loading…");
   await S.preload?.catch(() => {}); // a size that is still loading finishes first
+  spent.loading = (performance.now() - asked) / 1000;
   log("INFO", "assistant", `question${obj ? ` about ${obj.type} ${obj.label}` : ""}: ${q}`);
   if (!clicked) {
     const slip = nameSlips(c, q);
@@ -3402,6 +3405,8 @@ async function ask(q, obj = null) {
   } finally {
     if (!sparked) await checkWritten(c, q).catch((e) => log("WARN", "assistant", `the answer was not checked: ${String(e?.message ?? e).split("\n")[0]}`));
     c.status = "";
+    const cost = costOf(spent, (performance.now() - asked) / 1000, S.size);
+    if (cost) { c.cost = cost; log("INFO", "assistant", costDetail(cost)); }
     if (c.answer) c.answer = cellToKeep(c).answer;
     S.asking = false;
     if (clicked && !hasAnswer(c)) Object.assign(c, appAnswer(sparked, q)); // never an empty answer
@@ -4330,7 +4335,7 @@ const AGENT_HANDLERS = {
   read_cell: ({ n } = {}) => {
     const c = S.cells.find((x) => x.n === Number(n));
     if (!c) throw new Error(`no cell ${n}; list_cells lists them`);
-    return { n: c.n, kind: c.kind, at: c.at, question: c.question ?? null, title: c.title ?? null, text: cellForModel(c) || null, chain: c.chain?.slice(0, 8).join("\n") ?? null,
+    return { n: c.n, kind: c.kind, at: c.at, question: c.question ?? null, title: c.title ?? null, text: cellForModel(c) || null, ...(c.cost ? { time_and_tokens: costDetail(c.cost) } : {}), chain: c.chain?.slice(0, 8).join("\n") ?? null,
       ...(c.charts?.length ? { charts: c.charts.map((ch) => ({ step: ch.step, type: drawnType(c, ch), title: ch.title || null, columns: ch.cols, ...((x) => (Object.keys(x).length ? { names: x } : {}))(chartNames(ch)), size: cellChartSize(c, ch.step, ch.size) ?? "auto" })) } : {}),
       ...(c.maps?.length ? { maps: c.maps.map(mapFacts) } : {}),
       // The language model reads text, notes and tables: the pictures stand in the notes.
