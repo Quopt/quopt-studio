@@ -328,3 +328,11 @@ test("a no about a word is asked once more in other words (2026-12-26)", () => {
   const list = orderList("q", [cars]), calc = { source: "cars", columns: ["price"], stats: ["mean"], where: [] };
   assert.match(wordMessage(list, calc, "wage", "q")[1].content, /\nThe word “wage” stands nowhere in the data\. Can “wage” be/);
 });
+test("which kind a named row is: the text in its row", () => {
+  const go = (q, o) => readOrder(orderList(q, [cars]), order(o), q), fiat = { do: "value", column: "fuel", where: [{ column: "brand", is: "=", value: "Fiat" }] };
+  const r = go("Which fuel is the Fiat?", fiat);
+  assert.deepEqual([r.calc?.by, r.calc?.columns, r.calc?.where.map((f) => f.value)], ["value", ["fuel"], ["Fiat"]], r.fault);
+  assert.ok(go("Welke fuel is de Fiat?", fiat).calc);
+  assert.match(go("Which brand is sold most?", { do: "value", column: "brand", where: [] }).fault, /not how many rows/);
+  assert.match(go("Which fuel has the highest price?", { ...fiat }).fault, /not how many rows/, "a row the question does not name");
+});
