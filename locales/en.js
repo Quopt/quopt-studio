@@ -470,6 +470,7 @@ export default {
     calc_mean_which: "Which one do you mean?",
     calc_unplaced: "I did not calculate this yet: I cannot find {words} in this table. Which rows do you mean?",
     calc_all_rows: "all rows",
+    calc_unit: "The table does not say in which unit this figure is, so check whether it is in {words}.",
     calc_unused: "Not used in this calculation: {words}. If one of these limits which rows count, ask again with the word as it stands in the table.",
     calc_which: "Of which column? These hold numbers: {columns}.",
     to_build: "No pipeline was made for this question. Do you want one? Start with “Make” or “Build”, for example: “Make a report of the revenue per month”.",

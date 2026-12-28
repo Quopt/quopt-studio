@@ -13,7 +13,7 @@
 //
 // Run: node app/workspace/tests/data-query.test.mjs
 import assert from "node:assert/strict";
-import { findTable, findColumn, readFilter, valueMeant, joinTables, queryTable, describeTable, listTables, dataHints, countsGroups, groupsWith, columnsUsed, namedFigures, readSql, sqlTables, emptyJoin } from "../data-query.js";
+import { findTable, findColumn, readFilter, valueMeant, joinTables, queryTable, describeTable, listTables, dataHints, countsGroups, groupsWith, columnsUsed, namedFigures, isStatement, readSql, sqlTables, emptyJoin } from "../data-query.js";
 
 const towns = { id: "breed.data", title: "Towns", columns: ["code", "gemeente", "provincie", "inkomen", "woz"], names: { woz: "Value of a home (1 000 euro)" },
   rows: [["G1", "Laren (NH.)", "Noord", 215.3, 886], ["G2", "Blaricum", "Noord", 154.1, 840], ["G3", "Urk", "Flevo", 60, 300], ["G4", "Pekela", "Oost", 44, null], ["G5", "Bergen (NH.)", "Noord", 80, 500], ["G6", "Bergen (L.)", "Zuid", 60, 250]] };
@@ -157,3 +157,6 @@ assert.equal(queryTable({ id: "t", title: "t", names: {}, columns: ["kind", "n"]
   assert.match(dataHints("How many islands have more than 100 penguins?", { tables: T, sources: { penguins } }).text, /SELECT island FROM penguins GROUP BY island HAVING count\(\*\) > 100/);
 }
 assert.equal(queryTable({ id: "t", title: "t", names: {}, columns: ["kind"], rows: [["a"], ["b"]] }, { columns: ["count"], calculate: ["count"] }).rows[0][0], 2);
+// A refused statement is told why; a sentence that begins with such a word goes on as a question.
+for (const q of ["SELECT * FROM pinguins", "DELETE FROM penguins", "DROP TABLE penguins;", "select * from read_csv('https://example.org/a.csv')", "drop table penguins", "UPDATE penguins SET species = 'x'", "COPY penguins TO 'a.csv'", "ATTACH 'a.db'", "select a from 'https://example.org/a.csv'", "INSERT INTO penguins VALUES (1)"]) assert.ok(isStatement(q), q);
+for (const q of ["select the best from these", "Delete the step chart", "delete from the pipeline the step chart", "Drop the column species from penguins", "Update the chart and set the title to x", "Load the penguins example", "Explain this model", "Create a table of the averages", "Selecteer de rijen van Adelie", "Copy the step to the end", "Show tables of the model"]) assert.ok(!isStatement(q), q);

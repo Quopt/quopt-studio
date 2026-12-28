@@ -32,7 +32,7 @@ import { stepHints, textHints, nameHints, settingsText, settingsNow, settingsSch
 import { removal, wrongDeletion } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint, fittingTables, tableNamed, namedRows, rowsNamed, bareWords } from "./result-lookup.js";
-import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, readForm as queryForm, namedFigures, readSql, sqlTables, emptyJoin, countsGroups, groupsWith } from "./data-query.js";
+import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, readForm as queryForm, namedFigures, isStatement, readSql, sqlTables, emptyJoin, countsGroups, groupsWith } from "./data-query.js";
 import { compareRows, compareText, mostUnlike, unlikeText, measures, onePeriod } from "./compare-row.js";
 import { questionKind } from "./question-kind.js";
 import { twoQuestions } from "./one-question.js";
@@ -2141,7 +2141,7 @@ async function askOrder(c, q) {
         if (strange.length) { c.text = notFound(q, strange); return true; }
         rest.unclear.push(...rest.unknown.splice(0).filter((w) => !rest.unclear.includes(w)));
       }
-      rest.unclear.push(...(rest.figure ?? []).filter((w) => isUnit(w) && !rest.unclear.includes(w))); // "in kilograms", and the table does not say so: named under the answer
+      const units = (rest.figure ?? []).filter((w) => isUnit(w)); // "in kilograms", and the table does not say so: named under the answer
       if (rest.unknown.length) { // no figure while a condition has no place: it would be the figure of something else
         return askRows(r.calc, rest.unknown);
       }
@@ -2181,6 +2181,7 @@ async function askOrder(c, q) {
           const first = { text: c.text, calc: c.calc }, more = await runOrder(c, r.also, q).catch(() => ({ fault: "" }));
           c.text = more.ok ? `${first.text}\n\n${c.text}` : first.text; c.calc = first.calc; S.lastCalc = first.calc;
         }
+        if (units.length) c.tip = fixedAnswer("calc_unit", q).replace("{words}", units.map((x) => `“${x}”`).join(", "));
         if (rest.unclear.length) c.notes = [...(c.notes ?? []), fixedAnswer("calc_unused", q).replace("{words}", rest.unclear.map((x) => `“${x}”`).join(", "))];
         return true;
       }
@@ -3927,8 +3928,15 @@ function readsRather(q) {
   return said.length > 0 && !said.some((w) => cols.some((n) => n.startsWith(w)));
 }
 async function runWritten(c, q) {
-  if (!/^\s*(?:select\b[\s\S]*\bfrom\b|with\s+[\s\S]*\bas\s*\([\s\S]*\bselect\b|(?:show\s+tables|describe\s+\S+|summarize\s+\S+)\s*;?\s*$)/i.test(q)) return false;
-  try { const read = readSql(q); if (read.kind === "select") sqlTables(read, allTables()); else if (read.kind === "describe") findTable(allTables(), read.table); } catch { return false; } // words that only look like a statement
+  const sure = isStatement(q);
+  if (!sure && !/^\s*(?:select\b[\s\S]*\bfrom\b|with\s+[\s\S]*\bas\s*\([\s\S]*\bselect\b|(?:show\s+tables|describe\s+\S+|summarize\s+\S+)\s*;?\s*$)/i.test(q)) return false;
+  try { const read = readSql(q); if (read.kind === "select") sqlTables(read, allTables()); else if (read.kind === "describe") findTable(allTables(), read.table); }
+  catch (e) {
+    if (!sure) return false; // words that only look like a statement
+    c.object = null; c.text = `This statement was not run: ${String(e?.message ?? e).replace("this tool only reads", "the command bar only reads").replace("find_data lists the tables", "SHOW TABLES lists the tables").replace(/\.?$/, ".")}`;
+    log("INFO", "assistant", "a statement of the person was refused; nothing was changed");
+    return true;
+  }
   c.object = null;
   try { const out = await AGENT_HANDLERS.query_sql({ sql: q }); Object.assign(c, { text: out.text, notes: out.notes, tables: out.tables }); } catch (e) { c.text = String(e?.message ?? e); }
   log("INFO", "assistant", "a statement of the person was run; it only read");
