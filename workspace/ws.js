@@ -5016,7 +5016,7 @@ function shapeTool(t, steps, q) {
 function askSetting(id, params, q) {
   const s = id === "set_params" && wfOf(params.pipeline ?? "model")?.steps.find((x) => x.id === params.step || lc(stepLabel(x)) === lc(params.step)), def = s && findDef(S.defs, s.module, s.version);
   const names = Object.keys(settingsSchema(def, s, q).properties);
-  return names.length ? { question: fixedAnswer("which_setting", q).replace("{step}", stepLabel(s)).replace("{settings}", names.map((k) => nameOf(def, k)).join(", ")), options: [] } : null;
+  return names.length ? { question: fixedAnswer("which_setting", q).replace(S.agentDid ? `${fixedAnswer("nothing_yet", q)} ` : "", "").replace("{step}", stepLabel(s)).replace("{settings}", names.map((k) => nameOf(def, k)).join(", ")), options: [] } : null;
 }
 // A change the language model proposes: the person allows it or not, in the
 // answer's cell (and the toast). QuoptStudio.setAutoAllow(true) answers yes for scripts.
