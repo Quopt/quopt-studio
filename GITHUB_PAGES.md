@@ -23,7 +23,7 @@ Help and the opening page show who runs the site, from *Settings › Secrets and
 
 A push to main does not change the site, so you can work on the next version there. A tag brings it out:
 
-1. Raise `APP_VERSION` in `config.js` and add the version to `CHANGELOG.md`. The first release keeps 1.0.0.
+1. Raise `APP_VERSION` in `config.js` and add the version to `CHANGELOG.md`. Put it also in the two lines of HTML in `README.md` and `tools/pages/embed-example.html`: `version="1.0.0"`, and the tag in the address of the model. The first release keeps 1.0.0.
 2. In [quopt-studio-examples](https://github.com/Quopt/quopt-studio-examples), open *Releases › Draft a new release*, make the tag, such as `v1.0.0`, on `main`, and publish it.
 3. Do the same with the same tag in [quopt-studio](https://github.com/Quopt/quopt-studio). This starts the workflow, and after a few minutes the new version is at <https://community.quopt.com/>.
 
