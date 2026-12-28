@@ -13,8 +13,7 @@
 #
 """data.event_gaps — the order of events per case and the time between them.
 
-Kind `combine` with one input: an event log, one row per event, read whole (at
-most 1,000,000 rows). Within every case the events are put in order of time;
+Kind `blocks` with one input: an event log, one row per event. Within every case the events are put in order of time;
 events at the same moment keep the order of the rows. Rows without a case, an
 event or a time are left out.
 
@@ -35,9 +34,11 @@ import re
 
 import numpy as np
 
+from block_common import ROW, fields, new_segments, repeated, schema_with, whole_keys
+from qstudio.keytable import quantiles, runs_of
 from data_dates import EXCEL0, parse
-from qstudio.table import NUMBER, STRING
-from stats_common import column, is_missing, keep_rows, label, result, table, with_columns
+from qstudio.table import NUMBER, STRING, Batch
+from stats_common import column, is_missing, label, labels, per_value, result, table
 
 UNITS = {"days": 1.0, "hours": 24.0, "minutes": 1440.0}
 CLOCK = re.compile(r"(\d{4}-\d{2}-\d{2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?")
@@ -65,7 +66,7 @@ def _iso(x):
     return d.date().isoformat() if d.time() == dt.time(0) else d.isoformat(sep=" ", timespec="minutes")
 
 
-def combine(params, ctx, inputs=None):
+async def run(params, ctx, inputs):
     T = table(inputs, "data.event_gaps")
     cc = column(T, params.get("case"), "case")
     ec = column(T, params.get("event"), "event")
@@ -78,45 +79,73 @@ def combine(params, ctx, inputs=None):
     for c in ("event_number", "previous_event", "waited"):
         if c in T.schema:
             raise ValueError(f"the table already has a column {c}; rename it first")
-    cs, es, ts = T[cc].tolist(), T[ec].tolist(), [moment(v) for v in T[tc].tolist()]
-    if T.num_rows and not any(t is not None for t in ts):
+    k, store = UNITS[unit], ctx.store
+    own = [(f"c{i}", f.type) for i, f in enumerate(T.schema.fields)]  # the columns of the table itself
+    by_case, first = store.sorter(fields(("case", STRING), ("t", NUMBER), (ROW, NUMBER), *own), ["case", "t"]), store.key_table([STRING], ["min", "sum"])
+    rows, read = 0, False
+    async for b in T:
+        case, event = labels(b, cc), labels(b, ec)
+        ts = np.array([np.nan if v is None else v for v in per_value(moment, b[tc])], dtype=float)
+        read = read or not np.isnan(ts).all()
+        case = np.array(case, dtype=object)
+        ok = ~np.isnan(ts) & np.not_equal(case, None) & np.not_equal(np.array(event, dtype=object), None)
+        place = np.arange(rows, rows + b.num_rows, dtype=float)
+        rows += b.num_rows
+        by_case.add(Batch(by_case.schema, {"case": case, "t": ts, ROW: place, **{c: b[f] for (c, _), f in zip(own, T.schema.names)}}).filter(ok))
+        first.add([case[ok]], [place[ok], np.ones(int(ok.sum()))])
+    if rows and not read:
         raise ValueError(f"time: no value of '{tc}' could be read as a date or a time")
-    cases = {}
-    for i in range(T.num_rows):
-        if not (is_missing(cs[i]) or is_missing(es[i]) or ts[i] is None):
-            cases.setdefault(label(cs[i]), []).append(i)
-    idx, nr, prev, wait, gaps, per_case, paths = [], [], [], [], {}, [], {}
-    k = UNITS[unit]
-    for case, ix in cases.items():
-        ix.sort(key=lambda i: ts[i])  # stable: the same moment keeps the row order
-        for n, i in enumerate(ix):
-            p = ix[n - 1] if n else None
-            w = None if p is None else round((ts[i] - ts[p]) * k, 6)
-            idx.append(i)
-            nr.append(float(n + 1))
-            prev.append(None if p is None else label(es[p]))
-            wait.append(np.nan if w is None else w)
-            if p is not None:
-                gaps.setdefault((label(es[p]), label(es[i])), []).append((w, case))
-        path = " > ".join(label(es[i]) for i in ix)
-        length = round((ts[ix[-1]] - ts[ix[0]]) * k, 6)
-        per_case.append([case, _iso(ts[ix[0]]), _iso(ts[ix[-1]]), float(len(ix)), length, path])
-        paths.setdefault(path, []).append(length)
-    steps = []
-    for (a, b), g in gaps.items():
-        w = np.array([x[0] for x in g])
-        steps.append([a, b, float(len(w)), float(len({x[1] for x in g})), float(w.sum()), float(w.mean()), float(np.median(w)), float(np.quantile(w, 0.9)), float(w.max())])
-    whole = sum(s[4] for s in steps)
-    for s in steps:
-        s.insert(5, 100 * s[4] / whole if whole else math.nan)
-    steps.sort(key=lambda s: (-s[4], -s[2], s[0], s[1]))
+    # The cases in the order they first appear: the row a case starts with goes beside all its rows.
+    starts = store.keep(fields(("at", NUMBER), ("n", NUMBER)))
+    for _, (at, n) in first.blocks():
+        starts.add(Batch(starts.schema, {"at": at, "n": n}))
+    take = repeated(starts)
+    log = store.sorter(fields(("at", NUMBER), ("case", STRING), ("t", NUMBER), *own), ["at"])
+    for b in by_case.blocks():
+        log.add(Batch(log.schema, {"at": take(b.num_rows)["at"], **{c: b[c] for c in log.schema.names[1:]}}))
+    new = [("event_number", NUMBER), ("previous_event", STRING), ("waited", NUMBER)]
+    data, cases = store.keep(schema_with(T.schema, new)), store.keep(fields(("case", STRING), ("first", STRING), ("last", STRING), ("events", NUMBER), ("duration", NUMBER), ("path", STRING)))
+    gaps, in_cases = store.key_table([STRING, STRING, NUMBER], ["sum"]), store.key_table([STRING, STRING, NUMBER], ["sum"])
+    paths, event = store.key_table([STRING, NUMBER], ["sum"]), own[T.schema.names.index(ec)][0]
+    for b in whole_keys(log.blocks(), ["at"]):
+        s, n = np.flatnonzero(new_segments([b["at"]], b.num_rows)), b.num_rows
+        z = np.r_[s[1:], n]
+        size, ev, t, later = z - s, np.array(per_value(label, b[event]), dtype=object), b["t"], np.ones(n, dtype=bool)
+        later[s] = False
+        before, wait = np.r_[[None], ev[:-1]], np.r_[np.nan, np.array([round(x, 6) for x in (np.diff(t) * k).tolist()])]
+        before[s], wait[s] = None, np.nan
+        data.add(Batch(data.schema, {**{f: b[c] for (c, _), f in zip(own, T.schema.names)}, "event_number": (np.arange(n) - np.repeat(s, size) + 1).astype(float), "previous_event": before, "waited": wait}))
+        gaps.add([before[later], ev[later], wait[later] + 0.0], [np.ones(int(later.sum()))])
+        in_cases.add([before[later], ev[later], b["at"][later]], [np.ones(int(later.sum()))])
+        path = np.empty(len(s), dtype=object)
+        path[:] = [" > ".join(ev[i:j]) for i, j in zip(s.tolist(), z.tolist())]
+        length = np.array([round(x, 6) for x in ((t[z - 1] - t[s]) * k).tolist()])
+        paths.add([path, length], [np.ones(len(s))])
+        cases.add(Batch(cases.schema, {"case": b["case"][s], "first": np.array(per_value(_iso, t[s]), dtype=object), "last": np.array(per_value(_iso, t[z - 1]), dtype=object), "events": size.astype(float), "duration": length, "path": path}))
+    steps = {}
+    for keys, (n,) in gaps.blocks():
+        for a, b, w, m in zip(*[c.tolist() for c in keys], n.tolist()):
+            r = steps.setdefault((a, b), [0.0, 0.0, w, 0.0])
+            r[0], r[1], r[2] = r[0] + m, r[1] + w * m, max(r[2], w)
+    for (a, b, _), _ in in_cases.blocks():
+        new, code = runs_of([a, b])
+        for i, m in zip(new.tolist(), np.bincount(code).tolist()):
+            steps[a[i], b[i]][3] += m
+    whole = sum(s[1] for s in steps.values())
+    for (a, b), _, q in quantiles(gaps, 2, [0.5, 0.9]):
+        for x, y, (half, p90) in zip(a.tolist(), b.tolist(), q.tolist()):
+            n, total, longest, held = steps[x, y]
+            steps[x, y] = [x, y, n, held, total, 100 * total / whole if whole else math.nan, total / n, half, p90, longest]
+    listed = sorted(steps.values(), key=lambda s: (-s[4], -s[2], s[0], s[1]))
     if ctx is not None:
-        ctx.note(cases=len(cases), events=len(idx), rows_left_out=T.num_rows - len(idx), unit=unit)
-    D = with_columns(keep_rows(T, np.array(idx, dtype=np.int64)), [("event_number", NUMBER, np.array(nr, dtype=float)), ("previous_event", STRING, prev), ("waited", NUMBER, np.array(wait, dtype=float))])
-    ranked = sorted(paths.items(), key=lambda x: (-len(x[1]), x[0]))
-    return {"data": D,
+        ctx.note(cases=cases.num_rows, events=data.num_rows, rows_left_out=rows - data.num_rows, unit=unit)
+    ranked = store.sorter(fields(("path", STRING), ("cases", NUMBER), ("median_duration", NUMBER)), [("cases", {"descending": True}), "path"])
+    for (p,), n, q in quantiles(paths, 1, [0.5]):
+        ranked.add(Batch(ranked.schema, {"path": p, "cases": n, "median_duration": q[:, 0]}))
+    shares = store.keep(fields(("path", STRING), ("cases", NUMBER), ("share_pct", NUMBER), ("median_duration", NUMBER)))
+    for b in ranked.blocks():
+        shares.add(Batch(shares.schema, {**b.columns, "share_pct": 100 * b["cases"] / cases.num_rows}))
+    return {"data": data,
             "steps": result([("from_event", STRING), ("to_event", STRING), ("times", NUMBER), ("cases", NUMBER), ("total", NUMBER), ("share_pct", NUMBER),
-                             ("mean", NUMBER), ("median", NUMBER), ("p90", NUMBER), ("longest", NUMBER)], steps),
-            "cases": result([("case", STRING), ("first", STRING), ("last", STRING), ("events", NUMBER), ("duration", NUMBER), ("path", STRING)], per_case),
-            "paths": result([("path", STRING), ("cases", NUMBER), ("share_pct", NUMBER), ("median_duration", NUMBER)],
-                            [[p, float(len(x)), 100 * len(x) / len(cases), float(np.median(x))] for p, x in ranked])}
+                             ("mean", NUMBER), ("median", NUMBER), ("p90", NUMBER), ("longest", NUMBER)], listed),
+            "cases": cases, "paths": shares}

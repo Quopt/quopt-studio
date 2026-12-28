@@ -20,7 +20,7 @@
     "variants",
     "duration per case"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

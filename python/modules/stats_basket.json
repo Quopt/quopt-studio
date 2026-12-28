@@ -19,7 +19,7 @@
     "lift",
     "frequent items"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [
@@ -74,10 +74,8 @@
       },
       "max_items": {
         "type": "integer",
-        "default": 200,
         "minimum": 2,
-        "maximum": 2000,
-        "description": "Pair only this many of the most common items."
+        "description": "Pair only this many of the most common items. Empty: all items."
       }
     },
     "required": [

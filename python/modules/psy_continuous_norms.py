@@ -30,7 +30,7 @@ import math
 
 import numpy as np
 
-from block_common import fields, schema_with
+from block_common import fields, repeated, schema_with
 from fit_common import Moments, Triangle
 from qstudio.keytable import KeyTable, quantiles_of, runs_of
 from qstudio.table import NUMBER, STRING, Batch
@@ -61,25 +61,9 @@ def ranked_rows(store, kept, edges, groups):
         pr = (cum - start[code] + w / 2) / total[g.astype(np.intp)]
         below, last = float(cum[-1] + w[-1] - start[-1]), g[-1]
         marks.add(Batch(marks.schema, {"n": n, "L": norm.ppf(np.clip(pr, 1e-6, 1 - 1e-6))}))
-    it, have = iter(marks), None  # how many rows still have the mark, and the mark
+    take = repeated(marks)
     for b in order.blocks():
-        parts, need = [], b.num_rows
-        while need:
-            if have is None or not len(have[0]):
-                m = next(it)
-                have = [m["n"].astype(np.int64), m["L"]]
-            n, L = have
-            i = int(np.searchsorted(np.cumsum(n), need, side="right"))
-            take = np.repeat(L[:i], n[:i])
-            need -= len(take)
-            n, L = n[i:].copy(), L[i:]
-            if need and len(n):
-                take = np.r_[take, np.full(need, L[0])]
-                n[0] -= need
-                need = 0
-            parts.append(take)
-            have = [n, L]
-        yield np.concatenate(parts), b["age"], b["r"], b["w"]
+        yield take(b.num_rows)["L"], b["age"], b["r"], b["w"]
 
 
 def terms(k):

@@ -82,10 +82,13 @@ def pick_rows(data, numbers, column=ROW, schema=None):
 
 
 async def fetch(store, data, column, places):
-    """The values of a column at given row numbers (kept rows of one column, in any order, NaN: none), as kept rows in the same order."""
+    """The values of a column at given row numbers (kept rows of one column, in any order, NaN: none), as kept rows in the same order.
+    column: for several at once {column: its name in the result}."""
     name = places.schema.names[0]
+    many = column if isinstance(column, dict) else {column: name}
+    kinds = {c: data.schema[c].type for c in many}
     ask = store.sorter(fields(("n", NUMBER), ("to", NUMBER)), ["n"])
-    values = store.sorter(fields(("to", NUMBER), ("v", data.schema[column].type)), ["to"])
+    values = store.sorter(fields(("to", NUMBER), *[(f"v{i}", t) for i, t in enumerate(kinds.values())]), ["to"])
     at = 0
     for b in places:
         ask.add(Batch(ask.schema, {"n": b[name], "to": np.arange(at, at + b.num_rows, dtype=float)}))
@@ -104,22 +107,63 @@ async def fetch(store, data, column, places):
             k = int(np.searchsorted(have["n"], end)) if not np.isnan(have["n"][0]) else 0
             if k:
                 got = have.head(k)
-                values.add(Batch(values.schema, {"to": got["to"], "v": b[column][(got["n"] - start).astype(np.intp)]}))
+                at_ = (got["n"] - start).astype(np.intp)
+                values.add(Batch(values.schema, {"to": got["to"], **{f"v{i}": b[c][at_] for i, c in enumerate(many)}}))
                 have = Batch(have.schema, {c: a[k:] for c, a in have.columns.items()})
             if have.num_rows:
                 return
 
-    async for b in data.select([column]):
+    async for b in data.select(list(many)):
         give(b, start)
         start += b.num_rows
     while True:  # what has no row
         if have is not None and have.num_rows:
-            none = np.full(have.num_rows, np.nan) if data.schema[column].type == NUMBER else np.full(have.num_rows, None, dtype=object)
-            values.add(Batch(values.schema, {"to": have["to"], "v": none}))
+            values.add(Batch(values.schema, {"to": have["to"], **{f"v{i}": np.full(have.num_rows, np.nan if t == NUMBER else None, dtype=float if t == NUMBER else object) for i, t in enumerate(kinds.values())}}))
         have = next(it, None)
         if have is None:
             break
-    return in_order(store, values, fields((name, data.schema[column].type)), {name: "v"})
+    return in_order(store, values, fields(*[(to, kinds[c]) for c, to in many.items()]), {to: f"v{i}" for i, to in enumerate(many.values())})
+
+
+def repeated(kept, column="n"):
+    """take(n): the next n rows, front to back, when every kept row stands for as many rows as its column n says."""
+    it, have, left = iter(kept), None, None
+
+    def take(n):
+        nonlocal have, left
+        parts = []
+        while n > 0:
+            if have is None or not have.num_rows:
+                have = next(it)
+                left = have[column].astype(np.int64)
+            ends = np.cumsum(left)
+            k = min(int(np.searchsorted(ends, n)) + 1, len(ends))  # rows of have that are needed
+            got = left[:k].copy()
+            got[-1] -= max(0, int(ends[k - 1]) - n)
+            at = np.repeat(np.arange(k), got)
+            parts.append(Batch(have.schema, {c: a[at] for c, a in have.columns.items()}))
+            n -= len(at)
+            left = left.copy()
+            left[:k] -= got
+            done = k if left[k - 1] == 0 else k - 1
+            have, left = Batch(have.schema, {c: a[done:] for c, a in have.columns.items()}), left[done:]
+        return parts[0] if len(parts) == 1 else Batch.concat(parts) if parts else empty(kept.schema)
+
+    return take
+
+
+def whole_keys(blocks, names):
+    """Rows in order of a key, cut so that rows with the same key are never split over two blocks."""
+    rest = None
+    for b in blocks:
+        if rest is not None:
+            b = Batch.concat([rest, b])
+        last = np.flatnonzero(new_segments([b[c] for c in names], b.num_rows))[-1]
+        rest = Batch(b.schema, {c: a[last:] for c, a in b.columns.items()})
+        if last:
+            yield b.head(last)
+    if rest is not None:
+        yield rest
 
 
 def group_keys(b, names):
