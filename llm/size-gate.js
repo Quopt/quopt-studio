@@ -128,10 +128,6 @@ export function estimateSize(g, { deviceMemory = 8, platform = "other", gpuGB = 
   return { size: atMost(holds, AUTO_MAX), holds, why, budgetGB: Math.round(budgetGB * 10) / 10 };
 }
 
-// Room for the longer context of extra thinking (config.js thinking.contextTokens): a card known to
-// have 12 GB or more, or a modern built-in GPU in a computer that reports 32 GB. est: estimateSize().
-export const roomToThink = (est, { deviceMemory = 0, card = "" } = {}) => (est?.cardGB ? est.cardGB >= 12 : deviceMemory >= 32 && modernBuiltIn(card));
-
 // The gate: the recommended size (the estimate, lowered by measured speeds and failures, never
 // raised), per size what a person should know before picking it, and the size to offer next: S after
 // XS, and a larger one only where the computer holds it.

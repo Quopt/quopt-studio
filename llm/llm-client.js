@@ -310,7 +310,7 @@ export class LanguageModel {
   // prompt is processed. Pausing for a frame between tokens (tried) made it
   // slower without helping, so the fix is a dedicated GPU (README) or a
   // smaller model, not code here.
-  async complete(messages, schema, { onText = () => {}, followUp = false, maxTokens = null, thinking = 0 } = {}) {
+  async complete(messages, schema, { onText = () => {}, followUp = false, maxTokens = null } = {}) {
     if (!this.#engine) throw new Error("load the model first");
     const t0 = performance.now();
     // No explicit resetChat(): WebLLM starts afresh by itself when the messages
@@ -325,7 +325,7 @@ export class LanguageModel {
       stream: true,
       stream_options: { include_usage: true },
       ...(schema ? { response_format: { type: "json_object", schema: JSON.stringify(schema) } } : {}), // schema null: plain text
-      ...(thinking > 0 ? { extra_body: { enable_thinking: true, thinking_budget: thinking } } : this.#extra()), // maxTokens holds the thoughts too
+      ...this.#extra(),
     }));
     let text = "";
     let usage = null;
