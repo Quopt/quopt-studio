@@ -15,7 +15,7 @@
     "left-right scale",
     "legislative voting"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

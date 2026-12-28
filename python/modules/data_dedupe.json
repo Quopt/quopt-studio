@@ -109,7 +109,7 @@
       "max_pairs": {
         "type": "integer",
         "minimum": 1000,
-        "description": "The most pairs the step compares; above it, it asks for block_on columns."
+        "description": "The most pairs the step compares; above it, it asks for block_on columns. Empty: no limit."
       }
     },
     "additionalProperties": false
