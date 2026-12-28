@@ -15,7 +15,7 @@
 cross-validation on the training data: grid search tries every combination,
 random search a fixed budget of them (Bergstra & Bengio 2012).
 
-Kind combine. The test rows of a split column from data.split are left out of
+Kind `blocks`. The test rows of a split column from data.split are left out of
 the search, so the test set stays unseen. Output results: each combination
 with its mean and standard deviation of the score over the folds, ranked;
 output best: the best settings, to copy into Train prediction model.
@@ -24,31 +24,31 @@ import itertools
 
 import numpy as np
 
-from qstudio.table import NUMBER, STRING
-from stats_common import column, columns, keep_rows, result, table
-from ml_common import ALGORITHMS, encode, encode_fit, make, target_of
+from qstudio.table import NUMBER, STRING, Batch
+from stats_common import column, columns, per_value, result, table
+from ml_common import ALGORITHMS, Learning, Scores, fit_trees, predict
+from ml_grow import Rows
 
 GRID = {"max_depth": [2, 3, 5, 8, None], "trees": [50, 100, 300], "learning_rate": [0.03, 0.1, 0.3]}
 
 
-def combine(params, ctx, inputs=None):
-    from sklearn.model_selection import KFold, StratifiedKFold, cross_val_score
+async def run(params, ctx, inputs=None):
+    from sklearn.model_selection import KFold, StratifiedKFold
 
-    T = table(inputs, "ml.tune")
-    feats = columns(T, params.get("features"), "features")
+    data = table(inputs, "ml.tune")
+    feats = columns(data, params.get("features"), "features")
     alg = params.get("algorithm", "forest")
     if alg not in ALGORITHMS or alg == "linear":
         raise ValueError("algorithm: tune tree, forest or boosting (a linear model has no settings to tune)")
-    seed = int(params.get("seed", 1))
-    sc = params.get("split_column")
+    seed, sc = int(params.get("seed", 1)), params.get("split_column")
     if sc:
-        column(T, sc, "split column")
-        T = keep_rows(T, np.array([i for i, v in enumerate(T[sc].tolist()) if str(v).strip().lower() != "test"], dtype=int))
-    task, y, classes = target_of(T, params.get("target"), params.get("task", "auto"))
-    ok = ~np.isnan(y)
-    T, y = keep_rows(T, np.nonzero(ok)[0]), y[ok]
-    spec = encode_fit(T, feats, drop_first=False)
-    X, _ = encode(T, spec)
+        column(data, sc, "split column")
+
+    def side(b):
+        return np.array(per_value(lambda v: np.nan if str(v).strip().lower() == "test" else 0.0, b[sc]), dtype=float)
+
+    L = await Learning(data, feats, params.get("target"), params.get("task", "auto")).read(ctx.store, side if sc else None)
+    task, classes = L.task, L.classes
     grid = {"max_depth": list(params.get("max_depth_values") or GRID["max_depth"])}
     if alg != "tree":
         grid["trees"] = [int(v) for v in (params.get("trees_values") or GRID["trees"])]
@@ -60,17 +60,40 @@ def combine(params, ctx, inputs=None):
     if params.get("search", "grid") == "random" and budget < len(combos):
         pick = np.random.default_rng(seed).choice(len(combos), budget, replace=False)
         combos = [combos[i] for i in sorted(pick)]
-    if len(combos) > 200:
-        raise ValueError(f"{len(combos)} combinations is too many; use random search with a budget")
     folds = int(params.get("folds", 5))
     cv = (StratifiedKFold if task == "classification" else KFold)(n_splits=folds, shuffle=True, random_state=seed)
-    yy = y.astype(int) if task == "classification" else y
-    rows = []
-    for c in combos:
-        m = make(task, alg, seed, None, c.get("trees", 100), c.get("learning_rate", 0.1))
-        m.set_params(max_depth=c["max_depth"])  # None: grow until the leaves are pure
-        s = cross_val_score(m, X, yy, cv=cv, scoring="r2" if task == "regression" else "accuracy")
-        rows.append([c.get("max_depth"), c.get("trees"), c.get("learning_rate"), float(s.mean()), float(s.std(ddof=1)), folds])
+    y, at = np.empty(L.n, dtype=np.int32 if classes else np.int8), 0
+    for b in L:
+        n = int((~np.isnan(b["y"])).sum())
+        y[at:at + n] = b["y"][~np.isnan(b["y"])] if classes else 0
+        at += n
+    y = y[:at]
+    fold = np.empty(at, dtype=np.int32)  # the fold of every row with an outcome
+    for i, (_, rows) in enumerate(cv.split(np.zeros((at, 1), dtype=np.int8), y)):
+        fold[rows] = i
+    parts, at = ctx.store.keep(L.rows.schema), 0
+    for b in L:
+        b = b.filter(~np.isnan(b["y"]))
+        parts.add(Batch(b.schema, {**b.columns, "mark": fold[at:at + b.num_rows].astype(float)}))
+        at += b.num_rows
+    spec = L.fit(lambda: iter(parts), drop_first=False)
+    scores = np.zeros((len(combos), folds))
+    for f in range(folds):
+        def train():
+            return (g for g in (b.filter(b["mark"] != f) for b in parts) if g.num_rows)
+
+        ready = Rows(ctx.store, lambda: ((L.matrix(b), b["y"]) for b in train()), L.binary) if alg != "forest" else None
+        for i, c in enumerate(combos):
+            m = fit_trees(train, L, len(classes) if classes else None, alg, ctx.store, seed, c["max_depth"], c.get("trees", 100), c.get("learning_rate", 0.1), ready)
+            meta = {"task": task, "algorithm": alg, "classes": classes, "rate": m.rate, "init": m.init, "per_stage": m.per_stage,
+                    "trees": {t: (v.left, v.right, v.feature, v.threshold, v.value) for t, v in enumerate(m.trees)}}
+            S = Scores(ctx.store, meta)
+            for b in parts:
+                b = b.filter(b["mark"] == f)
+                if b.num_rows:
+                    S.add(b["y"], *predict(meta, L.matrix(b)))
+            scores[i, f] = S.score()
+    rows = [[c.get("max_depth"), c.get("trees"), c.get("learning_rate"), float(s.mean()), float(s.std(ddof=1)), folds] for c, s in zip(combos, scores)]
     order = sorted(range(len(rows)), key=lambda i: -rows[i][3])
     for r, i in enumerate(order):
         rows[i].append(r + 1)

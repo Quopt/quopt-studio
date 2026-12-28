@@ -13,7 +13,7 @@
 #
 """ml.evaluate — measure a trained model on rows that hold the true target.
 
-Kind combine; inputs model (from ml.train) and data. Outputs: metrics
+Kind `blocks`; inputs model (from ml.train) and data. Outputs: metrics
 (regression: R², MAE, RMSE, MAPE; classification: accuracy, balanced
 accuracy, precision, recall, F1, AUC, log loss), confusion (actual × predicted
 counts), curve (binary: the ROC curve per threshold; regression: actual,
@@ -22,50 +22,59 @@ observed share in ten bins).
 """
 import numpy as np
 
-from qstudio.table import NUMBER, STRING
+from block_common import fields
+from qstudio.store import empty
+from qstudio.table import NUMBER, STRING, Batch
 from stats_common import categories, numbers, result, table
-from ml_common import load, metrics, predict_table
+from ml_common import Scores, load, predict_table
 
 
-def combine(params, ctx, inputs=None):
-    meta = load(table(inputs, "ml.evaluate", "model"))
+async def run(params, ctx, inputs=None):
+    meta = load(await table(inputs, "ml.evaluate", "model").table())
     T = table(inputs, "ml.evaluate", "data")
     tg = meta["target"]
     if tg not in T.schema:
         raise ValueError(f"data: the rows need the true target '{tg}' to evaluate against")
-    pred, P, _ = predict_table(meta, T)
+    predict_table(meta, empty(T.schema))  # says which column is not there
+    cl, S = meta["classes"], Scores(ctx.store, meta)
     if meta["task"] == "regression":
-        y = numbers(T, tg)
-        ok = ~np.isnan(y)
-        res = [[float(a), float(p), float(p - a)] for a, p in zip(y[ok], pred[ok])]
-        return {"metrics": result([("metric", STRING), ("value", NUMBER)], [list(r) for r in metrics(meta, y, pred, None)]),
+        schema = fields(("actual", NUMBER), ("predicted", NUMBER), ("residual", NUMBER))
+
+        def pairs(b):
+            y, pred = numbers(b, tg), predict_table(meta, b)[0]
+            return Batch(schema, {"actual": y, "predicted": pred, "residual": pred - y}).filter(~np.isnan(y))
+
+        async for b in T:
+            got = pairs(b)
+            S.add(got["actual"], got["predicted"], None)
+        return {"metrics": result([("metric", STRING), ("value", NUMBER)], [list(r) for r in S.rows()]),
                 "confusion": result([("actual", STRING), ("predicted", STRING), ("count", NUMBER)], []),
-                "curve": result([("actual", NUMBER), ("predicted", NUMBER), ("residual", NUMBER)], res),
+                "curve": T.map(schema, lambda: pairs),
                 "calibration": result([("bin", NUMBER), ("mean_predicted", NUMBER), ("observed", NUMBER), ("n", NUMBER)], [])}
-    cl = meta["classes"]
-    idx = {c: i for i, c in enumerate(cl)}
-    levels, codes = categories(T, tg)
-    place = np.array([idx.get(lv, np.nan) for lv in levels] + [np.nan], dtype=float)  # last: a missing value (code -1)
-    y = place[codes]
-    unknown = int((np.isnan(y) & (codes >= 0)).sum())
+    idx, unknown = {c: i for i, c in enumerate(cl)}, 0
+    async for b in T:
+        levels, codes = categories(b, tg)
+        y = np.array([idx.get(lv, np.nan) for lv in levels] + [np.nan], dtype=float)[codes]  # last: a missing value (code -1)
+        unknown += int((np.isnan(y) & (codes >= 0)).sum())
+        pred, P, _ = predict_table(meta, b)
+        S.add(y, pred, P)
     if unknown:
         ctx.note(unknown_classes=unknown)
-    ok = ~np.isnan(y)
-    conf = [[cl[a], cl[p], int(np.sum((y[ok] == a) & (pred[ok] == p)))] for a in range(len(cl)) for p in range(len(cl))]
-    curve, calib = [], []
+    conf = [[cl[a], cl[p], int(S.seen[a, p])] for a in range(len(cl)) for p in range(len(cl))]
+    curve, calib = ctx.store.keep(fields(("threshold", NUMBER), ("false_positive_rate", NUMBER), ("true_positive_rate", NUMBER))), []
     if len(cl) == 2:
-        s, yy = P[ok, 1], y[ok].astype(int)
-        n1, n0 = max(1, yy.sum()), max(1, (1 - yy).sum())
-        ths = np.r_[np.inf, np.unique(s)[::-1]]
-        s0, s1 = (np.sort(s[(yy == k) & ~np.isnan(s)]) for k in (0, 1))
-        hit0, hit1 = (len(x) - np.searchsorted(x, ths, side="left") for x in (s0, s1))  # rows at or above each threshold
-        curve = [[float(th) if np.isfinite(th) else None, float(a / n0), float(b / n1)] for th, a, b in zip(ths, hit0, hit1)]
-        bins = np.minimum((s * 10).astype(int), 9)
-        for b in range(10):
-            m = bins == b
-            if m.any():
-                calib.append([b + 1, float(s[m].mean()), float(yy[m].mean()), int(m.sum())])
-    return {"metrics": result([("metric", STRING), ("value", NUMBER)], [list(r) for r in metrics(meta, y, pred, P)]),
+        n = np.maximum(1, S.seen.sum(axis=1))
+        hits, bins = S.seen.sum(axis=1), np.zeros((3, 10))  # rows at or above each threshold
+        for (s,), sides in S.by_score.blocks():  # from the lowest score to the highest; the curve goes the other way
+            at = [h - np.cumsum(c) + c for h, c in zip(hits, sides)]
+            hits = np.array([a[-1] - c[-1] for a, c in zip(at, sides)])
+            curve.add(Batch(curve.schema, dict(zip(curve.schema.names, (s[::-1], at[0][::-1] / n[0], at[1][::-1] / n[1])))))
+            where, rows = np.minimum((s * 10).astype(int), 9), sides[0] + sides[1]
+            bins += [np.bincount(where, weights=v, minlength=10) for v in (rows, rows * s, sides[1])]
+        curve.add(Batch(curve.schema, dict(zip(curve.schema.names, (np.array([np.nan]), np.zeros(1), np.zeros(1))))))
+        curve.flip()
+        calib = [[b + 1, float(s / k), float(y / k), int(k)] for b, (k, s, y) in enumerate(bins.T) if k]
+    return {"metrics": result([("metric", STRING), ("value", NUMBER)], [list(r) for r in S.rows()]),
             "confusion": result([("actual", STRING), ("predicted", STRING), ("count", NUMBER)], conf),
-            "curve": result([("threshold", NUMBER), ("false_positive_rate", NUMBER), ("true_positive_rate", NUMBER)], curve),
+            "curve": curve,
             "calibration": result([("bin", NUMBER), ("mean_predicted", NUMBER), ("observed", NUMBER), ("n", NUMBER)], calib)}

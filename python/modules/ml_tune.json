@@ -13,7 +13,7 @@
     "random search",
     "best settings"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

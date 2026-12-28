@@ -14,8 +14,8 @@
 """ml.train — train a regression or classification model on part of the rows
 and test it on the rest.
 
-Kind combine. Algorithms (scikit-learn): linear (linear or logistic
-regression without penalty), tree, forest (random forest) and boosting
+Kind `blocks`. Algorithms: linear (linear or logistic regression
+without penalty), tree, forest (random forest, scikit-learn) and boosting
 (gradient boosting). The rows are split at random (stratified by class for
 classification) unless a split column from data.split says which rows are
 train and which test. Outputs: model (the model as a table, for Score new
@@ -25,75 +25,109 @@ gap is overfitting) and importance (per feature).
 """
 import numpy as np
 
-from qstudio.table import NUMBER, STRING
-from stats_common import column, columns, keep_rows, result, table, with_columns
-from ml_common import ALGORITHMS, encode, encode_fit, encoded_names, export, load, make, metrics, pred_columns, predict, target_of
+from block_common import schema_with
+from qstudio.sorter import aligned
+from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from stats_common import column, columns, per_value, result, table, with_columns
+from ml_common import ALGORITHMS, Learning, Scores, encoded_names, export, fit_linear, fit_trees, load, pred_columns, predict
 
 
-def split_rows(T, params, y, task, seed):
-    """Boolean mask of the test rows."""
-    sc = params.get("split_column")
-    if sc:
-        column(T, sc, "split column")
-        v = [str(x).strip().lower() for x in T[sc].tolist()]
-        test = np.array([x == "test" for x in v])
-        if not test.any() or not any(x == "train" for x in v):
-            raise ValueError(f"split column: '{sc}' must hold the values train and test (as Split data makes)")
-        return test
-    share = float(params.get("test_share", 0.25))
+def split_rows(rows, share, seed, by_class, n):
+    """1 per row of the test set, 0 for the others: a byte per row, because a draw has to know every row."""
     if not 0 <= share < 1:
         raise ValueError("test share: from 0 (no test set) to below 1")
-    rng = np.random.default_rng(seed)
-    test = np.zeros(len(y), dtype=bool)
+    test, rng = np.zeros(n, dtype=np.int8), np.random.default_rng(seed)
     if share == 0:
         return test
-    groups = [np.nonzero(y == k)[0] for k in np.unique(y[~np.isnan(y)])] if task == "classification" else [np.nonzero(~np.isnan(y))[0]]
-    for g in groups:  # stratified: each class keeps its share in both sets
-        g = rng.permutation(g)
-        test[g[:int(round(share * len(g)))]] = True
+    y = np.empty(n, dtype=np.int32)  # the class; -1: no outcome
+    at = 0
+    for b in rows:
+        y[at:at + b.num_rows] = np.where(np.isnan(b["y"]), -1, b["y"] if by_class else 0)
+        at += b.num_rows
+    for k in range(int(y.max(initial=-1)) + 1):  # stratified: each class keeps its share in both sets
+        g = np.flatnonzero(y == k)
+        if len(g):
+            g = rng.permutation(g)
+            test[g[:int(round(share * len(g)))]] = 1
     return test
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "ml.train")
+async def run(params, ctx, inputs=None):
+    data = table(inputs, "ml.train")
     target = params.get("target")
-    feats = columns(T, params.get("features"), "features")
+    feats = columns(data, params.get("features"), "features")
     if target in feats:
         raise ValueError("features: the target cannot also be a feature")
     alg = params.get("algorithm", "forest")
     if alg not in ALGORITHMS:
         raise ValueError(f"algorithm must be one of {', '.join(ALGORITHMS)}")
-    seed = int(params.get("seed", 1))
-    task, y, classes = target_of(T, target, params.get("task", "auto"))
-    test = split_rows(T, params, y, task, seed)
-    train = ~test & ~np.isnan(y)
-    if train.sum() < 5:
-        raise ValueError(f"fewer than 5 training rows with a target value ({int(train.sum())})")
-    spec = encode_fit(keep_rows(T, np.nonzero(train)[0]), feats, drop_first=alg == "linear")
-    X, _ = encode(T, spec)
-    m = make(task, alg, seed, params.get("max_depth"), params.get("trees", 100), params.get("learning_rate", 0.1))
-    m.fit(X[train], y[train].astype(int) if task == "classification" else y[train])
-    M = export(m, task, alg, target, classes, spec, X)
-    meta = load(M)
-    pred, P = predict(meta, X)
-    rows = []
-    for name, mask in (("train", train), ("test", test & ~np.isnan(y))):
-        if mask.any():
-            rows += [[name, k, v] for k, v in metrics(meta, y[mask], pred[mask], P[mask] if P is not None else None)]
-    names = encoded_names(spec)
+    seed, sc, sides = int(params.get("seed", 1)), params.get("split_column"), set()
+    if sc:
+        column(data, sc, "split column")
+
+    def side(b):
+        v = per_value(lambda x: str(x).strip().lower(), b[sc])
+        sides.update(v)
+        return np.array([x == "test" for x in v], dtype=float)
+
+    L = await Learning(data, feats, target, params.get("task", "auto")).read(ctx.store, side if sc else None)
+    if sc and not {"test", "train"} <= sides:
+        raise ValueError(f"split column: '{sc}' must hold the values train and test (as Split data makes)")
+    task, classes = L.task, L.classes
+    if not sc:
+        test, marked, at = split_rows(L, float(params.get("test_share", 0.25)), seed, task == "classification", L.n), ctx.store.keep(L.rows.schema), 0
+        for b in L:
+            marked.add(Batch(b.schema, {**b.columns, "mark": test[at:at + b.num_rows].astype(float)}))
+            at += b.num_rows
+        L.rows = marked
+
+    def train():
+        for b in L:
+            got = b.filter((b["mark"] == 0) & ~np.isnan(b["y"]))
+            if got.num_rows:
+                yield got
+
+    n_train = sum(b.num_rows for b in train())
+    if n_train < 5:
+        raise ValueError(f"fewer than 5 training rows with a target value ({n_train})")
+    spec = L.fit(train, drop_first=alg == "linear")
     if alg == "linear":
-        sd = X[train].std(axis=0)
-        raw = np.abs(np.atleast_2d(m.coef_)).sum(axis=0) * sd  # standardised size of each coefficient
+        m = fit_linear(train, L, len(classes) if classes else None)
+        raw = np.abs(m.coef).sum(axis=0) * m.sd  # standardised size of each coefficient
     else:
-        raw = m.feature_importances_
+        depth = int(params["max_depth"]) if params.get("max_depth") else {"tree": 5, "boosting": 3}.get(alg)
+        m = fit_trees(train, L, len(classes) if classes else None, alg, ctx.store, seed, depth, params.get("trees", 100), params.get("learning_rate", 0.1))
+        raw = m.importance
+    model = export(m, task, alg, target, classes, spec)
+    meta = load(model)
+    new = [(n, t) for n, t, _ in pred_columns(meta, np.zeros(0), np.zeros((0, len(classes or []))))]
+    kept = ctx.store.keep(Schema([Field(n, NUMBER) for n in ("mark", "pred", *[f"P{i}" for i in range(len(classes or []))])]))
+    scores = [("train", Scores(ctx.store, meta)), ("test", Scores(ctx.store, meta))]
+    for b in L:
+        pred, P = predict(meta, L.matrix(b))
+        kept.add(Batch(kept.schema, {"mark": b["mark"], "pred": pred.astype(float), **({} if P is None else {f"P{i}": P[:, i] for i in range(P.shape[1])})}))
+        for i, (_, s) in enumerate(scores):
+            mine = b["mark"] == i
+            s.add(b["y"][mine], pred[mine], None if P is None else P[mine])
+    rows = [[name, k, v] for name, s in scores if s.n for k, v in s.rows()]
     imp = {}
-    for n, v in zip(names, raw):
+    for n, v in zip(encoded_names(spec), raw):
         imp[n.split("=")[0] if n not in feats else n] = imp.get(n.split("=")[0] if n not in feats else n, 0.0) + float(v)
     tot = sum(imp.values()) or 1.0
     importance = sorted(([f, imp.get(f, 0.0) / tot] for f in feats), key=lambda r: -r[1])
-    split = np.where(test, "test", "train").astype(object)
-    out = with_columns(T, [("split", STRING, split), *pred_columns(meta, pred, P)])
-    ctx.note(task=task, algorithm=alg, train_rows=int(train.sum()), test_rows=int((test & ~np.isnan(y)).sum()))
-    return {"model": M, "predictions": out,
+    sets = np.array(["train", "test"], dtype=object)
+
+    def start():
+        take = aligned(kept)
+
+        def add(b):
+            r = take(b.num_rows)
+            P = np.column_stack([r[f"P{i}"] for i in range(len(classes))]) if classes else None
+            return with_columns(b, [("split", STRING, sets[r["mark"].astype(np.intp)]), *pred_columns(meta, r["pred"], P)])
+
+        return add
+
+    ctx.note(task=task, algorithm=alg, train_rows=n_train, test_rows=scores[1][1].n)
+    return {"model": model, "predictions": data.map(schema_with(data.schema, [("split", STRING), *new]), start),
             "metrics": result([("set", STRING), ("metric", STRING), ("value", NUMBER)], rows),
             "importance": result([("feature", STRING), ("importance", NUMBER)], importance)}
