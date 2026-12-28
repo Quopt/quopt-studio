@@ -160,3 +160,8 @@ assert.equal(queryTable({ id: "t", title: "t", names: {}, columns: ["kind"], row
 // A refused statement is told why; a sentence that begins with such a word goes on as a question.
 for (const q of ["SELECT * FROM pinguins", "DELETE FROM penguins", "DROP TABLE penguins;", "select * from read_csv('https://example.org/a.csv')", "drop table penguins", "UPDATE penguins SET species = 'x'", "COPY penguins TO 'a.csv'", "ATTACH 'a.db'", "select a from 'https://example.org/a.csv'", "INSERT INTO penguins VALUES (1)"]) assert.ok(isStatement(q), q);
 for (const q of ["select the best from these", "Delete the step chart", "delete from the pipeline the step chart", "Drop the column species from penguins", "Update the chart and set the title to x", "Load the penguins example", "Explain this model", "Create a table of the averages", "Selecteer de rijen van Adelie", "Copy the step to the end", "Show tables of the model"]) assert.ok(!isStatement(q), q);
+{
+  const app = [{ id: "steps", columns: ["step", "seconds"], rows: [["mass", 1]] }], T = { "mass.data": { columns: ["species", "mean"], rows: [["A", 1], ["G", 2]] } };
+  for (const q of ["En de stap mass ook", "And the step mass too.", "Now the step mass as well"]) assert.equal(dataHints(q, { tables: T, app }), null, q);
+  assert.ok(dataHints("Which step is slow, and which table does it read too?", { tables: T, app })); assert.ok(dataHints("Welke stap duurde het langst?", { tables: T, app }));
+}

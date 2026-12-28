@@ -63,6 +63,7 @@ export default {
     ask_range: ["\\bdifference between the (?:highest|lowest|largest|smallest)\\b"],
     top_of_each: ["\\b(?:for|in|of) (?:each|every)\\b.*\\b(?:highest|lowest|largest|smallest)\\b", "\\b(?:highest|lowest|largest|smallest)\\b.*\\b(?:for|in|of) (?:each|every)\\b"],
     at_least: ["at least"], at_most: ["at most"], fewer_than: ["fewer", "less"],
+    follow_too: ["^\\s*(?:and|now)\\b[^?]*\\b(?:too|also|as well)\\s*[.!]?\\s*$"], // “and the step mass too”: the change before, for this one
     count_groups: ["\\bhow many \\p{L}+ (?:have|has|contain|with) (?:more|fewer|less|at least|at most)(?: than)? [\\d.,]+ \\p{L}+"],
     step_count: ["\\bhow many steps\\b(?=.*\\b(?:pipeline|model)\\b)", "\\bnumber of steps\\b(?=.*\\b(?:pipeline|model)\\b)"],
     which_step: ["\\bwhich steps?\\b", "\\bhow many rows\\b.*\\bstep\\b", "\\bwhat (?:type|kind|sort)\\b.*\\bstep\\b"],

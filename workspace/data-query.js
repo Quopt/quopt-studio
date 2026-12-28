@@ -414,6 +414,7 @@ const SHAPES = [["beside_average", 'A value beside an average: {"sql":"SELECT co
 // where to look; null for any other question. tables: {id: {columns or schema, rows}}; about: as for
 // fittingTables; simulation: its own tools read a variable over time and say why it changes.
 export function dataHints(q, { tables = {}, about = {}, labels = {}, simulation = false, app = [], form = null, sources = {} } = {}) {
+  if (rx("{follow_too}").test(q) && rx("{about_pipeline}").test(q)) return null; // “And the step mass too” goes on with the change before it and asks for no data
   const named = namedRows(tables, q), at = (n) => { const i = fold(q).indexOf(bareWords(n)[0]); return i < 0 ? Infinity : i; }, names = Object.keys(named).sort((a, b) => at(a) - at(b) || a.localeCompare(b)), why = rx("{why}").test(q);
   if (names.length && (names.length > 1 || why || rx("{outliers}").test(q)) && (why || rx("{deviates}").test(q))) {
     const [a, b] = names, both = names.length > 1 ? named[a].filter((t) => named[b].includes(t)) : named[a];

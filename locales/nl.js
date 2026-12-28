@@ -53,6 +53,7 @@ export default {
     ask_range: ["\\bverschil tussen (?:het|de) (?:hoogste|laagste|grootste|kleinste)\\b"],
     top_of_each: ["\\b(?:per|in elke|in ieder|voor elke|voor ieder)\\b.*\\b(?:hoogste|laagste|grootste|kleinste)\\b", "\\b(?:hoogste|laagste|grootste|kleinste)\\b.*\\b(?:in elke|in ieder|voor elke|voor ieder)\\b"],
     at_least: ["ten minste", "minstens"], at_most: ["hoogstens"], fewer_than: ["minder"],
+    follow_too: ["^\\s*(?:en|nu)\\b[^?]*\\book\\s*[.!]?\\s*$"],
     count_groups: ["\\bhoeveel \\p{L}+ (?:hebben|heeft|bevatten|tellen|met) (?:meer|minder|ten minste|minstens|hoogstens) (?:dan )?[\\d.,]+ \\p{L}+"],
     step_count: ["\\bhoeveel stappen\\b(?=.*\\b(?:pipeline|model)\\b)", "\\baantal stappen\\b(?=.*\\b(?:pipeline|model)\\b)"],
     which_step: ["\\bwelke stap(?:pen)?\\b", "\\bhoeveel rijen\\b.*\\bstap\\b", "\\b(?:wat voor|welk) (?:type|soort)\\b.*\\bstap\\b"],
