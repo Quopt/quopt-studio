@@ -144,7 +144,8 @@ export function readOrder(list, out, question, again = false) {
     if (x && (!named(out.per) || per?.column === x.by)) { c = { table: said, column: x.figure }; per = null; grouped = false; conds = [...conds.filter((w) => w.at?.table === said && w.at.column !== x.by && w.at.column !== x.figure), { column: x.by.name, is: "=", value: x.value, at: { table: said, column: x.by } }]; if (act !== "count" && !namesStatistic(question)) act = "value"; }
   }
   // "Which level has the highest average" compares all levels: one of them that the question does not name is no limit.
-  if (per && rankOf(out) && asksWhich(question)) conds = conds.filter((w) => w.at?.column !== per.column || w.is === "not" || inside(parts(question), parts(w.value)));
+  // Nor is one species, left from the question before, a limit of "how many are there per species".
+  if (per && ((rankOf(out) && asksWhich(question)) || rx("(?<![\\p{L}\\p{N}]){calc_per}(?![\\p{L}\\p{N}])", "iu").test(question))) conds = conds.filter((w) => w.at?.column !== per.column || w.is === "not" || inside(parts(question), parts(w.value)));
   // Conditions that only say again what the column is, by its row in the table that describes the model, or the
   // figure itself next to the row that has it ("name = sensitivity, value = 0.95"), choose no rows.
   if (c && conds.some((w) => w.at?.table !== c.table && text(w.value).trim() === text(c.column.name).trim())) conds = conds.filter((w) => w.at?.table === c.table);
@@ -189,6 +190,7 @@ export function readOrder(list, out, question, again = false) {
   }
   // "How many kinds of products" counts the different ones, not the rows.
   if (act === "count" && c && !c.column.number && !per && !c.column.values?.some((v) => v === null) && rx("(?<![\\p{L}\\p{N}]){calc_kinds}(?![\\p{L}\\p{N}])", "iu").test(question) && parts(question).some((w) => parts(c.column.name).some((x) => same(w, x)))) act = "different";
+  if (act === "count" && per && per.column === c?.column) c = null; // the rows per type
   if (per && per.column === c?.column) return { fault: "per is the same column as the one to calculate; use another column, or leave it empty" };
   // "At the end", "at the start": the last or first moment of a table with one row per moment.
   const edge = edgeOf(question);

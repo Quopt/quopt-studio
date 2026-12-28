@@ -336,3 +336,10 @@ test("which kind a named row is: the text in its row", () => {
   assert.match(go("Which brand is sold most?", { do: "value", column: "brand", where: [] }).fault, /not how many rows/);
   assert.match(go("Which fuel has the highest price?", { ...fiat }).fault, /not how many rows/, "a row the question does not name");
 });
+test("rows per kind: the kind itself as the column, and a kind left from the question before", () => {
+  const go = (q, o) => readOrder(orderList(q, [cars]), order(o), q);
+  const most = go("Which fuel has the most cars?", { do: "count", column: "fuel", per: "fuel", pick: "highest" });
+  assert.deepEqual([most.calc?.by, most.calc?.group, most.calc?.top?.rank], ["count", "fuel", "highest"], most.fault);
+  const each = go("How many cars are there per fuel?", { do: "count", column: "", per: "fuel", where: [{ column: "fuel", is: "=", value: "petrol" }] });
+  assert.deepEqual([each.calc?.group, each.calc?.where], ["fuel", []], each.fault);
+});
