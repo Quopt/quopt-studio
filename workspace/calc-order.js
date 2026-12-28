@@ -33,6 +33,7 @@ const slip = (a, b) => {
   if (a.length < b.length) [a, b] = [b, a];
   if (b.length < 5 || a.length < 6 || a[0] !== b[0] || a === b || a.length - b.length > 1) return false;
   let i = 0; while (i < b.length && a[i] === b[i]) i++;
+  if (a.length === b.length && a.length >= 7 && /[aeiou]/.test(a[i]) && /[aeiou]/.test(b[i]) && a.slice(i + 1) === b.slice(i + 1)) return true; // one other vowel in a long word is the same word in a sister language: pinguins, penguins
   return a.length === b.length ? a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2) : a.slice(i + 1) === b.slice(i);
 };
 const cut = (s, n = 40) => (String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s));

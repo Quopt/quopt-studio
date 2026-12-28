@@ -348,3 +348,8 @@ test("an empty field written as two quotes is empty, and a name in quotes is the
   const n = go("How many cars are electric?", { do: "count", column: '""', per: '""', or: "''", where: [{ column: '"fuel"', is: "=", value: "electric" }] });
   assert.deepEqual([n.calc?.by, n.calc?.group, n.calc?.where], ["count", null, [{ column: "fuel", is: "=", value: "electric" }]], n.fault);
 });
+test("one other vowel in a long word: the same word in a sister language", () => {
+  const birds = { id: "penguins", title: "Palmer penguins", rows: 344, columns: [col("species", ["Adelie", "Gentoo"]), col("body_mass_g", [3000, 4000])] }, calc = { source: "penguins", columns: [], stats: ["count"], group: "species", where: [], by: "count" };
+  for (const q of ["Hoeveel pinguïns zijn er?", "Hoeveel pinguins zijn er?"]) assert.deepEqual(leftOver(orderList(q, [birds]), calc, q), [], q);
+  assert.deepEqual(leftOver(orderList("How many puffins are there?", [birds]), calc, "How many puffins are there?"), ["puffins"]);
+});
