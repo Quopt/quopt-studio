@@ -140,6 +140,26 @@ export function rowsNamed(t, row) {
   return hits;
 }
 
+const isEmpty = (v) => v === null || v === undefined || v === "" || (typeof v === "number" && Number.isNaN(v));
+const folded = (s) => bareWords(s).join(" ");
+// The column that names a row (municipality, country): text, with a different value in most rows. A name goes before a code.
+export function labelColumn(t) {
+  const of = colsOf(t).map((c, j) => {
+    const v = t.rows.map((r) => r[j]).filter((x) => !isEmpty(x)), text = v.length > 0 && v.every((x) => typeof x === "string"), seen = new Set(v).size;
+    return { c, j, text, share: v.length ? seen / t.rows.length : 0, code: v.length > 0 && v.filter((x) => /\d/.test(x)).length > v.length / 2 };
+  }).filter((x) => x.text && x.share > 0.5);
+  return (of.find((x) => !x.code) ?? of[0])?.c ?? null;
+}
+// The rows a name stands for. A name can also be a word in another column: Utrecht is a town, and the province of 25 other
+// towns. Then the row that is called that goes first (owner, 2026-12-28).
+export function rowsCalled(t, name) {
+  const rows = t.rows ?? [], hits = rowsNamed({ rows }, name);
+  if (hits.length < 2 || typeof name !== "string") return hits;
+  const j = colsOf(t).indexOf(labelColumn({ ...t, rows })), bare = (v) => folded(String(v ?? "").replace(/\([^)]*\)/g, " ")), asked = [folded(name), bare(name)];
+  const own = j < 0 ? [] : hits.filter((i) => asked.includes(folded(String(rows[i][j] ?? ""))) || asked.includes(bare(rows[i][j])));
+  return own.length ? own : hits;
+}
+
 // The row a question names, for a call that left the row out: “How much did customer BEST3
 // spend?” names BEST3. Only a name in the text columns of the table counts, as whole words;
 // null when there is none or more than one.
@@ -159,7 +179,7 @@ export function findResult(tables, { step = null, output = null, row = null, col
     const cols = colsOf(t);
     let col = -1, cs = 0;
     if (column !== null) { cols.forEach((c, j) => { const f = fits(column, c, ...(labels[c] ?? [])); if (f > cs) { cs = f; col = j; } }); if (!cs) continue; }
-    const rows = row === null ? null : rowsNamed(t, row);
+    const rows = row === null ? null : rowsCalled(t, row);
     if (rows && !rows.length) continue;
     const score = cs * 10 + (rows ? (rows.length === 1 ? 2 : 1) : 0);
     if (!best || score > best.score) best = { key, table: t, col, rows, score, partial: (t.num_rows ?? t.rows.length) > t.rows.length };
@@ -188,7 +208,7 @@ export function lookUp(tables, ask, { labels = {}, titles = {}, show = String, v
   let hit = findResult(tables, ask, lab);
   if (!hit) return null;
   const name = (ask.row ?? null) === null && question ? rowInQuestion(hit.table, question) : null;
-  if (name !== null) { ask = { ...ask, row: name }; hit = { ...hit, rows: rowsNamed(hit.table, name) }; }
+  if (name !== null) { ask = { ...ask, row: name }; hit = { ...hit, rows: rowsCalled(hit.table, name) }; }
   const { key, table: t, col, partial } = hit, cols = colsOf(t), n = t.num_rows ?? t.rows.length;
   const called = (j) => { const l = (lab[cols[j]] ?? [])[0]; return l ? `${l} (${cols[j]})` : cols[j]; };
   const keyCol = cols.findIndex((c, j) => j !== col && (j === 0 || t.rows.every((r) => typeof r[j] === "string")));

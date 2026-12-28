@@ -72,4 +72,11 @@ assert.match(resultCard(tables, { max: 1, maxCols: 2 }), /per\.data \(3 rows: sh
 assert.match(resultCard(tables), /sim\.data \(3 rows, time 0 to 20: time, pop, k\)/);
 assert.equal(resultCard({}), "");
 assert.deepEqual(labelsOf(tables, { k: "Rate", pop: "Population [persons]" }), { k: ["Rate"], pop: ["Population [persons]"] });
+// A town with the name of a province: its own row, not every town in the province (owner, 2026-12-28).
+const places = { "types.data": { schema: ["code", "town", "province", "type"].map((name) => ({ name })), num_rows: 4, rows: [["GM1", "Amersfoort", "Utrecht", "Rich"], ["GM2", "Utrecht", "Utrecht", "Student"], ["GM3", "Amsterdam", "Noord-Holland", "Student"], ["GM4", "Bergen (NH.)", "Noord-Holland", "Village"]] } };
+assert.deepEqual(findResult(places, { row: "Utrecht", column: "type" }).rows, [1]);
+assert.match(lookUp(places, { row: "Utrecht", column: "type" }).text, /^type is Student at /);
+assert.match(lookUp(places, { column: "type" }, { question: "Welk type is Utrecht?" }).text, /^type is Student at /);
+assert.deepEqual(findResult(places, { row: "Noord-Holland", column: "type" }).rows, [2, 3]);
+
 console.log("result lookup tests passed");

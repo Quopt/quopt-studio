@@ -19,7 +19,8 @@
 // Pure, no DOM; tested in Node: tests/data-query.test.mjs.
 import { rx } from "../locales/index.js";
 import { nameList, nameMeant, readAs } from "./name-slips.js";
-import { nearNames, tableNamed, rowsNamed, rowNames, bareWords, namedRows, scoredTables } from "./result-lookup.js";
+import { nearNames, tableNamed, rowNames, bareWords, namedRows, scoredTables, labelColumn, rowsCalled } from "./result-lookup.js";
+export { labelColumn, rowsCalled };
 
 export const COMPARE = ["=", "not", ">", ">=", "<", "<=", "contains", "empty", "not empty"];
 export const CALCULATE = ["count", "sum", "mean", "median", "min", "max", "std", "different"];
@@ -55,24 +56,6 @@ function column(t, name) {
   const near = nearNames([...t.columns, ...Object.values(t.names ?? {}).filter(Boolean)], name);
   throw fault(`${t.id} has no column “${name}”. ${near.length ? `Closest: ${near.join(", ")}. ` : ""}Its columns: ${t.columns.slice(0, 30).join(", ")}${t.columns.length > 30 ? ", …" : ""}.`);
 }
-// The column that names a row (municipality, country): text, with a different value in most rows. A name goes before a code.
-export function labelColumn(t) {
-  const of = t.columns.map((c, j) => {
-    const v = t.rows.map((r) => r[j]).filter((x) => !isEmpty(x)), text = v.length > 0 && v.every((x) => typeof x === "string"), seen = new Set(v).size;
-    return { c, j, text, share: v.length ? seen / t.rows.length : 0, code: v.length > 0 && v.filter((x) => /\d/.test(x)).length > v.length / 2 };
-  }).filter((x) => x.text && x.share > 0.5);
-  return (of.find((x) => !x.code) ?? of[0])?.c ?? null;
-}
-// The rows a name stands for. A name can also be a word in another column: Utrecht is a town, and the province of 25 other
-// towns. Then the row that is called that goes first (owner, 2026-12-28).
-export function rowsCalled(t, name) {
-  const rows = t.rows ?? [], hits = rowsNamed({ rows }, name);
-  if (hits.length < 2 || typeof name !== "string") return hits;
-  const j = t.columns.indexOf(labelColumn({ ...t, rows })), bare = (v) => fold(String(v ?? "").replace(/\([^)]*\)/g, " ")), asked = [fold(name), bare(name)];
-  const own = j < 0 ? [] : hits.filter((i) => asked.includes(fold(String(rows[i][j] ?? ""))) || asked.includes(bare(rows[i][j])));
-  return own.length ? own : hits;
-}
-
 // ------------------------------------------------------------ the form
 // "bevolking > 20000" as a text is read too: a small model writes a filter that way.
 export function readFilter(f) {
