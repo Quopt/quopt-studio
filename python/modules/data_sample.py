@@ -13,8 +13,10 @@
 #
 """data.sample — the first n rows, a random n rows or a random share.
 
-Kind `combine` with one input: the table is read whole (at most 1,000,000
-rows); a random sample needs to know how many rows there are.
+Kind `blocks`: the rows are read in blocks and never held. A random sample
+needs to know how many rows there are, so it reads them twice: once to count
+them (per group, with `by`), and once to let the drawn rows through. The first
+n rows need one pass.
 
 - first: the first n rows, in file order (not a sample: files are sorted);
 - random: n rows drawn at random without replacement;
@@ -22,20 +24,21 @@ rows); a random sample needs to know how many rows there are.
 With `by`, this is done per group (stratified sampling). The same `seed`
 gives the same rows every run, so a result can be reproduced. The rows keep
 their original order.
+
+Drawing a share, or a large part of the rows, needs 8 bytes of memory per row
+of the table for a moment; a small n needs no more than n.
 """
 import numpy as np
 
-from qstudio.table import Batch
-from stats_common import row_groups
+from qstudio.keytable import Numbering
 
 METHODS = ("first", "random", "share")
 
 
-def combine(params, ctx, inputs=None):
-    inputs = inputs or {}
+async def run(params, ctx, inputs):
     if "data" not in inputs:
         raise ValueError("data.sample needs an input table")
-    T = inputs["data"]
+    data = inputs["data"]
     method = params.get("method", "random")
     if method not in METHODS:
         raise ValueError(f"method must be one of {', '.join(METHODS)}")
@@ -48,20 +51,54 @@ def combine(params, ctx, inputs=None):
         raise ValueError("n must be at least 1")
     by = params.get("by") or []
     for c in by:
-        if c not in T.schema:
-            raise ValueError(f"by: column '{c}' does not exist. Columns: {T.schema.names}")
-    rng = np.random.default_rng(int(params.get("seed", 1)))
-    if by:
-        parts = [rows.astype(np.int64) for _, rows in row_groups([T[c] for c in by])]
-    else:
-        parts = [np.arange(T.num_rows, dtype=np.int64)]
-    chosen = []
-    for ix in parts:
-        size = len(ix)
-        k = min(size, int(n)) if method != "share" else int(np.floor(size * float(share) + 0.5))
-        if method == "first":
-            chosen.append(ix[:k])
-        elif k:
-            chosen.append(rng.choice(ix, size=k, replace=False))
-    idx = np.sort(np.concatenate(chosen)) if chosen else np.array([], dtype=np.int64)
-    return {"data": Batch(T.schema, {c: T[c][idx] for c in T.schema.names})}
+        if c not in data.schema:
+            raise ValueError(f"by: column '{c}' does not exist. Columns: {data.schema.names}")
+    groups = Numbering()
+
+    def codes(b):
+        return groups.codes([b[c] for c in by]) if by else np.zeros(b.num_rows, dtype=np.int64)
+
+    sizes = np.zeros(1, dtype=np.int64)
+    if method != "first":  # the first pass counts the rows per group
+        async for b in data:
+            c = np.bincount(codes(b), minlength=len(sizes)) if by else np.array([b.num_rows])
+            c[:len(sizes)] += sizes
+            sizes = c
+        rng = np.random.default_rng(int(params.get("seed", 1)))
+        drawn = []  # per group the drawn places within the group, in order
+        for size in sizes.tolist():
+            k = min(size, int(n)) if method != "share" else int(np.floor(size * float(share) + 0.5))
+            drawn.append(np.sort(rng.choice(size, size=k, replace=False)) if k else np.empty(0, dtype=np.int64))
+        starts = np.r_[0, np.cumsum(sizes)[:-1]]
+        drawn = np.concatenate([d + s for d, s in zip(drawn, starts)])
+
+    def start():
+        seen = np.zeros(max(1, len(groups)), dtype=np.int64)  # rows of each group before this block
+
+        def pick(b):
+            nonlocal seen
+            code = codes(b)
+            if len(seen) < len(groups):
+                seen = np.r_[seen, np.zeros(len(groups) - len(seen), dtype=np.int64)]
+            place = seen[code] + _place_within(code)
+            seen = seen + np.bincount(code, minlength=len(seen))
+            if method == "first":
+                return b.filter(place < int(n))
+            place += starts[code]
+            at = np.searchsorted(drawn, place)
+            return b.filter((at < len(drawn)) & (drawn[np.minimum(at, len(drawn) - 1)] == place) if len(drawn) else np.zeros(b.num_rows, dtype=bool))
+
+        return pick
+
+    return {"data": data.map(data.schema, start)}
+
+
+def _place_within(code):
+    """Per row, how many rows of its group came before it in this block."""
+    if not len(code) or code.max() == 0:
+        return np.arange(len(code))
+    order = np.argsort(code, kind="stable")
+    count = np.bincount(code)
+    out = np.empty(len(code), dtype=np.int64)
+    out[order] = np.arange(len(code)) - np.repeat(np.cumsum(count) - count, count)
+    return out

@@ -99,10 +99,11 @@ def scan(params, ctx):
                 for j, n in enumerate(num_cols):
                     cols[n] = a[:, j]
             if str_cols:
-                s = np.loadtxt(io.StringIO(text), delimiter=d, dtype=str, usecols=[idx[n] for n in str_cols],
+                # dtype object, not str: str makes every cell as wide as the longest text of the block (A57)
+                s = np.loadtxt(io.StringIO(text), delimiter=d, dtype=object, usecols=[idx[n] for n in str_cols],
                                ndmin=2, comments=None, quotechar='"')
                 for j, n in enumerate(str_cols):
-                    cols[n] = s[:, j].astype(object)
+                    cols[n] = s[:, j].copy()
         except ValueError:
             cols = _parse_slow(text)
         for n in num_cols:

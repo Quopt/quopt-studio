@@ -6,7 +6,7 @@
   "title": "Group and aggregate",
   "summary": "Count, sum or average per group.",
   "description": "Groups the rows by one or more columns and computes count, count of different values, missing, sum, mean, median, min, max, standard deviation or share per group, optionally weighted, with an optional total row. Missing values are left out of each statistic. The table is read whole, up to 1,000,000 rows.",
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [{ "name": "data", "type": "dataset" }],

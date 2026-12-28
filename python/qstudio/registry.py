@@ -30,6 +30,7 @@ KIND_FUNCTIONS = {
     "streaming": ("init", "update", "finalize"),
     "simulation": ("simulate",),  # step 5: no inputs, simulate(params, ctx) -> {output: Batch}
     "combine": ("combine",),  # 7g: combine(params, ctx, inputs={name: Batch}) -> {output: Batch}, e.g. data.join
+    "blocks": ("run",),  # async run(params, ctx, inputs={name: Rows}): block by block, any number of passes (rows.py)
 }
 REQUIRED_FIELDS = ("schema_version", "id", "version", "title", "kind", "origin", "inputs", "outputs", "params", "implementation")
 

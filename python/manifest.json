@@ -15,6 +15,18 @@
       "src": "python/qstudio/table.py"
     },
     {
+      "dest": "core/qstudio/store.py",
+      "src": "python/qstudio/store.py"
+    },
+    {
+      "dest": "core/qstudio/rows.py",
+      "src": "python/qstudio/rows.py"
+    },
+    {
+      "dest": "core/qstudio/keytable.py",
+      "src": "python/qstudio/keytable.py"
+    },
+    {
       "dest": "core/qstudio/schema.py",
       "src": "python/qstudio/schema.py"
     },

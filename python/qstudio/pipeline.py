@@ -41,11 +41,12 @@ several workflows in parallel and the cache live in the worker pool
 import random
 import time
 
+from .rows import END, Mapped, Rows, blocks_of
+from .store import Kept, Store, batch_bytes, empty
 from .table import Batch
 
 PREVIEW_ROWS = 20
 TABLE_ROWS_OUT = 1000
-SIM_INPUT_ROWS = 1_000_000
 
 
 class WorkflowError(Exception):
@@ -158,6 +159,8 @@ class Context:
         self.notes = {}
         self.follow = None  # id of the code step to follow line by line (steptrace.py), and what came of it
         self.trace = None
+        self.store = None  # temporary storage of this run (store.py); run() makes one when there is none
+        self.table_rows = TABLE_ROWS_OUT  # how many rows of a result the page gets
 
     def open_file(self, path):
         """A file object with read(n) and, if known, `size`; read front to back."""
@@ -185,6 +188,25 @@ class _Stream:
         self.root, self.schema, self.chain = root, schema, chain
 
 
+class _Root:
+    """Where a stream starts: a source, or an output of a `blocks` step that is
+    not held as a table (rows of an input changed on the way, or kept rows)."""
+
+    def __init__(self, key, step, schema, scan, made=False):
+        self.key, self.step, self.schema, self.scan, self.made = key, step, schema, scan, made
+        self.ops = []
+        self.rows = None  # how many rows, known after the first whole read
+        self.cache = None  # its blocks, when they are small enough to keep for a next pass
+        self.head = []  # the first rows of a made stream, for its result table
+
+
+class Head(Batch):
+    """The first rows of a result that is too large to hold, with the number of rows of the whole."""
+
+    def to_json(self, max_rows=None):
+        return {**super().to_json(max_rows), "num_rows": self.total}
+
+
 class _Table:
     def __init__(self, batch):
         self.batch, self.schema = batch, batch.schema
@@ -194,14 +216,27 @@ def run(workflow, registry, ctx):
     errors = validate(workflow, registry)
     if errors:
         raise WorkflowError(errors)
+    if getattr(ctx, "store", None) is None:
+        ctx.store = Store()
+    try:
+        return _run(workflow, registry, ctx)
+    finally:
+        ctx.store.close()
+        ctx.store = None
+
+
+def _run(workflow, registry, ctx):
     t_start = time.perf_counter()
     steps = workflow["steps"]
     order = {s["id"]: i for i, s in enumerate(steps)}
     stats = {s["id"]: {"id": s["id"], "module": s["module"], "version": s["version"], "seconds": 0.0,
                        "rows_in": 0, "rows_out": 0} for s in steps}
     values = {}  # "step.output" -> _Stream | _Table
-    roots = {}  # source step id -> {"step", "mod", "params", "ops": [...]}
-    pending = {}  # output key of an accumulator not finalized yet -> root id
+    roots = {}  # output key -> _Root
+    pending = set()  # output keys of accumulators and `blocks` steps that are not ready yet
+    store = ctx.store
+    table_rows = getattr(ctx, "table_rows", TABLE_ROWS_OUT)
+    cached = [0]  # bytes of blocks kept for a next pass over the same rows
     consumed = set()
     passes = []
     samples = {}  # step id -> sampler (ADR-0021: statistics + a small sample per step result)
@@ -240,8 +275,74 @@ def run(workflow, registry, ctx):
         finally:
             stats[step_id]["seconds"] += time.perf_counter() - t
 
+    def read(root):
+        """The blocks of a root, front to back. The first time it counts and samples the rows and
+        keeps the blocks when they are small, so a next pass does not read the source again."""
+        if root.cache is not None:
+            yield from root.cache
+            return
+        sid, step = root.step["id"], root.step
+        first = root.rows is None
+        ctx.step_id = sid
+        try:
+            it = root.scan()
+        except StepError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            raise StepError(step, e) from e
+        keep, size, n, shown = [] if first else None, 0, 0, 0
+        while True:
+            ctx.step_id = sid
+            try:
+                b = next(it, None) if root.made else timed(sid, next, it, None)
+            except StepError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                raise StepError(step, e) from e
+            if b is None:
+                break
+            if first:
+                n += b.num_rows
+                stats[sid]["rows_out"] += b.num_rows
+                if not root.made or root.key == main_output[sid]:
+                    sample(step, b)
+                if root.made and shown < table_rows:
+                    h = b.head(table_rows - shown)
+                    root.head.append(Batch(h.schema, {k: a.copy() for k, a in h.columns.items()}))
+                    shown += h.num_rows
+                if keep is not None:
+                    size += batch_bytes(b)
+                    if cached[0] + size > store.budget // 4 or store.used + size > store.budget // 2:
+                        keep = None
+                    else:
+                        keep.append(b)
+            yield b
+        if first:
+            root.rows = n
+            if keep is not None:
+                root.cache = keep
+                cached[0] += size
+                store.used += size
+
+    def through(v):
+        """The blocks of a stream, after the transforms between its root and here."""
+        fresh = {op["step"]["id"] for op in v.chain if op["step"]["id"] not in counted_ops}
+        for b in read(v.root):
+            for op in v.chain:
+                sid, rows_in = op["step"]["id"], b.num_rows
+                try:
+                    b = timed(sid, op["mod"].impl.apply, op["state"], b)
+                except Exception as e:  # noqa: BLE001
+                    raise StepError(op["step"], e) from e
+                if sid in fresh:
+                    stats[sid]["rows_in"] += rows_in
+                    stats[sid]["rows_out"] += b.num_rows
+                    sample(op["step"], b)
+            yield b
+        counted_ops.update(fresh)
+
     def register(stream, op):
-        ops = roots[stream.root]["ops"]
+        ops = stream.root.ops
         for t in stream.chain:
             if t not in ops:
                 ops.append(t)
@@ -249,40 +350,28 @@ def run(workflow, registry, ctx):
         ops.sort(key=lambda o: order[o["step"]["id"]])
 
     def flush():
-        for root_id, root in roots.items():
-            if root["ops"]:
-                one_pass(root_id, root)
-                root["ops"] = []
+        while any(r.ops for r in roots.values()):
+            for root in list(roots.values()):
+                if root.ops:
+                    one_pass(root)
         pending.clear()
 
-    def one_pass(root_id, root):
-        step, mod, params = root["step"], root["mod"], root["params"]
-        out_key = f"{root_id}.{next(iter(mod.outputs))}"
-        ctx.step_id = root_id
-        try:
-            _, it = mod.impl.scan(params, ctx)
-        except Exception as e:  # noqa: BLE001
-            raise StepError(step, e) from e
+    def one_pass(root):
+        ops, root.ops = root.ops, []
         t_pass = time.perf_counter()
         n_batches = 0
-        # a transform already counted by materialize (a simulation read it whole) is not counted twice
-        fresh = {op["step"]["id"] for op in root["ops"] if op["type"] == "transform" and op["step"]["id"] not in counted_ops}
-        while True:
-            ctx.step_id = root_id
-            try:
-                batch = timed(root_id, next, it, None)
-            except Exception as e:  # noqa: BLE001
-                raise StepError(step, e) from e
-            if batch is None:
-                break
+        whole = root.rows is None  # the first time every row is read, for the row counts
+        # a transform already counted by another read of the same rows is not counted twice
+        fresh = {op["step"]["id"] for op in ops if op["type"] == "transform" and op["step"]["id"] not in counted_ops}
+        for batch in read(root):
             n_batches += 1
-            stats[root_id]["rows_out"] += batch.num_rows
-            sample(step, batch)
-            cur = {out_key: batch}
-            for op in root["ops"]:
+            cur = {root.key: batch}
+            for op in ops:
+                if op.get("left"):
+                    continue
                 s = op["step"]
                 inp = cur[op["in"]]
-                if op["type"] != "transform" or s["id"] in fresh:
+                if op["type"] != "transform" and op.get("count", True) or s["id"] in fresh:
                     stats[s["id"]]["rows_in"] += inp.num_rows
                 try:
                     if op["type"] == "transform":
@@ -293,6 +382,9 @@ def run(workflow, registry, ctx):
                             sample(s, res)
                     elif op["type"] == "streaming":
                         op["state"] = timed(s["id"], op["mod"].impl.update, op["state"], inp)
+                    elif op["type"] == "reader":
+                        resume(op["run"], inp)
+                        op["left"] = op["run"]["waiting"] is not op["reader"]
                     else:  # preview
                         op["state"]["n"] += inp.num_rows
                         if op["state"]["rows"] < PREVIEW_ROWS:
@@ -302,10 +394,18 @@ def run(workflow, registry, ctx):
                     raise
                 except Exception as e:  # noqa: BLE001
                     raise StepError(s, e) from e
-        counted_ops.update(fresh)
-        for op in root["ops"]:
+            if not whole and all(op.get("left") or op["type"] == "transform" for op in ops):
+                break  # every step that reads here has seen enough
+        else:
+            counted_ops.update(fresh)
+        for op in ops:
             s = op["step"]
-            if op["type"] == "streaming":
+            if op["type"] == "reader":
+                if not op.get("left"):
+                    ctx.step_id = s["id"]
+                    ctx.report(started=True)
+                    resume(op["run"], END)
+            elif op["type"] == "streaming":
                 try:
                     outs = timed(s["id"], op["mod"].impl.finalize, op["state"])
                 except Exception as e:  # noqa: BLE001
@@ -318,53 +418,98 @@ def run(workflow, registry, ctx):
                 st = op["state"]
                 b = Batch.concat(st["head"]) if st["head"] else Batch.from_rows(op["schema"], [])
                 previews[op["in"]] = {**b.to_json(), "num_rows": st["n"]}
-        passes.append({"source": root_id, "batches": n_batches, "seconds": time.perf_counter() - t_pass,
-                       "steps": [op["step"]["id"] for op in root["ops"] if op["type"] != "preview"]})
+        passes.append({"source": root.step["id"], "batches": n_batches, "seconds": time.perf_counter() - t_pass,
+                       "steps": [op["step"]["id"] for op in ops if op["type"] != "preview"]})
 
-    def step_kind(step):
-        return registry.get(step["module"], step["version"]).kind
+    # ---- steps that read block by block (rows.py)
+    def resume(st, value=None):
+        """Let a `blocks` step go on with a block (or the end of a pass), until it waits for the next one."""
+        step = st["step"]
+        sid = step["id"]
+        while True:
+            ctx.step_id = sid
+            ctx.refs = dict(step.get("inputs", {}))
+            try:
+                reader = timed(sid, st["co"].send, value)
+            except StopIteration as e:
+                st["waiting"] = None
+                finish(st, e.value)
+                return
+            except StepError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                raise StepError(step, e) from e
+            if reader is st["waiting"]:
+                if st["feed"] is None:
+                    return
+            else:
+                st["waiting"], st["feed"] = reader, None
+                v = reader.rows.value
+                count = id(v) not in st["seen"]  # an input is counted once, however often it is read
+                st["seen"].add(id(v))
+                if isinstance(v, _Stream):
+                    ref = st["refs"][id(v)]
+                    register(v, {"type": "reader", "step": step, "in": ref, "run": st, "reader": reader, "count": count})
+                    return
+                if count:
+                    stats[sid]["rows_in"] += v.batch.num_rows
+                st["feed"] = blocks_of(v.batch)
+            value = next(st["feed"], END)
+
+    def finish(st, outs):
+        step = st["step"]
+        sid = step["id"]
+        for name, b in outs.items():
+            key = f"{sid}.{name}"
+            pending.discard(key)
+            if isinstance(b, Rows):
+                b = b.map(b.schema, lambda: (lambda batch: batch))
+            if isinstance(b, Kept) and b.in_memory and b.held <= store.budget // 4:
+                b = b.table()
+            if isinstance(b, Mapped) and isinstance(b.rows, Rows) and isinstance(b.rows.value, _Table):
+                src, fn = b.rows, timed(sid, b.start)
+                parts = [timed(sid, fn, x if src.names is None else x.select(src.names)) for x in blocks_of(src.value.batch)]
+                b = parts[0] if len(parts) == 1 else Batch.concat(parts)
+            if isinstance(b, Batch):
+                values[key] = _Table(b)
+                stats[sid]["rows_out"] += b.num_rows
+                if key == main_output[sid]:
+                    sample(step, b)
+                continue
+            root = roots[key] = _Root(key, step, b.schema, made_scan(sid, b), made=True)
+            values[key] = _Stream(root, b.schema, [])
+
+    def made_scan(sid, b):
+        def scan():
+            if isinstance(b, Kept):
+                yield from b
+                return
+            fn = timed(sid, b.start)
+            for x in b.rows if isinstance(b.rows, Kept) else through(b.rows.value):
+                if isinstance(b.rows, Rows) and b.rows.names is not None:
+                    x = x.select(b.rows.names)
+                ctx.step_id = sid
+                yield timed(sid, fn, x)
+
+        return scan
 
     def materialize(step, ref):
-        """A whole input as one table, for a simulation or a combine step. Only small tables:
-        a stream is read once more from its source, through its transforms."""
+        """A whole input as one table, for a simulation or a step that needs all its rows at once."""
         v = values[ref]
         if isinstance(v, _Table):
             return v.batch
-        root = roots[v.root]
-        # The transforms on the way get their row counts and sample once, as in a pass (ADR-0021):
-        # a step between a source and a simulation or combine step has a result to show too.
-        fresh = {op["step"]["id"] for op in v.chain if op["step"]["id"] not in counted_ops}
+        parts = []
         try:
-            _, it = root["mod"].impl.scan(root["params"], ctx)
-            parts, n = [], 0
-            for b in it:
-                for op in v.chain:
-                    sid = op["step"]["id"]
-                    rows_in = b.num_rows
-                    b = op["mod"].impl.apply(op["state"], b)
-                    if sid in fresh:
-                        stats[sid]["rows_in"] += rows_in
-                        stats[sid]["rows_out"] += b.num_rows
-                        sample(op["step"], b)
+            for b in through(v):
                 parts.append(b)
-                n += b.num_rows
-                if n > SIM_INPUT_ROWS:
-                    raise ValueError(f"input {ref!r} has more than {SIM_INPUT_ROWS:,} rows; a {step_kind(step)} step reads its inputs whole, at most that many rows")
+            return Batch.concat(parts) if parts else empty(v.schema)
         except StepError:
             raise
         except Exception as e:  # noqa: BLE001
             raise StepError(step, e) from e
-        out = Batch.concat(parts) if parts else Batch.from_rows(v.schema, [])
-        if v.root not in materialized:  # count the source's rows once, like a pass would
-            materialized.add(v.root)
-            stats[v.root]["rows_out"] += sum(b.num_rows for b in parts)
-            for b in parts:
-                sample(root["step"], b)
-        counted_ops.update(fresh)
-        return out
 
-    materialized = set()
     counted_ops = set()
+    main_output = {}  # `blocks` step id -> key of its first output, which its sample shows
     previews = {}
     models = {}  # simulation step id -> (module, params, inputs): for ctx.rerun (A18)
 
@@ -396,8 +541,16 @@ def run(workflow, registry, ctx):
         try:
             if mod.kind == "source":
                 schema, _ = timed(sid, mod.impl.scan, params, ctx)  # opens and reads the header only
-                roots[sid] = {"step": step, "mod": mod, "params": params, "ops": []}
-                values[f"{sid}.{next(iter(mod.outputs))}"] = _Stream(sid, schema, [])
+                key = f"{sid}.{next(iter(mod.outputs))}"
+                roots[key] = _Root(key, step, schema, lambda mod=mod, params=params: mod.impl.scan(params, ctx)[1])
+                values[key] = _Stream(roots[key], schema, [])
+                continue
+            if mod.kind == "blocks":
+                main_output[sid] = f"{sid}.{next(iter(mod.outputs))}"
+                pending.update(f"{sid}.{o}" for o in mod.outputs)
+                inputs = {name: Rows(values[ref], values[ref].schema, store) for name, ref in refs.items()}
+                resume({"step": step, "co": mod.impl.run(params, ctx, inputs), "waiting": None, "feed": None, "seen": set(),
+                        "refs": {id(values[ref]): ref for ref in refs.values()}})
                 continue
             if mod.kind in ("simulation", "combine"):
                 # These run here and now (a streamed step runs later, in flush, and a source
@@ -410,7 +563,7 @@ def run(workflow, registry, ctx):
                 fn = mod.impl.simulate if mod.kind == "simulation" else mod.impl.combine
                 if mod.kind == "simulation":  # A18: a later step may run this model again with changes
                     models[sid] = (mod, params, dict(extra.get("inputs", {})))
-                ctx.refs = dict(refs)
+                ctx.refs, ctx.step_id = dict(refs), sid
                 for name, b in timed(sid, fn, params, ctx, **extra).items():
                     values[f"{sid}.{name}"] = _Table(b)
                     stats[sid]["rows_out"] += b.num_rows
@@ -440,7 +593,7 @@ def run(workflow, registry, ctx):
                 if isinstance(inp, _Stream):
                     register(inp, {"type": "streaming", "step": step, "mod": mod, "state": state, "in": ref})
                     for o in mod.outputs:
-                        pending[f"{sid}.{o}"] = inp.root
+                        pending.add(f"{sid}.{o}")
                 else:
                     stats[sid]["rows_in"] += inp.batch.num_rows
                     state = timed(sid, mod.impl.update, state, inp.batch)
@@ -454,20 +607,29 @@ def run(workflow, registry, ctx):
             raise StepError(step, e) from e
 
     # Streams nobody consumes: preview them in the same final pass.
-    for key, v in values.items():
-        if isinstance(v, _Stream) and key not in consumed:
+    for key, v in list(values.items()):
+        if isinstance(v, _Stream) and key not in consumed and (v.chain or not v.root.made):
             fake = {"id": key.split(".")[0], "module": "(preview)"}
             op = {"type": "preview", "step": fake, "in": key, "schema": v.schema,
                   "state": {"n": 0, "rows": 0, "head": []}}
-            ops = roots[v.root]["ops"]
-            for t in v.chain:
-                if t not in ops:
-                    ops.append(t)
-            ops.append(op)
-            ops.sort(key=lambda o: order[o["step"]["id"]])
+            register(v, op)
     flush()
 
-    tables = {k: v.batch for k, v in values.items() if isinstance(v, _Table)}
+    tables = {}
+    for k, v in values.items():
+        if isinstance(v, _Table):
+            tables[k] = v.batch
+        elif v.root.made and not v.chain:
+            root = v.root
+            if root.rows is None:  # nothing read it: read it once for its first rows and its length
+                for _ in read(root):
+                    pass
+            parts = root.cache if root.cache is not None else root.head
+            b = Batch.concat(parts) if parts else empty(v.schema)
+            if root.cache is None:
+                b = Head(b.schema, b.columns)
+                b.total = root.rows
+            tables[k] = b
     for sid, info in ctx.notes.items():
         if sid in stats:
             stats[sid]["info"] = info
@@ -494,6 +656,7 @@ def run(workflow, registry, ctx):
 
 def run_to_json(workflow, registry, ctx, max_rows=TABLE_ROWS_OUT):
     """run() with every table converted for JSON (NaN -> null)."""
+    ctx.table_rows = max_rows
     res = run(workflow, registry, ctx)
     return {
         "tables": {k: b.to_json(max_rows=max_rows) for k, b in res["tables"].items()},
