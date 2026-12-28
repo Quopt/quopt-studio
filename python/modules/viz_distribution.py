@@ -13,7 +13,7 @@
 #
 """viz.distribution — histogram, box plot, density and normal Q-Q plot.
 
-Kind `combine`. Computes the four tables for every group (NumPy and the
+Kind `blocks`. Computes the four tables for every group (NumPy and the
 standard library only, so nothing extra is loaded); the page draws the one
 chosen in *type*. Bins: Freedman-Diaconis width 2·IQR·n^(-1/3), or Sturges'
 1 + log2(n) bins when the IQR is 0. Quartiles: NumPy's default (linear).
@@ -26,70 +26,97 @@ from statistics import NormalDist
 
 import numpy as np
 
+from qstudio.keytable import Numbering, quantiles, quantiles_of
 from qstudio.table import NUMBER, STRING
-from stats_common import column, group_index, label, numbers, result, table
+from rank_common import at_places, parts_of
+from stats_common import column, label, labels, numbers, result, table
 
 GRID = 120
 QQ_MAX = 400
 
 
-def edges_for(v, bins=None):
-    lo, hi = float(v.min()), float(v.max())
+def edges_for(n, lo, hi, q1, q3, bins=None):
+    """The edges of the bars for n values from lo to hi; without bins the rule of Freedman and Diaconis."""
     if hi == lo:
         return np.array([lo - 0.5, lo + 0.5])
     if not bins:
-        q1, q3 = np.percentile(v, [25, 75])
         if q3 > q1:
-            w = 2 * (q3 - q1) * len(v) ** (-1 / 3)
+            w = 2 * (q3 - q1) * n ** (-1 / 3)
             bins = int(min(200, max(1, math.ceil((hi - lo) / w))))
         else:
-            bins = int(math.ceil(1 + math.log2(len(v))))
+            bins = int(math.ceil(1 + math.log2(n)))
     return np.linspace(lo, hi, int(bins) + 1)
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "viz.distribution")
-    c = column(T, params.get("column"), "column", numeric=True)
+async def run(params, ctx, inputs=None):
+    data = table(inputs, "viz.distribution")
+    c = column(data, params.get("column"), "column", numeric=True)
     kind = params.get("type", "histogram")
     if kind not in ("histogram", "box", "density", "qq"):
         raise ValueError("type must be histogram, box, density or qq")
     gb = params.get("group_by") or ""
     if gb:
-        column(T, gb, "group by")
-    x = numbers(T, c)
-    hist, box, dens, qq = [], [], [], []
-    groups = group_index(T, [gb] if gb else [])
+        column(data, gb, "group by")
+    groups = Numbering()
+    # Everything follows from the different values per group with their counts, in order.
+    values, figures = ctx.store.key_table([NUMBER, NUMBER], ["sum"]), ctx.store.key_table([NUMBER], ["var", "min", "max"])
+    one = bool(gb) and params.get("bins") is None  # the same bars in every group, so they compare
+    whole = ctx.store.key_table([NUMBER], ["sum"]) if one else None
+    async for b in data:
+        x = numbers(b, c)
+        g = groups.codes([np.array(labels(b, gb), dtype=object)]).astype(float) if gb and b.num_rows else np.zeros(b.num_rows)
+        ok = np.isfinite(x)
+        x, g = x[ok], g[ok]
+        n = np.ones(len(x))
+        values.add([g, x], [n])
+        figures.add([g], [n, x, np.zeros(len(x)), x, x])
+        if one:
+            whole.add([x], [n])
+    names = [label(k[0]) for k in groups.keys] if gb else [""]
+    G = {}
+    for (g,), vals in figures.blocks():
+        for i, n, mean, ss, lo, hi in zip(g.astype(int).tolist(), *[v.tolist() for v in vals]):
+            G[i] = {"n": int(n), "mean": mean, "sd": math.sqrt(ss / (n - 1)) if n > 1 else 0.0, "lo": lo, "hi": hi}
+    for (g,), _, q in quantiles(values, 1, [.25, .5, .75]):
+        for i, v in zip(g.astype(int).tolist(), q.tolist()):
+            G[i]["q"] = v
     shared = None
-    if gb and params.get("bins") is None and np.isfinite(x).any():
-        shared = edges_for(x[np.isfinite(x)])  # the same bars in every group, so they compare
-    for key, idx in groups.items():
-        g = label(key[0]) if key else ""
-        v = x[idx]
-        v = np.sort(v[np.isfinite(v)])
-        n = len(v)
-        if not n:
-            continue
-        e = shared if shared is not None else edges_for(v, params.get("bins"))
-        counts, _ = np.histogram(v, bins=e)
-        for k in range(len(counts)):
+    if one and G:
+        q1, q3 = quantiles_of(whole, [.25, .75])
+        shared = edges_for(sum(f["n"] for f in G.values()), min(f["lo"] for f in G.values()), max(f["hi"] for f in G.values()), q1, q3)
+    picks = {}
+    for i, f in G.items():
+        q1, _, q3 = f["q"]
+        n, h = f["n"], f["sd"] * f["n"] ** (-1 / 5) if f["sd"] > 0 else 1.0
+        f["edges"] = shared if shared is not None else edges_for(n, f["lo"], f["hi"], q1, q3, params.get("bins"))
+        f["counts"] = np.zeros(len(f["edges"]) - 1)
+        f["fence"] = (q1 - 1.5 * (q3 - q1), q3 + 1.5 * (q3 - q1))
+        f["inside"] = [0.0, math.inf, -math.inf]
+        f["h"], f["grid"], f["density"] = h, np.linspace(f["lo"] - 3 * h, f["hi"] + 3 * h, GRID), np.zeros(GRID)
+        if n >= 3:
+            picks[i] = np.unique(np.round(np.linspace(0, n - 1, min(n, QQ_MAX))).astype(int))
+    for i, x, n, _ in parts_of(values):
+        f = G[i]
+        f["counts"] += np.histogram(x, bins=f["edges"], weights=n)[0]
+        inside = (x >= f["fence"][0]) & (x <= f["fence"][1])
+        if inside.any():
+            f["inside"] = [f["inside"][0] + float(n[inside].sum()), min(f["inside"][1], float(x[inside][0])), max(f["inside"][2], float(x[inside][-1]))]
+        for s in range(0, len(x), 1 << 13):
+            f["density"] += np.exp(-0.5 * ((f["grid"][:, None] - x[None, s:s + (1 << 13)]) / f["h"]) ** 2) @ n[s:s + (1 << 13)]
+    points = at_places(values, picks)
+    hist, box, dens, qq = [], [], [], []
+    for i in sorted(G):
+        g, f = names[i], G[i]
+        n, e, sd = f["n"], f["edges"], f["sd"]
+        for k, count in enumerate(f["counts"].tolist()):
             w = e[k + 1] - e[k]
-            hist.append([g, float(e[k]), float(e[k + 1]), float(counts[k]), 100 * counts[k] / n, counts[k] / (n * w)])
-        q1, med, q3 = np.percentile(v, [25, 50, 75])
-        iqr = q3 - q1
-        inside = v[(v >= q1 - 1.5 * iqr) & (v <= q3 + 1.5 * iqr)]
-        sd = float(v.std(ddof=1)) if n > 1 else 0.0
-        box.append([g, float(n), float(v.mean()), sd, float(v[0]), float(q1), float(med), float(q3), float(v[-1]),
-                    float(inside.min()), float(inside.max()), float(n - len(inside))])
-        h = sd * n ** (-1 / 5) if sd > 0 else 1.0
-        grid = np.linspace(v[0] - 3 * h, v[-1] + 3 * h, GRID)
-        d = np.exp(-0.5 * ((grid[:, None] - v[None, :]) / h) ** 2).sum(axis=1) / (n * h * math.sqrt(2 * math.pi))
-        dens += [[g, float(a), float(b)] for a, b in zip(grid, d)]
+            hist.append([g, float(e[k]), float(e[k + 1]), count, 100 * count / n, count / (n * w)])
+        many, least, most = f["inside"]
+        box.append([g, float(n), f["mean"], sd, f["lo"], *f["q"], f["hi"], least, most, float(n - many)])
+        dens += [[g, float(a), float(b)] for a, b in zip(f["grid"], f["density"] / (n * f["h"] * math.sqrt(2 * math.pi)))]
         if n >= 3:
             nd = NormalDist()
-            pick = np.unique(np.round(np.linspace(0, n - 1, min(n, QQ_MAX))).astype(int))
-            for i in pick:
-                z = nd.inv_cdf((i + 1 - 0.375) / (n + 0.25))
-                qq.append([g, float(v.mean() + sd * z), float(v[i])])
+            qq += [[g, float(f["mean"] + sd * nd.inv_cdf((p + 1 - 0.375) / (n + 0.25))), float(v)] for p, v in zip(picks[i].tolist(), points[i])]
     if hasattr(ctx, "note"):
         ctx.note(type=kind, groups=len(box), column=c)
     G = ("group", STRING)

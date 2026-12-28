@@ -29,8 +29,9 @@ import math
 import numpy as np
 
 import cfa_common as cc
+from fit_common import Moments
 from qstudio.table import NUMBER, STRING
-from stats_common import column, label, numbers, result, table
+from stats_common import column, label, numbers, per_value, result, table
 
 LEVELS = ("configural", "metric", "scalar", "strict")
 
@@ -65,7 +66,7 @@ def build(level, items, factors, pat, G, free_int=(), free_load=()):
     return s
 
 
-def combine(params, ctx, inputs=None):
+async def run(params, ctx, inputs=None):
     from scipy import stats
 
     D = table(inputs, "Test measurement invariance")
@@ -76,19 +77,22 @@ def combine(params, ctx, inputs=None):
         levels = ["configural"] + levels
     free_int = set(params.get("free_intercepts") or [])
     free_load = set(params.get("free_loadings") or [])
-    X = np.column_stack([numbers(D, i) for i in items])
-    gv = [label(v) for v in D[gc].tolist()]
-    ok_rows = ~np.isnan(X).any(axis=1) & np.array([v not in ("", "None", "nan") for v in gv])
-    groups = sorted({g for g, o in zip(gv, ok_rows) if o})
+    per = {}  # per group the means and covariances of the items; the models need no more
+    async for b in D:
+        X = np.column_stack([numbers(b, i) for i in items])
+        gv = np.array(per_value(label, b[gc]), dtype=object)
+        full = ~np.isnan(X).any(axis=1)
+        for g in set(gv[full].tolist()) - {"", "None", "nan"}:
+            per.setdefault(g, Moments(len(items))).add(X[full & np.equal(gv, g).astype(bool)])
+    groups = sorted(per)
     if len(groups) < 2:
         raise ValueError("group: at least two groups are needed")
     S, M, N = [], [], []
     for g in groups:
-        Xg = X[ok_rows & np.array([v == g for v in gv])]
-        if len(Xg) <= len(items):
-            raise ValueError(f"group '{g}': {len(Xg)} complete rows for {len(items)} items; too few")
-        s_, m_ = cc.moments(Xg)
-        S.append(s_), M.append(m_), N.append(len(Xg))
+        m = per[g]
+        if m.n <= len(items):
+            raise ValueError(f"group '{g}': {m.n} complete rows for {len(items)} items; too few")
+        S.append(m.S / m.n), M.append(m.mean), N.append(m.n)
     G, p = len(groups), len(items)
     Ntot = sum(N)
     chi2_b, df_b = cc.baseline_chi2(S, M, N, True)

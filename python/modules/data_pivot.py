@@ -13,8 +13,7 @@
 #
 """data.pivot — long to wide: one column per value of a key.
 
-Kind `combine` with one input: the table is read whole (at most 1,000,000
-rows).
+Kind `blocks`: the rows are read in blocks (qstudio/rows.py).
 
 Rows are grouped by the `rows` columns (none: one row over the whole table); every value of the `key` column
 becomes a column holding the `values` of that group and key, combined by
@@ -35,8 +34,11 @@ import math
 
 import numpy as np
 
+from block_common import fetch, fields, in_order
+from qstudio.keytable import runs_of
+from qstudio.sorter import aligned
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
-from stats_common import coded, row_groups
+from rank_common import whole_runs
 
 FNS = ("sum", "mean", "count", "min", "max", "first")
 
@@ -86,38 +88,56 @@ def _measures(params, T):
     return out, single
 
 
-AGG = {"sum": np.sum, "mean": np.mean, "min": np.min, "max": np.max}
+# What is kept per cell and measure: the figures of the KeyTable, and the cell they give.
+OPS = {"sum": ["sum", "sum"], "mean": ["sum", "sum"], "count": ["sum"], "min": ["min"], "max": ["max"], "first": ["first"]}
+SIZE = {fn: sum(2 if o == "first" else 1 for o in ops) for fn, ops in OPS.items()}
+WIDE = 1 << 20  # cells made at a time
 
 
-def _cells(m, a, idx, code, n):
-    """The n cells of a measure: cell i combines the values a[idx[code == i]], in that order."""
+def _figures(m, b, row):
+    """The figures of the rows of a block for a measure."""
     if m["fn"] == "count":
-        return np.bincount(code, minlength=n).astype(float)
-    present = ~np.isnan(a) if a.dtype != object else np.not_equal(a, None)
-    here = present[idx]
-    idx, code = idx[here], code[here]
-    v = a[idx[np.argsort(code, kind="stable")]]
-    size = np.bincount(code, minlength=n)
-    start = np.cumsum(size) - size
-    out = np.full(n, np.nan) if m["num"] else np.full(n, None, dtype=object)
-    one = size > 0 if m["fn"] == "first" else size == 1
-    out[one] = v[start[one]] + 0.0 if m["fn"] in ("sum", "mean") else v[start[one]]  # + 0.0: a sum starts at zero, so -0.0 becomes 0.0
-    for i in np.flatnonzero((size > 0) & ~one).tolist():
-        out[i] = AGG[m["fn"]](v[start[i]:start[i] + size[i]])
-    return out
+        return [np.ones(b.num_rows)]
+    a = b[m["values"]]
+    there = ~np.isnan(a) if a.dtype != object else np.not_equal(a, None).astype(bool)
+    if m["fn"] in ("sum", "mean"):
+        return [np.where(there, a, 0.0), there.astype(float)]
+    if m["fn"] == "first":  # a text is looked up at the end, by the number of its row
+        at = np.where(there, row, np.nan)
+        return [at, a if m["num"] else at]
+    return [a]
 
 
-def combine(params, ctx, inputs=None):
-    inputs = inputs or {}
-    if "data" not in inputs:
+def _cell(m, vals):
+    """The value of cells from their figures."""
+    if m["fn"] in ("sum", "mean"):
+        s, n = vals
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return np.where(n > 0, s / n if m["fn"] == "mean" else s, np.nan)
+    return vals[-1]
+
+
+def _joined(m, F):
+    """The figures of whole lines, from those of their cells (figures x lines x keys)."""
+    if m["fn"] in ("min", "max"):
+        return [(np.fmin if m["fn"] == "min" else np.fmax).reduce(F[0], axis=1)]
+    if m["fn"] == "first":
+        at = np.where(np.isnan(F[0]), np.inf, F[0])
+        j = at.argmin(axis=1)
+        return [f[np.arange(len(j)), j] for f in F]
+    return [np.nansum(f, axis=1) for f in F]
+
+
+async def run(params, ctx, inputs=None):
+    if "data" not in (inputs or {}):
         raise ValueError("data.pivot needs an input table")
-    T = inputs["data"]
+    data = inputs["data"]
     rows = params.get("rows") or []
     key = params.get("key")
     for c in rows + [key]:
-        if c not in T.schema:
-            raise ValueError(f"column '{c}' does not exist. Columns: {T.schema.names}")
-    measures, single = _measures(params, T)
+        if c not in data.schema:
+            raise ValueError(f"column '{c}' does not exist. Columns: {data.schema.names}")
+    measures, single = _measures(params, data)
     if key in rows:
         raise ValueError(f"'{key}' cannot be both a row column and the key")
     percent = params.get("percent", "none") or "none"
@@ -129,15 +149,34 @@ def combine(params, ctx, inputs=None):
     subtotals = bool(params.get("subtotals"))
     if subtotals and len(rows) < 2:
         raise ValueError("subtotals need at least two row columns: a subtotal is made per value of the first")
-    keys = sorted({_key(v) for v in T[key].tolist()}, key=lambda v: (v is None, isinstance(v, str), v if v is not None else 0))
+
+    # One pass: the figures per group and key, and those of the totals.
+    store, ops = ctx.store, [o for m in measures for o in OPS[m["fn"]]]
+    ktype, types = data.schema[key].type, [data.schema[c].type for c in rows]
+    cells = store.key_table([*(types or [NUMBER]), ktype], ["min", *ops])  # with the first row of the group
+    all_keys = store.key_table([ktype], ops)
+    per_first = store.key_table([types[0], ktype], ops) if subtotals else None
+    at = 0
+    async for b in data:
+        row = np.arange(at, at + b.num_rows, dtype=float)
+        at += b.num_rows
+        vals = [v for m in measures for v in _figures(m, b, row)]
+        by = [b[c] for c in rows]
+        cells.add([*(by or [np.zeros(b.num_rows)]), b[key]], [row, *vals])
+        all_keys.add([b[key]], vals)
+        if subtotals:
+            per_first.add([by[0], b[key]], vals)
+    found = [(k[0], v) for k, v in all_keys.blocks()]
+    keys = [_key(v) for k, _ in found for v in k.tolist()]
+    K = len(keys)
     limit = int(params.get("max_columns", 200))
-    if len(keys) * len(measures) > limit:
-        raise ValueError(f"'{key}' has {len(keys)} values{f' and there are {len(measures)} measures' if len(measures) > 1 else ''}, more than max_columns ({limit}): pivoting would make that many columns. Filter or recode the key first, or raise max_columns")
+    if K * len(measures) > limit:
+        raise ValueError(f"'{key}' has {K} values{f' and there are {len(measures)} measures' if len(measures) > 1 else ''}, more than max_columns ({limit}): pivoting would make that many columns. Filter or recode the key first, or raise max_columns")
     labels = [_label(k) for k in keys]
     cname = (lambda l, m: l) if single else (lambda l, m: f"{l}_{m['name']}")
-    newcols = [(k, cname(l, m), m) for m in measures for k, l in zip(keys, labels)] if not single else [(k, l, measures[0]) for k, l in zip(keys, labels)]
+    newcols = [(j, cname(l, m), i) for i, m in enumerate(measures) for j, l in enumerate(labels)]
     if row_totals:
-        newcols += [(_TOTAL, "Total" if single else f"Total_{m['name']}", m) for m in measures]
+        newcols += [(_TOTAL, "Total" if single else f"Total_{m['name']}", i) for i, m in enumerate(measures)]
     clash = [c for _, c, _ in newcols if c in rows]
     if clash:
         raise ValueError(f"a new column would be called '{clash[0]}', like a row column; rename that column first")
@@ -146,64 +185,110 @@ def combine(params, ctx, inputs=None):
         if c in seen:
             raise ValueError(f"two new columns would be called '{c}'; give the measures other names")
         seen.add(c)
-    first_seen, kcode = coded(T[key])
-    kcode = np.array([keys.index(k) for k in first_seen], dtype=np.intp)[kcode]  # per row the place of its key in keys
-    groups = dict(row_groups([T[c] for c in rows])) if rows else {(): np.arange(T.num_rows)} if T.num_rows else {}
-    order = list(groups)
+    place = {k: j for j, k in enumerate(keys)}
+    starts = np.cumsum([0] + [SIZE[m["fn"]] for m in measures])
 
-    lines = []  # (row labels, row indices, kind)
-    prev = None
-    for g in order:
-        if subtotals and prev is not None and g[0] != prev:
-            lines.append(("sub", prev))
-        lines.append(("row", g))
-        prev = g[0] if g else None
-    if subtotals and prev is not None:
-        lines.append(("sub", prev))
-    if col_totals and (rows or not lines):  # without row columns the one row is the total already
-        lines.append(("total", None))
-    everything = np.arange(T.num_rows)
-    out_rows, idx_of = [], []
-    for kind, g in lines:
-        if kind == "row":
-            idx_of.append(groups[g])
-            out_rows.append(list(g))
-        elif kind == "sub":
-            idx_of.append(np.concatenate([groups[h] for h in order if h[0] == g]))
-            out_rows.append([g] + [("Subtotal" if T.schema[c].type == STRING else None) for c in rows[1:]])
-        else:
-            idx_of.append(everything)
-            out_rows.append([("Total" if T.schema[c].type == STRING else None) for c in rows])
-    data = {}
-    for i, c in enumerate(rows):
-        col = [r[i] for r in out_rows]
-        data[c] = np.array(col, dtype=float) if T.schema[c].type == NUMBER else np.array(col, dtype=object)
-    # Every row of the result is a run of rows of the table: idx says which, line for which row of the result.
-    n, K = len(lines), len(keys)
-    idx = np.concatenate(idx_of) if n else np.arange(0)
-    line = np.repeat(np.arange(n), [len(x) for x in idx_of])
+    def wide(line, codes, vals, n):
+        """The new columns of n lines, from the figures of their cells."""
+        out = [None] * len(newcols)
+        made = []
+        for i, m in enumerate(measures):
+            F = np.full((SIZE[m["fn"]], n, K), 0.0 if m["fn"] in ("sum", "mean", "count") else np.nan)
+            for f, v in zip(F, vals[starts[i]:starts[i + 1]]):
+                f[line, codes] = v
+            made.append((_cell(m, F), _cell(m, _joined(m, F))))
+        for c, (j, _, i) in enumerate(newcols):
+            per_key, per_line = made[i]
+            col = per_line if j is _TOTAL else per_key[:, j]
+            if percent != "none":
+                if percent == "row":
+                    base = per_line
+                else:
+                    base = whole[i][1][0] if percent == "total" or j is _TOTAL else whole[i][0][0, j]
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    col = np.where(base == 0, np.nan, col / base)
+            out[c] = col.astype(float)
+        return out
 
-    def cells(m, idx, line, n):
-        """The measure per line and key (a column each), and per line over all its rows."""
-        a = T[m["values"]] if m["fn"] != "count" else None
-        return _cells(m, a, idx, line * K + kcode[idx], n * K).reshape(n, K), _cells(m, a, idx, line, n)
+    def codes_of(a):
+        return np.fromiter((place[_key(v)] for v in a.tolist()), dtype=np.intp, count=len(a))
 
-    made = [cells(m, idx, line, n) for m in measures]
-    whole = [cells(m, everything, np.zeros_like(everything), 1) for m in measures] if percent in ("column", "total") else None
-    for k, name, m in newcols:
-        m_i = measures.index(m)
-        per_key, per_line = made[m_i]
-        col = per_line if k is _TOTAL else per_key[:, keys.index(k)]
-        if percent != "none":
-            if percent == "row":
-                base = per_line
-            else:
-                base = whole[m_i][1] if percent == "total" or k is _TOTAL else whole[m_i][0][:, keys.index(k)]
-            with np.errstate(divide="ignore", invalid="ignore"):
-                col = np.where(base == 0, np.nan, col / base)
-        data[name] = col.copy()
-    fields = [T.schema[c] for c in rows] + [Field(name, NUMBER if m["num"] else STRING) for _, name, m in newcols]
-    return {"data": Batch(Schema(fields), data)}
+    figures = [np.concatenate(c) for c in zip(*[v for _, v in found])] if found else [np.zeros(0)] * starts[-1]
+    whole = []
+    if K:
+        for i, m in enumerate(measures):
+            F = np.array(figures[starts[i]:starts[i + 1]])[:, None, :]
+            whole.append((_cell(m, F), _cell(m, _joined(m, F))))
+    new = [(f"v{c}", NUMBER) for c in range(len(newcols))]
+    lines = store.sorter(fields(("at", NUMBER), ("kind", NUMBER), *[(f"r{i}", t) for i, t in enumerate(types)], *new), ["at", "kind"])
+
+    def add(at, kind, labels_, cols):
+        lines.add(Batch(lines.schema, {"at": at, "kind": np.full(len(at), float(kind)), **{f"r{i}": a for i, a in enumerate(labels_)}, **{f"v{c}": a for c, a in enumerate(cols)}}))
+
+    nk = max(len(rows), 1)
+    if K:
+        room = max(1, WIDE // (K * int(starts[-1])))
+        for ks, (first, *vals) in whole_runs(cells.blocks(), nk):
+            new_, code = runs_of(ks[:nk])
+            kc = codes_of(ks[nk])
+            for s in range(0, len(new_), room):
+                n = min(room, len(new_) - s)
+                part = slice(new_[s], new_[s + n] if s + n < len(new_) else len(code))
+                add(np.minimum.reduceat(first[part], new_[s:s + n] - new_[s]), 0, [k[new_[s:s + n]] for k in ks[:nk]] if rows else [],
+                    wide(code[part] - s, kc[part], [v[part] for v in vals], n))
+
+    def one(n, value=None, text=""):
+        """The labels of n lines of totals."""
+        return [value if i == 0 and value is not None else np.full(n, text, dtype=object) if t == STRING else np.full(n, np.nan) for i, t in enumerate(types)]
+
+    if subtotals and K:
+        # A subtotal comes after every run of groups with the same first value, in the order the groups appear.
+        order = store.sorter(fields(("at", NUMBER), ("v", types[0])), ["at"])
+        for ks, (first, *_) in whole_runs(cells.blocks(), nk):
+            new_, _ = runs_of(ks[:nk])
+            order.add(Batch(order.schema, {"at": np.minimum.reduceat(first, new_), "v": ks[0][new_]}))
+        ends, last = {}, None
+        for b in order.blocks():
+            for p, v in zip(b["at"].tolist(), map(_key, b["v"].tolist())):
+                if last is not None and v != last[1] and last[1] is not None:
+                    ends.setdefault(last[1], []).append(last[0])
+                last = (p, v)
+        if last[1] is not None:
+            ends.setdefault(last[1], []).append(last[0])
+        for ks, vals in whole_runs(per_first.blocks(), 1):
+            new_, code = runs_of(ks[:1])
+            kc = codes_of(ks[1])
+            for i, j, v in zip(new_, np.r_[new_[1:], len(code)], ks[0][new_].tolist()):
+                to = ends.get(_key(v), [])
+                if to:
+                    cols = wide(np.zeros(j - i, dtype=np.intp), kc[i:j], [x[i:j] for x in vals], 1)
+                    name = np.array([v] * len(to), dtype=object if types[0] == STRING else float)
+                    add(np.array(to), 1, one(len(to), name, "Subtotal"), [np.repeat(c, len(to)) for c in cols])
+    if col_totals and (rows or not K):  # without row columns the one row is the total already
+        add(np.array([float(at)]), 2, one(1, None, "Total"), wide(np.zeros(K, dtype=np.intp), np.arange(K), figures, 1))
+    schema = Schema([data.schema[c] for c in rows] + [Field(name, NUMBER if measures[i]["num"] else STRING) for _, name, i in newcols])
+    names = {**{c: f"r{i}" for i, c in enumerate(rows)}, **{name: f"v{c}" for c, (_, name, _) in enumerate(newcols)}}
+    texts = [(name, measures[i]["values"]) for _, name, i in newcols if not measures[i]["num"]]
+    if not texts:
+        return {"data": in_order(store, lines, schema, names)}
+    numbers_ = in_order(store, lines, Schema([Field(f.name, NUMBER) if f.name in dict(texts) else f for f in schema]), names)
+    looked = []
+    for name, column in texts:
+        ask = store.keep(fields((name, NUMBER)))
+        for b in numbers_:
+            ask.add(b.select([name]))
+        looked.append(await fetch(store, data, column, ask))
+
+    def start():
+        takes = [aligned(k) for k in looked]
+
+        def put(b):
+            got = {name: take(b.num_rows)[name] for (name, _), take in zip(texts, takes)}
+            return Batch(schema, {n: got.get(n, b[n]) for n in schema.names})
+
+        return put
+
+    return {"data": numbers_.map(schema, start)}
 
 
 _TOTAL = object()

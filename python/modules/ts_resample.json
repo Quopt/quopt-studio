@@ -13,7 +13,7 @@
     "frequency",
     "downsample"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

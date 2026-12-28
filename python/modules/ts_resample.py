@@ -14,7 +14,7 @@
 """ts.resample — change the time frequency: days to weeks, months, quarters or
 years (and months to quarters or years, quarters to years), per group.
 
-Kind combine. Each value column is aggregated per new period with the chosen
+Kind `blocks`. Each value column is aggregated per new period with the chosen
 function: sum for flows (sales, births), last for stocks (population on 1
 January is the last of the previous year's stock), mean for rates. Periods
 without data between the first and the last get a row when fill is chosen:
@@ -24,9 +24,11 @@ from datetime import date
 
 import numpy as np
 
-from qstudio.table import NUMBER, STRING
-from stats_common import column, columns, group_index, numbers, result, table
-from ts_common import times
+from block_common import Times, fields
+from qstudio.keytable import Numbering, runs_of
+from rank_common import whole_runs
+from qstudio.table import NUMBER, STRING, Batch
+from stats_common import column, columns, labels, numbers, table
 
 RANK = {"day": 0, "week": 1, "month": 2, "quarter": 3, "year": 4}
 FUNCS = ("sum", "mean", "last", "first", "min", "max", "count")
@@ -56,10 +58,10 @@ def label(to, o):
     return str(o)
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "ts.resample")
-    tcol = column(T, params.get("time"), "time")
-    vals = columns(T, params.get("values"), "values", numeric=True)
+async def run(params, ctx, inputs=None):
+    data = table(inputs, "ts.resample")
+    tcol = column(data, params.get("time"), "time")
+    vals = columns(data, params.get("values"), "values", numeric=True)
     to = params.get("to", "year")
     if to not in RANK:
         raise ValueError(f"to must be one of {', '.join(RANK)}")
@@ -67,51 +69,100 @@ def combine(params, ctx, inputs=None):
     if fn not in FUNCS:
         raise ValueError(f"function must be one of {', '.join(FUNCS)}")
     fill = params.get("fill", "none")
-    kind, ords = times(T[tcol].tolist())
-    if kind == "number":
-        raise ValueError("time: resampling needs dates or periods (2024-03-15, 2024-03, 2024Q1, 2024), not plain numbers")
-    if RANK[to] < RANK[kind] or (kind == "month" and to == "week") or (kind == "quarter" and to in ("week", "month")):
-        raise ValueError(f"to: a {kind} series can only go to a longer period, not to {to}")
     groups = list(params.get("group_by") or [])
-    data = {v: numbers(T, v) for v in vals}
+    for g in groups:
+        column(data, g, "group by")
+    read, known = Times(), Numbering()
+    # Per group and new period the figures; for the first or last value also per old period, in the order of time.
+    ordered = fn in ("first", "last")
+    ops = ["sum"] + {"sum": ["sum", "sum"], "mean": ["sum", "sum"], "count": ["sum"], "min": ["min"], "max": ["max"], "first": ["first"], "last": ["first"]}[fn] * len(vals)
+    sums = ctx.store.key_table([NUMBER, NUMBER] + ([NUMBER] if ordered else []), ops)
+    at = 0
+
+    def check():
+        kind = read.kind or "number"
+        if kind == "number":
+            raise ValueError("time: resampling needs dates or periods (2024-03-15, 2024-03, 2024Q1, 2024), not plain numbers")
+        if RANK[to] < RANK[kind] or (kind == "month" and to == "week") or (kind == "quarter" and to in ("week", "month")):
+            raise ValueError(f"to: a {kind} series can only go to a longer period, not to {to}")
+        return kind
+
+    async for b in data:
+        o = read(b[tcol])
+        if not len(o):
+            continue
+        kind = check()
+        u, inv = np.unique(o, return_inverse=True)
+        per = np.array([to_period(kind, x, to) for x in u], dtype=float)[inv]
+        g = known.codes([np.array(labels(b, c), dtype=object) for c in groups]).astype(float) if groups else np.zeros(len(o))
+        row = np.arange(at, at + len(o), dtype=float) * (-1 if fn == "last" else 1)
+        at += len(o)
+        figures = [np.ones(len(o))]
+        for v in vals:
+            x = numbers(b, v)
+            there = ~np.isnan(x)
+            if fn in ("sum", "mean"):
+                figures += [np.where(there, x, 0.0), there.astype(float)]
+            else:
+                figures += [there.astype(float)] if fn == "count" else [x] if not ordered else [np.where(there, row, np.nan), x]
+        sums.add([g, per, *([o if fn == "first" else -o] if ordered else [])], figures)
+    check()
+    out = ctx.store.keep(fields(*[(g, STRING) for g in groups], (tcol, STRING), *[(v, NUMBER) for v in vals], ("rows", NUMBER)))
+    names = list(known.keys) if groups else [()]
     step = 7 if to == "week" else 1
-    rows = []
-    for key, idx in group_index(T, groups).items():
-        per = np.array([to_period(kind, o, to) for o in ords[idx]])
-        order = np.argsort(ords[idx], kind="stable")
-        buckets = {}
-        for i in order:
-            buckets.setdefault(int(per[i]), []).append(idx[i])
-        span = range(min(buckets), max(buckets) + 1, step) if fill != "none" else sorted(buckets)
-        out = []
-        for p in span:
-            ix = buckets.get(p)
-            if ix is None:
-                out.append([p, None, 0])
-                continue
-            agg = []
-            for v in vals:
-                x = data[v][ix]
-                x = x[~np.isnan(x)]
-                agg.append(float(len(x)) if fn == "count" else (None if not len(x) else float({"sum": np.sum, "mean": np.mean, "min": np.min, "max": np.max,
-                                                                                              "last": lambda a: a[-1], "first": lambda a: a[0]}[fn](x))))
-            out.append([p, agg, len(ix)])
-        if fill != "none":  # empty periods: zero, previous or linear
-            for k, v in enumerate(vals):
-                ys = np.array([np.nan if r[1] is None or r[1][k] is None else r[1][k] for r in out])
+
+    def write(g, per, cols, n):
+        """The periods of one group, the empty ones between them filled in."""
+        if fill != "none":
+            p = np.arange(per[0], per[-1] + 1, step)
+            i = ((per - per[0]) // step).astype(np.intp)
+            full = np.full((len(cols) + 1, len(p)), np.nan)
+            full[:, i] = [*cols, n]
+            cols, n, per = full[:-1], np.nan_to_num(full[-1]), p
+            for ys in cols:  # empty periods: zero, previous or linear
+                ok = ~np.isnan(ys)
                 if fill == "zero":
-                    ys = np.where(np.isnan(ys), 0.0, ys)
+                    ys[~ok] = 0.0
                 elif fill == "previous":
-                    for i in range(1, len(ys)):
-                        if np.isnan(ys[i]):
-                            ys[i] = ys[i - 1]
+                    last = np.maximum.accumulate(np.where(ok, np.arange(len(ys)), -1))
+                    ys[:] = np.where(last >= 0, ys[np.maximum(last, 0)], np.nan)
                 elif fill == "linear":
-                    ok = ~np.isnan(ys)
                     xs = np.arange(len(ys))
-                    ys = np.interp(xs, xs[ok], ys[ok])
-                for r, y in zip(out, ys):
-                    r.append(None if np.isnan(y) else float(y))
-            rows += [[*map(str, key), label(to, r[0]), *r[3:], r[2]] for r in out]
-        else:
-            rows += [[*map(str, key), label(to, r[0]), *r[1], r[2]] for r in out]
-    return {"data": result([*[(g, STRING) for g in groups], (tcol, STRING), *[(v, NUMBER) for v in vals], ("rows", NUMBER)], rows)}
+                    ys[:] = np.interp(xs, xs[ok], ys[ok])
+        k = len(per)
+        out.add(Batch(out.schema, {**{c: np.full(k, str(v), dtype=object) for c, v in zip(groups, names[int(g)])},
+                                   tcol: np.array([label(to, int(x)) for x in per.tolist()], dtype=object), **dict(zip(vals, cols)), "rows": n}))
+
+    # A group is written when all its periods are there.
+    waiting, now = [], None
+    for keys, figs in whole_runs(sums.blocks(), 2):
+        new, code = runs_of(keys[:2])
+        n, cols = np.add.reduceat(figs[0], new), []
+        for i in range(len(vals)):
+            if fn in ("sum", "mean"):
+                s, c = (np.add.reduceat(a, new) for a in figs[1 + 2 * i:3 + 2 * i])
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    cols.append(np.where(c > 0, s / c if fn == "mean" else s, np.nan))
+            elif ordered:  # the first old period with a value
+                row, x = figs[1 + 2 * i:3 + 2 * i]
+                there = np.flatnonzero(~np.isnan(row))
+                c = np.full(len(new), np.nan)
+                c[code[there][::-1]] = x[there][::-1]
+                cols.append(c)
+            else:
+                cols.append(figs[1 + i])
+        g, per = keys[0][new], keys[1][new]
+        starts, _ = runs_of([g])
+        for i, j in zip(starts, np.r_[starts[1:], len(g)]):
+            if g[i] != now and waiting:
+                write(now, *_together(waiting))
+                waiting = []
+            now = g[i]
+            waiting.append((per[i:j], [c[i:j] for c in cols], n[i:j]))
+    if waiting:
+        write(now, *_together(waiting))
+    return {"data": out}
+
+
+def _together(parts):
+    return np.concatenate([p for p, _, _ in parts]), [np.concatenate(c) for c in zip(*[c for _, c, _ in parts])], np.concatenate([n for _, _, n in parts])

@@ -13,7 +13,7 @@
 #
 """stats.outliers — flag, drop or cap outliers by IQR, z-score or MAD.
 
-Kind `combine`, per group. IQR: Tukey's fences Q1 - k·IQR and Q3 + k·IQR
+Kind `blocks`, per group. IQR: Tukey's fences Q1 - k·IQR and Q3 + k·IQR
 with the quartiles as NumPy's default (linear interpolation; SPSS's
 weighted average differs slightly in small samples). z-score: |x - mean| /
 sd > k. MAD: |x - median| / (1.4826 × MAD) > k (Iglewicz and Hoaglin's
@@ -21,15 +21,17 @@ modified z-score uses 0.6745 × (x - median) / MAD, which is the same).
 """
 import numpy as np
 
-from qstudio.table import NUMBER, STRING
-from stats_common import columns, group_index, keep_rows, numbers, result, table, with_columns
+from block_common import fields, rowwise
+from qstudio.keytable import Numbering, medians, quantiles
+from qstudio.table import NUMBER, STRING, Batch
+from stats_common import column, columns, labels, numbers, table, with_columns
 
 K = {"iqr": 1.5, "zscore": 3.0, "mad": 3.5}
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "stats.outliers")
-    names = columns(T, params.get("columns"), "columns", numeric=True)
+async def run(params, ctx, inputs=None):
+    data = table(inputs, "stats.outliers")
+    names = columns(data, params.get("columns"), "columns", numeric=True)
     method = params.get("method", "iqr")
     if method not in K:
         raise ValueError("method must be iqr, zscore or mad")
@@ -37,42 +39,89 @@ def combine(params, ctx, inputs=None):
     action = params.get("action", "flag")
     if action not in ("flag", "drop", "cap"):
         raise ValueError("action must be flag, drop or cap")
-    flag = np.zeros(T.num_rows, dtype=bool)
-    capped = {c: numbers(T, c).copy() for c in names}
-    rows = []
-    groups = group_index(T, params.get("group_by"))
-    for c in names:
-        x = numbers(T, c)
-        for key, idx in groups.items():
-            v = x[idx]
-            ok = ~np.isnan(v)
-            if ok.sum() < 3:
-                continue
-            vv = v[ok]
-            if method == "iqr":
-                q1, q3 = np.percentile(vv, [25, 75])
-                lo, hi = q1 - k * (q3 - q1), q3 + k * (q3 - q1)
-                score = np.where(v < q1, (q1 - v) / (q3 - q1 or 1), np.where(v > q3, (v - q3) / (q3 - q1 or 1), 0))
-            elif method == "zscore":
-                m, s = vv.mean(), vv.std(ddof=1)
-                lo, hi = m - k * s, m + k * s
-                score = np.abs(v - m) / (s or 1)
-            else:
-                med = np.median(vv)
-                mad = 1.4826 * np.median(np.abs(vv - med))
-                lo, hi = med - k * mad, med + k * mad
-                score = np.abs(v - med) / (mad or 1)
-            out = ok & ((v < lo) | (v > hi))
-            for j in np.nonzero(out)[0]:
-                i = idx[j]
-                rows.append([float(i + 1), c, ", ".join(map(str, key)), float(v[j]), float(lo), float(hi), float(score[j])])
-            flag[idx[out]] = True
-            capped[c][idx] = np.where(ok, np.clip(v, lo, hi), v)
-    report = result([("row", NUMBER), ("column", STRING), ("group", STRING), ("value", NUMBER), ("lower_limit", NUMBER), ("upper_limit", NUMBER), ("score", NUMBER)], rows)
+    group = list(params.get("group_by") or [])
+    for g in group:
+        column(data, g, "group by")
+    store, groups = ctx.store, Numbering()
+
+    def codes(b):
+        return groups.codes([np.array(labels(b, g), dtype=object) for g in group]) if group and b.num_rows else np.zeros(b.num_rows, dtype=np.intp)
+
+    tables = [store.key_table([NUMBER], ["var"]) if method == "zscore" else store.key_table([NUMBER, NUMBER], ["sum"]) for _ in names]
+    async for b in data:
+        g = codes(b).astype(float)
+        for c, t in zip(names, tables):
+            x = numbers(b, c)
+            ok = ~np.isnan(x)
+            one = np.ones(int(ok.sum()))
+            t.add([g[ok]] if method == "zscore" else [g[ok], x[ok]], [one, x[ok], 0 * one] if method == "zscore" else [one])
+    G = max(len(groups), 1)
+    limits = []  # per column and group: whether it is judged, the limits, and what the score is measured from and in
+    for t in tables:
+        judged, lo, hi, a, z, unit = np.zeros(G, dtype=bool), *(np.full(G, np.nan) for _ in range(4)), np.ones(G)
+
+        def put(at, n, judged=judged):
+            i = at.astype(np.intp)
+            judged[i] = n >= 3
+            return i
+
+        if method == "iqr":
+            for (g,), n, q in quantiles(t, 1, [.25, .75]):
+                i = put(g, n)
+                a[i], z[i] = q[:, 0], q[:, 1]
+                lo[i], hi[i] = q[:, 0] - k * (q[:, 1] - q[:, 0]), q[:, 1] + k * (q[:, 1] - q[:, 0])
+                unit[i] = np.where(q[:, 1] - q[:, 0] != 0, q[:, 1] - q[:, 0], 1)
+        elif method == "zscore":
+            for (g,), (n, mean, ss) in t.blocks():
+                i = put(g, n)
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    s = np.sqrt(ss / (n - 1))
+                a[i] = z[i] = mean
+                lo[i], hi[i], unit[i] = mean - k * s, mean + k * s, np.where(s != 0, s, 1)
+        else:
+            for (g,), _, n, med in medians(t, 1):
+                a[put(g, n)] = med
+            z = a
+            far = store.key_table([NUMBER, NUMBER], ["sum"])
+            for (g, x), (n,) in t.blocks():
+                far.add([g, np.abs(x - a[g.astype(np.intp)])], [n])
+            for (g,), _, n, med in medians(far, 1):
+                i, mad = g.astype(np.intp), 1.4826 * med
+                lo[i], hi[i], unit[i] = a[i] - k * mad, a[i] + k * mad, np.where(mad != 0, mad, 1)
+        limits.append((judged, lo, hi, a, z, unit))
+    where = [", ".join(map(str, key)) for key in groups.keys] if group else [""]
+    report = store.sorter(fields(("c", NUMBER), ("g", NUMBER), ("row", NUMBER), ("value", NUMBER), ("score", NUMBER)), ["c", "g", "row"])
+
+    def judge(b, note=None):
+        """Which rows are outliers, and the columns with the values cut off at the limits."""
+        g, flag, cut = codes(b), np.zeros(b.num_rows, dtype=bool), []
+        for j, (c, (judged, lo, hi, a, z, unit)) in enumerate(zip(names, limits)):
+            x = numbers(b, c)
+            with np.errstate(invalid="ignore"):
+                out = judged[g] & ((x < lo[g]) | (x > hi[g]))
+                cut.append(np.where(judged[g] & ~np.isnan(x), np.clip(x, lo[g], hi[g]), x))
+            flag |= out
+            if note is not None and out.any():
+                i = np.flatnonzero(out)
+                v, h = x[i], g[i]
+                score = np.where(v < a[h], a[h] - v, np.where(v > z[h], v - z[h], 0)) / unit[h]
+                report.add(Batch(report.schema, {"c": np.full(len(i), float(j)), "g": h.astype(float), "row": note + i + 1.0, "value": v, "score": score}))
+        return flag, cut
+
+    at = 0
+    async for b in data:
+        judge(b, at)
+        at += b.num_rows
+    out = store.keep(fields(("row", NUMBER), ("column", STRING), ("group", STRING), ("value", NUMBER), ("lower_limit", NUMBER), ("upper_limit", NUMBER), ("score", NUMBER)))
+    L, H = np.array([x[1] for x in limits]), np.array([x[2] for x in limits])
+    for b in report.blocks():
+        c, g = b["c"].astype(np.intp), b["g"].astype(np.intp)
+        out.add(Batch(out.schema, {"row": b["row"], "column": np.array(names, dtype=object)[c], "group": np.array(where, dtype=object)[g], "value": b["value"],
+                                   "lower_limit": L[c, g], "upper_limit": H[c, g], "score": b["score"]}))
     if action == "flag":
-        data = with_columns(T, [("outlier", NUMBER, flag.astype(float))])
+        made = rowwise(data, lambda b: with_columns(b, [("outlier", NUMBER, judge(b)[0].astype(float))]))
     elif action == "drop":
-        data = keep_rows(T, np.nonzero(~flag)[0])
+        made = data.map(data.schema, lambda: lambda b: b.filter(~judge(b)[0]))
     else:
-        data = with_columns(T, [(c, NUMBER, capped[c]) for c in names])
-    return {"data": data, "outliers": report}
+        made = rowwise(data, lambda b: with_columns(b, [(c, NUMBER, x) for c, x in zip(names, judge(b)[1])]))
+    return {"data": made, "outliers": out}

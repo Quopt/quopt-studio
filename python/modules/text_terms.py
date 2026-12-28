@@ -14,7 +14,7 @@
 """text.terms — word and phrase frequencies in a text column, and the
 keywords that set each group apart (TF-IDF).
 
-Kind combine. Tokens are runs of letters and digits (accents kept), lower
+Kind `blocks`. Tokens are runs of letters and digits (accents kept), lower
 case; stop words come from the project's own short lists (English, Dutch,
 German, French). n-grams are formed within a text, not across texts, and
 not across a removed stop word. Output terms: per group and term the count,
@@ -28,8 +28,13 @@ import math
 import re
 from collections import Counter
 
-from qstudio.table import NUMBER, STRING
-from stats_common import column, is_missing, labels, result, table
+import numpy as np
+
+from block_common import fields
+from qstudio.keytable import runs_of
+from qstudio.table import NUMBER, STRING, Batch
+from rank_common import whole_runs
+from stats_common import column, is_missing, labels, table
 
 TOKEN = re.compile(r"[^\W_]+(?:['’][^\W_]+)?", re.UNICODE)
 STOP = {
@@ -56,12 +61,12 @@ def grams(toks, n):
             yield " ".join(win)
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "text.terms")
-    tc = column(T, params.get("text"), "text")
+async def run(params, ctx, inputs=None):
+    data = table(inputs, "text.terms")
+    tc = column(data, params.get("text"), "text")
     gb = params.get("group_by")
     if gb:
-        column(T, gb, "group by")
+        column(data, gb, "group by")
     lang = params.get("language", "en")
     if lang not in (*STOP, "none"):
         raise ValueError(f"language must be one of {', '.join([*STOP, 'none'])}")
@@ -73,41 +78,67 @@ def combine(params, ctx, inputs=None):
     min_len = int(params.get("min_length", 2))
     min_count = int(params.get("min_count", 2))
     top = int(params.get("top", 20))
-    counts, docs, totals = {}, {}, Counter()
-    groups = labels(T, gb) if gb else [None] * T.num_rows
-    for txt, g in zip(T[tc].tolist(), groups):
-        if is_missing(txt):
-            continue
-        key = g if gb else "all"
-        if gb and g is None:
-            continue
-        toks = tokens(str(txt), stop, min_len)
-        c = counts.setdefault(key, Counter())
-        seen = set()
-        for n in ns:
-            for t in grams(toks, n):
-                c[t] += 1
-                seen.add(t)
-        totals[key] += sum(1 for t in toks if t)
-        d = docs.setdefault(key, Counter())
-        d.update(seen)
-    rows = []
-    for key in sorted(counts):
-        for t, n in counts[key].most_common():
-            if n < min_count:
-                break
-            rows.append([key, t, len(t.split()), n, n / totals[key] if totals[key] else None, docs[key][t]])
-    G = len(counts)
-    df = Counter()
-    for key in counts:
-        df.update({t for t, n in counts[key].items() if n >= 1})
-    kw = []
-    for key in sorted(counts):
-        tot = sum(counts[key].values())
-        scored = [(t, (n / tot) * (math.log((1 + G) / (1 + df[t])) + 1), n) for t, n in counts[key].items() if n >= min_count]
-        scored.sort(key=lambda x: (-x[1], x[0]))
-        kw += [[key, i + 1, t, s, n] for i, (t, s, n) in enumerate(scored[:top])]
+    # Per term and group: when it first came, how often, in how many texts.
+    found = ctx.store.key_table([STRING, STRING], ["min", "sum", "sum"])
+    words, seen_at, texts = Counter(), 0, 0
+    async for b in data:
+        counts, docs = {}, Counter()
+        for txt, g in zip(b[tc].tolist(), labels(b, gb) if gb else ["all"] * b.num_rows):
+            if is_missing(txt):
+                continue
+            texts += 1
+            if g is None:
+                continue
+            toks = tokens(str(txt), stop, min_len)
+            seen = {}
+            for n in ns:
+                for t in grams(toks, n):
+                    seen[t] = seen.get(t, 0) + 1
+            words[g] += sum(1 for t in toks if t)
+            for t, n in seen.items():
+                k = (t, g)
+                counts[k] = counts.get(k, 0) + n
+                docs[k] += 1
+        if counts:
+            ks = np.empty((2, len(counts)), dtype=object)
+            ks[0], ks[1] = zip(*counts)
+            found.add([ks[0], ks[1]], [seen_at + np.arange(len(counts), dtype=float), np.array(list(counts.values()), dtype=float), np.array([docs[k] for k in counts], dtype=float)])
+            seen_at += len(counts)
+    names = sorted(words)
+    place, G = {g: i for i, g in enumerate(names)}, len(names)
+    totals = np.array([words[g] for g in names], dtype=float)
+    all_terms = np.zeros(G)
+    of = lambda a: np.fromiter(map(place.__getitem__, a.tolist()), dtype=np.intp, count=len(a))
+    for (_, g), (_, n, _) in found.blocks():
+        all_terms += np.bincount(of(g), weights=n, minlength=G)
+    base = [("g", NUMBER), ("term", STRING), ("n", NUMBER)]
+    by_count = ctx.store.sorter(fields(*base, ("at", NUMBER), ("texts", NUMBER)), ["g", ("n", {"descending": True}), "at"])
+    by_score = ctx.store.sorter(fields(*base, ("score", NUMBER)), ["g", ("score", {"descending": True}), "term"])
+    for (t, g), (at, n, d) in whole_runs(found.blocks(), 1):
+        new, code = runs_of([t])
+        in_groups = np.diff(np.r_[new, len(t)])
+        rare = {k: math.log((1 + G) / (1 + k)) + 1 for k in set(in_groups.tolist())}
+        df = np.array([rare[k] for k in in_groups.tolist()])[code]
+        keep = n >= min_count
+        i = of(g)[keep]
+        by_count.add(Batch(by_count.schema, {"g": i.astype(float), "term": t[keep], "n": n[keep], "at": at[keep], "texts": d[keep]}))
+        by_score.add(Batch(by_score.schema, {"g": i.astype(float), "term": t[keep], "n": n[keep], "score": n[keep] / all_terms[i] * df[keep]}))
     gname = gb or "group"
-    ctx.note(texts=int(sum(1 for v in T[tc].tolist() if not is_missing(v))), groups=G)
-    return {"terms": result([(gname, STRING), ("term", STRING), ("words", NUMBER), ("count", NUMBER), ("share", NUMBER), ("texts", NUMBER)], rows),
-            "keywords": result([(gname, STRING), ("rank", NUMBER), ("term", STRING), ("tf_idf", NUMBER), ("count", NUMBER)], kw)}
+    labs = np.array(names, dtype=object)
+    terms = ctx.store.keep(fields((gname, STRING), ("term", STRING), ("words", NUMBER), ("count", NUMBER), ("share", NUMBER), ("texts", NUMBER)))
+    for b in by_count.blocks():
+        i = b["g"].astype(np.intp)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            share = np.where(totals[i] > 0, b["n"] / totals[i], np.nan)
+        terms.add(Batch(terms.schema, dict(zip(terms.schema.names, (labs[i], b["term"], np.array([t.count(" ") + 1.0 for t in b["term"].tolist()]), b["n"], share, b["texts"])))))
+    keywords = ctx.store.keep(fields((gname, STRING), ("rank", NUMBER), ("term", STRING), ("tf_idf", NUMBER), ("count", NUMBER)))
+    now, had = None, 0
+    for b in by_score.blocks():
+        starts, _ = runs_of([b["g"]])
+        for i, j in zip(starts.tolist(), np.r_[starts[1:], b.num_rows].tolist()):
+            had = had if b["g"][i] == now else 0
+            now, k = b["g"][i], max(0, min(j - i, top - had))
+            keywords.add(Batch(keywords.schema, dict(zip(keywords.schema.names, (np.full(k, names[int(now)], dtype=object), had + 1.0 + np.arange(k), b["term"][i:i + k], b["score"][i:i + k], b["n"][i:i + k])))))
+            had += j - i
+    ctx.note(texts=texts, groups=G)
+    return {"terms": terms, "keywords": keywords}

@@ -6,7 +6,7 @@
   "title": "Pivot to columns",
   "summary": "Make one column per value: from long to wide.",
   "description": "Long to wide: one column per value of a key column, holding the values per group of row columns, combined by sum, mean, count, min, max or first when a group has a key more than once. As a pivot table: several measures, row and column totals, subtotals and percentages. Reads the table whole, up to 1,000,000 rows.",
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

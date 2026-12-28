@@ -28,7 +28,8 @@ import numpy as np
 
 import cfa_common as cc
 from qstudio.table import NUMBER, STRING
-from stats_common import numbers, result, table
+from stats_common import result, table
+from stats_reliability import complete
 
 
 def build(items, factors, pat, err_pairs, G=1, means=False):
@@ -49,7 +50,7 @@ def build(items, factors, pat, err_pairs, G=1, means=False):
     return s
 
 
-def combine(params, ctx, inputs=None):
+async def run(params, ctx, inputs=None):
     from scipy import stats
 
     D = table(inputs, "Run confirmatory factor analysis")
@@ -60,13 +61,12 @@ def combine(params, ctx, inputs=None):
         if a not in items or b not in items or a == b:
             raise ValueError(f"correlated_errors, row {k_}: name two different items of the model")
         errs.append((a, b))
-    X = np.column_stack([numbers(D, i) for i in items])
-    X = X[~np.isnan(X).any(axis=1)]
-    N = len(X)
+    m = (await complete(D, items))[0]
+    N = m.n
     p, k = len(items), len(factors)
     if N <= p:
         raise ValueError(f"{N} complete rows for {p} items: too few")
-    S, M = cc.moments(X)
+    S, M = m.S / N, m.mean  # the model needs no more than these
     spec = build(items, factors, pat, errs)
     th, F, ok = cc.fit(spec, [S], [M], [N], cc.start_values(spec, [S], [M]))
     chi2 = N * F

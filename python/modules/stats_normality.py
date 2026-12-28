@@ -13,7 +13,7 @@
 #
 """stats.normality — skewness, kurtosis, Shapiro-Wilk, Kolmogorov-Smirnov, Q-Q points.
 
-Kind `combine`. As SPSS Explore: skewness and kurtosis are the bias-adjusted
+Kind `blocks`. As SPSS Explore: skewness and kurtosis are the bias-adjusted
 G1 and G2 (excess kurtosis) with their standard errors; Shapiro-Wilk from
 SciPy; Kolmogorov-Smirnov with the Lilliefors correction (mean and sd taken
 from the data) from statsmodels. The Q-Q points use Blom's plotting
@@ -21,59 +21,78 @@ positions, (i - 3/8) / (n + 1/4).
 """
 import numpy as np
 
+from fit_common import Levels
 from qstudio.table import NUMBER, STRING
-from stats_common import categories, column, columns, numbers, result, table
+from rank_common import at_places, parts_of
+from stats_common import column, columns, numbers, result, table
 
 
-def _moments(x):
-    n = len(x)
-    m = x.mean()
-    s2 = ((x - m) ** 2).sum() / n
-    g1 = ((x - m) ** 3).sum() / n / s2 ** 1.5
-    g2 = ((x - m) ** 4).sum() / n / s2 ** 2 - 3
-    G1 = np.sqrt(n * (n - 1)) / (n - 2) * g1 if n > 2 else None
+def _shape(n, p2, p3, p4):
+    """Skewness and excess kurtosis with their standard errors, from the sums of powers of the distances to the mean."""
+    s2 = p2 / n
+    g1 = p3 / n / s2 ** 1.5
+    g2 = p4 / n / s2 ** 2 - 3
+    G1 = np.sqrt(n * (n - 1)) / (n - 2) * g1
     G2 = (n - 1) / ((n - 2) * (n - 3)) * ((n + 1) * g2 + 6) if n > 3 else None
-    ses = np.sqrt(6 * n * (n - 1) / ((n - 2) * (n + 1) * (n + 3))) if n > 2 else None
+    ses = np.sqrt(6 * n * (n - 1) / ((n - 2) * (n + 1) * (n + 3)))
     sek = 2 * ses * np.sqrt((n * n - 1) / ((n - 3) * (n + 5))) if n > 3 else None
     return G1, ses, G2, sek
 
 
-def combine(params, ctx, inputs=None):
+async def run(params, ctx, inputs=None):
     from scipy import stats
-    from statsmodels.stats.diagnostic import lilliefors
+    from statsmodels.stats._lilliefors import get_lilliefors_table
 
-    T = table(inputs, "stats.normality")
-    names = columns(T, params.get("columns"), "columns", numeric=True)
+    data = table(inputs, "stats.normality")
+    names = columns(data, params.get("columns"), "columns", numeric=True)
     g = params.get("group") or ""
     if g:
-        column(T, g, "group")
-        levels, codes = categories(T, g)
-        groups = [(lv, codes == i) for i, lv in enumerate(levels)]
-    else:
-        groups = [("", np.ones(T.num_rows, dtype=bool))]
+        column(data, g, "group")
+    groups = Levels()
+    values = [ctx.store.key_table([NUMBER, NUMBER], ["sum"]) for _ in names]  # per column: by group and value, how many
+    figures = [ctx.store.key_table([NUMBER], ["var"]) for _ in names]
+    async for b in data:
+        code = groups.codes(b[g]).astype(float) if g else np.zeros(b.num_rows)
+        for c, vals, figs in zip(names, values, figures):
+            x = numbers(b, c)
+            ok = ~np.isnan(x) & (code >= 0)
+            one = np.ones(int(ok.sum()))
+            vals.add([code[ok], x[ok]], [one])
+            figs.add([code[ok]], [one, x[ok], 0 * one])
+    levels = sorted((lv, i) for lv, i in groups.place.items()) if g else [("", 0)]
     rows, qq = [], []
-    for c in names:
-        x_all = numbers(T, c)
-        for lv, mask in groups:
-            x = x_all[mask & ~np.isnan(x_all)]
-            n = len(x)
+    for c, vals, figs in zip(names, values, figures):
+        F = {}
+        for (code,), (n, mean, ss) in figs.blocks():
+            for i, a, m, s in zip(code.astype(int).tolist(), n.tolist(), mean.tolist(), ss.tolist()):
+                F[i] = {"n": int(a), "mean": m, "sd": float(np.sqrt(s / (a - 1))) if a > 1 else 0.0, "powers": np.zeros(3), "D": 0.0, "low": np.inf, "high": -np.inf, "all": []}
+        for i, x, n, before in parts_of(vals):
+            f = F[i]
+            f["low"], f["high"] = min(f["low"], x[0]), max(f["high"], x[-1])
+            d = x - f["mean"]
+            f["powers"] += [n @ d ** 2, n @ d ** 3, n @ d ** 4]
+            if f["sd"] > 0 and f["high"] > f["low"]:  # Lilliefors: the largest distance between the steps and the normal curve
+                run = before + np.cumsum(n)
+                cdf = stats.norm.cdf(d / f["sd"])
+                f["D"] = max(f["D"], float((run / f["n"] - cdf).max()), float((cdf - (run - n) / f["n"]).max()))
+            if f["n"] <= 5000:
+                f["all"].append(np.repeat(x, n.astype(int)))
+        picks = {i: np.arange(0, f["n"], max(1, f["n"] // 400)) for i, f in F.items() if f["n"] >= 3}
+        points = at_places(vals, picks)
+        for lv, i in levels:
+            f = F.get(i, {"n": 0})
+            n = f["n"]
             if n < 3:
                 rows.append([c, lv, n] + [None] * 10)
                 continue
-            G1, ses, G2, sek = _moments(x)
-            sw = stats.shapiro(x) if n <= 5000 else None
-            if np.std(x) > 0 and n >= 4:
-                D, pks = lilliefors(x, dist="norm", pvalmethod="table")
-            else:
-                D, pks = None, None
-            rows.append([c, lv, n, float(x.mean()), float(x.std(ddof=1)), G1, ses, G2, sek,
-                         float(sw.statistic) if sw else None, float(sw.pvalue) if sw else None, D, pks])
-            xs = np.sort(x)
-            pos = (np.arange(1, n + 1) - 0.375) / (n + 0.25)
-            z = stats.norm.ppf(pos) * xs.std(ddof=1) + xs.mean()
-            step = max(1, n // 400)
-            for i in range(0, n, step):
-                qq.append([c, lv, float(z[i]), float(xs[i])])
+            with np.errstate(divide="ignore", invalid="ignore"):
+                shape = _shape(n, *f["powers"])
+            sw = stats.shapiro(np.concatenate(f["all"])) if n <= 5000 else None  # the test is not defined for more
+            varies = f["high"] > f["low"] and n >= 4
+            rows.append([c, lv, n, f["mean"], f["sd"], *shape, float(sw.statistic) if sw else None, float(sw.pvalue) if sw else None,
+                         f["D"] if varies else None, float(get_lilliefors_table(dist="norm").prob(f["D"], n)) if varies else None])
+            z = stats.norm.ppf((picks[i] + 1 - 0.375) / (n + 0.25)) * f["sd"] + f["mean"]
+            qq += [[c, lv, float(a), float(b)] for a, b in zip(z, points[i])]
     tests = result([("column", STRING), ("group", STRING), ("n", NUMBER), ("mean", NUMBER), ("sd", NUMBER), ("skewness", NUMBER), ("se_skewness", NUMBER),
                     ("kurtosis", NUMBER), ("se_kurtosis", NUMBER), ("shapiro_W", NUMBER), ("shapiro_p", NUMBER), ("ks_D", NUMBER), ("ks_p", NUMBER)], rows)
     return {"tests": tests, "qq": result([("column", STRING), ("group", STRING), ("expected_normal", NUMBER), ("observed", NUMBER)], qq)}

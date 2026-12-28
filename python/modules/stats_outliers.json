@@ -15,7 +15,7 @@
     "winsorize",
     "extreme values"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [
