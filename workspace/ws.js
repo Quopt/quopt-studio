@@ -32,7 +32,7 @@ import { stepHints, textHints, nameHints, settingsText, settingsNow, settingsSch
 import { removal, wrongDeletion } from "./step-hints.js";
 import { toolText } from "../llm/context-budget.js";
 import { labelsOf, lookUp, resultCard, rowHint, fittingTables, tableNamed, namedRows, rowsNamed, bareWords } from "./result-lookup.js";
-import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, readFilter, readForm as queryForm, namedFigures, isStatement, readSql, sqlTables, emptyJoin, countsGroups, groupsWith } from "./data-query.js";
+import { queryTable, findTable, findColumn, columnsUsed, describeTable, listTables, dataHints, labelColumn, rowsCalled, readFilter, readForm as queryForm, namedFigures, isStatement, readSql, sqlTables, emptyJoin, countsGroups, groupsWith } from "./data-query.js";
 import { nameMeant, namesIn, readAs, readNames } from "./name-slips.js";
 import { mostlyCodes, compareRows, compareText, mostUnlike, unlikeText, measures, onePeriod } from "./compare-row.js";
 import { questionKind } from "./question-kind.js";
@@ -4092,7 +4092,7 @@ const AGENT_HANDLERS = {
     const named = table ? findTable(tables, table) : null, when = isWhenColumn;
     // "with": "mean" or "others" is no row: that is what a row is compared with when there is no second one. A name of the question stays.
     if (a !== null && b !== null && !bareWords(b).some((w) => bareWords(q).includes(w)) && !tables.some((t) => rowsNamed({ rows: t.rows ?? [] }, b).length)) b = null;
-    const inRows = (t, x) => rowsNamed({ rows: t.rows ?? [] }, x), whole = (t) => !!t.rows && t.rows.length >= (t.num_rows ?? 0);
+    const inRows = rowsCalled, whole = (t) => !!t.rows && t.rows.length >= (t.num_rows ?? 0);
     const once = (t, x) => { const n = inRows(t, x).length; return n === 1 || (n > 1 && t.columns.some((name) => when({ name }))); }; // one row per name, or one per name and moment
     const has = (t) => !!t.rows && (a === null || once(t, a)) && (b === null || once(t, b));
     // Without a table, or with one that does not hold the row or hardly a figure of it: the table that says most of it.
@@ -4111,7 +4111,7 @@ const AGENT_HANDLERS = {
       if (!list.length) throw new Error(`${t.id} has no number columns to compare its rows on`);
       return { text: unlikeText(list, { table: t.id, n: last.table.rows.length, label: (i) => String(last.table.rows[i][at]), period: last.period, show, called }), notes: note ? [note] : [] };
     }
-    const one = onePeriod(t, rowOf(a), when), i = one.rows[0], j = b === null ? null : rowsNamed({ rows: one.table.rows }, b)[0];
+    const one = onePeriod(t, rowOf(a), when), i = one.rows[0], j = b === null ? null : rowsCalled(one.table, b)[0];
     if (one.rows.length > 1) throw new Error(`“${a}” stands in ${one.rows.length} rows of ${t.id}; name one of them, or choose a table with one row per name`);
     if (b !== null && j === undefined) throw new Error(`no row “${b}” next to “${a}” in ${t.id}`);
     const out = compareRows(one.table, i, j, { when }), name = (k) => String(one.table.rows[k][at]);

@@ -63,6 +63,15 @@ export function labelColumn(t) {
   }).filter((x) => x.text && x.share > 0.5);
   return (of.find((x) => !x.code) ?? of[0])?.c ?? null;
 }
+// The rows a name stands for. A name can also be a word in another column: Utrecht is a town, and the province of 25 other
+// towns. Then the row that is called that goes first (owner, 2026-12-28).
+export function rowsCalled(t, name) {
+  const rows = t.rows ?? [], hits = rowsNamed({ rows }, name);
+  if (hits.length < 2 || typeof name !== "string") return hits;
+  const j = t.columns.indexOf(labelColumn({ ...t, rows })), bare = (v) => fold(String(v ?? "").replace(/\([^)]*\)/g, " ")), asked = [fold(name), bare(name)];
+  const own = j < 0 ? [] : hits.filter((i) => asked.includes(fold(String(rows[i][j] ?? ""))) || asked.includes(bare(rows[i][j])));
+  return own.length ? own : hits;
+}
 
 // ------------------------------------------------------------ the form
 // "bevolking > 20000" as a text is read too: a small model writes a filter that way.

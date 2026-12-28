@@ -13,7 +13,7 @@
 //
 // Run: node app/workspace/tests/data-query.test.mjs
 import assert from "node:assert/strict";
-import { findTable, findColumn, readFilter, valueMeant, joinTables, queryTable, describeTable, listTables, dataHints, countsGroups, groupsWith, columnsUsed, namedFigures, isStatement, readSql, sqlTables, emptyJoin } from "../data-query.js";
+import { findTable, findColumn, readFilter, valueMeant, joinTables, queryTable, describeTable, listTables, dataHints, countsGroups, groupsWith, columnsUsed, namedFigures, isStatement, readSql, sqlTables, emptyJoin, rowsCalled } from "../data-query.js";
 
 const towns = { id: "breed.data", title: "Towns", columns: ["code", "gemeente", "provincie", "inkomen", "woz"], names: { woz: "Value of a home (1 000 euro)" },
   rows: [["G1", "Laren (NH.)", "Noord", 215.3, 886], ["G2", "Blaricum", "Noord", 154.1, 840], ["G3", "Urk", "Flevo", 60, 300], ["G4", "Pekela", "Oost", 44, null], ["G5", "Bergen (NH.)", "Noord", 80, 500], ["G6", "Bergen (L.)", "Zuid", 60, 250]] };
@@ -114,6 +114,10 @@ assert.equal(pick("What is the inkomen of Urk?"), "query_data");
 assert.equal(pick("Which step took the longest?"), "query_data");
 assert.equal(pick("Hello, who are you?"), null);
 assert.equal(pick("Waarom lijkt Laren (NH) het minst op andere gemeentes?"), "compare_row");
+// A town with the name of a province: the row that is called that, not every town in it.
+const places = { id: "places", title: "", names: {}, columns: ["code", "town", "province", "people"], rows: [["GM1", "Amersfoort", "Utrecht", 160], ["GM2", "Utrecht", "Utrecht", 368], ["GM3", "Zeist", "Utrecht", 66], ["GM4", "Amsterdam", "Noord-Holland", 918], ["GM5", "Bergen (L.)", "Limburg", 13], ["GM6", "Bergen (NH.)", "Noord-Holland", 30]] };
+assert.deepEqual(["Utrecht", "Amsterdam", "Bergen", "Bergen (L.)", "Noord-Holland", "Urk"].map((x) => rowsCalled(places, x)), [[1], [3], [4, 5], [4], [3, 5], []]);
+
 console.log("data query tests passed");
 
 // groups that are counted by their rows, and a statement for what a form cannot say
