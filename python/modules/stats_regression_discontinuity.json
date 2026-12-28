@@ -14,7 +14,7 @@
     "natural experiment",
     "McCrary test"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

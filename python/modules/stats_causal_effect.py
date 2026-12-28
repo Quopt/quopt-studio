@@ -14,7 +14,7 @@
 """stats.causal_effect — the effect of a policy or treatment from
 observational data: difference-in-differences or propensity score matching.
 
-Kind combine.
+Kind `blocks`.
 - did: y = a + b·treated + c·after + δ·treated·after (+ covariates); δ is
   the effect: the change in the treated group minus the change in the
   others. Standard errors clustered by unit when a unit column is given
@@ -33,8 +33,12 @@ import math
 
 import numpy as np
 
-from qstudio.table import NUMBER, STRING
-from stats_common import column, design, is_missing, label, numbers, per_value, result, table
+from block_common import ROW, carried, fields, in_order, tidy
+from fit_common import Moments, Terms, Triangle, by_cluster
+from qstudio.keytable import KeyTable
+from qstudio.sorter import aligned
+from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from stats_common import column, is_missing, label, numbers, per_value, result, table
 
 TRUE = {"1", "1.0", "true", "yes", "treated", "y"}
 FALSE = {"0", "0.0", "false", "no", "control", "untreated", "n"}
@@ -51,29 +55,22 @@ def flag(T, name, what):
     return np.array(per_value(read, T[name]))
 
 
-def logit_fit(X, d, iters=50):
-    b = np.zeros(X.shape[1])
+def logit_fit(rows, k, iters=50):
+    b = np.zeros(k)
     for _ in range(iters):
-        p = 1 / (1 + np.exp(-np.clip(X @ b, -30, 30)))
-        W = p * (1 - p)
-        H = X.T @ (X * W[:, None]) + 1e-8 * np.eye(X.shape[1])
-        step = np.linalg.solve(H, X.T @ (d - p))
+        H, g = 1e-8 * np.eye(k), np.zeros(k)
+        for _, X, d in rows():
+            p = 1 / (1 + np.exp(-np.clip(X @ b, -30, 30)))
+            H += X.T @ (X * (p * (1 - p))[:, None])
+            g += X.T @ (d - p)
+        step = np.linalg.solve(H, g)
         b += step
         if np.max(np.abs(step)) < 1e-10:
             break
     return b
 
 
-def smd(x, d, w=None):
-    w = np.ones(len(x)) if w is None else w
-    t, c = x[d == 1], x[d == 0]
-    wc = w[d == 0]
-    mt, mc = t.mean(), np.average(c, weights=wc) if wc.sum() > 0 else np.nan
-    s = math.sqrt((t.var(ddof=1) + c.var(ddof=1)) / 2) if len(t) > 1 and len(c) > 1 else np.nan
-    return (mt - mc) / s if s and s > 0 else np.nan
-
-
-def combine(params, ctx, inputs=None):
+async def run(params, ctx, inputs=None):
     from scipy import stats
 
     T = table(inputs, "stats.causal_effect")
@@ -81,37 +78,55 @@ def combine(params, ctx, inputs=None):
     tc = column(T, params.get("treated"), "treated")
     method = params.get("method", "did")
     covs = list(params.get("covariates") or [])
-    y = numbers(T, yc)
-    d = flag(T, tc, "treated")
+
+    def read(b, X, keep, *more):
+        """The rows of a block with an outcome, whether they were treated, and everything else."""
+        y, d = numbers(b, yc), flag(b, tc, "treated")
+        cols = {"y": y, "d": d, **X, **dict(zip(("post", "t", "u"), more))}
+        for a in (y, d, *more[:1]):
+            keep = keep & ~np.isnan(a)
+        kept.add(Batch(kept.schema, cols).filter(keep))
+
     if method == "did":
         timec = column(T, params.get("time"), "time")
         after_v = params.get("after")
         if after_v is None or after_v == "":
             raise ValueError("after: the first period after the policy started (rows from this period on count as after)")
-        tv = T[timec].tolist()
-        num_time = T.schema[timec].type == NUMBER
-        post = np.array([np.nan if is_missing(v) else float((float(v) if num_time else label(v)) >= (float(after_v) if num_time else str(after_v))) for v in tv])
-        X0, cn, keep = design(T, covs, constant=False) if covs else (np.empty((T.num_rows, 0)), [], np.ones(T.num_rows, dtype=bool))
-        keep &= ~np.isnan(y) & ~np.isnan(d) & ~np.isnan(post)
-        X = np.column_stack([np.ones(keep.sum()), d[keep], post[keep], d[keep] * post[keep], X0[keep]])
-        names = ["(constant)", "treated", "after", "treated × after (effect)", *cn]
-        yy = y[keep]
-        b, *_ = np.linalg.lstsq(X, yy, rcond=None)
-        e = yy - X @ b
-        n, k = X.shape
-        inv = np.linalg.pinv(X.T @ X)
-        uc = params.get("unit")
+        num_time, uc = T.schema[timec].type == NUMBER, params.get("unit")
         if uc:
             column(T, uc, "unit")
-            uv = np.array([label(v) for v in T[uc].tolist()], dtype=object)[keep]
-            _, gi = np.unique(uv, return_inverse=True)
-            G = gi.max() + 1
-            S = np.zeros((G, k))
-            np.add.at(S, gi, X * e[:, None])
-            V = G / (G - 1) * (n - 1) / (n - k) * inv @ (S.T @ S) @ inv
+        terms = Terms(T, covs, constant=False)
+        kept = ctx.store.keep(Schema([*[Field(c, NUMBER) for c in ("y", "d")], *terms.fields, *[Field(c, NUMBER) for c in ("post", "t")], *([Field("u", T.schema[uc].type)] if uc else [])]))
+        async for b in T:
+            v = b[timec]
+            post = np.where(np.isnan(v), np.nan, v >= float(after_v)) if num_time else np.array([np.nan if is_missing(x) else float(label(x) >= str(after_v)) for x in v.tolist()], dtype=float)
+            read(b, *terms.read(b), post, v if num_time else np.zeros(len(v)), *([b[uc]] if uc else []))
+        terms.close()
+        names = ["(constant)", "treated", "after", "treated × after (effect)", *terms.names]
+        n, k = kept.num_rows, len(names)
+
+        def rows():
+            for b, X in terms.over(kept, extra=5):
+                yield b, np.column_stack([np.ones(len(X)), b["d"], b["post"], b["d"] * b["post"], X[:, :-5], b["y"]])
+
+        tri, cells = Triangle(k + 1), {(g, p): Moments(1) for g in (1.0, 0.0) for p in (0.0, 1.0)}
+        slope, first, last = Triangle(5), math.inf, -math.inf  # the rows before the policy
+        for b, M in rows():
+            tri.add(M)
+            for (g, p), m in cells.items():
+                m.add(b["y"][(b["d"] == g) & (b["post"] == p)][:, None])
+            pre = b["post"] == 0
+            if num_time and pre.any():
+                t = b["t"][pre]
+                slope.add(np.column_stack([np.ones(len(t)), b["d"][pre], t, b["d"][pre] * t, b["y"][pre]]))
+                first, last = min(first, float(t.min())), max(last, float(t.max()))
+        b, inv, rss = tri.solve(k)
+        if uc:
+            S, G = by_cluster(ctx.store, ((M[:, :-1] * (M[:, -1] - M[:, :-1] @ b)[:, None], [r["u"]]) for r, M in rows()), k)
+            V = G / (G - 1) * (n - 1) / (n - k) * inv @ S @ inv
             dfr = G - 1
         else:
-            V = inv * float(e @ e) / (n - k)
+            V = inv * rss / (n - k)
             dfr = n - k
         se = np.sqrt(np.diag(V))
         tq = stats.t.ppf(0.975, dfr)
@@ -119,19 +134,14 @@ def combine(params, ctx, inputs=None):
         means = []
         for gname, gv in (("treated", 1.0), ("control", 0.0)):
             for pname, pv in (("before", 0.0), ("after", 1.0)):
-                sel = (d[keep] == gv) & (post[keep] == pv)
-                means.append([gname, pname, float(yy[sel].mean()) if sel.any() else None, int(sel.sum())])
+                m = cells[gv, pv]
+                means.append([gname, pname, float(m.mean[0]) if m.n else None, m.n])
         # Parallel trends before the policy (numeric time only): slope difference between groups.
         check = []
-        if num_time:
-            tt = np.array([float(v) if not is_missing(v) else np.nan for v in tv])[keep]
-            pre = post[keep] == 0
-            if len(np.unique(tt[pre])) >= 2:
-                Xp = np.column_stack([np.ones(pre.sum()), d[keep][pre], tt[pre], d[keep][pre] * tt[pre]])
-                bp, *_ = np.linalg.lstsq(Xp, yy[pre], rcond=None)
-                ep = yy[pre] - Xp @ bp
-                sp = np.sqrt(np.diag(np.linalg.pinv(Xp.T @ Xp)) * float(ep @ ep) / max(1, pre.sum() - 4))
-                check.append(["pre-period slope difference (treated − control)", float(bp[3]), float(sp[3]), float(2 * stats.t.sf(abs(bp[3] / sp[3]), max(1, pre.sum() - 4))) if sp[3] > 0 else None])
+        if first < last:
+            bp, invp, rssp = slope.solve(4)
+            sp = np.sqrt(np.diag(invp) * rssp / max(1, slope.n - 4))
+            check.append(["pre-period slope difference (treated − control)", float(bp[3]), float(sp[3]), float(2 * stats.t.sf(abs(bp[3] / sp[3]), max(1, slope.n - 4))) if sp[3] > 0 else None])
         ctx.note(method="did", rows=int(n))
         return {"effect": result([("term", STRING), ("estimate", NUMBER), ("se", NUMBER), ("t", NUMBER), ("p", NUMBER), ("ci_low", NUMBER), ("ci_high", NUMBER)], coef),
                 "groups": result([("group", STRING), ("period", STRING), ("mean", NUMBER), ("n", NUMBER)], means),
@@ -140,48 +150,93 @@ def combine(params, ctx, inputs=None):
         raise ValueError("method must be did or matching")
     if not covs:
         raise ValueError("covariates: matching needs the characteristics that explain who was treated")
-    X0, cn, keep = design(T, covs, constant=True)
-    keep &= ~np.isnan(y) & ~np.isnan(d)
-    X, yy, dd = X0[keep], y[keep], d[keep]
-    if dd.sum() < 2 or (1 - dd).sum() < 2:
+    terms = Terms(T, covs)
+    kept = ctx.store.keep(Schema([Field("y", NUMBER), Field("d", NUMBER), *terms.fields]))
+    async for b in T:
+        read(b, *terms.read(b))
+    cn, k = terms.close().names, terms.width
+    outcome = {1.0: Moments(1), 0.0: Moments(1)}
+    for b in kept:
+        for g, m in outcome.items():
+            m.add(b["y"][b["d"] == g][:, None])
+    if any(m.n < 2 for m in outcome.values()):
         raise ValueError("treated: both groups need at least two rows")
-    b = logit_fit(X, dd)
-    lp = X @ b
-    ps = 1 / (1 + np.exp(-lp))
-    cal = float(params.get("caliper", 0.2)) * float(lp.std(ddof=1))
-    ti, ci = np.flatnonzero(dd == 1), np.flatnonzero(dd == 0)
-    order_c = ci[np.argsort(lp[ci])]
-    sc = lp[order_c]
-    j = np.searchsorted(sc, lp[ti])
-    below, above = np.maximum(j - 1, 0), np.minimum(j, len(sc) - 1)  # the nearest controls on both sides; with a tie the one below
-    best = np.where(np.abs(sc[below] - lp[ti]) <= np.abs(sc[above] - lp[ti]), below, above)
-    near = ~((cal > 0) & (np.abs(sc[best] - lp[ti]) > cal))
-    dropped = int((~near).sum())
-    pairs = list(zip(ti[near], order_c[best[near]]))
-    if len(pairs) < 2:
+
+    def rows():
+        return ((b, X, b["d"]) for b, X in terms.over(kept))
+
+    b_ = logit_fit(rows, k)
+    # All rows in order of their score, of equal scores the treated first: the nearest control below a treated row is
+    # the last control before it, the nearest above the first one after it.
+    every = {1.0: Moments(k + 1), 0.0: Moments(k + 1)}  # the covariates and the score, per group
+    line = ctx.store.sorter(fields(("lp", NUMBER), ("control", NUMBER), ("row", NUMBER), ("y", NUMBER)), ["lp", "control"])
+    score, at = Moments(1), 0
+    for b, X, d in rows():
+        lp = tidy(X @ b_)  # equal characteristics give equal scores, whatever the block
+        score.add(lp[:, None])
+        for g, m in every.items():
+            m.add(np.column_stack([X, lp])[d == g])
+        line.add(Batch(line.schema, {"lp": lp, "control": 1 - d, "row": np.arange(at, at + len(lp), dtype=float), "y": b["y"]}))
+        at += len(lp)
+    cal = float(params.get("caliper", 0.2)) * math.sqrt(float(score.var()[0]))
+    line = in_order(ctx.store, line, line.schema)
+    after = ctx.store.keep(fields(("lp", NUMBER), ("row", NUMBER), ("y", NUMBER)))
+    state = {}
+    for b in line.backwards():  # the first control after each row, made from the last row to the first
+        c = b["control"][::-1] == 1
+        after.add(Batch(after.schema, {n: carried(b[n][::-1], c, state, n)[::-1] for n in after.schema.names}))
+    after.flip()
+    pairs, used, dropped, state, take = Moments(1), KeyTable(ctx.store, [NUMBER], ["sum"]), 0, {}, aligned(after)
+    for b in line:
+        c, next_ = b["control"] == 1, take(b.num_rows)
+        before = {n: carried(b[n], c, state, n)[~c] for n in after.schema.names}
+        next_ = {n: next_[n][~c] for n in after.schema.names}
+        lp, y = b["lp"][~c], b["y"][~c]
+        under, over = np.abs(before["lp"] - lp), np.abs(next_["lp"] - lp)
+        below = (under <= over) | np.isnan(over)  # with a tie the one below
+        far = np.where(below, under, over)
+        near = ~((cal > 0) & (far > cal))
+        dropped += int((~near).sum())
+        pairs.add((y - np.where(below, before["y"], next_["y"]))[near][:, None])
+        who = np.where(below, before["row"], next_["row"])[near]
+        used.add([who], [np.ones(len(who))])
+    N = pairs.n
+    if N < 2:
         raise ValueError("too few treated rows found a match within the caliper; widen it or check the overlap of the groups")
-    diff = np.array([yy[i] - yy[j] for i, j in pairs])
-    att = float(diff.mean())
-    use = np.bincount([j for _, j in pairs], minlength=len(yy))
+    att = float(pairs.mean[0])
+    times = ctx.store.keep(fields((ROW, NUMBER), ("times", NUMBER)))
+    reused, controls, most = 0.0, 0, 0.0
+    for (who,), (u,) in used.blocks():
+        times.add(Batch(times.schema, {ROW: who, "times": u}))
+        reused, controls, most = reused + float((u * (u - 1)).sum()), controls + len(u), max(most, float(u.max()))
     # variance with reused controls (K_j = times control j is used): Var = (sum over pairs of squared deviations + sum K_j(K_j - 1) s2_c) / N^2
-    s2c = float(np.var(yy[ci], ddof=1))
-    N = len(pairs)
-    var = (np.sum((diff - att) ** 2) + float(np.sum(use * (use - 1))) * s2c) / N ** 2
+    s2c = float(outcome[0.0].var()[0])
+    var = (float(pairs.S[0, 0]) + reused * s2c) / N ** 2
     se = math.sqrt(var)
     z = stats.norm.ppf(0.975)
     effect = [["effect on the treated (ATT)", att, se, att / se, float(2 * stats.norm.sf(abs(att / se))), att - z * se, att + z * se],
-              ["naive difference in means", float(yy[dd == 1].mean() - yy[dd == 0].mean()), None, None, None, None, None]]
+              ["naive difference in means", float(outcome[1.0].mean[0] - outcome[0.0].mean[0]), None, None, None, None, None]]
     bal = []
-    w = np.zeros(len(yy))
-    w[ti] = 1
-    for _, j in pairs:
-        w[j] += 1
-    for c_i, nm in enumerate(cn[1:], 1):
-        x = X[:, c_i]
-        bal.append([nm, smd(x, dd), smd(x, dd, w)])
-    bal.append(["propensity score (logit)", smd(lp, dd), smd(lp, dd, w)])
+    matched, at, it, have = np.zeros(k + 1), 0, iter(times), None  # the sum over the controls used, as often as they are used
+    for b, X, _ in rows():
+        end = at + len(X)
+        while True:
+            have = next(it, None) if have is None or not have.num_rows else have
+            if have is None:
+                break
+            i = int(np.searchsorted(have[ROW], end))
+            idx = (have[ROW][:i] - at).astype(np.intp)
+            matched += have["times"][:i] @ np.column_stack([X[idx], X[idx] @ b_])
+            have = Batch(have.schema, {c: a[i:] for c, a in have.columns.items()})
+            if have.num_rows:
+                break
+        at = end
+    sd = np.sqrt((every[1.0].var() + every[0.0].var()) / 2)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        smd = [np.where(sd > 0, (every[1.0].mean - other) / sd, np.nan).tolist() for other in (every[0.0].mean, matched / N)]
+    bal += [[nm, smd[0][i], smd[1][i]] for i, nm in enumerate(cn) if i] + [["propensity score (logit)", smd[0][k], smd[1][k]]]
     checks = [["treated rows matched", N, None, None], ["treated rows without a match within the caliper", dropped, None, None],
-              ["controls used", int((use > 0).sum()), None, None], ["largest reuse of one control", int(use.max()), None, None]]
+              ["controls used", controls, None, None], ["largest reuse of one control", int(most), None, None]]
     ctx.note(method="matching", pairs=N)
     return {"effect": result([("term", STRING), ("estimate", NUMBER), ("se", NUMBER), ("t", NUMBER), ("p", NUMBER), ("ci_low", NUMBER), ("ci_high", NUMBER)], effect),
             "groups": result([("covariate", STRING), ("smd_before", NUMBER), ("smd_after", NUMBER)], bal),
