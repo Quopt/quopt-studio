@@ -39,6 +39,7 @@ several workflows in parallel and the cache live in the worker pool
 (app/compute/worker-pool.js): one workflow is one task.
 """
 import random
+import sys
 import time
 
 from .rows import END, Chain, Mapped, Rows, apply_each, blocks_of
@@ -58,6 +59,11 @@ class WorkflowError(Exception):
 class StepError(Exception):
     def __init__(self, step, message):
         self.step_id = step["id"]
+        if isinstance(message, MemoryError):
+            message = (
+                "out of memory: this calculation needs more than the browser gives one Python Worker (4 GB). The information of the "
+                "step type says which part of it must fit in memory. Fewer rows or columns, or smaller texts, make it fit."
+            )
         super().__init__(f"step '{step['id']}' ({step['module']}): {message}")
 
 
@@ -236,6 +242,7 @@ def _run(workflow, registry, ctx):
     pending = set()  # output keys of accumulators and `blocks` steps that are not ready yet
     store = ctx.store
     table_rows = getattr(ctx, "table_rows", TABLE_ROWS_OUT)
+    table_rows = sys.maxsize if table_rows is None else table_rows  # None: every row
     cached = [0]  # bytes of blocks kept for a next pass over the same rows
     consumed = set()
     passes = []
@@ -370,7 +377,7 @@ def _run(workflow, registry, ctx):
     def one_pass(root):
         ops, root.ops = root.ops, []
         t_pass = time.perf_counter()
-        n_batches = 0
+        n_batches = seen = 0
         whole = root.rows is None  # the first time every row is read, for the row counts
         # a transform already counted by another read of the same rows is not counted twice
         fresh = {op["step"]["id"] for op in ops if op["type"] == "transform" and op["step"]["id"] not in counted_ops}
@@ -407,6 +414,11 @@ def _run(workflow, registry, ctx):
                     raise
                 except Exception as e:  # noqa: BLE001
                     raise StepError(s, e) from e
+            seen += batch.num_rows
+            for op in ops:
+                if op["type"] == "reader" and not op.get("left") and root.rows:  # a step that reads the rows again: how far it is
+                    ctx.step_id = op["step"]["id"]
+                    ctx.report(rows=seen, steps_done=seen, steps_total=root.rows, round=op["run"]["round"])
             if not whole and all(op.get("left") or op["type"] == "transform" for op in ops):
                 break  # every step that reads here has seen enough
         else:
@@ -460,6 +472,7 @@ def _run(workflow, registry, ctx):
                 v = reader.rows.value
                 count = id(v) not in st["seen"]  # an input is counted once, however often it is read
                 st["seen"].add(id(v))
+                st["round"] = st.get("round", 0) + 1
                 if isinstance(v, _Stream):
                     ref = st["refs"][id(v)]
                     register(v, {"type": "reader", "step": step, "in": ref, "run": st, "reader": reader, "count": count})
@@ -715,11 +728,12 @@ def worker_validate(workflow_json, modules_dir):
     return json.dumps({"errors": validate(wf, Registry_from(modules_dir))})
 
 
-def worker_run(workflow_json, modules_dir, base_url, progress):
-    """Called by pyodide-worker.js. Returns a JSON string: result or errors."""
+def worker_run(workflow_json, modules_dir, base_url, progress, memory_mb=0):
+    """Called by pyodide-worker.js. Returns a JSON string: result or errors. memory_mb: how much the
+    steps may hold in memory before they use the temporary file; 0: there is no such file here."""
     import json
 
-    from .worker_io import dataset_fp, mounter, opener
+    from .worker_io import TempFile, dataset_fp, mounter, opener
 
     try:
         wf = json.loads(workflow_json)
@@ -729,6 +743,7 @@ def worker_run(workflow_json, modules_dir, base_url, progress):
     max_rows = wf.pop("table_rows", TABLE_ROWS_OUT) if isinstance(wf, dict) else TABLE_ROWS_OUT
     ctx = Context(opener(base_url), lambda info: progress(json.dumps(info)), local_path=mounter(base_url),
                   dataset_fp=dataset_fp(base_url))
+    ctx.store = Store(TempFile, memory_mb << 20) if memory_mb else Store(budget=1 << 40)
     view = wf.pop("rows_view", None) if isinstance(wf, dict) else None
     ctx.follow = wf.pop("follow_code", None) if isinstance(wf, dict) else None
     try:

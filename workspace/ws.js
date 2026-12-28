@@ -63,6 +63,7 @@ import { loadStepTypes, retrying, notLoadedText, ALL_TYPES } from "./step-types.
 import { mdToHTML, mdSections } from "./markdown.js";
 import { datasetOfStep, pipelineRows, groupedRows, rowIds, groupState, dataReads, workerCount, compact, stepLabel, readsFrom, MB_PER_WORKER, MAX_PER_ROW } from "./layout.js";
 import { planStops, stopWorkflow, maxGap } from "./run-plan.js";
+import { durationText, estimateRun, learnRates, sharesOf, TELL_FROM } from "./run-estimate.js";
 import { FORMAT, parseModel, checkModel, serializeModel, runnable, codeApprovals, CODE_MODULES, sourcesFor, newModel, SIZES, modelDatasets, isRemote, isUpload, refFingerprint, applyVariant, findRow, setCell, suggestKey, scenarioModel } from "./model-file.js";
 import { versionOf, compareRef, dataStatus, STATUS_TEXT, SMALL_BYTES, fmtBytes, hostOf, isTrusted } from "./data-ref.js";
 import { openCache } from "./data-cache.js";
@@ -6669,6 +6670,7 @@ async function runPipeline(kind, { into = null, auto = false } = {}) {
     prepBar("Preparing the run · checking the data sources");
     const sources = wf.steps.filter((s) => !s.inputs || !Object.keys(s.inputs).length).map((s) => s.id);
     prep = await guard(prepareRun(wf).catch((err) => { throw Object.assign(err, { expected: true }); })); // a data source the run cannot read: its own message
+    expectRun(kind, wf);
     S.runCompute = true;
     await guard(splitRuns(wf, pool, prep));
     reply = await guard(pool.runWorkflow(JSON.stringify(wf), {
@@ -6715,6 +6717,7 @@ async function runPipeline(kind, { into = null, auto = false } = {}) {
     S.results[kind] = reply;
     S.preview = null; S.previewError = null;
     learnColumns(kind, JSON.parse(srcWf), reply);
+    if (!reply.from_cache) try { localStorage.setItem("qs.speeds", JSON.stringify(learnRates(speeds(), reply.report?.steps))); } catch { /* storage is full: no speeds kept */ }
     for (const s of reply.report?.steps ?? []) {
       if (s.info?.checkpoint === "hit") st[s.id] = "cache";
       log("INFO", "step", `${s.module} ${s.version} · ${fmtNum(s.rows_in ?? null)} → ${fmtNum(s.rows_out ?? null)} rows · ${(s.seconds ?? 0).toFixed(2)} s${s.info?.checkpoint === "hit" ? " · cache" : ""}`, s.id);
@@ -6732,6 +6735,18 @@ async function runPipeline(kind, { into = null, auto = false } = {}) {
   refreshFlows();
   renderDataBlock();
   renderMode(current());
+}
+// Before a run that will take more than a minute, the bar and the log say how long it will
+// be, from the rows of the data and how fast the steps went on this computer before (A56).
+const speeds = () => { try { return JSON.parse(localStorage.getItem("qs.speeds")) ?? {}; } catch { return {}; } };
+function expectRun(kind, wf) {
+  const data = modelDatasets(S.model, S.baseDir), rowsOf = (s) => data.find((d) => d.path === s.params?.path)?.rows ?? (s.module === "io.embedded_source" ? s.params?.rows?.length ?? 0 : null);
+  const e = estimateRun(wf.steps, rowsOf, speeds(), sharesOf(S.results[kind]?.report?.steps));
+  S.running.expected = e && e.seconds >= TELL_FROM ? e.seconds : null;
+  if (!S.running.expected) return;
+  const slowest = wf.steps.find((s) => s.id === e.steps.reduce((a, b) => (b.seconds > a.seconds ? b : a)).id);
+  log("INFO", "run", `This run will take ${durationText(e.seconds)}, most of it in "${stepLabel(slowest)}". You can stop it with the button on the bar.`);
+  runBar({ text: `This run will take ${durationText(e.seconds)}`, pct: 0 });
 }
 // Run model shows a bar under the command bar while it runs, as the language model
 // does while it loads: "Step k of n · step", filled by the steps' own progress
@@ -6795,9 +6810,9 @@ function runBarStep(wf, info) {
   const of = (a, b) => (Number(b) > 0 ? Math.min(1, Number(a) / Number(b)) : 0);
   const frac = info.steps_total ? of(info.steps_done, info.steps_total) : info.bytes_total ? of(info.bytes_done, info.bytes_total) : 0;
   const pct = ((i + frac) / n) * 100;
-  if (pct < (S.runPct ?? 0)) return; // a lazily read source reports after the steps that read it: the bar never goes back
-  S.runPct = pct;
-  runBar({ text: `Step ${i + 1} of ${n} · ${stepLabel(wf.steps[i])}${frac > 0 && frac < 1 ? ` · ${Math.round(frac * 100)}%` : ""}`, pct });
+  if (pct < (S.runPct ?? 0) && !(info.round > 1)) return; // a lazily read source reports after the steps that read it: the bar never goes back
+  S.runPct = Math.max(pct, S.runPct ?? 0);
+  runBar({ text: `Step ${i + 1} of ${n} · ${stepLabel(wf.steps[i])}${frac > 0 && frac < 1 ? ` · ${Math.round(frac * 100)}%` : ""}${info.round > 1 ? ` · round ${info.round}` : ""}${S.running?.expected ? ` · ${durationText(S.running.expected)} in all` : ""}`, pct: S.runPct });
 }
 // Run model is disabled while a run (or its scenarios) goes. A disabled button
 // loses the focus to the page itself, so a keyboard or screen reader user
@@ -7085,7 +7100,7 @@ function changedAll() { S.results.analysis = null; S.stepState.analysis = {}; re
 
 // A step as a card (approved mockup, ROADMAP A4): what goes in, what it does,
 // what comes out, and a badge with its state.
-const KIND_GLYPH = { source: "IN", transform: "Y", streaming: "Σ", combine: "⋈", simulation: "∿", in_memory: "Σ" };
+const KIND_GLYPH = { source: "IN", transform: "Y", streaming: "Σ", combine: "⋈", blocks: "⋈", simulation: "∿", in_memory: "Σ" };
 const stepDoes = (s) => (S.pages[s.module]?.match(/^\*Module `[^`]+`\.\s*(.+?)\*\s*$/m)?.[1] ?? String(findDef(S.defs, s.module, s.version)?.description ?? "").split(/(?<=[.!?])\s+/)[0]) || "—";
 function stepCard(kind, s, { broken, blocked, rep, sm }) {
   const def = findDef(S.defs, s.module, s.version);
@@ -10197,10 +10212,10 @@ const FILE_STEPS = new Set(["out.export", "out.xmile"]); // steps whose output i
 function exportFile(res, s) {
   const t = res?.tables?.[`${s.id}.file`];
   const r = t?.rows?.[0];
-  if (!r) return null;
+  if (!r) return null; // a large file has a row per piece
   const cols = t.schema ? t.schema.map((f) => f.name) : t.columns;
   const g = (k) => r[cols.indexOf(k)];
-  return { step: s.id, name: g("name"), mime: g("mime"), bytes: g("bytes"), rows: g("rows"), b64: g("base64") };
+  return { step: s.id, name: g("name"), mime: g("mime"), bytes: g("bytes"), rows: g("rows"), b64: t.rows.map((x) => x[cols.indexOf("base64")]) };
 }
 const sizeText = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : b >= 1024 ? `${Math.round(b / 1024)} KB` : `${b} bytes`);
 function downloadButton(key, f) {
@@ -10217,9 +10232,12 @@ function cellFiles(c) {
     : `<div class="small muted">File ${esc(f.name)} (${sizeText(f.bytes)}) was made in this run; run again to download it.</div>`).join("");
 }
 function saveFile(f) {
-  const bin = atob(f.b64), buf = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-  const url = URL.createObjectURL(new Blob([buf], { type: f.mime }));
+  const parts = f.b64.map((b64) => {
+    const bin = atob(b64), buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    return buf;
+  });
+  const url = URL.createObjectURL(new Blob(parts, { type: f.mime }));
   const a = document.createElement("a");
   a.href = url; a.download = f.name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);

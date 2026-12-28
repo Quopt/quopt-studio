@@ -42,7 +42,7 @@ export function latestDefs(defs) {
   return [...by.values()].sort((a, b) => kindRank(a) - kindRank(b) || a.id.localeCompare(b.id));
 }
 const KIND_ORDER = ["source", "transform", "streaming", "combine", "in_memory"];
-const kindRank = (d) => (KIND_ORDER.indexOf(d.kind) + KIND_ORDER.length + 1) % (KIND_ORDER.length + 1);
+const kindRank = (d) => (KIND_ORDER.indexOf(d.kind === "blocks" ? "combine" : d.kind) + KIND_ORDER.length + 1) % (KIND_ORDER.length + 1);
 export function cmpVersion(a, b) {
   const pa = String(a).split(".").map(Number), pb = String(b).split(".").map(Number);
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {

@@ -61,9 +61,10 @@ export class ComputeWorker {
   // Run a workflow (JSON text). Resolves to {tables, previews, report} or
   // {errors: [...], step}. onProgress({step, bytes_done, bytes_total, rows}).
   // files: {path: File} for workflow.refs entries with a local copy (ADR-0022).
-  async runWorkflow(workflowText, { onProgress = () => {}, files = {} } = {}) {
+  // memoryMB: how much the steps may hold in memory before they use the temporary file.
+  async runWorkflow(workflowText, { onProgress = () => {}, files = {}, memoryMB } = {}) {
     await this.start();
-    return this.#request({ type: "workflow", workflow: workflowText, files }, { onWfProgress: onProgress });
+    return this.#request({ type: "workflow", workflow: workflowText, files, memoryMB }, { onWfProgress: onProgress });
   }
 
   // Load and import the packages a workflow will need, before it runs (owner, 2026-12-19).

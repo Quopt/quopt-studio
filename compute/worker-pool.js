@@ -54,6 +54,12 @@ import { httpDatasetResolver, workflowFingerprints } from "./fingerprint.js";
 const WORKSPACE_URL = new URL("../../", import.meta.url).href;
 const MAX_STARTING = 4;
 const START_RETRY_MS = 1500;
+const OUT_OF_MEMORY = /MemoryError|out of memory|Cannot enlarge memory|memory access out of bounds/i;
+// How much the steps of one run may hold in memory before the rest goes to the temporary file
+// (qstudio/store.py): 1 GB, and less when more Workers compute at once. It changes the
+// speed, never a result.
+const RUN_MB = 1024, ALL_MB = 4096, LEAST_MB = 256;
+export const memoryFor = (busy) => Math.max(LEAST_MB, Math.min(RUN_MB, Math.floor(ALL_MB / Math.max(1, busy))));
 const NO_PYTHON = /Python could not be loaded/; // the message of pyodide-worker.js
 
 // What a kept reply is found by. The fingerprint says which calculation it is and leaves the step
@@ -448,7 +454,7 @@ export class WorkerPool {
     const t0 = performance.now();
     let reply;
     try {
-      reply = await s.client.runWorkflow(task.text, { files: task.files, onProgress: (info) => this.#event(task, "progress", info) });
+      reply = await s.client.runWorkflow(task.text, { files: task.files, memoryMB: memoryFor(Math.min(this.size, this.#slots.filter((x) => x.state === "busy").length + this.#queue.length)), onProgress: (info) => this.#event(task, "progress", info) });
     } catch (err) {
       if (s.task === task) {
         s.task = null;
@@ -461,6 +467,11 @@ export class WorkerPool {
     }
     const seconds = (performance.now() - t0) / 1000;
     s.task = null;
+    if (reply.errors && OUT_OF_MEMORY.test(reply.errors.join(" "))) {
+      // The memory of a Worker only grows: after a run that needed all of it, a fresh Worker takes its place.
+      this.onLog(`[W${s.index}] ran out of memory; it starts again on the next run`);
+      this.#stopSlot(s);
+    }
     if (s.state === "busy") this.#setSlot(s, "idle");
     if (s.index > this.size && s.state === "idle") this.#stopSlot(s);
     const out = { ...reply, fingerprint: task.fingerprint, from_cache: false, worker: s.index };

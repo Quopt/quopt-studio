@@ -50,6 +50,43 @@ class RangeFile:
         pass
 
 
+class TempFile:
+    """The temporary file of this Worker (app/compute/temp-file.js), with the calls store.py makes."""
+
+    def __init__(self):
+        import js  # Pyodide only
+
+        self._file = js.qsTemp
+        self.pos = 0
+
+    def _do(self, call, view):
+        from pyodide.ffi import JsException
+
+        try:
+            n = int(call(view, self.pos))
+        except JsException as e:
+            if "quota" in str(e).lower():
+                raise OSError("the browser gives no more temporary storage: free disk space on this computer, or use fewer rows") from None
+            raise OSError(f"the temporary storage: {e}") from None
+        self.pos += n
+        return n
+
+    def seek(self, at):
+        self.pos = at
+
+    def write(self, view):
+        return self._do(self._file.write, view)
+
+    def readinto(self, view):
+        return self._do(self._file.read, view)
+
+    def truncate(self, size):
+        self._file.empty()
+
+    def close(self):
+        pass
+
+
 def _check(path):
     if path.startswith(("/", "\\")) or ".." in path.replace("\\", "/").split("/") or "://" in path:
         raise ValueError(f"path must be relative to the workspace root, without '..': {path!r}")

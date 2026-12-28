@@ -38,6 +38,7 @@
 // Python sources mounted into the Pyodide file system are listed in
 // python/manifest.json in the app folder (paths relative to the app folder).
 import { mountRemoteFile } from "./remote-file.js";
+import { openTempFile } from "./temp-file.js";
 
 const PY_ROOT = "/qstudio";
 const WORKSPACE_URL = new URL("../../", import.meta.url).href;
@@ -233,6 +234,19 @@ self.qsReadRange = (url, start, end) => {
   return { total: whole.length, data: whole.subarray(start, Math.min(end + 1, whole.length)) };
 };
 
+// The temporary file of this Worker, for qstudio/worker_io.py (TempFile): bytes is a buffer of
+// Python, read and written where it is in memory.
+let temp = null, tempAsked = null;
+const inMemory = (proxy, use) => {
+  const b = proxy.getBuffer("u8");
+  try { return use(b.data.subarray(b.offset, b.offset + b.nbytes)); } finally { b.release(); }
+};
+self.qsTemp = {
+  write: (proxy, at) => inMemory(proxy, (bytes) => temp.write(bytes, at)),
+  read: (proxy, at) => inMemory(proxy, (bytes) => temp.read(bytes, at)),
+  empty: () => temp.empty(),
+};
+
 // Step 4: a file on the web server that DuckDB can open with random access
 // (remote-file.js). Called from qstudio/worker_io.py (mounter). Mounted once
 // per workflow run and removed afterwards, so a re-converted file is seen.
@@ -321,10 +335,12 @@ function setRoutes(workflow, files = {}) {
   }
 }
 
-async function runWorkflow({ id, workflow, files }) {
+async function runWorkflow({ id, workflow, files, memoryMB = 1024 }) {
   await warming.catch(() => {}); // a warm-up still loading finishes first
   await loadLazyPackages(workflow, (todo) => postMessage({ type: "wfprogress", id, info: { phase: "libraries", packages: todo } }));
   setRoutes(workflow, files);
+  temp = await (tempAsked ??= openTempFile());
+  if (temp) temp.written = 0;
   const pipeline = pyodide.pyimport("qstudio.pipeline");
   let last = 0;
   const progress = (infoJson) => {
@@ -336,8 +352,9 @@ async function runWorkflow({ id, workflow, files }) {
   try {
     const t0 = now();
     wholeFiles.clear();
-    const out = JSON.parse(pipeline.worker_run(workflow, MODULES_DIR, WORKSPACE_URL, progress));
+    const out = JSON.parse(pipeline.worker_run(workflow, MODULES_DIR, WORKSPACE_URL, progress, temp ? memoryMB : 0));
     out.wasm_heap_mb = heapMB();
+    if (temp?.written) out.temp_mb = temp.written / 2 ** 20;
     out.worker_seconds = now() - t0;
     if (mounts.size) out.remote_files = unmountAll();
     postMessage({ type: "reply", id, value: out });

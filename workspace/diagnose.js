@@ -20,10 +20,10 @@
 // Pure; tested in tests/diagnose.test.mjs.
 
 const KINDS = [
-  { kind: "out_of_memory", test: /out of memory|MemoryError|Cannot enlarge memory|Array buffer allocation failed|Aborted\(OOM\)|memory access out of bounds|RangeError: (Invalid array length|.*allocation)/i,
+  { kind: "out_of_memory", test: /out of memory|MemoryError|Unable to allocate|Cannot enlarge memory|Array buffer allocation failed|Aborted\(OOM\)|memory access out of bounds|RangeError: (Invalid array length|.*allocation)/i,
     title: "The computer ran out of memory for this run",
     text: "The Python Worker needed more memory than the browser gives it. Your model and notebook are not affected.",
-    fix: "Run with fewer rows (a filter or Sample rows step first), close other tabs, or use a smaller language model. Then run again." },
+    fix: "Steps read large files in blocks and use the temporary storage of the browser; the information of a step type says what must fit in memory. Close other tabs, use a smaller language model, or give the step fewer rows or columns. Then run again." },
   { kind: "python_missing", test: /Python could not be loaded/i,
     title: "Python could not be loaded",
     text: "The app fetches Python when a model runs for the first time. That failed, also after new attempts. Your model and notebook are not affected.",
@@ -40,10 +40,10 @@ const KINDS = [
     title: "No connection to the network",
     text: "A file or data source on the web could not be reached. Data with a local copy and everything already loaded keep working.",
     fix: "Check the connection and run again. Data from the web can be kept locally from the Data page." },
-  { kind: "storage_full", test: /quota|QuotaExceeded|storage (is )?full|no space/i,
+  { kind: "storage_full", test: /quota|QuotaExceeded|storage (is )?full|no space|no more temporary storage/i,
     title: "The browser's storage is full",
-    text: "New drafts, data copies or kept results cannot be stored. What is open stays open.",
-    fix: "Save the model as a file, then remove local data copies on the Data page." },
+    text: "New drafts, data copies, kept results or the temporary data of a large calculation cannot be stored. What is open stays open.",
+    fix: "Save the model as a file, then remove local data copies on the Data page, or free disk space on this computer." },
 ];
 
 // {kind, title, text, fix, detail} for any thrown value; `online` false makes a fetch failure "offline".
