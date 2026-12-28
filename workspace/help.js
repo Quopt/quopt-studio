@@ -85,6 +85,7 @@ Many models have a guided tour: type \`/tour\`.` },
 - **Locked**: the model's id, the format version, and the licence and source of external data (🔒). They say what the model is and on which terms its data may be used.
 - **Other names.** When the assistant asks *which variable do you mean?* and you then name it or click ✦ on its chart, the word you used first is remembered as another name for that variable (“Remembered: …”, with Undo). The variable shows it as *Also called*.
 - **Main chart.** The variable you ask about most becomes the main chart, marked ★.
+- *Save notebook into the model as base* (Notebook, above the runs and answers), and then *Save model* on the Model page, put your last 20 cells in the .qs file. Who opens that file sees your questions and answers, and a story with the figures and charts of the saved run, until the model runs again.
 - **/maketour** (*Make tour from notebook*) turns the questions and runs in the notebook into the model's tour; it replaces the old tour, and Undo brings it back.
 - **Edit this tour**, at the bottom of the tour panel: what the step you see does (only explains, shows a page, asks a question about the model, a step or a chart, or runs the model), a new step after it, ↑ ↓ to move it, and 🗑 to remove it. *Model › Guided tour* starts a tour for a model without one.
 - **Main chart** on the *Model* page: the variable of the main chart (★), or *Chosen by the app*.

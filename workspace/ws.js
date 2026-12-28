@@ -108,7 +108,7 @@ import { createProposeUI } from "./propose-ui.js";
 import { createNextUI } from "./next-ui.js";
 import { refreshFrom } from "./refresh.js";
 import { createRepairs } from "./repair-ui.js";
-import { calcRefusal } from "./story.js";
+import { calcRefusal, cellsToSave } from "./story.js";
 import { embed } from "./embed-mode.js";
 import { embedCode, ICONS, PAGES } from "./embed-options.js";
 
@@ -536,7 +536,7 @@ function openEmpty(quiet = false) {
 }
 function remember(edited = true) {
   if (S.readOnly) { if (!S.refusing) refuseEdit(); return; } // another tab edits this model: nothing changes here
-  S.edited = edited;
+  S.edited = edited; S.edits = (S.edits ?? 0) + 1;
   S.draftKept = keepDraft(); // open_draft and list_drafts wait for it
 }
 // ------------------------------------------------------------ one tab edits a model, one tab holds the assistant (owner, 2026-12-21)
@@ -9684,7 +9684,7 @@ function renderOutput() {
   }
   renderSuggest();
   $("nb-dot").classList.add("hidden");
-  $("nb-base").onclick = () => { S.model.notebook = { ...(S.model.notebook ?? {}), cells: S.cells.slice(0, 20) }; remember(); log("INFO", "notebook", `${Math.min(20, S.cells.length)} cell(s) stored in the model as base; save the model to keep them in the .qs`); };
+  $("nb-base").onclick = () => { S.model.notebook = { ...(S.model.notebook ?? {}), cells: cellsToSave(S.cells, S.model, storyUI.ranHere()?.cell) }; remember(); const text = `${S.model.notebook.cells.length} cell(s) stored in the model. Now save the model (Model page, Save model) to keep them in the .qs file.`; log("INFO", "notebook", text); toast(text); announce(text); };
   $("nb-export").onclick = () => download(`${S.model.id}-notebook.json`, JSON.stringify({ cells: S.cells.map(namedCell) }, null, 2) + "\n");
   $("nb-md").onclick = () => exportNotebook("md");
   $("nb-html").onclick = () => exportNotebook("html");
@@ -9703,7 +9703,7 @@ async function exportNotebook(format) {
   return { pictures, story };
 }
 const storyUI = createStoryUI({
-  S, $, esc, md: mdToHTML, stepLabel, log, announce,
+  S, $, esc, md: mdToHTML, stepLabel, log, announce, plainSteps: () => stripPriv(wfOf("model") ?? {}).steps ?? [],
   startEdit: (el) => el && startEdit(el),
   render: () => { route(); },
   run: (o) => runPipeline("model", o), embed,

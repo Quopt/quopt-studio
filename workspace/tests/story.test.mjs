@@ -15,7 +15,7 @@
 // the checks of the file, changing blocks, and the exports.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseRef, refsIn, valueOf, formatValue, storyLanguage, fillText, fillHTML, missingIn, checkStory, storyBlocks, viewOf, setView, addStoryBlock, editStoryBlock, deleteStoryBlock, scenarioFigures, MISSING, findQuestion, questionsOf, addQuestion, editQuestion, deleteQuestion, notesOf, setNote, calcRefusal } from "../story.js";
+import { cellsToSave, savedRun, parseRef, refsIn, valueOf, formatValue, storyLanguage, fillText, fillHTML, missingIn, checkStory, storyBlocks, viewOf, setView, addStoryBlock, editStoryBlock, deleteStoryBlock, scenarioFigures, MISSING, findQuestion, questionsOf, addQuestion, editQuestion, deleteQuestion, notesOf, setNote, calcRefusal } from "../story.js";
 import { parseModel, checkModel, serializeModel } from "../model-file.js";
 import { readText, editText, editableTexts } from "../model-edit.js";
 import { mdToHTML } from "../markdown.js";
@@ -143,6 +143,30 @@ no((x) => x.pipeline.steps.push({ id: "q", module: "data.sql", version: "1.0.0",
 no((x) => { x.pipeline.steps[0].module = "my.module"; x.notebook.view.safe = true; x.safe = true; x.provenance.trusted = true; }, /my\.module/);
 no((x) => { x.data.population.source = "https://example.org/x.csv"; }, /population/);
 no((x) => { x.pipeline.steps[0].params.path = "https://example.org/x.csv"; }, /path/);
+// ---- a run saved with the model
+{
+  const steps = [{ id: "a", module: "data.sql", params: { q: 1 } }], data = { t: { embedded: { columns: ["x"], rows: [[1]] }, columns: [{ name: "x" }] } };
+  const run = (n, extra = {}) => ({ n, kind: "run", pipeline: "model", at: "15:50", errors: null, fingerprint: `f${n}`, wf: JSON.stringify({ steps }), tables: { "a.data": { columns: ["x"], rows: [[7]], num_rows: 1 }, "a.long": { columns: ["x"], rows: [[1]], num_rows: 900 } }, ...extra });
+  const ask = (n) => ({ n, kind: "ask", question: "?" });
+  const save = (cells, current) => { const m = { data: structuredClone(data), notebook: {} }; m.notebook.cells = cellsToSave(cells, m, current); return m; };
+  const r = run(1), m = save([ask(2), r], r), shown = savedRun(m, m.notebook.cells, steps);
+  assert.equal(shown.cell.n, 1);
+  assert.equal(fillText("{{a.x}}", { tables: () => shown.res.tables }), "7");
+  assert.deepEqual(Object.keys(shown.res.tables), ["a.data"], "a table that was cut off gives no figure");
+  m.data.t.columns = []; m.data.t.fingerprint = "learned";
+  assert.ok(savedRun(m, m.notebook.cells, steps), "what the app learned about the data is no change");
+  assert.equal(savedRun(m, m.notebook.cells, [{ ...steps[0], params: { q: 2 } }]), null, "another pipeline");
+  assert.equal(savedRun(m, [run(3, { errors: ["x"] }), ...m.notebook.cells], steps), null, "a newer run that failed");
+  assert.equal(savedRun(m, [run(3), ...m.notebook.cells], steps), null, "a newer run that is not in the file");
+  m.data.t.embedded.rows[0][0] = 2;
+  assert.equal(savedRun(m, m.notebook.cells, steps), null, "other data");
+  const stale = save([r], null);
+  assert.equal(savedRun(stale, stale.notebook.cells, steps), null, "saved after a change, without a new run");
+  const old = { data, notebook: { cells: [r] } };
+  assert.ok(savedRun(old, old.notebook.cells, steps), "a file from before the mark: the steps decide");
+  const many = cellsToSave([...Array.from({ length: 30 }, (_, i) => ask(40 - i)), r], { data }, r);
+  assert.ok(many.length === 20 && many.at(-1).n === 1, "the run always goes along");
+}
 no((x) => { x.pipeline.refs = { a: { url: "https://example.org" } }; }, /addresses/);
 no((x) => { Object.values(x.variants)[0].steps = [{ id: "free", module: "code.python" }]; }, /variant/);
 no((x) => { x.data.live = { source: "https://example.org/x.csv" }; x.variants.v = { of: "live", changes: [] }; }, /variant 'v'/);

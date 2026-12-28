@@ -61,7 +61,7 @@ export function createStoryUI(host) {
   function calcAlone() {
     if (offered || host.embed.options?.run === "off" || !S.started || S.booting || S.running || S.auto || host.page() !== "output") return;
     offered = true;
-    if (!St.viewOf(S.model).calculate || shownRun() || failed() || St.calcRefusal(S.model)) return;
+    if (!St.viewOf(S.model).calculate || ranHere() || failed() || St.calcRefusal(S.model)) return;
     host.log("INFO", "run", "The story calculates when it opens (set by the maker; every step is a standard type and all data are in the model).");
     S.auto = host.run({ auto: true }).finally(() => { S.auto = null; });
     draw();
@@ -73,7 +73,15 @@ export function createStoryUI(host) {
   // ------------------------------------------------------------ the figures
   // The run on show: the last result of the model pipeline and its notebook cell, which holds
   // the charts and the scenarios. After a change of the model there is none, until the next run.
-  function shownRun() {
+  // Before the first run here: the run that was saved with the model (savedRun in story.js).
+  let kept = { model: null };
+  function keptRun() {
+    const cell = S.cells.find((c) => c.kind === "run"), edits = S.edits ?? 0;
+    if (kept.model !== S.model || kept.cell !== cell || kept.edits !== edits) kept = { model: S.model, cell, edits, run: S.model ? St.savedRun(S.model, S.cells, host.plainSteps()) : null };
+    return kept.run;
+  }
+  const shownRun = () => ranHere() ?? keptRun();
+  function ranHere() {
     const res = S.results.model;
     if (!res?.tables) return null;
     const print = res.fingerprint ?? res.report?.fingerprint ?? "";
@@ -86,7 +94,7 @@ export function createStoryUI(host) {
   const fill = (text) => St.fillText(text, figures());
   // ------------------------------------------------------------ the choices of the reader (sliders)
   const mineIn = (text) => St.refsIn(text).some((x) => x.ref?.choices);
-  const choices = createChoices({ ...host, shownRun, figures, refresh: (now) => refresh(now),
+  const choices = createChoices({ ...host, shownRun: ranHere, figures, refresh: (now) => refresh(now),
     // The first text that tells the outcome of the choices, for a screen reader and the tools.
     outcome: () => { const b = St.storyBlocks(S.model).find((x) => ["text", "sliders"].includes(x.type) && typeof x.text === "string" && mineIn(x.text)); return b && shownRun() ? fill(b.text.split(/\n\s*\n/).filter(mineIn).join(" ")).replace(/[*#_]/g, "").slice(0, 400) : ""; },
     placed: () => { if (St.hasStory(S.model) && !St.storyBlocks(S.model).some((b) => b.type === "sliders")) St.addStoryBlock(S.model, { type: "sliders" }); } });
@@ -196,10 +204,11 @@ export function createStoryUI(host) {
   function html() {
     const full = !reader(), run = shownRun(), ctx = figures(), blocks = St.storyBlocks(S.model), count = S.model.notebook.story.length;
     const pictures = S.model.pipeline.steps.filter((s) => St.PICTURES.includes(s.module));
-    const ready = !!run?.cell;
     const busy = S.running || (S.auto && !failed()); // S.auto: about to start, as it opened
+    const ready = !!run?.cell && !(run.saved && busy);
     const still = host.embed.options?.run === "off"; // on a website that shows it without calculating
-    return `${ready || still ? "" : `<div class="strun" role="note"><span>${busy ? "Calculating… You can read on; the figures appear by themselves." : failed() ? `The calculation did not finish: ${esc(failed())}` : "The figures and charts appear when the model has run."}</span><button class="primary" data-strun${busy ? " disabled" : ""}>▶ Show the figures</button></div>`}
+    const said = !run?.saved || busy ? "" : `<div class="strun" role="note"><span>These figures come from the run of ${esc(run.cell.at)} that is saved with this model.</span>${still ? "" : `<button data-strun>▶ Run again</button>`}</div>`;
+    return `${said || ready || still ? said : `<div class="strun" role="note"><span>${busy ? "Calculating… You can read on; the figures appear by themselves." : failed() ? `The calculation did not finish: ${esc(failed())}` : "The figures and charts appear when the model has run."}</span><button class="primary" data-strun${busy ? " disabled" : ""}>▶ Show the figures</button></div>`}
       ${time.html(full)}
       ${blocks.map((b) => `<section class="stblock st-${b.type}" data-block="${b.n}">${full ? toolsHTML(b, count) : ""}${b.type === "text" ? `<div class="sttext${full ? " ed multi" : ""}"${full ? ` data-edit="story.${b.n}.text" data-multi="1" data-label="this text" tabindex="0" role="group" aria-label="Text ${b.n}; press Enter to change it"` : ""}>${blockHTML(b, ctx, run)}</div>` : blockHTML(b, ctx, run)}</section>`).join("")}
       ${full ? `<div class="stadd"><button data-stadd="text">＋ Text</button>${["sliders", "questions", "calculation"].filter((t) => !blocks.some((b) => b.type === t)).map((t) => `<button data-stadd="${t}">＋ ${{ questions: "Questions", sliders: "Sliders" }[t] ?? "How is this calculated?"}</button>`).join("")}${pictures.length ? `<label class="small">Chart <select data-stpick>${pictures.map((s) => `<option value="${esc(s.id)}">${esc(host.stepLabel(s))}</option>`).join("")}</select></label><button data-stadd="chart">＋ Chart</button>` : ""}${time.bar() ? "" : time.form()}<span class="small muted">A figure in a text: <span class="mono">{{step.column | year = 2050 | decimals 1 | unit %}}</span></span></div>` : ""}`;
@@ -299,5 +308,5 @@ export function createStoryUI(host) {
   };
   // A question the maker answered, typed or clicked: its answer with the figures of now, or null.
   const answer = (q) => { const f = S.model && St.findQuestion(S.model, q); return f && { text: St.fillText(f.answer, figures()), notes: [`Written by the maker of this model.${St.missingIn(f.answer, figures()).length ? " … stands for a figure that appears when the model has run." : ""}`] }; };
-  return { answer, chosen: time.chosen, calcAlone, hidesAssistant, questions: () => (S.model ? St.questionsOf(S.model) : []), applyView, reader, opened, startPage, has: () => !!S.model && St.hasStory(S.model), draw, fill, figures, shownRun, cardHTML, wireCard, forExport, handlers, scenarioFigures: (name, tables) => St.scenarioFigures(S.model, name, tables) };
+  return { answer, chosen: time.chosen, calcAlone, hidesAssistant, ranHere, questions: () => (S.model ? St.questionsOf(S.model) : []), applyView, reader, opened, startPage, has: () => !!S.model && St.hasStory(S.model), draw, fill, figures, shownRun, cardHTML, wireCard, forExport, handlers, scenarioFigures: (name, tables) => St.scenarioFigures(S.model, name, tables) };
 }

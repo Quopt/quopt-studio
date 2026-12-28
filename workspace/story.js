@@ -131,6 +131,37 @@ export function fillHTML(text, ctx, md) {
 // The figures of a text that are not there: [{raw, why}].
 export const missingIn = (text, ctx) => refsIn(text).map((x) => ({ raw: x.raw, ...figure(x, ctx) })).filter((x) => !x.ok).map(({ raw, why }) => ({ raw, why }));
 
+// ------------------------------------------------------------ a run saved with the model
+// A model file can hold the run its maker saw ("Save notebook into the model as base"). Until the model
+// has run here, the story shows the figures of that run, and says so (owner, 2026-12-28).
+const cellSame = (a, b) => a.n === b.n && a.fingerprint === b.fingerprint;
+const isModelRun = (c) => c?.kind === "run" && c.pipeline === "model" && !c.question;
+// What the data of a model is, without what the app learned about it (columns, versions), as a short text.
+export function dataMark(model) {
+  const text = JSON.stringify(Object.entries(model?.data ?? {}).map(([name, d]) => [name, ...["embedded", "source", "cbs", "sdmx", "url", "path"].map((k) => d?.[k] ?? null)]));
+  let a = 5381, b = 52711;
+  for (let i = 0; i < text.length; i++) { const x = text.charCodeAt(i); a = ((a * 33) ^ x) >>> 0; b = ((b * 31) ^ x) >>> 0; }
+  return `${text.length}-${a.toString(36)}${b.toString(36)}`;
+}
+// The cells to save in the model: the newest, always with the newest run that worked. current: the run on show now, which gets the mark of its data.
+export function cellsToSave(cells, model, current = null, max = 20) {
+  const run = cells.find((c) => isModelRun(c) && !c.errors), at = cells.indexOf(run);
+  const list = at >= max ? [...cells.slice(0, max - 1), run] : cells.slice(0, max);
+  return list.map((c) => (isModelRun(c) ? { ...c, data_mark: current && cellSame(c, current) ? dataMark(model) : c.data_mark ?? "unknown" } : c));
+}
+// The saved run whose figures are still those of this model, or null: the newest run, from the file, that worked,
+// with the same steps and the same data. A file from before the mark has no data_mark; there the steps decide.
+export function savedRun(model, cells, steps) {
+  const c = (cells ?? []).find(isModelRun);
+  if (!c || c.errors || !(model?.notebook?.cells ?? []).some((x) => isModelRun(x) && cellSame(x, c))) return null;
+  let was = null;
+  try { was = (typeof c.wf === "string" ? JSON.parse(c.wf) : c.wf)?.steps ?? null; } catch { /* no pipeline kept with it */ }
+  if (!was || JSON.stringify(was) !== JSON.stringify(steps) || (c.data_mark !== undefined && c.data_mark !== dataMark(model))) return null;
+  // A cell keeps at most 200 rows of a table. A longer one is left out: a figure in it could be another than that of the run.
+  const tables = Object.fromEntries(Object.entries(c.tables ?? {}).filter(([, t]) => Array.isArray(t.rows) && (t.num_rows ?? Infinity) <= t.rows.length).map(([k, t]) => [k, { ...t, schema: t.schema ?? t.columns.map((name) => ({ name })) }]));
+  return { res: { tables, fingerprint: c.fingerprint }, cell: c, saved: true };
+}
+
 // ------------------------------------------------------------ the story of a model
 const blockProblem = (b, model) => {
   if (!isObj(b)) return "is not a block";
