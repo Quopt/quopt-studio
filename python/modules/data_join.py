@@ -72,19 +72,24 @@ class Portion:
                 find = {v: i for i, v in enumerate(values)}
             else:
                 find = values = np.unique(a[~np.isnan(a)])
+                low = float(values[0]) if len(values) else 0.0
+                if len(values) and values[-1] - low < 4 * len(values) + 1024 and (values == np.floor(values)).all():
+                    find = (low, np.full(int(values[-1] - low) + 1, -1, dtype=np.int64))  # whole numbers close together: a table instead of a search
+                    find[1][(values - low).astype(np.int64)] = np.arange(len(values))
             k = self._places(find, a)
             ok &= k >= 0
             code = code * max(len(values), 1) + k
-            there = np.unique(code[ok])
+            there = np.unique(code[ok]) if self.steps else None  # with one key every value is there
             self.steps.append((find, max(len(values), 1), there))
-            code = np.searchsorted(there, code)  # small numbers again; without meaning where a key is missing
-        there = self.steps[-1][2] if names else np.zeros(0)
-        code[~ok] = len(there)
+            if there is not None:
+                code = np.searchsorted(there, code)  # small numbers again; without meaning where a key is missing
+        size = 0 if not names else len(there) if there is not None else len(values)
+        code[~ok] = size
         self.order = np.argsort(code, kind="stable")  # equal keys together and in their order
         self.keys = code[self.order]
-        self.count = np.bincount(code, minlength=len(there) + 1)
+        self.count = np.bincount(code, minlength=size + 1)
         self.first = np.cumsum(self.count) - self.count
-        self.count[len(there)] = 0
+        self.count[size] = 0
 
     @staticmethod
     def _places(find, a):
@@ -92,6 +97,11 @@ class Portion:
         if isinstance(find, dict):
             get = find.get
             return np.fromiter((get(v, -1) for v in a.tolist()), dtype=np.int64, count=len(a))
+        if isinstance(find, tuple):
+            low, table = find
+            with np.errstate(invalid="ignore"):
+                inside = (a >= low) & (a < low + len(table)) & (a == np.floor(a))
+            return np.where(inside, table[np.where(inside, a - low, 0).astype(np.int64)], -1)
         if not len(find):
             return np.full(len(a), -1)
         k = np.minimum(np.searchsorted(find, a), len(find) - 1)
@@ -105,6 +115,9 @@ class Portion:
             k = self._places(find, a)
             ok &= k >= 0
             code = code * size + k
+            if there is None:
+                code = np.where(ok, code, 0)
+                continue
             at = np.minimum(np.searchsorted(there, code), max(len(there) - 1, 0))
             ok &= there[at] == code if len(there) else False
             code = np.where(ok, at, 0)
@@ -162,10 +175,19 @@ async def run(params, ctx, inputs):
             key = p.find([b[c] for c in lk])
             count, first = p.count[key], p.first[key]
         rows = np.maximum(count, 1) if alone else count
+        if len(rows) and rows.max() <= 1:  # at most one match: no rows to repeat
+            li = np.flatnonzero(rows)
+            ri = np.where(count[li] > 0, p.order[np.minimum(first[li], max(p.n - 1, 0))] if p.n else -1, -1)
+            yield li, ri, _assemble(b, p.rows, li, ri, lk, rk, suffix)
+            return
         ends = np.cumsum(rows)
         total = int(ends[-1]) if len(ends) else 0
         for lo in range(0, total, PIECE):
             nth = np.arange(lo, min(lo + PIECE, total))
+            if how == "cross":
+                li, ri = np.divmod(nth, p.n)
+                yield li, ri, _assemble(b, p.rows, li, ri, lk, rk, suffix)
+                continue
             li = np.searchsorted(ends, nth, side="right")
             nth = nth - (ends - rows)[li]
             ri = np.full(len(li), -1, dtype=np.int64)

@@ -13,8 +13,9 @@
 #
 """data.dedupe — find duplicate records within one table, also when spelled differently.
 
-Kind `combine` with one input: the table is read whole (at most 1,000,000
-rows), because a duplicate may be anywhere.
+Kind `blocks` with one input: equal records are found by sorting, in the
+temporary storage of the run when memory is full. With `match` "similar" every
+different record is compared with every other one of the same block.
 
 Two rows are the same record when their `columns` are alike: each column is
 normalised (case, accents, punctuation, the `ignore_words` left out) and
@@ -37,24 +38,14 @@ to the kept row) and `summary`.
 """
 import numpy as np
 
-from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from block_common import ROW, Segments, carried, fields, in_order, pick_rows, schema_with, whole_keys
+from qstudio.keytable import runs_of
+from qstudio.sorter import aligned
+from qstudio.table import NUMBER, STRING, Batch
 from data_fuzzy_join import METHODS, SIM, normalise
-from stats_common import columns, is_missing, keep_rows, label, labels, per_value, stat_table, table
+from stats_common import columns, is_missing, label, labels, per_value, stat_table, table
 
 KEEP = ("first", "last", "most_complete")
-
-
-def _find(parent, i):
-    while parent[i] != i:
-        parent[i] = parent[parent[i]]
-        i = parent[i]
-    return i
-
-
-def _union(parent, a, b):
-    ra, rb = _find(parent, a), _find(parent, b)
-    if ra != rb:
-        parent[max(ra, rb)] = min(ra, rb)
 
 
 def _sim(a, b, kinds, f):
@@ -67,10 +58,10 @@ def _sim(a, b, kinds, f):
     return tot / n if n else 0.0
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "data.dedupe")
-    cols = columns(T, params.get("columns"), "columns")
-    block = columns(T, params.get("block_on") or [], "block_on", min_n=0)
+async def run(params, ctx, inputs):
+    data = table(inputs, "data.dedupe")
+    cols = columns(data, params.get("columns"), "columns")
+    block = columns(data, params.get("block_on") or [], "block_on", min_n=0)
     match = params.get("match", "similar")
     if match not in ("exact", "similar"):
         raise ValueError("match must be exact or similar")
@@ -83,81 +74,102 @@ def combine(params, ctx, inputs=None):
     keep = params.get("keep", "most_complete")
     if keep not in KEEP:
         raise ValueError(f"keep must be one of {', '.join(KEEP)}")
-    max_pairs = int(params.get("max_pairs", 2_000_000))
+    max_pairs = params.get("max_pairs")
     drop = {normalise(w) for w in (params.get("ignore_words") or []) if str(w).strip()}
-    n = T.num_rows
-    kinds = [T.schema[c].type for c in cols]
+    kinds = [data.schema[c].type for c in cols]
+    marks = ("group", "group_size", "kept", "similarity", "row")
+    clash = [c for c in marks if c in data.schema]
+    if clash:
+        raise ValueError(f"the table already has a column called {clash[0]}; rename it first")
 
     def norm(c, v):
         if is_missing(v):
             return None
-        if T.schema[c].type == NUMBER:
+        if data.schema[c].type == NUMBER:
             return label(v)
         s = normalise(v, drop)
         return s or None
-    recs = list(zip(*[per_value(lambda v: norm(c, v), T[c]) for c in cols]))
-    bkeys = list(zip(*[labels(T, c) for c in block])) if block else [()] * n
 
-    parent = list(range(n))
-    # Exact (normalised) duplicates first: cheap, and they need no comparison.
-    first = {}
-    for i, (r, b) in enumerate(zip(recs, bkeys)):
-        if all(x is None for x in r):
-            continue
-        j = first.setdefault((b, r), i)
-        if j != i:
-            _union(parent, j, i)
-    pairs = 0
+    store = ctx.store
+    bs, rs = [f"b{i}" for i in range(len(block))], [f"r{i}" for i in range(len(cols))]
+    rows = store.sorter(fields(*[(k, STRING) for k in [*bs, *rs]], (ROW, NUMBER), ("filled", NUMBER)), [*bs, *rs])
+    kept, n = store.sorter(fields((ROW, NUMBER)), [ROW]), 0
+    async for b in data:
+        of = {k: np.array(per_value(lambda v: norm(c, v), b[c]), dtype=object) for k, c in zip(rs, cols)}
+        of.update({k: np.array(labels(b, c), dtype=object) for k, c in zip(bs, block)})
+        filled = sum((~np.isnan(b[f.name]) if f.type == NUMBER else np.not_equal(b[f.name], None) & np.not_equal(b[f.name], "")).astype(float) for f in b.schema.fields)
+        place, blank = np.arange(n, n + b.num_rows, dtype=float), np.all([np.equal(of[k], None) for k in rs], axis=0)
+        n += b.num_rows
+        rows.add(Batch(rows.schema, {**of, ROW: place, "filled": filled}).filter(~blank))
+        kept.add(Batch(kept.schema, {ROW: place[blank]}))  # nothing to compare: a record of its own
+    # Equal (normalised) records stand together now; each run of them goes by its first row.
+    rows = in_order(store, rows, rows.schema)
+    pairs, parent = 0, {}
     if match == "similar":
         f = SIM[method]
-        blocks = {}
-        for (b, r), i in first.items():
-            blocks.setdefault(b, []).append((r, i))
-        pairs = sum(len(v) * (len(v) - 1) // 2 for v in blocks.values())
-        if pairs > max_pairs:
-            raise ValueError(f"comparing every pair would take {pairs:,} comparisons, more than max_pairs ({max_pairs:,}). "
+        first = store.keep(rows.schema)
+        for b, ((place, _, _),) in Segments(store, rows, [[*bs, *rs]]):
+            first.add(b.filter(place == 0))
+        alone = store.key_table([STRING] * max(len(bs), 1), ["sum"])
+        for b in first:
+            alone.add([b[k] for k in bs] or [np.full(b.num_rows, "", dtype=object)], [np.ones(b.num_rows)])
+        pairs = int(sum((k * (k - 1) / 2).sum() for (k,) in alone.unordered()))
+        if max_pairs is not None and pairs > int(max_pairs):
+            raise ValueError(f"comparing every pair would take {pairs:,} comparisons, more than max_pairs ({int(max_pairs):,}). "
                              "Add block_on columns that duplicates share exactly (a postcode, a birth date, a city), or use match exact")
-        for items in blocks.values():
-            for a in range(len(items)):
-                ra, ia = items[a]
-                for b in range(a + 1, len(items)):
-                    rb, ib = items[b]
-                    if _sim(ra, rb, kinds, f) >= thr:
-                        _union(parent, ia, ib)
-    groups = {}
-    for i in range(n):
-        groups.setdefault(_find(parent, i), []).append(i)
-    filled = sum((~np.isnan(T[f.name]) if f.type == NUMBER else np.not_equal(T[f.name], None) & np.not_equal(T[f.name], "")).astype(int) for f in T.schema.fields)
-    kept, gid, gsize, gkeep, gsim, grow = [], [], [], [], [], []
-    f = SIM[method] if match == "similar" else (lambda x, y: 1.0 if x == y else 0.0)
-    k = 0
-    for root in sorted(groups):
-        rows = groups[root]
-        if keep == "first":
-            best = rows[0]
-        elif keep == "last":
-            best = rows[-1]
-        else:
-            best = max(rows, key=lambda i: (filled[i], -i))
-        kept.append(best)
-        if len(rows) > 1:
-            k += 1
-            for i in rows:
-                gid.append(float(k))
-                gsize.append(float(len(rows)))
-                gkeep.append(1.0 if i == best else 0.0)
-                gsim.append(1.0 if i == best else round(_sim(recs[i], recs[best], kinds, f), 4))
-                grow.append(i)
-    kept.sort()
-    G = keep_rows(T, np.array(grow, dtype=np.int64))
-    gfields = [Field("group", NUMBER), Field("group_size", NUMBER), Field("kept", NUMBER), Field("similarity", NUMBER), Field("row", NUMBER)] + list(T.schema.fields)
-    gcols = {"group": np.array(gid, dtype=float), "group_size": np.array(gsize, dtype=float), "kept": np.array(gkeep, dtype=float),
-             "similarity": np.array(gsim, dtype=float), "row": np.array(grow, dtype=float) + 1}
-    clash = [c for c in gcols if c in T.schema]
-    if clash:
-        raise ValueError(f"the table already has a column called {clash[0]}; rename it first")
-    gcols.update({c: G[c] for c in T.schema.names})
-    summary = stat_table([("rows", float(n)), ("records", float(len(kept))), ("rows removed", float(n - len(kept))),
+
+        def root(i):
+            while parent.get(i, i) != i:
+                parent[i] = i = parent.get(parent[i], parent[i])
+            return i
+
+        for b in whole_keys(first, bs):
+            at, _ = runs_of([b[k] for k in bs]) if bs else ([0], None)
+            recs, ids = list(zip(*[b[k].tolist() for k in rs])), b[ROW].tolist()
+            for lo, hi in zip(at, [*at[1:], b.num_rows]):
+                for i in range(lo, hi):
+                    for j in range(i + 1, hi):
+                        if _sim(recs[i], recs[j], kinds, f) >= thr:
+                            x, y = root(ids[i]), root(ids[j])
+                            if x != y:
+                                parent[max(x, y)] = min(x, y)
+        parent = {i: root(i) for i in list(parent)}
+    linked = np.array(sorted(set(parent) | set(parent.values())), dtype=float)
+    to = np.array([parent.get(i, i) for i in linked.tolist()], dtype=float)
+    order = [ROW] if keep == "first" else [(ROW, {"descending": True})] if keep == "last" else [("filled", {"descending": True}), ROW]
+    groups, state = store.sorter(fields(("root", NUMBER), *[(k, STRING) for k in rs], (ROW, NUMBER), ("filled", NUMBER)), ["root", *order]), {}  # the row that stays first
+    for b, ((place, size, _),) in Segments(store, rows, [[*bs, *rs]]):
+        root_ = carried(b[ROW], place == 0, state)
+        many = size > 1
+        if len(linked):
+            i = np.minimum(np.searchsorted(linked, root_), len(linked) - 1)
+            found = linked[i] == root_
+            root_, many = np.where(found, to[i], root_), many | found
+        kept.add(Batch(kept.schema, {ROW: b[ROW][~many]}))
+        groups.add(Batch(groups.schema, {"root": root_, **{k: b[k] for k in groups.schema.names[1:]}}).filter(many))
+    found = store.sorter(fields((ROW, NUMBER), *[(k, NUMBER) for k in marks[:4]]), [ROW])
+    best, k = None, 0
+    for b, ((place, size, number),) in Segments(store, in_order(store, groups, groups.schema), [["root"]]):
+        stays = place == 0
+        kept.add(Batch(kept.schema, {ROW: b[ROW][stays]}))
+        sim = np.ones(b.num_rows)
+        if match == "similar":
+            for i, (r, s) in enumerate(zip(zip(*[b[c].tolist() for c in rs]), stays.tolist())):
+                if s:
+                    best = r
+                elif r != best:
+                    sim[i] = round(_sim(r, best, kinds, f), 4)
+        k = int(number[-1]) + 1
+        found.add(Batch(found.schema, {ROW: b[ROW], "group": number + 1.0, "group_size": size.astype(float), "kept": stays * 1.0, "similarity": sim}))
+    found = in_order(store, found, found.schema)
+    out, take, at = store.sorter(schema_with(fields(*[(m, NUMBER) for m in marks]), [(f.name, f.type) for f in data.schema.fields]), ["group", "row"]), aligned(found), 0
+    if found.num_rows:
+        member = pick_rows(data, found).start()
+        async for b in data:
+            b = member(b)
+            of = take(b.num_rows)
+            out.add(Batch(out.schema, {**{m: of[m] for m in marks[:4]}, "row": of[ROW] + 1, **b.columns}))
+    summary = stat_table([("rows", float(n)), ("records", float(kept.num_rows)), ("rows removed", float(n - kept.num_rows)),
                           ("groups with duplicates", float(k)), ("pairs compared", float(pairs)),
                           ("threshold", thr if match == "similar" else 1.0)])
-    return {"data": keep_rows(T, np.array(kept, dtype=np.int64)), "groups": Batch(Schema(gfields), gcols), "summary": summary}
+    return {"data": pick_rows(data, in_order(store, kept, kept.schema)), "groups": in_order(store, out, out.schema), "summary": summary}

@@ -13,7 +13,7 @@
     "duckdb",
     "sql query"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

@@ -16,7 +16,7 @@
     "ontdubbelen",
     "master data cleaning"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [
@@ -108,7 +108,6 @@
       },
       "max_pairs": {
         "type": "integer",
-        "default": 2000000,
         "minimum": 1000,
         "description": "The most pairs the step compares; above it, it asks for block_on columns."
       }

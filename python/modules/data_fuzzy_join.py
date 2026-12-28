@@ -13,7 +13,7 @@
 #
 """data.fuzzy_join — join two tables on names that are spelled differently.
 
-Kind combine; inputs left and right. Both keys are normalised first (lower
+Kind `blocks`; inputs left and right. Both keys are normalised first (lower
 case, accents and punctuation removed, spaces collapsed, optional words
 dropped) and compared with a similarity from 0 to 1: Levenshtein (1 − edit
 distance / length of the longer), Jaro–Winkler (Winkler 1990, prefix scale
@@ -23,13 +23,16 @@ extra words matter less). Each left row gets its best right match at or above
 the threshold; exact matches after normalisation score 1. Blocking compares
 only keys with the same first character, which makes large tables feasible.
 """
+import math
 import re
 import unicodedata
 
 import numpy as np
 
+from block_common import ROW, fetch, fields, in_order, repeated
+from qstudio.sorter import aligned
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
-from stats_common import column, is_missing, label, table
+from stats_common import column, is_missing, label, per_value, result, table
 
 METHODS = ("levenshtein", "jaro_winkler", "token_set")
 
@@ -104,7 +107,7 @@ def token_set(a, b):
 SIM = {"levenshtein": lev_sim, "jaro_winkler": jaro_winkler, "token_set": token_set}
 
 
-def combine(params, ctx, inputs=None):
+async def run(params, ctx, inputs):
     L = table(inputs, "data.fuzzy_join", "left")
     R = table(inputs, "data.fuzzy_join", "right")
     lk = column(L, params.get("left_key"), "left key")
@@ -118,58 +121,94 @@ def combine(params, ctx, inputs=None):
     drop = {normalise(w) for w in (params.get("ignore_words") or []) if normalise(w)}
     how = params.get("how", "inner")
     block = bool(params.get("blocking", False))
-    lv = [None if is_missing(v) else normalise(label(v), drop) for v in L[lk].tolist()]
-    rv = [None if is_missing(v) else normalise(label(v), drop) for v in R[rk].tolist()]
-    exact = {}
-    for j, v in enumerate(rv):
-        if v is not None:
-            exact.setdefault(v, j)
-    cands = {}
-    for j, v in enumerate(rv):
-        if v:
-            cands.setdefault(v[0] if block else "", []).append(j)
-    work = sum(len(cands.get((v[0] if block else ""), [])) for v in lv if v)
-    if work > 3_000_000:
-        raise ValueError(f"{work:,} comparisons is too many in the browser; turn blocking on or filter the tables first")
-    sim = SIM[method]
-    best = []
-    for v in lv:
-        if not v:
-            best.append((None, None))
-            continue
-        if v in exact:
-            best.append((exact[v], 1.0))
-            continue
-        bj, bs = None, -1.0
-        for j in cands.get(v[0] if block else "", []):
-            s = sim(v, rv[j])
-            if s > bs:
-                bj, bs = j, s
-        best.append((bj, bs) if bj is not None and bs >= thr else (None, bs if bj is not None else None))
-    rnames = [n for n in R.schema.names]
-    clash = {n: (f"{n}_right" if n in L.schema.names else n) for n in rnames}
-    fields = list(L.schema.fields) + [Field(clash[n], R.schema[n].type) for n in rnames] + [Field("similarity", NUMBER)]
-    idx_l, idx_r, sims = [], [], []
-    for i, (j, s) in enumerate(best):
-        if j is None and how == "inner":
-            continue
-        idx_l.append(i)
-        idx_r.append(j)
-        sims.append(np.nan if j is None else s)
-    cols = {f.name: L[f.name][idx_l] for f in L.schema.fields}
-    for n in rnames:
-        src = R[n]
-        if R.schema[n].type == NUMBER:
-            cols[clash[n]] = np.array([np.nan if j is None else src[j] for j in idx_r], dtype=float)
-        else:
-            cols[clash[n]] = np.array([None if j is None else src[j] for j in idx_r], dtype=object)
-    cols["similarity"] = np.array(sims, dtype=float)
-    matched = [(i, j, s) for i, (j, s) in enumerate(best) if j is not None]
-    review = sorted(((label(L[lk][i]), label(R[rk][j]), s) for i, j, s in matched if s < 1), key=lambda r: r[2])[:200]
-    from stats_common import result
-    summ = [["left rows", L.num_rows], ["matched exactly", sum(1 for _, _, s in matched if s == 1)],
-            ["matched approximately", sum(1 for _, _, s in matched if s < 1)], ["not matched", L.num_rows - len(matched)]]
-    ctx.note(matched=len(matched), threshold=thr, method=method)
-    return {"data": Batch(Schema(fields), cols),
-            "matches": result([("left", STRING), ("right", STRING), ("similarity", NUMBER)], [list(r) for r in review]),
-            "summary": result([("statistic", STRING), ("value", NUMBER)], summ)}
+    store, sim = ctx.store, SIM[method]
+
+    async def names(T, key):
+        """The different names of a table: (name, its first row, how many rows have it), in order of the name."""
+        found, at = store.key_table([STRING], ["min", "sum"]), 0
+        async for b in T.select([key]):
+            v = np.array(per_value(lambda v: None if is_missing(v) else normalise(label(v), drop), b[key]), dtype=object)
+            found.add([v], [np.arange(at, at + b.num_rows, dtype=float), np.ones(b.num_rows)])
+            at += b.num_rows
+        out = store.keep(fields(("name", STRING), ("row", NUMBER), ("n", NUMBER)))
+        for (v,), (row, n) in found.blocks():
+            some = np.not_equal(v, None)
+            out.add(Batch(out.schema, {"name": v[some], "row": row[some], "n": n[some]}))
+        return out
+
+    left, right = await names(L, lk), await names(R, rk)
+    # Every different name of the left table against those of the right table: the same name, else the one most alike.
+    ln = store.keep(fields(("name", STRING), ("row", NUMBER), ("similarity", NUMBER)))
+    for a in left:
+        some = [v != "" for v in a["name"].tolist()]
+        todo = dict.fromkeys(a["name"][some].tolist())
+        got = {}
+        for b in right:
+            for v, j in zip(b["name"].tolist(), b["row"].tolist()):
+                if v in todo:
+                    got[v] = (1.0, j, True)
+        todo = [v for v in todo if v not in got]
+        for b in right:
+            if not todo:
+                break
+            groups = {}
+            for v, j in zip(b["name"].tolist(), b["row"].tolist()):
+                if v:
+                    groups.setdefault(v[0] if block else "", []).append((v, j))
+            for v in todo:
+                bs, bj, _ = got.get(v, (-1.0, math.inf, False))
+                for w, j in groups.get(v[0] if block else "", ()):
+                    s = sim(v, w)
+                    if s > bs or (s == bs and j < bj):
+                        bs, bj = s, j
+                got[v] = (bs, bj, False)
+        ok = {v: (j, s) for v, (s, j, exact) in got.items() if exact or s >= thr}
+        both = [ok.get(v, (np.nan, np.nan)) for v in a["name"].tolist()]
+        ln.add(Batch(ln.schema, {"name": a["name"], "row": np.array([j for j, _ in both], dtype=float), "similarity": np.array([s for _, s in both], dtype=float)}))
+    # Back to the rows of the left table: by name, and then in their own order again.
+    sizes = store.keep(fields(("n", NUMBER), ("row", NUMBER), ("similarity", NUMBER)))
+    for a, b in zip(left, ln):
+        sizes.add(Batch(sizes.schema, {"n": a["n"], "row": b["row"], "similarity": b["similarity"]}))
+    rows, back, at = store.sorter(fields(("name", STRING), (ROW, NUMBER)), ["name"]), store.sorter(fields((ROW, NUMBER), ("row", NUMBER), ("similarity", NUMBER)), [ROW]), 0
+    async for b in L.select([lk]):
+        v = np.array(per_value(lambda v: None if is_missing(v) else normalise(label(v), drop), b[lk]), dtype=object)
+        place, some = np.arange(at, at + b.num_rows, dtype=float), np.not_equal(v, None)
+        at += b.num_rows
+        rows.add(Batch(rows.schema, {"name": v, ROW: place}).filter(some))
+        none = np.full(int((~some).sum()), np.nan)
+        back.add(Batch(back.schema, {ROW: place[~some], "row": none, "similarity": none}))
+    take = repeated(sizes)
+    for b in rows.blocks():
+        of = take(b.num_rows)
+        back.add(Batch(back.schema, {ROW: b[ROW], "row": of["row"], "similarity": of["similarity"]}))
+    places, alike = store.keep(fields(("row", NUMBER))), store.keep(fields(("similarity", NUMBER)))
+    exact = near = 0
+    for b in back.blocks():
+        places.add(Batch(places.schema, {"row": b["row"]}))
+        alike.add(Batch(alike.schema, {"similarity": b["similarity"]}))
+        exact += int((b["similarity"] == 1).sum())
+        near += int((b["similarity"] < 1).sum())
+    other = {n: (f"{n}_right" if n in L.schema.names else n) for n in R.schema.names}
+    found = await fetch(store, R, other, places)
+    new = [*[(other[n], R.schema[n].type) for n in R.schema.names], ("similarity", NUMBER)]
+    schema = Schema(list(L.schema.fields) + [Field(n, t) for n, t in new])
+
+    def start():
+        theirs, how_alike = aligned(found), aligned(alike)
+
+        def add(b):
+            r, s = theirs(b.num_rows), how_alike(b.num_rows)["similarity"]
+            out = Batch(schema, {**b.columns, **r.columns, "similarity": s})
+            return out.filter(~np.isnan(s)) if how == "inner" else out
+
+        return add
+
+    review, name, theirs, how_alike = store.sorter(fields(("left", STRING), ("right", STRING), ("similarity", NUMBER)), ["similarity"]), other[rk], aligned(found), aligned(alike)
+    if near:
+        async for b in L.select([lk]):
+            r, s = theirs(b.num_rows)[name], how_alike(b.num_rows)["similarity"]
+            some = s < 1
+            review.add(Batch(review.schema, {"left": np.array(per_value(label, b[lk][some]), dtype=object), "right": np.array(per_value(label, r[some]), dtype=object), "similarity": s[some]}))
+    ctx.note(matched=exact + near, threshold=thr, method=method)
+    return {"data": L.map(schema, start), "matches": in_order(store, review, review.schema),
+            "summary": result([("statistic", STRING), ("value", NUMBER)], [["left rows", at], ["matched exactly", exact], ["matched approximately", near], ["not matched", at - exact - near]])}

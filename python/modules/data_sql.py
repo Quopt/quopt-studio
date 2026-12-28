@@ -13,7 +13,7 @@
 #
 """data.sql — a DuckDB SQL query over up to five upstream tables.
 
-Kind `combine`. Each input is registered under its alias (a, b, c, d, e
+Kind `blocks`. Each input is registered under its alias (a, b, c, d, e
 unless named) as a table of NumPy columns; the query runs in an in-memory
 DuckDB database that sees nothing else (no files, no network: external
 access is switched off before the query runs). Number columns come back as
@@ -24,9 +24,11 @@ import numpy as np
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
 
 NAMES = ["data", "data2", "data3", "data4", "data5"]
+TYPES = {NUMBER: "DOUBLE", STRING: "VARCHAR"}
+PIECE = 122_880  # rows of the result read at once: a row group of DuckDB
 
 
-def combine(params, ctx, inputs=None):
+async def run(params, ctx, inputs=None):
     import duckdb
 
     inputs = inputs or {}
@@ -46,16 +48,47 @@ def combine(params, ctx, inputs=None):
         if T is None:
             continue
         used += 1
-        cols = {f.name: (np.asarray(T[f.name], dtype=float) if f.type == NUMBER else np.array([None if v is None else str(v) for v in T[f.name].tolist()], dtype=object)) for f in T.schema.fields}
-        con.register(aliases[i], cols)
+        con.execute(f"CREATE TABLE {_name(aliases[i])} ({', '.join(f'{_name(f.name)} {TYPES[f.type]}' for f in T.schema.fields)})")
+        async for b in T:
+            con.register("quopt block", {f.name: b[f.name] for f in b.schema.fields})
+            con.execute(f'INSERT INTO {_name(aliases[i])} SELECT * FROM "quopt block"')
+            con.unregister("quopt block")
     if not used:
         raise ValueError("data.sql needs at least one input table")
     try:
-        res = con.execute(q)
+        *before, last = con.extract_statements(q)
+        for s in before:
+            con.execute(s)
+        rows = last.type == duckdb.StatementType.SELECT
+        if rows:  # the result as a table of its own, to read back in blocks
+            names = [d[0] for d in con.execute(f"DESCRIBE ({last.query.strip().rstrip(';')})").fetchall()]
+            if len(set(names)) == len(names):
+                con.execute(f'CREATE TEMP TABLE "quopt result" AS ({last.query.strip().rstrip(";")})')
+        else:
+            res = con.execute(last)
+            names = [d[0] for d in res.description]
     except Exception as e:  # noqa: BLE001
         raise ValueError(f"query: {str(e).splitlines()[0]}") from None
-    names = [d[0] for d in res.description]
-    data = res.fetchnumpy()
+    if len(set(names)) != len(names):
+        raise ValueError("query: two result columns have the same name; give them names with AS")
+    if not rows:
+        return {"data": _batch(names, res.fetchnumpy())}
+    for a in con.execute("SELECT table_name FROM duckdb_tables() WHERE NOT temporary").fetchall():
+        con.execute(f"DROP TABLE IF EXISTS {_name(a[0])} CASCADE")
+    n, out = con.execute('SELECT count(*) FROM "quopt result"').fetchone()[0], None
+    for lo in range(0, max(n, 1), PIECE):
+        b = _batch(names, con.execute(f'SELECT * FROM "quopt result" WHERE rowid >= {lo} AND rowid < {lo + PIECE}').fetchnumpy())
+        out = out or ctx.store.keep(b.schema)
+        out.add(b)
+    con.close()
+    return {"data": out}
+
+
+def _name(n):
+    return '"' + n.replace('"', '""') + '"'
+
+
+def _batch(names, data):
     fields, cols = [], {}
     for n in names:
         a = data[n]
@@ -69,6 +102,4 @@ def combine(params, ctx, inputs=None):
         else:
             fields.append(Field(n, STRING))
             cols[n] = np.array([None if m else (str(x) if not isinstance(x, str) else x) for x, m in zip(raw.tolist(), mask)], dtype=object)
-    if len(set(names)) != len(names):
-        raise ValueError("query: two result columns have the same name; give them names with AS")
-    return {"data": Batch(Schema(fields), cols)}
+    return Batch(Schema(fields), cols)

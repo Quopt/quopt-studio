@@ -59,10 +59,11 @@ async def run(params, ctx, inputs):
     if top is not None and int(top) < 2:
         raise ValueError("max_items: 2 or more")
     store = ctx.store
-    held = store.key_table([STRING, STRING], ["sum"])  # every basket with each of its items once
+    number = T.schema[bc].type == NUMBER
+    held = store.key_table([NUMBER if number else STRING, STRING], ["sum"])  # every basket with each of its items once
     async for b in T:
-        bl, il = np.array(labels(b, bc), dtype=object), np.array(labels(b, ic), dtype=object)
-        filled = np.not_equal(bl, None) & np.not_equal(il, None)
+        bl, il = b[bc] + 0.0 if number else np.array(labels(b, bc), dtype=object), np.array(labels(b, ic), dtype=object)
+        filled = (~np.isnan(bl) if number else np.not_equal(bl, None)) & np.not_equal(il, None)
         held.add([bl[filled], il[filled]], [np.ones(int(filled.sum()))])
     n, count = 0, store.key_table([STRING], ["sum"])
     for (g, i), _ in whole_runs(held.blocks(), 1):
