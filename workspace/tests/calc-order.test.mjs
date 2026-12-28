@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { numbersIn } from "../number-check.js";
-import { isUnit, asksFigure, orderList, orderMessages, readOrder, doubles, chosen, findValue, filterWhere, filterText, leftOver, wordChoices, readWords, rowChoices, guessed, baseless, notInData, sameMessages, wordMessage, otherNamed, namesFigure, countedWord, strangeWords, cellsWith, figureName, aboutMessages, totalRow, vague, amounts, amountMessages, amountOf, ORDER_SCHEMA } from "../calc-order.js";
+import { wholeRow, isUnit, asksFigure, orderList, orderMessages, readOrder, doubles, chosen, findValue, filterWhere, filterText, leftOver, wordChoices, readWords, rowChoices, guessed, baseless, notInData, sameMessages, wordMessage, otherNamed, namesFigure, countedWord, strangeWords, cellsWith, figureName, aboutMessages, totalRow, vague, amounts, amountMessages, amountOf, ORDER_SCHEMA } from "../calc-order.js";
 import { aggregateParams, figuresOf } from "../calc-once.js";
 
 const col = (name, values, extra = {}) => ({ name, label: "", number: values.every((v) => typeof v === "number"), values: [...new Set(values)], all: true, ...extra });
@@ -352,4 +352,13 @@ test("one other vowel in a long word: the same word in a sister language", () =>
   const birds = { id: "penguins", title: "Palmer penguins", rows: 344, columns: [col("species", ["Adelie", "Gentoo"]), col("body_mass_g", [3000, 4000])] }, calc = { source: "penguins", columns: [], stats: ["count"], group: "species", where: [], by: "count" };
   for (const q of ["Hoeveel pinguïns zijn er?", "Hoeveel pinguins zijn er?"]) assert.deepEqual(leftOver(orderList(q, [birds]), calc, q), [], q);
   assert.deepEqual(leftOver(orderList("How many puffins are there?", [birds]), calc, "How many puffins are there?"), ["puffins"]);
+});
+test("one row, and the question names none of its figures: all of them", () => {
+  const week = { id: "week.data", title: "Average working week, hours", rows: 1, columns: [col("now", [32.0445]), col("longer", [0])] }, calc = { source: "week.data", columns: ["longer"], stats: [], group: null, where: [], by: "value" };
+  const all = (q, c = calc, s = week) => wholeRow(orderList(q, [s]), c, q);
+  assert.deepEqual(all("What is the average working week?"), ["now", "longer"]);
+  assert.deepEqual(all("What is the average working week now?", { ...calc, columns: ["now"] }), []);
+  assert.deepEqual(all("How much longer is the working week?"), []);
+  assert.deepEqual(all("What is the average working week?", calc, { ...week, rows: 2 }), []);
+  assert.deepEqual(all("What is the average working week?", { ...calc, by: "mean", stats: ["mean"] }), []);
 });

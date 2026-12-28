@@ -38,7 +38,7 @@ import { questionKind } from "./question-kind.js";
 import { twoQuestions } from "./one-question.js";
 import { STATS, calculation, asksStatistic, asksToCalculate, aggregateParams, figuresOf, figureColumn } from "./calc-once.js";
 import { numbersIn, LEFT_OUT, saysLeftOut, cellToKeep, logWithoutRefused, knownFacts, traceNumbers } from "./number-check.js";
-import { isUnit, aboutMessages, wordMessage, otherNamed, namesFigure, countedWord, strangeWords, cellsWith, figureName, OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
+import { wholeRow, isUnit, aboutMessages, wordMessage, otherNamed, namesFigure, countedWord, strangeWords, cellsWith, figureName, OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
 import { TRIES, estimateSize, roomToThink, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
@@ -1918,7 +1918,7 @@ function calcSteps(calc, model = S.model) {
 }
 const calcNumber = (v) => (typeof v === "number" ? (Number.isInteger(v) ? fmt.format(v) : new Intl.NumberFormat("en-US", { maximumSignificantDigits: 6 }).format(v)) : "–");
 // The answer in the language of the question; the app writes it, not the language model.
-function calcAnswer(calc, out, q) {
+function calcAnswer(calc, out, q, all = []) { // all: every number column of a table of one row, when the question names none
   const { figures, title } = out, say = (k) => fixedAnswer(`calc_${k}`, q), cap = (s) => s[0].toUpperCase() + s.slice(1);
   const of = [say(calc.by === "value" ? "read" : "of").replace("{table}", `“${title}”`), calc.where?.length ? say("only").replace("{filters}", filterText(calc.where)) : ""].filter(Boolean).join("\n\n");
   const rank = calc.top ? cap(say(calc.top.rank === "lowest" ? "low" : "high")) : "";
@@ -1927,6 +1927,7 @@ function calcAnswer(calc, out, q) {
     const col = calc.columns[0], told = new Set([col, ...(calc.where ?? []).filter((f) => f.is === "=").map((f) => f.column)]), who = [...out.when, ...out.text].filter((n) => !told.has(n)).slice(0, 4), at = (r, n) => r[out.names.indexOf(n)];
     const shown = (v) => (typeof v === "number" ? calcNumber(v) : String(v ?? "–")), row = (r) => `${shown(at(r, col))}${who.length ? ` (${who.map((n) => `${n} ${typeof at(r, n) === "number" ? at(r, n) : shown(at(r, n))}`).join(", ")})` : ""}`;
     const same = out.rows.every((r) => at(r, col) === at(out.rows[0], col));
+    if (all.length > 1 && out.rows.length === 1) return { text: `${all.map((n) => `${n}: ${shown(at(out.rows[0], n))}`).join("\n\n")}\n\n${of}`, tables: {} };
     if (calc.by === "value" && same) return { text: `${col}: ${out.rows.length === 1 ? row(out.rows[0]) : shown(at(out.rows[0], col))}\n\n${of}`, tables: {} };
     if (out.rows.length === 1) return { text: `${rank ? `${rank} ` : ""}${col}: ${row(out.rows[0])}\n\n${of}`, tables: {} };
     return { text: `${rank ? `${rank} ` : ""}${col}: ${out.rows.slice(0, 5).map(row).join("; ")}${out.rows.length > 5 ? "; …" : ""}\n\n${of}`, tables: { calculated: { columns: [...who, col], rows: out.rows.map((r) => [...who, col].map((n) => at(r, n))), num_rows: out.rows.length } } };
@@ -1984,7 +1985,7 @@ async function askCalculation(c, q) {
 }
 // ---- a question in free words (calc-order.js): the language model fills in the order, the app checks, calculates and writes
 const isWhenColumn = (c) => rx("^{when_column}$", "iu").test(String(c.name).toLowerCase());
-async function runOrder(c, calc, q) {
+async function runOrder(c, calc, q, all = []) {
   cellStatus(c, "Calculating…");
   const out = await calculateOnce(calc);
   if (calc.by === "value" || calc.by === "row") {
@@ -1994,7 +1995,7 @@ async function runOrder(c, calc, q) {
     if (calc.by === "value" && new Set(out.rows.map((r) => r[j])).size > 1) return { fault: `${out.n} rows fit, so there is no single value; add what the question says to where, or write do “none”` };
   } else if (!out.figures.length || (!calc.group && calc.columns.length && !out.figures[0].count)) return { fault: `no row fits ${filterText(calc.where ?? []) || "this"}` };
   else if (calc.columns.length && ["std", "variance"].includes(calc.stats[0]) && out.figures.every((f) => f.count < 2)) return { fault: `one row fits, and one figure has no ${calc.stats[0] === "std" ? "standard deviation" : "variance"}; use the table with the single rows, or do “value” of a column that holds it` };
-  Object.assign(c, calcAnswer(calc, out, q), { calc });
+  Object.assign(c, calcAnswer(calc, out, q, all), { calc });
   S.lastCalc = calc;
   log("INFO", "assistant", `calculated once: ${calc.by ?? calc.stats.join(", ")} of ${calc.source} ${calc.columns.join(", ")}${calc.group ? ` per ${calc.group}` : ""}${calc.where?.length ? ` where ${filterText(calc.where)}` : ""}; the model did not change`);
   return { ok: true };
@@ -2176,7 +2177,7 @@ async function askOrder(c, q) {
       if (counted && rowChoices(list, r.calc).length) return askRows(r.calc, [counted]);
       if (strange.length && namesFigure(list, r.calc, q)) rest.unclear.push(...strange.filter((w) => !rest.unclear.includes(w)));
       else if (strange.length && !await isAbout(list, r.calc, strange, q, size, true)) { offerNearest(c, q, strange, list, r.calc); return true; }
-      const did = await runOrder(c, r.calc, q).catch((e) => ({ fault: String(e?.message ?? e).split("\n")[0] }));
+      const did = await runOrder(c, r.calc, q, wholeRow(list, r.calc, q)).catch((e) => ({ fault: String(e?.message ?? e).split("\n")[0] }));
       if (did.ok) {
         if (r.also) { // the second moment of the question
           const first = { text: c.text, calc: c.calc }, more = await runOrder(c, r.also, q).catch(() => ({ fault: "" }));
