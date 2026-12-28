@@ -431,6 +431,14 @@
       "src": "python/modules/block_common.py"
     },
     {
+      "dest": "modules/rank_common.py",
+      "src": "python/modules/rank_common.py"
+    },
+    {
+      "dest": "modules/fit_common.py",
+      "src": "python/modules/fit_common.py"
+    },
+    {
       "dest": "modules/stats_common.py",
       "src": "python/modules/stats_common.py"
     },

@@ -24,7 +24,9 @@ Numbers sort upwards, texts by character code; a missing key comes last.
 Kinds of figures ("ops"):
 - "sum", "min", "max": the obvious ones (min and max skip NaN);
 - "var": three columns in a row, weight, mean and sum of squared deviations,
-  merged the way Chan, Golub and LeVeque (1983) describe.
+  merged the way Chan, Golub and LeVeque (1983) describe;
+- "first": two columns in a row, a place and a value: the value at the lowest
+  place (a NaN place does not count).
 """
 import numpy as np
 
@@ -32,7 +34,7 @@ from .store import text_bytes
 from .table import STRING
 
 BLOCK = 1 << 16
-WIDTH = {"sum": 1, "min": 1, "max": 1, "var": 3}
+WIDTH = {"sum": 1, "min": 1, "max": 1, "var": 3, "first": 2}
 
 
 def group_codes(cols):
@@ -83,6 +85,12 @@ def reduce_ops(ops, vals, codes, n):
             out.append(np.bincount(codes, weights=vals[i], minlength=n))
         elif op == "var":
             out.extend(merge_vars(codes, n, *vals[i:i + 3]))
+        elif op == "first":
+            r, v = np.full(n, np.nan), np.full(n, np.nan)
+            np.fmin.at(r, codes, vals[i])
+            here = vals[i] == r[codes]
+            v[codes[here]] = vals[i + 1][here]
+            out += [r, v]
         else:
             r = np.full(n, np.nan)
             (np.fmin if op == "min" else np.fmax).at(r, codes, vals[i])

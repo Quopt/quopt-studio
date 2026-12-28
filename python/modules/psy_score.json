@@ -6,7 +6,7 @@
   "title": "Score a test",
   "summary": "Turn answers into scale scores.",
   "description": "Turns item answers into scale scores: sums or means, reversed items, a rule for missing answers (prorating), and ipsative scoring for forced-choice tests, where each choice scores a point for one scale.",
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

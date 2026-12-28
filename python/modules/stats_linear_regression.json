@@ -14,7 +14,7 @@
     "multiple regression",
     "r squared"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [
@@ -127,7 +127,7 @@
     "language": "python",
     "entry": "stats_linear_regression",
     "packages": [
-      "statsmodels"
+      "scipy"
     ]
   }
 }

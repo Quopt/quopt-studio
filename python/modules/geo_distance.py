@@ -14,7 +14,7 @@
 """geo.distance — distances between points: per row, to the nearest
 facility, or how many facilities lie within a radius.
 
-Kind combine, inputs from (the points) and to (optional: facilities). Points
+Kind `blocks`, inputs from (the points) and to (optional: facilities). Points
 in WGS84 degrees or RD New metres. Methods: haversine (great-circle distance
 on a sphere of radius 6,371.0088 km; within 0.5 % of the ellipsoid) or
 straight (Euclidean in RD New metres; for WGS84 an equirectangular
@@ -26,20 +26,21 @@ indicators (CBS 'nabijheid voorzieningen').
 """
 import numpy as np
 
-from qstudio.table import NUMBER, STRING
+from block_common import beside, fields, rowwise
+from fit_common import Moments
+from qstudio.table import NUMBER, STRING, Batch
 from geo_common import R_EARTH, haversine, rd_to_wgs84
 from stats_common import column, label, numbers, result, table, with_columns
 
 
-def coords(T, xc, yc, sys_, what):
-    x = numbers(T, column(T, xc, f"{what} x (longitude or RD x)", numeric=True))
-    y = numbers(T, column(T, yc, f"{what} y (latitude or RD y)", numeric=True))
-    if sys_ == "rd":
-        lat, lon = rd_to_wgs84(x, y)
-        return lat, lon, x, y
-    if np.nanmax(np.abs(y)) > 90:
-        raise ValueError(f"{what}: latitudes above 90: are these RD metres? Set coordinates to rd")
-    return y, x, None, None
+def place(b, xc, yc, sys_):
+    """(lat, lon, x, y) of the rows of a block; x and y only for RD."""
+    x, y = numbers(b, xc), numbers(b, yc)
+    return (*rd_to_wgs84(x, y), x, y) if sys_ == "rd" else (y, x, None, None)
+
+
+def check(xc, yc, data, what):
+    return column(data, xc, f"{what} x (longitude or RD x)", numeric=True), column(data, yc, f"{what} y (latitude or RD y)", numeric=True)
 
 
 def dist(method, a, b):
@@ -53,8 +54,13 @@ def dist(method, a, b):
     return R_EARTH * np.hypot(np.radians(np.asarray(lon2) - lon1) * np.cos(phi), np.radians(np.asarray(lat2) - lat1))
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "geo.distance", "from")
+def degrees(lat, sys_, what):
+    if sys_ == "wgs84" and (np.abs(lat) > 90).any():
+        raise ValueError(f"{what}: latitudes above 90: are these RD metres? Set coordinates to rd")
+
+
+async def run(params, ctx, inputs=None):
+    data = table(inputs, "geo.distance", "from")
     sys_ = params.get("coordinates", "wgs84")
     if sys_ not in ("wgs84", "rd"):
         raise ValueError("coordinates must be wgs84 or rd")
@@ -62,44 +68,63 @@ def combine(params, ctx, inputs=None):
     if method not in ("haversine", "straight"):
         raise ValueError("method must be haversine or straight")
     mode = params.get("mode", "nearest")
-    A = coords(T, params.get("x"), params.get("y"), sys_, "from")
+    xc, yc = check(params.get("x"), params.get("y"), data, "from")
     if mode == "pairs":
-        Bc = coords(T, params.get("to_x"), params.get("to_y"), sys_, "to")
-        d = dist(method, A, Bc)
-        out = with_columns(T, [("distance_km", NUMBER, d)])
-        ctx.note(mode=mode, rows=T.num_rows)
-        return {"data": out, "summary": result([("statistic", STRING), ("value", NUMBER)], [["mean_km", float(np.nanmean(d))], ["max_km", float(np.nanmax(d))]])}
+        tx, ty = check(params.get("to_x"), params.get("to_y"), data, "to")
+        between = lambda b: dist(method, place(b, xc, yc, sys_), place(b, tx, ty, sys_))
+        m, most, n = Moments(1), np.nan, 0
+        async for b in data:
+            degrees(numbers(b, yc), sys_, "from")
+            degrees(numbers(b, ty), sys_, "to")
+            d = between(b)
+            n += b.num_rows
+            m.add(d[~np.isnan(d)][:, None])
+            most = np.fmax.reduce(d, initial=most)
+        ctx.note(mode=mode, rows=n)
+        return {"data": rowwise(data, lambda b: with_columns(b, [("distance_km", NUMBER, between(b))])),
+                "summary": result([("statistic", STRING), ("value", NUMBER)], [["mean_km", float(m.mean[0]) if m.n else None], ["max_km", float(most)]])}
+    if mode not in ("nearest", "within"):
+        raise ValueError("mode must be pairs, nearest or within")
     F = (inputs or {}).get("to")
     if F is None:
         raise ValueError("connect the facilities (schools, stations, GPs) to the input 'to'")
-    Bc = coords(F, params.get("to_x") or params.get("x"), params.get("to_y") or params.get("y"), sys_, "to")
+    fx, fy = check(params.get("to_x") or params.get("x"), params.get("to_y") or params.get("y"), F, "to")
     lab = params.get("to_label")
-    labels = [label(v) for v in F[lab].tolist()] if lab else [str(i + 1) for i in range(F.num_rows)]
     if lab:
         column(F, lab, "to label")
-    n, m = T.num_rows, F.num_rows
-    if n * m > 20_000_000:
-        raise ValueError(f"{n:,} × {m:,} distances is too many; filter the points or the facilities first")
-    near_d = np.full(n, np.nan)
-    near_l = np.full(n, None, dtype=object)
-    cnt = np.zeros(n)
+    to = await F.keep(list(dict.fromkeys([fx, fy, *([lab] if lab else [])])))
+    for f in to:
+        degrees(numbers(f, fy), sys_, "to")
     radius = float(params.get("radius", 1.0))
-    known = np.flatnonzero(~(np.isnan(A[0]) | np.isnan(A[1])))
-    block = max(1, 1_000_000 // max(m, 1))  # points x facilities per block
-    for b in range(0, len(known), block):
-        i = known[b:b + block]
-        d = dist(method, tuple(None if v is None else v[i, None] for v in A), Bc)
-        some = ~np.isnan(d).all(axis=1)
-        i, d = i[some], d[some]
-        if not len(i):
-            continue
-        j = np.where(np.isnan(d), np.inf, d).argmin(axis=1)
-        near_d[i], near_l[i] = d[np.arange(len(i)), j], np.array(labels, dtype=object)[j]
-        cnt[i] = np.sum(d <= radius, axis=1)
-    new = [("nearest", STRING, near_l), ("nearest_km", NUMBER, near_d)] if mode == "nearest" else [(f"within_{radius:g}_km", NUMBER, cnt)]
-    if mode not in ("nearest", "within"):
-        raise ValueError("mode must be pairs, nearest or within")
-    out = with_columns(T, new)
-    summ = [["mean_nearest_km", float(np.nanmean(near_d))], ["max_nearest_km", float(np.nanmax(near_d))], [f"share_within_{radius:g}_km", float(np.mean(near_d <= radius))]]
-    ctx.note(mode=mode, points=n, facilities=m)
-    return {"data": out, "summary": result([("statistic", STRING), ("value", NUMBER)], summ)}
+    into = fields(("nearest", STRING), ("nearest_km", NUMBER)) if mode == "nearest" else fields((f"within_{radius:g}_km", NUMBER))
+    found, m, most, near, n = ctx.store.keep(into), Moments(1), np.nan, 0, 0
+    async for b in data:
+        A = place(b, xc, yc, sys_)
+        degrees(A[0], sys_, "from")
+        n += b.num_rows
+        best, which, cnt = np.full(b.num_rows, np.inf), np.full(b.num_rows, None, dtype=object), np.zeros(b.num_rows)
+        known = np.flatnonzero(~(np.isnan(A[0]) | np.isnan(A[1])))
+        at = 0
+        for f in to:  # every point against every facility, in squares of both
+            names = np.array([label(v) for v in f[lab].tolist()], dtype=object) if lab else np.array([str(at + i + 1) for i in range(f.num_rows)], dtype=object)
+            at += f.num_rows
+            B = place(f, fx, fy, sys_)
+            for s in range(0, f.num_rows, 4096):
+                part = tuple(None if v is None else v[s:s + 4096] for v in B)
+                step = max(1, 1_000_000 // len(part[0]))
+                for k in range(0, len(known), step):
+                    i = known[k:k + step]
+                    d = dist(method, tuple(None if v is None else v[i, None] for v in A), part)
+                    cnt[i] += np.sum(d <= radius, axis=1)
+                    d = np.where(np.isnan(d), np.inf, d)
+                    j = d.argmin(axis=1)
+                    d = d[np.arange(len(i)), j]
+                    closer = d < best[i]
+                    best[i[closer]], which[i[closer]] = d[closer], names[s:s + 4096][j[closer]]
+        best = np.where(np.isinf(best), np.nan, best)
+        m.add(best[~np.isnan(best)][:, None])
+        most, near = np.fmax.reduce(best, initial=most), near + int(np.sum(best <= radius))
+        found.add(Batch(into, {"nearest": which, "nearest_km": best} if mode == "nearest" else {into.names[0]: cnt}))
+    summ = [["mean_nearest_km", float(m.mean[0]) if m.n else None], ["max_nearest_km", float(most)], [f"share_within_{radius:g}_km", near / n if n else None]]
+    ctx.note(mode=mode, points=n, facilities=to.num_rows)
+    return {"data": beside(data, found), "summary": result([("statistic", STRING), ("value", NUMBER)], summ)}

@@ -13,7 +13,7 @@
 #
 """psy.item_analysis — classical item analysis of one scale.
 
-Kind `combine`. Persons with a missing item are left out (listwise), as in
+Kind `blocks`. Persons with a missing item are left out (listwise), as in
 SPSS RELIABILITY. p (difficulty) = proportion right for keyed items, else
 (mean - min) / (max - min). Item-rest correlation: the item against the sum
 of the other items. McDonald's omega (total) from a one-factor model fitted
@@ -21,11 +21,13 @@ to the correlation matrix by iterated principal axis factoring, which
 converges to the minimum-residual (ULS) solution of psych::omega:
 omega = (Σλ)² / ((Σλ)² + Σ(1 - λ²)).
 """
+from collections import Counter
+
 import numpy as np
 
 from qstudio.table import NUMBER, STRING
-from stats_common import columns, is_missing, label, numbers, result, stat_table, table
-from stats_reliability import alpha
+from stats_common import columns, labels, numbers, result, stat_table, table
+from stats_reliability import alpha_of, complete, rest_r, turned
 
 
 def one_factor(R, iters=500, tol=1e-10):
@@ -62,59 +64,53 @@ def _key(text):
     return out
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "psy.item_analysis")
+async def run(params, ctx, inputs=None):
+    data = table(inputs, "psy.item_analysis")
     key = _key(params.get("key"))
-    items = columns(T, params.get("items"), "items", numeric=not key, min_n=2)
+    items = columns(data, params.get("items"), "items", numeric=not key, min_n=2)
     for k in key:
         if k not in items:
             raise ValueError(f"key: '{k}' is not one of the items")
-    dist = {}
-    cols = []
-    for c in items:
-        raw = T[c].tolist()
-        counts = {}
-        for v in raw:
-            if not is_missing(v):
-                counts[label(v)] = counts.get(label(v), 0) + 1
-        dist[c] = counts
-        if key:
+    if key:
+        for c in items:
             if c not in key:
                 raise ValueError(f"key: give the right answer of '{c}' too")
-            cols.append(np.array([np.nan if is_missing(v) else 1.0 if label(v) == key[c] else 0.0 for v in raw]))
-        else:
-            cols.append(numbers(T, c))
-    X = np.column_stack(cols)
-    X = X[~np.isnan(X).any(axis=1)]
-    if len(X) < 3:
+    dist = {c: {} for c in items}
+
+    def read(b, c):
+        """The answers of an item as numbers; counts them on the way."""
+        lab = labels(b, c)
+        for v, n in Counter(lab).items():
+            if v is not None:
+                dist[c][v] = dist[c].get(v, 0) + n
+        return numbers(b, c) if not key else np.array([np.nan if v is None else 1.0 if v == key[c] else 0.0 for v in lab])
+
+    m, low, high, total = await complete(data, items, read)
+    if m.n < 3:
         raise ValueError("items: fewer than three persons answered every item")
     if key:
         lo, hi = 0.0, 1.0
     else:
-        lo = float(params["scale_min"]) if params.get("scale_min") is not None else float(X.min())
-        hi = float(params["scale_max"]) if params.get("scale_max") is not None else float(X.max())
+        lo = float(params["scale_min"]) if params.get("scale_min") is not None else low
+        hi = float(params["scale_max"]) if params.get("scale_max") is not None else high
     rev = set(params.get("reversed") or [])
-    for j, c in enumerate(items):
-        if c in rev:
-            X[:, j] = lo + hi - X[:, j]
+    mean, C = turned(m, items, rev, lo, hi)
     k = len(items)
-    R = np.corrcoef(X, rowvar=False)
+    sd = np.sqrt(np.diag(C))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        R = C / sd[:, None] / sd[None, :]
     ok_r = np.all(np.isfinite(R))
     om, lam = omega(R) if ok_r else (None, np.full(k, np.nan))
     rbar = (R.sum() - k) / (k * (k - 1)) if ok_r else None
-    tot = X.sum(axis=1)
     rows = []
     for j, c in enumerate(items):
-        x = X[:, j]
-        rest = tot - x
-        r_ir = float(np.corrcoef(x, rest)[0, 1]) if x.std() > 0 and rest.std() > 0 else None
         n = sum(dist[c].values())
         d = ", ".join(f"{a}: {100 * b / n:.0f}%" for a, b in sorted(dist[c].items(), key=lambda kv: (len(kv[0]), kv[0])))
-        rows.append([c + (" (reversed)" if c in rev else ""), float(len(x)), float(x.mean()), float((x.mean() - lo) / (hi - lo)) if hi > lo else None,
-                     float(x.std(ddof=1)), r_ir, alpha(np.delete(X, j, axis=1)) if k > 2 else None, float(lam[j]) if ok_r else None, d])
-    summary = stat_table([("items", float(k)), ("persons used", float(len(X))), ("persons left out (a missing item)", float(T.num_rows - len(X))),
-                          ("Cronbach's alpha", alpha(X)), ("standardised alpha", k * rbar / (1 + (k - 1) * rbar) if rbar is not None else None),
-                          ("McDonald's omega", om), ("mean inter-item correlation", rbar), ("mean score", float(tot.mean())), ("sd of the score", float(tot.std(ddof=1)))])
+        rows.append([c + (" (reversed)" if c in rev else ""), float(m.n), float(mean[j]), float((mean[j] - lo) / (hi - lo)) if hi > lo else None,
+                     float(sd[j]), rest_r(C, j), alpha_of(np.delete(np.delete(C, j, axis=0), j, axis=1)) if k > 2 else None, float(lam[j]) if ok_r else None, d])
+    summary = stat_table([("items", float(k)), ("persons used", float(m.n)), ("persons left out (a missing item)", float(total - m.n)),
+                          ("Cronbach's alpha", alpha_of(C)), ("standardised alpha", k * rbar / (1 + (k - 1) * rbar) if rbar is not None else None),
+                          ("McDonald's omega", om), ("mean inter-item correlation", rbar), ("mean score", float(mean.sum())), ("sd of the score", float(np.sqrt(max(C.sum(), 0.0))))])
     return {"items": result([("item", STRING), ("n", NUMBER), ("mean", NUMBER), ("p", NUMBER), ("sd", NUMBER), ("item_rest_r", NUMBER), ("alpha_if_deleted", NUMBER),
                              ("loading", NUMBER), ("answers", STRING)], rows),
             "summary": summary}

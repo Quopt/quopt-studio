@@ -34,8 +34,6 @@ def init(params, schema):
             raise ValueError(f"columns: '{c}' is not a number column")
     if len(cols) < 2:
         raise ValueError("columns: choose at least two number columns")
-    if len(cols) > 50:
-        raise ValueError("columns: at most 50 columns (1,225 pairs)")
     missing = params.get("missing") or "pairwise"
     if missing not in ("pairwise", "listwise"):
         raise ValueError("missing must be pairwise or listwise")

@@ -13,7 +13,7 @@
 #
 """psy.score_interval — measurement error around individual scores.
 
-Kind `combine`. SEM = SD·√(1 - r). Around the observed score: x ± z·SEM.
+Kind `blocks`. SEM = SD·√(1 - r). Around the observed score: x ± z·SEM.
 Around the estimated true score (Kelley): T' = M + r(x - M), ± z·SD·√(r(1 - r))
 (the standard error of estimation), which pulls extreme scores toward the
 mean. Reliable change (Jacobson and Truax 1991): RCI = (x2 - x1) / S_diff,
@@ -24,44 +24,54 @@ from statistics import NormalDist
 
 import numpy as np
 
+from block_common import rowwise
+from fit_common import Moments
 from qstudio.table import NUMBER, STRING
 from stats_common import column, numbers, stat_table, table, with_columns
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "psy.score_interval")
-    sc = column(T, params.get("score"), "score", numeric=True)
+async def run(params, ctx, inputs=None):
+    data = table(inputs, "psy.score_interval")
+    sc = column(data, params.get("score"), "score", numeric=True)
     r = params.get("reliability")
     if r is None or not 0 < float(r) < 1:
         raise ValueError("reliability: give the reliability of the score, between 0 and 1 (for example Cronbach's alpha)")
     r = float(r)
-    x = numbers(T, sc)
-    ok = x[np.isfinite(x)]
-    sd = float(params["sd"]) if params.get("sd") is not None else float(ok.std(ddof=1))
-    mean = float(params["mean"]) if params.get("mean") is not None else float(ok.mean())
-    conf = float(params.get("confidence", 0.95))
-    z = NormalDist().inv_cdf(0.5 + conf / 2)
-    sem = sd * math.sqrt(1 - r)
     method = params.get("method", "observed")
     if method not in ("observed", "true_score"):
         raise ValueError("method must be observed or true_score")
-    if method == "observed":
-        centre, half = x, z * sem
-    else:
-        centre, half = mean + r * (x - mean), z * sd * math.sqrt(r * (1 - r))
-    new = [("sem", NUMBER, np.where(np.isfinite(x), sem, np.nan))]
-    if method == "true_score":
-        new.append(("estimated_true_score", NUMBER, centre))
-    new += [("lower", NUMBER, centre - half), ("upper", NUMBER, centre + half)]
-    sdiff = math.sqrt(2) * sem
     rt = params.get("retest") or ""
     if rt:
-        column(T, rt, "retest", numeric=True)
-        y = numbers(T, rt)
-        diff = y - x
-        rci = diff / sdiff
-        new += [("change", NUMBER, diff), ("rci", NUMBER, rci),
-                ("reliable_change", STRING, np.array([None if not np.isfinite(c) else "up" if c > z else "down" if c < -z else "no" for c in rci], dtype=object))]
+        column(data, rt, "retest", numeric=True)
+    m = Moments(1)
+    if params.get("sd") is None or params.get("mean") is None:
+        async for b in data:
+            x = numbers(b, sc)
+            m.add(x[np.isfinite(x)][:, None])
+    sd = float(params["sd"]) if params.get("sd") is not None else float(np.sqrt(m.var()[0]))
+    mean = float(params["mean"]) if params.get("mean") is not None else float(m.mean[0]) if m.n else math.nan
+    conf = float(params.get("confidence", 0.95))
+    z = NormalDist().inv_cdf(0.5 + conf / 2)
+    sem = sd * math.sqrt(1 - r)
+    sdiff = math.sqrt(2) * sem
+    half = z * sem if method == "observed" else z * sd * math.sqrt(r * (1 - r))
+
+    def interval(b):
+        x = numbers(b, sc)
+        centre = x if method == "observed" else mean + r * (x - mean)
+        new = [("sem", NUMBER, np.where(np.isfinite(x), sem, np.nan))]
+        if method == "true_score":
+            new.append(("estimated_true_score", NUMBER, centre))
+        new += [("lower", NUMBER, centre - half), ("upper", NUMBER, centre + half)]
+        if rt:
+            diff = numbers(b, rt) - x
+            with np.errstate(divide="ignore", invalid="ignore"):
+                rci = diff / sdiff
+            change = np.full(len(x), "no", dtype=object)
+            change[rci > z], change[rci < -z], change[~np.isfinite(rci)] = "up", "down", None
+            new += [("change", NUMBER, diff), ("rci", NUMBER, rci), ("reliable_change", STRING, change)]
+        return with_columns(b, new)
+
     summary = stat_table([("reliability", r), ("sd", sd), ("mean", mean), ("SEM", sem), ("standard error of the difference", sdiff), ("z", z),
                           ("interval width", 2 * half), ("confidence", conf)])
-    return {"data": with_columns(T, new), "summary": summary}
+    return {"data": rowwise(data, interval), "summary": summary}

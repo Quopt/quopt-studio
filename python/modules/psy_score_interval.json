@@ -6,7 +6,7 @@
   "title": "Add measurement error to scores",
   "summary": "Put a confidence interval around every score.",
   "description": "Adds the standard error of measurement and a confidence interval around every person's score, around the observed score or around the estimated true score; with a second score (a retest), the reliable change index of Jacobson and Truax.",
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

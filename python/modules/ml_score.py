@@ -15,15 +15,24 @@
 rows: adds the prediction and, for classification, the probability of each
 class. Needs only NumPy: the model table holds everything.
 """
+from block_common import rowwise
 from stats_common import table, with_columns
-from ml_common import load, pred_columns, predict_table
+from ml_common import encode, load, pred_columns, predict_table
 
 
-def combine(params, ctx, inputs=None):
-    meta = load(table(inputs, "ml.score", "model"))
-    T = table(inputs, "ml.score", "data")
-    pred, P, unknown = predict_table(meta, T)
+async def run(params, ctx, inputs=None):
+    meta = load(await table(inputs, "ml.score", "model").table())
+    data = table(inputs, "ml.score", "data")
     into = (params.get("into") or "prediction").strip()
+    unknown = 0
+    if any(s["kind"] != "number" for s in meta["features"]):  # only a text can be one the training did not have
+        async for b in data:
+            unknown += encode(b, meta["features"])[1]
     if unknown:
         ctx.note(unknown_values=unknown, warning="some text values were not seen in training; they count as none of the known values")
-    return {"data": with_columns(T, pred_columns(meta, pred, P, into))}
+
+    def predictions(b):
+        pred, P, _ = predict_table(meta, b)
+        return with_columns(b, pred_columns(meta, pred, P, into))
+
+    return {"data": rowwise(data, predictions)}

@@ -14,7 +14,7 @@
     "within radius",
     "travel distance"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

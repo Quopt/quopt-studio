@@ -6,7 +6,7 @@
   "title": "Compute weighted estimates",
   "summary": "Means, totals and shares of a survey, with their margins.",
   "description": "Weighted means, totals or shares with standard errors and confidence intervals that take the survey design into account: weights, strata and clusters (Taylor linearisation, as R's survey package and SPSS Complex Samples). Groups are estimated as domains, so their errors are right.",
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

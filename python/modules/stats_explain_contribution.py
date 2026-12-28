@@ -36,7 +36,7 @@ import math
 
 import numpy as np
 from data_compute import _BACKTICK, init, apply
-from stats_common import column, is_missing, label, numbers, per_value, result, table
+from stats_common import coded, column, is_missing, keep_rows, label, numbers, per_value, result, row_codes, table
 
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
 
@@ -67,10 +67,8 @@ def where_rows(T, where):
     return np.nonzero(keep)[0]
 
 
-def periods(T, by, idx, a, b):
-    """The two values of `by` to compare: the ones asked, else the first and the last."""
-    vals = [label(T[by][i]) for i in idx if not is_missing(T[by][i])]
-    order = list(dict.fromkeys(vals))
+def periods(order, by, a, b):
+    """The two values of `by` (in the order they appear) to compare: the ones asked, else the first and the last."""
     if len(order) < 2:
         raise ValueError(f"by: '{by}' needs at least two values to compare")
     a = order[0] if a in (None, "") else label(a)
@@ -81,24 +79,7 @@ def periods(T, by, idx, a, b):
     return a, b
 
 
-def cells(T, idx, by, parts, value, weight):
-    """Per (period, part): the sum of value and weight and the weighted sum (for a rate)."""
-    v = numbers(T, value)
-    w = numbers(T, weight) if weight else np.ones(T.num_rows)
-    out = {}
-    for i in idx:
-        if math.isnan(v[i]) or math.isnan(w[i]):
-            continue
-        k = (label(T[by][i]) if by else "", label(T[parts][i]) if parts else "(all)")
-        c = out.setdefault(k, [0.0, 0.0, 0.0])
-        c[0] += v[i]
-        c[1] += w[i]
-        c[2] += v[i] * w[i]
-    return out
-
-
-def split_total(T, idx, value, parts, by, a, b):
-    c = cells(T, idx, by, parts, value, None)
+def split_total(c, value, parts, by, a, b):
     names = list(dict.fromkeys(k[1] for k in c))
     if not by:
         tot = sum(c[("", p)][0] for p in names)
@@ -124,11 +105,10 @@ def split_total(T, idx, value, parts, by, a, b):
     return lines, result([("part", STRING), ("from_value", NUMBER), ("to_value", NUMBER), ("change", NUMBER), ("share_pct", NUMBER)], rows)
 
 
-def split_rate(T, idx, value, parts, by, a, b, weight):
+def split_rate(c, value, parts, by, a, b, weight):
     """Shift-share: the change of a weighted mean, per group a rate effect and a mix effect."""
     if not (by and parts):
         raise ValueError("a mean or a rate with weight needs by (the two periods or rows) and parts (the groups)")
-    c = cells(T, idx, by, parts, value, weight)
     names = list(dict.fromkeys(k[1] for k in c))
     W = {per: sum(c.get((per, p), [0, 0, 0])[1] for p in names) for per in (a, b)}
     if not W[a] or not W[b]:
@@ -176,19 +156,17 @@ def expr_inputs(expr, names):
     return out
 
 
-def split_expression(T, idx, expr, name, by, a, b):
+def split_expression(schema, found, expr, name, by, a, b):
     if not by:
         raise ValueError("a computed column needs by, from and to: the two rows to compare")
-    pick = lambda per: [i for i in idx if label(T[by][i]) == per]
-    ia, ib = pick(a), pick(b)
+    ia, ib = found[a], found[b]
     if len(ia) != 1 or len(ib) != 1:
         raise ValueError(f"by: '{by}' = {a} and = {b} must each be one row (found {len(ia)} and {len(ib)}); narrow them with where")
-    ia, ib = ia[0], ib[0]
-    src = Batch(T.schema, {n: T[n] for n in T.schema.names})
-    ins = [c for c in expr_inputs(expr, T.schema.names) if c != name]
+    T, ia, ib = Batch.concat([ia[0], ib[0]]), 0, 1
+    ins = [c for c in expr_inputs(expr, schema.names) if c != name]
     if not ins:
         raise ValueError("the expression reads no column")
-    state = init({"name": name or "__value__", "expr": expr}, src.schema)
+    state = init({"name": name or "__value__", "expr": expr}, schema)
     rows_ = [ib] + [ib] * len(ins) + [ia]
     cols = {n: np.array([T[n][i] for i in rows_], dtype=T[n].dtype) for n in T.schema.names}
     for j, c in enumerate(ins):  # row 1 + j: the to row with input c set back to its from value
@@ -214,31 +192,71 @@ def split_expression(T, idx, expr, name, by, a, b):
     return lines, result([("input", STRING), ("from_value", NUMBER), ("to_value", NUMBER), ("contribution", NUMBER), ("share_pct", NUMBER)], rows)
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "stats.explain_contribution")
-    idx = where_rows(T, params.get("where"))
-    if not len(idx):
-        raise ValueError("where: no row matches")
+class Cells:
+    """Per (period, part): the sum of value and weight and the weighted sum (for a rate)."""
+
+    def __init__(self, by, parts, value, weight):
+        self.by, self.parts, self.value, self.weight, self.at = by, parts, value, weight, {}
+
+    def add(self, b):
+        v = numbers(b, self.value)
+        w = numbers(b, self.weight) if self.weight else np.ones(len(v))
+        ok = ~np.isnan(v) & ~np.isnan(w)
+        v, w = v[ok], w[ok]
+        if not len(v):
+            return
+        keys = [np.array(per_value(label, b[c][ok]), dtype=object) if c else np.full(len(v), none, dtype=object) for c, none in ((self.by, ""), (self.parts, "(all)"))]
+        code = row_codes(keys)
+        first = np.unique(code, return_index=True)[1]
+        sums = [np.bincount(code, weights=x).tolist() for x in (v, w, v * w)]
+        for i, k in enumerate(zip(keys[0][first], keys[1][first])):
+            c = self.at.setdefault(k, [0.0, 0.0, 0.0])
+            for j, s in enumerate(sums):
+                c[j] += s[i]
+
+
+async def run(params, ctx, inputs=None):
+    data = table(inputs, "stats.explain_contribution")
+    where = params.get("where")
     by = params.get("by") or ""
     parts = params.get("parts") or ""
+    expr = str(params.get("expr") or "").strip()
+    value, weight = params.get("value"), params.get("weight") or ""
     for c, what in ((by, "by"), (parts, "parts")):
         if c:
-            column(T, c, what)
+            column(data, c, what)
+    if not expr:
+        column(data, value, "value", numeric=True)
+        if weight:
+            column(data, weight, "weight", numeric=True)
+    n, order, cells = 0, {}, Cells(by, parts, value, weight)
+    async for b in data:
+        b = keep_rows(b, where_rows(b, where)) if where else b
+        n += b.num_rows
+        if by:
+            order.update(dict.fromkeys(label(v) for v in coded(b[by])[0] if not is_missing(v)))
+        if not expr:
+            cells.add(b)
+    if not n:
+        raise ValueError("where: no row matches")
     a = b = None
     if by:
-        a, b = periods(T, by, idx, params.get("from"), params.get("to"))
-    expr = str(params.get("expr") or "").strip()
+        a, b = periods(list(order), by, params.get("from"), params.get("to"))
     if expr:
-        lines, tab = split_expression(T, idx, expr, str(params.get("name") or ""), by, a, b)
+        found = {a: [], b: []} if by else {}
+        if by:
+            async for t in data:  # the two rows to compare
+                t = keep_rows(t, where_rows(t, where)) if where else t
+                lab = np.array(per_value(label, t[by]), dtype=object)
+                for v, rows_ in found.items():
+                    for i in np.flatnonzero(np.equal(lab, v).astype(bool)):
+                        rows_.append(keep_rows(t, [i]) if not rows_ else None)
+        lines, tab = split_expression(data.schema, found, expr, str(params.get("name") or ""), by, a, b)
+    elif weight:
+        lines, tab = split_rate(cells.at, value, parts, by, a, b, weight)
+    elif not by and not parts:
+        raise ValueError("give parts (the groups that make the total) or by, from and to (the two rows or periods to compare)")
     else:
-        value = column(T, params.get("value"), "value", numeric=True)
-        weight = params.get("weight") or ""
-        if weight:
-            column(T, weight, "weight", numeric=True)
-            lines, tab = split_rate(T, idx, value, parts, by, a, b, weight)
-        elif not by and not parts:
-            raise ValueError("give parts (the groups that make the total) or by, from and to (the two rows or periods to compare)")
-        else:
-            lines, tab = split_total(T, idx, value, parts, by, a, b)
+        lines, tab = split_total(cells.at, value, parts, by, a, b)
     ctx.note(lines=len(lines), rows=tab.num_rows)
     return {"text": _lines(lines), "contributions": tab}

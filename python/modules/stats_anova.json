@@ -14,7 +14,7 @@
     "f-test",
     "compare means of groups"
   ],
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [
@@ -82,7 +82,7 @@
     "language": "python",
     "entry": "stats_anova",
     "packages": [
-      "statsmodels"
+      "scipy"
     ]
   }
 }

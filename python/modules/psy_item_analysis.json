@@ -6,7 +6,7 @@
   "title": "Analyse items",
   "summary": "See how difficult and how useful each item is.",
   "description": "Classical item analysis of one scale: difficulty (p), standard deviation, item-rest correlation, alpha if the item is deleted, the answer distribution, and for the scale Cronbach's alpha and McDonald's omega (one factor). With keyed answers, every item is first scored right (1) or wrong (0).",
-  "kind": "combine",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [

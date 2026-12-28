@@ -28,18 +28,19 @@ residuals use X, not X̂. Diagnostics:
 Errors: classical or robust (HC1)."""
 import numpy as np
 
-from econ_common import COEF_COLS, classical, coef_rows, hc1, ols, se_of
-from qstudio.table import NUMBER, STRING
-from stats_common import column, columns, design, numbers, result, table
+from fit_common import Terms, Triangle, pieces
+from econ_common import COEF_COLS, classical, coef_rows, ols, se_of
+from qstudio.table import NUMBER, STRING, Batch, Field, Schema
+from stats_common import column, columns, numbers, result, table
 
 
-def combine(params, ctx, inputs=None):
+async def run(params, ctx, inputs=None):
     from scipy import stats
 
-    T = table(inputs, "Use instrumental variables")
-    dep = column(T, params.get("dependent"), "dependent", numeric=True)
-    endo = columns(T, params.get("endogenous"), "endogenous")
-    inst = columns(T, params.get("instruments"), "instruments")
+    data = table(inputs, "Use instrumental variables")
+    dep = column(data, params.get("dependent"), "dependent", numeric=True)
+    endo = columns(data, params.get("endogenous"), "endogenous")
+    inst = columns(data, params.get("instruments"), "instruments")
     exo = list(params.get("exogenous") or [])
     if set(endo) & set(inst) or set(endo) & set(exo) or set(inst) & set(exo):
         raise ValueError("a column can be only one of endogenous, instruments and exogenous")
@@ -48,63 +49,86 @@ def combine(params, ctx, inputs=None):
     errors = params.get("errors", "robust")
     if errors not in ("classical", "robust"):
         raise ValueError("errors must be classical or robust")
-    W, wn, keep_w = design(T, exo) if exo else (np.ones((T.num_rows, 1)), ["(constant)"], np.ones(T.num_rows, dtype=bool))
-    E, en, keep_e = design(T, endo, constant=False)
-    Zx, zn, keep_z = design(T, inst, constant=False)
-    y = numbers(T, dep)
-    keep = keep_w & keep_e & keep_z & ~np.isnan(y)
-    W, E, Zx, y = W[keep], E[keep], Zx[keep], y[keep]
-    X = np.column_stack([W, E])
-    Z = np.column_stack([W, Zx])
+    tw, te, tz = Terms(data, exo, what="w"), Terms(data, endo, constant=False, what="e"), Terms(data, inst, constant=False, what="z")
+    rows = ctx.store.keep(Schema([Field("y", NUMBER), *tw.fields, *te.fields, *tz.fields]))
+    async for b in data:
+        y = numbers(b, dep)
+        cols, keep = {"y": y}, ~np.isnan(y)
+        for t in (tw, te, tz):
+            got, ok = t.read(b)
+            cols.update(got)
+            keep &= ok
+        rows.add(Batch(rows.schema, cols).filter(keep))
+    for t in (tw, te, tz):
+        t.close()
+    wn, en, zn = tw.names, te.names, tz.names
     names = wn + en
-    n, k = X.shape
-    if n <= Z.shape[1] + 1:
+    n, k = rows.num_rows, len(names)
+    nw, ne, nz = len(wn), len(en), len(zn)
+    if n <= nw + nz + 1:
         raise ValueError(f"{n} complete rows: too few")
-    PZ_inv = np.linalg.pinv(Z.T @ Z)
-    Xh = Z @ (PZ_inv @ (Z.T @ X))
+
+    def blocks():
+        for b in rows:
+            for s in pieces(b, k + nz + 1):
+                yield np.column_stack([tw.matrix(s), te.matrix(s), tz.matrix(s), s["y"]])
+
+    tri = Triangle(k + nz + 1)
+    for M in blocks():
+        tri.add(M)
+    # The triangle has the same cross products as the rows, so least squares on it is least squares on them.
+    R = tri.matrix()
+    at_z = np.r_[np.arange(nw), np.arange(k, k + nz)]
+    X, Z, W, y = R[:, :k], R[:, at_z], R[:, :nw], R[:, -1]
+    first_stage = np.linalg.pinv(Z.T @ Z) @ (Z.T @ X)
+    Xh = Z @ first_stage
     inv = np.linalg.pinv(Xh.T @ X)
     b = inv @ Xh.T @ y
     e = y - X @ b
+    bo, eo, invo, _ = ols(X, y)
     if errors == "classical":
         V = inv * float(e @ e) / (n - k)
+        Vo = classical(eo, invo, n, k)
     else:
         A = np.linalg.pinv(Xh.T @ Xh)
-        meat = (Xh * e[:, None]).T @ (Xh * e[:, None])
+        meat, meat_o = np.zeros((k, k)), np.zeros((k, k))
+        for M in blocks():
+            D = M[:, at_z] @ first_stage * (M[:, -1] - M[:, :k] @ b)[:, None]
+            meat += D.T @ D
+            D = M[:, :k] * (M[:, -1] - M[:, :k] @ bo)[:, None]
+            meat_o += D.T @ D
         V = A @ meat @ A * n / (n - k)
+        Vo = invo @ meat_o @ invo * n / max(n - k, 1)
     coef = coef_rows(names, b, se_of(V), df=n - k)
-    bo, eo, invo, _ = ols(X, y)
-    Vo = classical(eo, invo, n, k) if errors == "classical" else hc1(X, eo, invo)
     coef_ols = coef_rows(names, bo, se_of(Vo), df=n - k)
     first, resid_fs = [], []
     for j, nm in enumerate(en):
-        xj = E[:, j]
-        bf, ef, invf, _ = ols(Z, xj)
-        br, er, _, _ = ols(W, xj)
-        q = Zx.shape[1]
+        xj = X[:, nw + j]
+        _, ef, _, _ = ols(Z, xj)
+        _, er, _, _ = ols(W, xj)
         rss_u, rss_r = float(ef @ ef), float(er @ er)
-        F = ((rss_r - rss_u) / q) / (rss_u / (n - Z.shape[1]))
-        p = float(stats.f.sf(F, q, n - Z.shape[1]))
-        first.append([nm, float(F), q, n - Z.shape[1], p, 1 - rss_u / rss_r if rss_r > 0 else None, "yes" if F < 10 else "no"])
+        F = ((rss_r - rss_u) / nz) / (rss_u / (n - Z.shape[1]))
+        p = float(stats.f.sf(F, nz, n - Z.shape[1]))
+        first.append([nm, float(F), nz, n - Z.shape[1], p, 1 - rss_u / rss_r if rss_r > 0 else None, "yes" if F < 10 else "no"])
         resid_fs.append(ef)
     tests = []
-    over = Z.shape[1] - X.shape[1]
+    over = Z.shape[1] - k
     if over > 0:
-        bs, es, _, _ = ols(Z, e)
-        r2 = 1 - float(es @ es) / float(((e - e.mean()) ** 2).sum())
+        _, es, _, _ = ols(Z, e)
+        r2 = 1 - float(es @ es) / float((e[1:] ** 2).sum())  # without the constant's row: about the mean
         S = n * r2
         tests.append(["Sargan overidentification", float(S), over, None, float(stats.chi2.sf(S, over))])
     Xc = np.column_stack([X, np.column_stack(resid_fs)])
-    bc, ec, _, _ = ols(Xc, y)
+    _, ec, _, _ = ols(Xc, y)
     rss_u, rss_r = float(ec @ ec), float(eo @ eo)
-    m = len(en)
-    F = ((rss_r - rss_u) / m) / (rss_u / (n - Xc.shape[1]))
-    tests.append(["Wu-Hausman endogeneity", float(F), m, n - Xc.shape[1], float(stats.f.sf(F, m, n - Xc.shape[1]))])
+    F = ((rss_r - rss_u) / ne) / (rss_u / (n - Xc.shape[1]))
+    tests.append(["Wu-Hausman endogeneity", float(F), ne, n - Xc.shape[1], float(stats.f.sf(F, ne, n - Xc.shape[1]))])
     if hasattr(ctx, "note"):
-        ctx.note(rows=n, endogenous=len(en), instruments=len(zn))
+        ctx.note(rows=n, endogenous=ne, instruments=nz)
     return {
         "coefficients": result(COEF_COLS, coef),
         "ols": result(COEF_COLS, coef_ols),
         "first_stage": result([("endogenous", STRING), ("F", NUMBER), ("df1", NUMBER), ("df2", NUMBER), ("p", NUMBER), ("partial_r2", NUMBER), ("weak", STRING)], first),
         "tests": result([("test", STRING), ("statistic", NUMBER), ("df1", NUMBER), ("df2", NUMBER), ("p", NUMBER)], tests),
-        "summary": result([("statistic", STRING), ("value", NUMBER)], [["n", n], ["coefficients", k], ["instruments_excluded", len(zn)], ["overidentifying_restrictions", over]]),
+        "summary": result([("statistic", STRING), ("value", NUMBER)], [["n", n], ["coefficients", k], ["instruments_excluded", nz], ["overidentifying_restrictions", over]]),
     }

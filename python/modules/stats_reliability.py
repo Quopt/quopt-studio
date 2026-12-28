@@ -13,7 +13,7 @@
 #
 """stats.reliability — Cronbach's alpha with item statistics.
 
-Kind `combine`. Listwise: rows with a missing item are left out, as SPSS
+Kind `blocks`. Listwise: rows with a missing item are left out, as SPSS
 Reliability does by default. Reversed items become min + max - value
 (min and max from the parameters, else as seen in the data). Alpha =
 k / (k - 1) * (1 - sum of item variances / variance of the sum); the
@@ -21,46 +21,65 @@ standardised alpha uses the mean inter-item correlation.
 """
 import numpy as np
 
+from fit_common import Moments
 from qstudio.table import NUMBER, STRING
 from stats_common import columns, numbers, result, stat_table, table
 
 
-def alpha(X):
-    k = X.shape[1]
-    tot = X.sum(axis=1)
-    vt = tot.var(ddof=1)
-    return k / (k - 1) * (1 - X.var(axis=0, ddof=1).sum() / vt) if vt > 0 else float("nan")
+def alpha_of(C):
+    """Cronbach's alpha from the covariances of the items."""
+    k, vt = len(C), C.sum()
+    return k / (k - 1) * (1 - np.trace(C) / vt) if vt > 1e-13 * np.abs(C).sum() else float("nan")
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "stats.reliability")
-    items = columns(T, params.get("items"), "items", numeric=True, min_n=2)
+async def complete(data, items, read=numbers):
+    """(Moments of the rows with every item, lowest, highest answer, rows in all)."""
+    m, lo, hi, total = Moments(len(items)), np.inf, -np.inf, 0
+    async for b in data:
+        X = np.column_stack([read(b, c) for c in items])
+        X = X[~np.isnan(X).any(axis=1)]
+        total += b.num_rows
+        if len(X):
+            m.add(X)
+            lo, hi = min(lo, float(X.min())), max(hi, float(X.max()))
+    return m, lo, hi, total
+
+
+def turned(m, items, rev, lo, hi):
+    """(means, covariances) with the reversed items scored lo + hi - x."""
+    s = np.array([-1.0 if c in rev else 1.0 for c in items])
+    return np.where(s < 0, lo + hi - m.mean, m.mean), m.S * s[:, None] * s[None, :] / (m.n - 1)
+
+
+def rest_r(C, j):
+    """The correlation of item j with the sum of the others."""
+    row, v = C[j].sum(), C[j, j]
+    rest = C.sum() - 2 * row + v
+    return float(np.clip((row - v) / np.sqrt(v * rest), -1, 1)) if v > 0 and rest > 1e-13 * np.abs(C).sum() else None
+
+
+async def run(params, ctx, inputs=None):
+    data = table(inputs, "stats.reliability")
+    items = columns(data, params.get("items"), "items", numeric=True, min_n=2)
     rev = set(params.get("reverse") or [])
     for r in rev:
         if r not in items:
             raise ValueError(f"reverse: '{r}' is not one of the items")
-    X = np.column_stack([numbers(T, c) for c in items])
-    X = X[~np.isnan(X).any(axis=1)]
-    if len(X) < 3:
+    m, low, high, total = await complete(data, items)
+    if m.n < 3:
         raise ValueError("items: fewer than three rows have an answer on every item")
-    lo = params.get("scale_min")
-    hi = params.get("scale_max")
-    lo = float(np.nanmin(X)) if lo is None else float(lo)
-    hi = float(np.nanmax(X)) if hi is None else float(hi)
-    for j, c in enumerate(items):
-        if c in rev:
-            X[:, j] = lo + hi - X[:, j]
+    lo, hi = params.get("scale_min"), params.get("scale_max")
+    mean, C = turned(m, items, rev, low if lo is None else float(lo), high if hi is None else float(hi))
     k = len(items)
-    R = np.corrcoef(X, rowvar=False)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        sd = np.sqrt(np.diag(C))
+        R = C / sd[:, None] / sd[None, :]
     rbar = (R.sum() - k) / (k * (k - 1))
     std_alpha = k * rbar / (1 + (k - 1) * rbar)
-    tot = X.sum(axis=1)
     irows = []
     for j, c in enumerate(items):
-        rest = tot - X[:, j]
-        r_it = float(np.corrcoef(X[:, j], rest)[0, 1]) if X[:, j].std() > 0 and rest.std() > 0 else None
-        a_del = alpha(np.delete(X, j, axis=1)) if k > 2 else None
-        irows.append([c + (" (reversed)" if c in rev else ""), float(X[:, j].mean()), float(X[:, j].std(ddof=1)), r_it, a_del])
-    summary = stat_table([("Cronbach's alpha", alpha(X)), ("standardised alpha", std_alpha), ("items", k), ("rows used", len(X)),
-                          ("rows left out (a missing item)", T.num_rows - len(X)), ("mean inter-item correlation", rbar)])
+        a_del = alpha_of(np.delete(np.delete(C, j, axis=0), j, axis=1)) if k > 2 else None
+        irows.append([c + (" (reversed)" if c in rev else ""), float(mean[j]), float(sd[j]), rest_r(C, j), a_del])
+    summary = stat_table([("Cronbach's alpha", alpha_of(C)), ("standardised alpha", std_alpha), ("items", k), ("rows used", m.n),
+                          ("rows left out (a missing item)", total - m.n), ("mean inter-item correlation", rbar)])
     return {"summary": summary, "items": result([("item", STRING), ("mean", NUMBER), ("sd", NUMBER), ("corrected_item_total_r", NUMBER), ("alpha_if_deleted", NUMBER)], irows)}

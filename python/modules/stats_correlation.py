@@ -13,42 +13,107 @@
 #
 """stats.correlation — correlation matrix with p-values and n.
 
-Kind `combine`. Pearson, Spearman or Kendall (tau-b, as SPSS), with
+Kind `blocks`. Pearson, Spearman or Kendall (tau-b, as SPSS), with
 two-sided p-values from SciPy. Missing values pairwise or listwise.
 """
+import math
+
 import numpy as np
 
+from fit_common import Moments
+from rank_common import kendall, spearman
 from qstudio.table import NUMBER, STRING
 from stats_common import columns, numbers, result, table
+from stats_correlation_large import _block, _merge
 
 METHODS = ("pearson", "spearman", "kendall")
 
 
-def combine(params, ctx, inputs=None):
+def _pearson(r, n):
+    """(r, p) with the t distribution of r."""
     from scipy import stats
 
-    T = table(inputs, "stats.correlation")
-    names = columns(T, params.get("columns"), "columns", numeric=True, min_n=2)
+    with np.errstate(divide="ignore"):
+        return float(r), float(2 * stats.t.sf(abs(r) * np.sqrt((n - 2) / np.float64((1 - r) * (1 + r))), n - 2))
+
+
+def _kendall(n, dis, a, b, both):
+    """Kendall's tau-b and its p, exact without ties for few rows or a (nearly) perfect order, as SciPy does."""
+    from scipy import stats
+
+    tot = n * (n - 1) / 2
+    score = tot - a[0] - b[0] + both - 2 * dis
+    tau = float(np.clip(score / np.sqrt(tot - a[0]) / np.sqrt(tot - b[0]), -1, 1))
+    c = min(dis, int(tot) - dis)
+    if a[0] == 0 and b[0] == 0 and (n <= 33 or c <= 1):
+        return tau, _exact(n, c)
+    m = n * (n - 1.0)
+    var = (m * (2 * n + 5) - a[2] - b[2]) / 18 + 2 * a[0] * b[0] / m + a[1] * b[1] / (9 * m * (n - 2))
+    return tau, float(2 * stats.norm.sf(abs(score) / np.sqrt(var)))
+
+
+def _exact(n, c):
+    """The chance of at most c, or at least as many the other way, discordant pairs in a random order of n rows."""
+    if 4 * c == n * (n - 1):
+        return 1.0
+    if n > 33:  # c is 0 or 1
+        return 2 * (1 if c == 0 else n) / math.factorial(n) if n < 171 else 0.0
+    ways = [1]
+    for j in range(2, n + 1):  # how many orders of j rows have k discordant pairs
+        ways = [sum(ways[max(0, k - j + 1):k + 1]) for k in range(len(ways) + j - 1)]
+    return min(1.0, 2 * sum(ways[:c + 1]) / math.factorial(n))
+
+
+async def run(params, ctx, inputs=None):
+    data = table(inputs, "stats.correlation")
+    names = columns(data, params.get("columns"), "columns", numeric=True, min_n=2)
     method = params.get("method", "pearson")
     if method not in METHODS:
         raise ValueError(f"method must be one of {', '.join(METHODS)}")
-    X = {n: numbers(T, n) for n in names}
-    if params.get("missing", "pairwise") == "listwise":
-        ok = np.all([~np.isnan(X[n]) for n in names], axis=0)
-        X = {n: a[ok] for n, a in X.items()}
-    fn = {"pearson": stats.pearsonr, "spearman": stats.spearmanr, "kendall": stats.kendalltau}[method]
+    listwise = params.get("missing", "pairwise") == "listwise"
+    k, sums, low, high, kept = len(names), None, None, None, None
+    own = list(dict.fromkeys(names))
+    if method != "pearson":
+        kept = ctx.store.keep(data.schema.select(own))
+    async for b in data:
+        if kept is not None:
+            kept.add(b.select(own).filter(np.all([~np.isnan(numbers(b, n)) for n in own], axis=0)) if listwise else b.select(own))
+            continue
+        part = _block(np.column_stack([numbers(b, n) for n in names]), listwise)
+        sums = part if sums is None else _merge(sums, part)
     pairs, R = [], {(n, n): 1.0 for n in names}
     for i, a in enumerate(names):
-        for b in names[i + 1:]:
-            ok = ~np.isnan(X[a]) & ~np.isnan(X[b])
-            n = int(ok.sum())
-            if n < 3 or np.std(X[a][ok]) == 0 or np.std(X[b][ok]) == 0:
-                r, p = float("nan"), float("nan")
+        for j in range(i + 1, k):
+            b, r, p, n = names[j], float("nan"), float("nan"), 0
+            if method == "pearson":
+                if sums is not None:
+                    n, mx, my, sxx, syy, sxy = (s[i, j] for s in sums)
+                    n = int(n)
+                    if n >= 3 and _varies(n, mx, sxx) and _varies(n, my, syy):
+                        r, p = _pearson(np.clip(sxy / np.sqrt(sxx) / np.sqrt(syy), -1, 1), n)
             else:
-                res = fn(X[a][ok], X[b][ok])
-                r, p = float(res[0]), float(res[1])
+                def rows(a=a, b=b):
+                    for t in kept:
+                        x, y = numbers(t, a), numbers(t, b)
+                        ok = ~np.isnan(x) & ~np.isnan(y)
+                        yield x[ok], y[ok]
+
+                if method == "spearman":
+                    m = spearman(ctx.store, rows, Moments(2))
+                    n = m.n
+                    if n >= 3 and (np.diag(m.S) > 0).all():
+                        r, p = _pearson(m.corr()[0, 1], n)
+                else:
+                    n, dis, ta, tb, both = kendall(ctx.store, rows)
+                    if n >= 3 and max(ta[0], tb[0]) < n * (n - 1) / 2:
+                        r, p = _kendall(n, dis, ta, tb, both)
             R[(a, b)] = R[(b, a)] = r
             pairs.append([a, b, r, p, n])
     pr = result([("column_a", STRING), ("column_b", STRING), ("r", NUMBER), ("p", NUMBER), ("n", NUMBER)], pairs)
     mx = result([("column", STRING)] + [(n, NUMBER) for n in names], [[a] + [R[(a, b)] for b in names] for a in names])
     return {"pairs": pr, "matrix": mx}
+
+
+def _varies(n, mean, ss):
+    """Whether the values differ at all, or only by the rounding of their mean."""
+    return ss > n * (1e-14 * mean) ** 2

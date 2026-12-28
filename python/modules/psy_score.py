@@ -13,7 +13,7 @@
 #
 """psy.score — scale scores from item answers.
 
-Kind `combine`. Reversed items become min + max - answer. A scale score is
+Kind `blocks`. Reversed items become min + max - answer. A scale score is
 the sum or mean of its items; with up to max_missing missing answers a sum
 is prorated (mean of the answered items × number of items), a mean uses the
 answered items; with more missing answers the score is empty. Ipsative
@@ -24,13 +24,15 @@ independent (and alpha does not apply).
 """
 import numpy as np
 
+from block_common import rowwise
+from fit_common import Moments
 from qstudio.table import NUMBER, STRING
-from stats_common import column, is_missing, label, numbers, result, table, with_columns
-from stats_reliability import alpha
+from stats_common import column, label, labels, numbers, result, table, with_columns
+from stats_reliability import alpha_of
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "psy.score")
+async def run(params, ctx, inputs=None):
+    data = table(inputs, "psy.score")
     entries = list(params.get("items") or [])
     if not entries:
         raise ValueError("items: add the items, each with its scale")
@@ -42,53 +44,67 @@ def combine(params, ctx, inputs=None):
         sc = str(e.get("scale") or "").strip()
         if not sc:
             raise ValueError(f"item {k}: give the scale it counts for")
-        column(T, e.get("item"), f"item {k}", numeric=method != "ipsative")
+        column(data, e.get("item"), f"item {k}", numeric=method != "ipsative")
         if method == "ipsative" and (e.get("option") in (None, "")):
             raise ValueError(f"item {k} ({e.get('item')}): an ipsative item needs the option that scores for {sc}")
         scales.setdefault(sc, []).append(e)
-    n = T.num_rows
-    new, srows = [], []
+    items = sorted({e["item"] for e in entries})
+    consistency = params.get("consistency")
     if method == "ipsative":
-        items = sorted({e["item"] for e in entries})
-        answered = np.zeros(n)
-        for it in items:
-            answered += np.array([0.0 if is_missing(v) else 1.0 for v in T[it].tolist()])
-        total = np.zeros(n)
-        for sc, es in scales.items():
-            s = np.zeros(n)
-            for e in es:
-                s += np.array([1.0 if not is_missing(v) and label(v) == label(e["option"]) else 0.0 for v in T[e["item"]].tolist()])
-            total += s
-            new.append((sc, NUMBER, s))
-            srows.append([sc, float(len(es)), float(n), float(s.mean()), float(s.std(ddof=1)) if n > 1 else None, float(s.min()), float(s.max()), None])
-        if params.get("consistency"):
-            new.append(("answered_items", NUMBER, answered))
-            new.append(("consistent", STRING, np.array(["yes" if a == b else "no" for a, b in zip(total, answered)], dtype=object)))
+        def score(b):
+            """The new columns of a block, and per scale its scores."""
+            given = {it: np.array(["" if v is None else v for v in labels(b, it)], dtype=object) for it in items}
+            sums, new = {}, []
+            for sc, es in scales.items():
+                sums[sc] = sum((np.equal(given[e["item"]], label(e["option"])).astype(float) for e in es), np.zeros(b.num_rows))
+                new.append((sc, NUMBER, sums[sc]))
+            if consistency:
+                answered = sum((np.not_equal(a, "").astype(float) for a in given.values()), np.zeros(b.num_rows))
+                new.append(("answered_items", NUMBER, answered))
+                new.append(("consistent", STRING, np.where(sum(sums.values()) == answered, "yes", "no").astype(object)))
+            return new, sums
     else:
-        allc = sorted({e["item"] for e in entries})
-        data = {c: numbers(T, c) for c in allc}
-        lo = params.get("scale_min")
-        hi = params.get("scale_max")
-        stack = np.column_stack([data[c] for c in allc])
-        lo = float(np.nanmin(stack)) if lo is None else float(lo)
-        hi = float(np.nanmax(stack)) if hi is None else float(hi)
-        mm = int(params.get("max_missing") or 0)
-        for sc, es in scales.items():
-            X = np.column_stack([(lo + hi - data[e["item"]]) if e.get("reversed") else data[e["item"]] for e in es])
-            miss = np.isnan(X).sum(axis=1)
-            with np.errstate(all="ignore"):
-                mean = np.where(miss < X.shape[1], np.nansum(X, axis=1) / np.maximum(1, X.shape[1] - miss), np.nan)
-            score = mean * X.shape[1] if method == "sum" else mean
-            score = np.where(miss <= mm, score, np.nan)
-            new.append((sc, NUMBER, score))
-            new.append((f"{sc}_missing", NUMBER, miss.astype(float)))
-            ok = score[np.isfinite(score)]
-            full = X[miss == 0]
-            a = alpha(full) if X.shape[1] > 1 and len(full) > 2 else None
-            srows.append([sc, float(X.shape[1]), float(len(ok)), float(ok.mean()) if len(ok) else None, float(ok.std(ddof=1)) if len(ok) > 1 else None,
-                          float(ok.min()) if len(ok) else None, float(ok.max()) if len(ok) else None, a])
-        if params.get("consistency"):
-            same = np.array(["yes" if np.all(np.isfinite(r)) and np.ptp(r) == 0 else "no" for r in stack], dtype=object)
-            new.append(("straight_lining", STRING, same))
-    return {"data": with_columns(T, new),
+        lo, hi = params.get("scale_min"), params.get("scale_max")
+        if lo is None or hi is None:
+            low, high = np.nan, np.nan
+            async for b in data:
+                for c in items:
+                    low, high = np.fmin(low, np.fmin.reduce(numbers(b, c), initial=np.nan)), np.fmax(high, np.fmax.reduce(numbers(b, c), initial=np.nan))
+            lo, hi = float(low) if lo is None else lo, float(high) if hi is None else hi
+        turn, mm = float(lo) + float(hi), int(params.get("max_missing") or 0)
+        full = {sc: Moments(len(es)) for sc, es in scales.items()}
+
+        def score(b, count=False):
+            sums, new = {}, []
+            for sc, es in scales.items():
+                X = np.column_stack([(turn - numbers(b, e["item"])) if e.get("reversed") else numbers(b, e["item"]) for e in es])
+                miss = np.isnan(X).sum(axis=1)
+                k = X.shape[1]
+                with np.errstate(all="ignore"):
+                    mean = np.where(miss < k, np.nansum(X, axis=1) / np.maximum(1, k - miss), np.nan)
+                s = np.where(miss <= mm, mean * k if method == "sum" else mean, np.nan)
+                sums[sc] = s
+                new += [(sc, NUMBER, s), (f"{sc}_missing", NUMBER, miss.astype(float))]
+                if count:
+                    full[sc].add(X[miss == 0])
+            if consistency:
+                A = np.column_stack([numbers(b, c) for c in items])
+                same = np.isfinite(A).all(axis=1) & (A == A[:, :1]).all(axis=1)
+                new.append(("straight_lining", STRING, np.where(same, "yes", "no").astype(object)))
+            return new, sums
+    figures = {sc: [Moments(1), np.inf, -np.inf] for sc in scales}
+    async for b in data:
+        for sc, s in (score(b) if method == "ipsative" else score(b, True))[1].items():
+            s = s[np.isfinite(s)]
+            f = figures[sc]
+            if len(s):
+                f[0].add(s[:, None])
+                f[1], f[2] = min(f[1], float(s.min())), max(f[2], float(s.max()))
+    srows = []
+    for sc, es in scales.items():
+        m, least, most = figures[sc]
+        a = alpha_of(full[sc].S / (full[sc].n - 1)) if method != "ipsative" and len(es) > 1 and full[sc].n > 2 else None
+        srows.append([sc, float(len(es)), float(m.n), float(m.mean[0]) if m.n else None, float(np.sqrt(m.var()[0])) if m.n > 1 else None,
+                      least if m.n else None, most if m.n else None, a])
+    return {"data": rowwise(data, lambda b: with_columns(b, score(b)[0])),
             "scales": result([("scale", STRING), ("items", NUMBER), ("persons", NUMBER), ("mean", NUMBER), ("sd", NUMBER), ("min", NUMBER), ("max", NUMBER), ("alpha", NUMBER)], srows)}

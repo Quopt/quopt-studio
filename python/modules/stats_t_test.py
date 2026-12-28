@@ -13,7 +13,7 @@
 #
 """stats.t_test — difference in means: one-sample, independent or paired.
 
-Kind `combine`. As SPSS: independent samples give two rows, equal variances
+Kind `blocks`. As SPSS: independent samples give two rows, equal variances
 assumed (pooled) and not assumed (Welch), with Levene's test (centred on the
 mean) on both. Cohen's d uses the pooled standard deviation (independent),
 the standard deviation of the differences (paired) or of the values
@@ -21,6 +21,7 @@ the standard deviation of the differences (paired) or of the values
 """
 import numpy as np
 
+from fit_common import Moments
 from qstudio.table import NUMBER, STRING
 from stats_common import column, label, numbers, per_value, result, table
 
@@ -30,50 +31,75 @@ R_COLS = [("test", STRING), ("assumption", STRING), ("mean_difference", NUMBER),
 G_COLS = [("group", STRING), ("n", NUMBER), ("mean", NUMBER), ("sd", NUMBER), ("se", NUMBER)]
 
 
-def _desc(name, x):
-    n = len(x)
-    sd = float(np.std(x, ddof=1)) if n > 1 else float("nan")
-    return [name, n, float(np.mean(x)) if n else None, sd, sd / np.sqrt(n) if n > 1 else None]
+def _sums(x, into):
+    into.add(x[~np.isnan(x)][:, None])
 
 
-def combine(params, ctx, inputs=None):
+def _of(name, m):
+    n = m.n
+    sd = float(np.sqrt(m.var()[0])) if n > 1 else float("nan")
+    return [name, n, float(m.mean[0]) if n else None, sd, sd / np.sqrt(n) if n > 1 else None]
+
+
+async def run(params, ctx, inputs=None):
     from scipy import stats
 
-    T = table(inputs, "stats.t_test")
+    data = table(inputs, "stats.t_test")
     kind = params.get("type", "independent")
     if kind not in TYPES:
         raise ValueError(f"type must be one of {', '.join(TYPES)}")
-    v = column(T, params.get("value"), "value", numeric=True)
+    v = column(data, params.get("value"), "value", numeric=True)
     conf = float(params.get("confidence", 0.95))
     q = lambda df: stats.t.ppf(0.5 + conf / 2, df)
-    x = numbers(T, v)
+
+    def against(name, assumption, m, mu):
+        """The test of one mean (or of the mean of differences) against mu."""
+        d, sd, df = float(m.mean[0] - mu), np.sqrt(m.var()[0]), m.n - 1
+        se = sd / np.sqrt(m.n)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t = np.float64(d) / se
+            return [name, assumption, d, t, df, 2 * stats.t.sf(abs(t), df), d - q(df) * se, d + q(df) * se, d / sd, None, None]
+
     if kind == "one_sample":
-        x = x[~np.isnan(x)]
-        if len(x) < 2:
+        m = Moments(1)
+        async for b in data:
+            _sums(numbers(b, v), m)
+        if m.n < 2:
             raise ValueError("value: at least two rows with a number are needed")
         mu = float(params.get("test_value", 0))
-        r = stats.ttest_1samp(x, mu)
-        se = np.std(x, ddof=1) / np.sqrt(len(x))
-        d = float(np.mean(x) - mu)
-        rows = [[f"{v} against {label(mu)}", "", d, r.statistic, len(x) - 1, r.pvalue, d - q(len(x) - 1) * se, d + q(len(x) - 1) * se, d / np.std(x, ddof=1), None, None]]
-        return {"result": result(R_COLS, rows), "groups": result(G_COLS, [_desc(v, x)])}
+        return {"result": result(R_COLS, [against(f"{v} against {label(mu)}", "", m, mu)]), "groups": result(G_COLS, [_of(v, m)])}
     if kind == "paired":
-        s = column(T, params.get("second"), "second", numeric=True)
-        y = numbers(T, s)
-        ok = ~np.isnan(x) & ~np.isnan(y)
-        x, y = x[ok], y[ok]
-        if len(x) < 2:
+        s = column(data, params.get("second"), "second", numeric=True)
+        a, c, dd = Moments(1), Moments(1), Moments(1)
+        async for b in data:
+            x, y = numbers(b, v), numbers(b, s)
+            ok = ~np.isnan(x) & ~np.isnan(y)
+            for m, z in ((a, x), (c, y), (dd, x - y)):
+                _sums(z[ok], m)
+        if a.n < 2:
             raise ValueError("value and second: at least two rows with both numbers are needed")
-        r = stats.ttest_rel(x, y)
-        dd = x - y
-        se = np.std(dd, ddof=1) / np.sqrt(len(dd))
-        m = float(np.mean(dd))
-        rows = [[f"{v} - {s}", "paired", m, r.statistic, len(dd) - 1, r.pvalue, m - q(len(dd) - 1) * se, m + q(len(dd) - 1) * se, m / np.std(dd, ddof=1), None, None]]
-        return {"result": result(R_COLS, rows), "groups": result(G_COLS, [_desc(v, x), _desc(s, y), _desc(f"{v} - {s}", dd)])}
-    g = column(T, params.get("group"), "group")
-    gl = per_value(lambda gv: None if (gv is None or (isinstance(gv, float) and gv != gv)) else label(gv), T[g])
+        return {"result": result(R_COLS, [against(f"{v} - {s}", "paired", dd, 0.0)]), "groups": result(G_COLS, [_of(v, a), _of(s, c), _of(f"{v} - {s}", dd)])}
+    g = column(data, params.get("group"), "group")
     want = [label(a) for a in params.get("groups") or []]
-    present = sorted(set(gl) - {None})
+    present, sums = set(), {}
+
+    def split(b):
+        """The numbers of a block per group."""
+        lab = per_value(lambda gv: None if (gv is None or (isinstance(gv, float) and gv != gv)) else label(gv), b[g])
+        here = set(lab) - {None}
+        present.update(here)
+        if want:
+            here &= set(want)
+        lab, x = np.array(lab, dtype=object), numbers(b, v)
+        for lv in here:
+            z = x[np.equal(lab, lv).astype(bool)]
+            yield lv, z[~np.isnan(z)][:, None]
+
+    async for b in data:
+        for lv, x in split(b):
+            if len(present) <= 2 or want:
+                sums.setdefault(lv, Moments(1)).add(x)
+    present = sorted(present)
     if not want:
         if len(present) != 2:
             raise ValueError(f"group: '{g}' has {len(present)} values ({', '.join(present[:8])}); choose the two to compare in groups")
@@ -83,22 +109,31 @@ def combine(params, ctx, inputs=None):
     for a in want:
         if a not in present:
             raise ValueError(f"groups: '{a}' is not a value of '{g}'. Values: {', '.join(present[:12])}")
-    gl = np.array(gl, dtype=object)
-    a, b = (x[(gl == lv) & ~np.isnan(x)] for lv in want)
-    if len(a) < 2 or len(b) < 2:
+    a, b = (sums[lv] for lv in want)
+    if a.n < 2 or b.n < 2:
         raise ValueError("each group needs at least two rows with a number")
-    lev = stats.levene(a, b, center="mean")
-    na, nb = len(a), len(b)
-    va, vb = np.var(a, ddof=1), np.var(b, ddof=1)
-    diff = float(np.mean(a) - np.mean(b))
-    sp = np.sqrt(((na - 1) * va + (nb - 1) * vb) / (na + nb - 2))
-    d = diff / sp
-    pooled = stats.ttest_ind(a, b, equal_var=True)
-    se_p = sp * np.sqrt(1 / na + 1 / nb)
-    welch = stats.ttest_ind(a, b, equal_var=False)
-    se_w = np.sqrt(va / na + vb / nb)
-    df_w = (va / na + vb / nb) ** 2 / ((va / na) ** 2 / (na - 1) + (vb / nb) ** 2 / (nb - 1))
+    present = set(present)
+    far = {lv: Moments(1) for lv in want}  # Levene: the distances to the mean of the group
+    async for block in data:
+        for lv, x in split(block):
+            far[lv].add(np.abs(x - sums[lv].mean))
+    na, nb = a.n, b.n
+    va, vb = a.var()[0], b.var()[0]
+    za, zb = (far[lv] for lv in want)
+    ma, mb = za.mean[0], zb.mean[0]
+    m = (na * ma + nb * mb) / (na + nb)
+    diff = float(a.mean[0] - b.mean[0])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        lev = np.float64((na + nb - 2) * (na * (ma - m) ** 2 + nb * (mb - m) ** 2)) / (za.S[0, 0] + zb.S[0, 0])
+        lev_p = stats.f.sf(lev, 1, na + nb - 2)
+        sp = np.sqrt(((na - 1) * va + (nb - 1) * vb) / (na + nb - 2))
+        d = diff / sp
+        se_p = sp * np.sqrt(1 / na + 1 / nb)
+        se_w = np.sqrt(va / na + vb / nb)
+        df_w = (va / na + vb / nb) ** 2 / ((va / na) ** 2 / (na - 1) + (vb / nb) ** 2 / (nb - 1))
+        tp, tw = diff / se_p, diff / se_w
+    df = na + nb - 2
     name = f"{v}: {want[0]} - {want[1]}"
-    rows = [[name, "equal variances assumed", diff, pooled.statistic, na + nb - 2, pooled.pvalue, diff - q(na + nb - 2) * se_p, diff + q(na + nb - 2) * se_p, d, lev.statistic, lev.pvalue],
-            [name, "equal variances not assumed", diff, welch.statistic, df_w, welch.pvalue, diff - q(df_w) * se_w, diff + q(df_w) * se_w, d, None, None]]
-    return {"result": result(R_COLS, rows), "groups": result(G_COLS, [_desc(want[0], a), _desc(want[1], b)])}
+    rows = [[name, "equal variances assumed", diff, tp, df, 2 * stats.t.sf(abs(tp), df), diff - q(df) * se_p, diff + q(df) * se_p, d, lev, lev_p],
+            [name, "equal variances not assumed", diff, tw, df_w, 2 * stats.t.sf(abs(tw), df_w), diff - q(df_w) * se_w, diff + q(df_w) * se_w, d, None, None]]
+    return {"result": result(R_COLS, rows), "groups": result(G_COLS, [_of(want[0], a), _of(want[1], b)])}

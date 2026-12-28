@@ -81,6 +81,47 @@ def pick_rows(data, numbers, column=ROW, schema=None):
     return data.map(schema or data.schema, start)
 
 
+async def fetch(store, data, column, places):
+    """The values of a column at given row numbers (kept rows of one column, in any order, NaN: none), as kept rows in the same order."""
+    name = places.schema.names[0]
+    ask = store.sorter(fields(("n", NUMBER), ("to", NUMBER)), ["n"])
+    values = store.sorter(fields(("to", NUMBER), ("v", data.schema[column].type)), ["to"])
+    at = 0
+    for b in places:
+        ask.add(Batch(ask.schema, {"n": b[name], "to": np.arange(at, at + b.num_rows, dtype=float)}))
+        at += b.num_rows
+    it, have, start = iter(ask.blocks()), None, 0
+
+    def give(b, start):
+        """The places asked for up to the end of this block."""
+        nonlocal have
+        end = start + b.num_rows
+        while True:
+            if have is None or not have.num_rows:
+                have = next(it, None)
+                if have is None:
+                    return
+            k = int(np.searchsorted(have["n"], end)) if not np.isnan(have["n"][0]) else 0
+            if k:
+                got = have.head(k)
+                values.add(Batch(values.schema, {"to": got["to"], "v": b[column][(got["n"] - start).astype(np.intp)]}))
+                have = Batch(have.schema, {c: a[k:] for c, a in have.columns.items()})
+            if have.num_rows:
+                return
+
+    async for b in data.select([column]):
+        give(b, start)
+        start += b.num_rows
+    while True:  # what has no row
+        if have is not None and have.num_rows:
+            none = np.full(have.num_rows, np.nan) if data.schema[column].type == NUMBER else np.full(have.num_rows, None, dtype=object)
+            values.add(Batch(values.schema, {"to": have["to"], "v": none}))
+        have = next(it, None)
+        if have is None:
+            break
+    return in_order(store, values, fields((name, data.schema[column].type)), {name: "v"})
+
+
 def group_keys(b, names):
     """Group columns as stats_common.group_index sees them: an empty text counts as missing."""
     out = []
