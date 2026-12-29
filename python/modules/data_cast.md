@@ -33,6 +33,10 @@ With decimal sign ",": "1.234,5" becomes 1234.5, "12" becomes 12, "" stays missi
 
 The same table with the converted columns. Count the missing values before and after (the Data page shows them): every new gap is a value that did not convert.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. Every row needs only itself, so the time grows in step with the number of rows.
+
 ## Pitfalls
 
 - With the wrong decimal sign "1.234" becomes 1.234 instead of 1234. Look at the result.

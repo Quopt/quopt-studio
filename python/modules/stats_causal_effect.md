@@ -35,6 +35,10 @@ Forty units over six years; the first twenty get a policy from 2021 that raises 
 - **groups**: for did the mean per group and period (the picture); for matching the balance per covariate before and after.
 - **checks**: for did the pre-period trend difference; for matching how many treated cases were matched and how often controls were reused.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. Difference-in-differences needs sums only. Matching sorts the rows on their propensity score and walks through that order. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Matching only removes differences in the covariates you give; unobserved differences remain.

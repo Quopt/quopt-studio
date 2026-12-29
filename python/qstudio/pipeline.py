@@ -485,6 +485,7 @@ def _run(workflow, registry, ctx):
     def finish(st, outs):
         step = st["step"]
         sid = step["id"]
+        read_by[sid] = st["seen"]
         for name, b in outs.items():
             key = f"{sid}.{name}"
             pending.discard(key)
@@ -510,6 +511,17 @@ def _run(workflow, registry, ctx):
             return all(isinstance(p, Batch) or at_hand(p) for p in b.parts)
         return isinstance(b, Mapped) and isinstance(b.rows, Rows) and isinstance(b.rows.value, _Table)
 
+    read_by = {}  # step -> the inputs of which the rows are counted in its report
+
+    def counted(sid, v, blocks):
+        n = 0
+        for b in blocks:
+            n += b.num_rows
+            yield b
+        if id(v) not in read_by[sid]:
+            read_by[sid].add(id(v))
+            stats[sid]["rows_in"] += n
+
     def made_blocks(sid, b):
         if isinstance(b, Batch):
             yield b
@@ -523,6 +535,9 @@ def _run(workflow, registry, ctx):
             src = b.rows if isinstance(b.rows, Kept) else blocks_of(b.rows.value.batch) if isinstance(b.rows.value, _Table) else through(b.rows.value)
             if isinstance(b.rows, Rows) and b.rows.names is not None:
                 src = (x.select(b.rows.names) for x in src)
+            v = getattr(b.rows, "value", None)
+            if isinstance(v, (_Stream, _Table)) and id(v) not in read_by[sid]:  # an input the step only hands on
+                src = counted(sid, v, src)
             it = apply_each(lambda x: timed(sid, fn, x), src)
             while True:
                 got = next(it, None)

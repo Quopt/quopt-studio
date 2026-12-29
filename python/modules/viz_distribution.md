@@ -37,6 +37,10 @@ The ten values 2, 4, 4, 5, 6, 7, 7, 8, 9 and 30: Q1 = 4.25, median 6.5, Q3 = 7.7
 
 The chart, one per group, with n, median, mean and sd under it. *histogram*: bars with bounds, count, percent and density (count / (n × width)). *box*: per group the five-number summary, whiskers, mean, sd and the number of outliers. *density*: the curve. *qq*: expected and observed value per point.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. Quantiles are exact; they take a few reads instead of keeping every value. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - A histogram of few values (under 20) says little; use a dot plot or the values themselves.

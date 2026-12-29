@@ -39,6 +39,10 @@ Units with the event leave the risk set after it; censored units after their las
 - **life_table**: per period at risk, events and the observed hazard; chart the hazard against the period.
 - **summary**: units, person-periods, events and event types.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. The best fit is found in rounds: every round reads the rows again and improves the coefficients, usually 5 to 15 times. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Time must be whole periods from 1; convert dates first.

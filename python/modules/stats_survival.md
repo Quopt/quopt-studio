@@ -40,6 +40,10 @@ Six people with times 1, 2+, 3, 3, 4+, 5 (+ is censored). At time 1, six are at 
 - **tests**: the log-rank χ² and p, and observed against expected events per group.
 - **cox**: per predictor the coefficient, hazard ratio with 95 % interval and p; then the proportional hazards check per predictor.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It needs the number of events and of rows at risk per moment, not the rows themselves. Cox regression reads the rows about 5 times. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - The event column must be 1 for the event and 0 for censored, not the other way round.

@@ -28,6 +28,10 @@ Deaths per region in two years: 30 in 2020 (North 10, South 20) and 37 in 2021 (
 - `text`: the explanation as short lines, for the assistant and the notebook.
 - `contributions`: one row per part, largest change first: `from_value`, `to_value`, `change` and `share_pct` (its share of the whole change, which can be above 100% or negative when other parts move the other way). For a rate: `from_rate`, `to_rate`, the weights in % (`from_weight_pct`, `to_weight_pct`), `rate_effect` and `mix_effect`. For an expression: one row per input with its `contribution`, and the row `(together)` for the rest.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps sums, squares and products, which are enough for the exact answer. There is no limit on the number of rows, and the step never takes a sample by itself. The memory grows with the number of columns, categories and groups, not with the number of rows.
+
 ## Pitfalls
 
 - A contribution is arithmetic, not a cause in the world: it says which numbers moved, not why they moved.

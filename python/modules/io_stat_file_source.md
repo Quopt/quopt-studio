@@ -37,6 +37,10 @@ A survey with sex coded 1 = male, 2 = female and 9 = no answer (declared missing
 
 *data*: one column per variable (labels as text, codes as numbers, dates as ISO text), or with *read* dictionary one row per variable.
 
+## Large files
+
+SPSS and Stata files are read in blocks of rows. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - A variable with labels for only some codes shows the code itself for the rest.

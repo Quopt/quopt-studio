@@ -33,6 +33,10 @@ SD 15, r 0.90: SEM = 4.74, standard error of the difference 6.71. A change from 
 
 *data*: sem, lower and upper (and estimated_true_score), and with a retest change, rci and reliable_change (up, down or no). *summary*: reliability, sd, mean, SEM, standard error of the difference, z and the width of the interval.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. Every row needs only itself, so the time grows in step with the number of rows.
+
 ## Pitfalls
 
 - Use the SD and reliability of the norm group from the test manual, not of a small sample.

@@ -37,6 +37,10 @@ Answers yes, no, yes, (missing), yes, no: 6 rows, 1 missing, 5 valid. no: 2, 33.
 
 The column's values as text, then count, percent, valid percent and cumulative percent. Percentages are numbers from 0 to 100.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps one count per item, so the memory grows with the number of different values, not with the number of rows. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - A percentage without its base hides how many answered.

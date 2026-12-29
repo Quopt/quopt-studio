@@ -33,6 +33,10 @@ Dutch postcodes are four digits (not starting with 0) and two letters (never SA,
 
 The changed column, or the new column(s): split makes column_1, column_2 … A value without a match is empty.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. Every row needs only itself, so the time grows in step with the number of rows.
+
 ## Pitfalls
 
 - With regex off, find is literal text: a dot is a dot. With regex on, escape special characters (`\.`).

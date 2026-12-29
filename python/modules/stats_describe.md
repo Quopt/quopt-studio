@@ -71,6 +71,10 @@ Four of the five households earn less than the mean of 60. The one household wit
 - A `std` that is large compared with the `mean` means the data are spread out or skewed; the mean alone is then a poor summary.
 - Per group: compare means only between groups with a reasonable `count`; a mean of 3 values says little.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. One read is enough.
+
 ## Pitfalls
 
 - **Codes as numbers.** Statistical offices often store "unknown" as −99997 or similar. Declare them as missing values when reading the data, or every mean is wrong.

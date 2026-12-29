@@ -41,6 +41,10 @@ Eight people score 10, 12, 12, 14, 15, 15, 15 and 18. For a raw score of 12, one
 
 *norms*: per group and raw score the number of people, the cumulative %, the percentile rank and the norm scores. *data*: each person's score_percentile, score_z, score_T, score_stanine, score_sten and score_IQ. *groups*: n, sum of weights, mean, sd and a warning.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It counts the people per raw score, so the memory grows with the number of different scores, not with the number of people. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Norms age: populations change (the Flynn effect for ability tests). Note the year of the norm sample.

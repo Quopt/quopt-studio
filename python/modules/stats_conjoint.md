@@ -40,6 +40,10 @@ Do the young prefer younger candidates more than the old do? Comparing AMCEs bet
 - **subgroups**: per level both groups' marginal means, their difference and p.
 - **summary**: respondents, tasks and profiles.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps sums, squares and products, which are enough for the exact answer. There is no limit on the number of rows, and the step never takes a sample by itself. The memory grows with the number of columns, categories and groups, not with the number of rows.
+
 ## Pitfalls
 
 - Attributes must be randomised independently; restrictions (no 30-year-old with 40 years of experience) change the AMCE's meaning.

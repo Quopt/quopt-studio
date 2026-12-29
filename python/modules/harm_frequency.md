@@ -21,6 +21,10 @@ with i an indicator: a related series at the fine frequency (for example the mon
 - **data**: one row per new period (per group), with the number of parts and a note (*incomplete* or *disaggregated*).
 - **log**: the mode, and the periods left out.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 - Choose the method by what the number is: summing rates or averaging flows gives nonsense.
 - Disaggregated values are estimates, not observations; label them as such in a report.

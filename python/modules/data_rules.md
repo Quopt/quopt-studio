@@ -39,6 +39,10 @@ Rows with amount and order amount: (100, 100), (250, 100), (80, missing). Rules:
 - **flagged**: the flagged rows only, highest score first; the list to review.
 - **summary**: per rule the condition, weight, number of rows that meet it and the share of all rows; the last row counts the flagged rows.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. The list of flagged rows is sorted on the score; when it is long, it is sorted in temporary storage.
+
 ## Pitfalls
 
 - A rule on a column that is text where you expect numbers compares text; cast it first.

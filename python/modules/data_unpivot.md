@@ -29,6 +29,10 @@ Region N with 2023 = 1 and 2024 = 2, and S with 2023 = 7 and 2024 missing, unpiv
 
 The kept columns, then the key and the value. Rows: for each input row, one per unpivoted column, in column order. When the unpivoted columns mix numbers and text, the value column is text.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. Every row needs only itself, so the time grows in step with the number of rows.
+
 ## Pitfalls
 
 - Unpivoting columns of different meanings (income and age) mixes them in one value column.

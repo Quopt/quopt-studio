@@ -43,6 +43,10 @@ The method assumes normal errors. With skewed errors or a weak exclusion restric
 - **naive_ols**: regression on the selected rows only, for comparison.
 - **summary**: rows, selected rows, ρ, σ, λ with its p, the number of exclusion restrictions and the probit's fit.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. The best fit is found in rounds: every round reads the rows again and improves the coefficients, usually 5 to 15 times. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - An insignificant λ does not prove there is no selection, especially with a weak exclusion restriction.

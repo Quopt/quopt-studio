@@ -20,6 +20,10 @@ Eurostat gives the Dutch unemployed 15–74 in thousands and the unemployment ra
 - **data**: the input plus the converted columns (named with the suffix, or replacing the originals with *replace*).
 - **log**: per column the conversion, the factor or column used, the new unit and how many values were lost (for example by dividing by zero).
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. Every row needs only itself, so the time grows in step with the number of rows.
+
 ## Pitfalls
 - Rounded inputs give rounded outputs: a labour force derived from a rate rounded to one decimal is only accurate to about 1 %.
 - For currencies, mixing period-average and end-of-period exchange rates is a reference-period difference of its own.

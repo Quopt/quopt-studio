@@ -32,6 +32,10 @@ A stationary series has a constant mean and variance over time. Many methods (co
 - *acf*: plot `acf` and `pacf` per lag as bars with the bounds as lines; bars outside the bounds are autocorrelation.
 - *tests*: `ljung_box_p`, `adf_p` and `kpss_p`. KPSS reports p only between 0.01 and 0.10; values outside are clipped to those ends.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 
 - With many lags, one in twenty bars crosses the bounds by chance.

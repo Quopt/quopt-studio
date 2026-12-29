@@ -48,6 +48,10 @@ With a different effect per person, 2SLS estimates the effect for the people who
 - **tests**: Sargan (only when overidentified) and Wu–Hausman.
 - **summary**: rows, instruments and overidentifying restrictions.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps sums, squares and products, which are enough for the exact answer. There is no limit on the number of rows, and the step never takes a sample by itself. The memory grows with the number of columns, categories and groups, not with the number of rows.
+
 ## Pitfalls
 
 - A valid instrument is rare: argue the exclusion restriction in words, the data cannot prove it.

@@ -33,6 +33,10 @@ Table a has incomes per region (n 10, n 20, s 30), table b the region names (n N
 
 One table with the columns of the query; numbers stay numbers, everything else is text. Give computed columns a name with AS.
 
+## Large files
+
+The tables go to DuckDB in blocks and the result comes back in blocks. DuckDB itself works in the memory of the browser, at most 4 GB for one Python Worker, and has no temporary storage there: that is a limit of DuckDB in the browser. A query that has to sort, join or group more than that stops with a message. *Sort rows*, *Join two tables* and *Group and aggregate* do go to temporary storage and handle larger tables.
+
 ## Pitfalls
 
 - A JOIN on a key that is not unique multiplies rows.

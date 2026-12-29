@@ -33,6 +33,10 @@ Old: a 1.0, b 2.0, c 3.0. New: a 1.0005, b 2.5, d 4.0. With tolerance 0.001: c r
 
 *changes*: the key, status, the column that changed, the left and right value (as text) and the numeric difference. *summary*: rows in each table, added, removed, changed and unchanged.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It lines up the two tables by sorting them on the key. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Compare like with like: a column that was renamed shows as all changed or not compared at all.

@@ -36,6 +36,10 @@ Monthly sales 1, 2, 3 (January–March) and 4, 5, 6 (April–June) with function
 - One row per new period, labelled 2024, 2024Q1, 2024-03 or (for weeks) the Monday's date.
 - `rows` counts the input rows in the period: a period with fewer rows than usual (a quarter with two months of data) is incomplete, and its sum is too low.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps the totals per group and period. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - An incomplete first or last period: drop it or mark it.

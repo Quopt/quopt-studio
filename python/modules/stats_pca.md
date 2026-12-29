@@ -41,6 +41,10 @@ Five columns: three driven by one hidden factor and two by another, each with no
 - *loadings*: per column its loading per kept component and its `communality` (the share of its variance the kept components explain).
 - *scores*: PC1, PC2 … per row; the sign of a component is arbitrary (here its largest weight is positive).
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps sums, squares and products, which are enough for the exact answer. There is no limit on the number of rows, and the step never takes a sample by itself. The memory grows with the number of columns, categories and groups, not with the number of rows.
+
 ## Pitfalls
 
 - Columns on different scales dominate unless standardised (the default).

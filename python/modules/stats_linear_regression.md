@@ -49,6 +49,10 @@ Anscombe's first dataset: y = 3.00 + 0.500 x. The slope has standard error 0.118
 
 *coefficients*: the constant first, then one row per predictor or dummy (named column=group). *fit*: a table of statistic and value; the last lines say which standard errors were used. *residuals*: row is the row number in the input table.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps sums, squares and products, which are enough for the exact answer. There is no limit on the number of rows, and the step never takes a sample by itself. The memory grows with the number of columns, categories and groups, not with the number of rows.
+
 ## Pitfalls
 
 - Extrapolating beyond the range of the data.

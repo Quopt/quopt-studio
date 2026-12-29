@@ -35,6 +35,10 @@ Every threshold trades missed anomalies against false alarms. With the expected 
 - *summary*: rows, flagged and the threshold used.
 - *top*: the flagged rows with the highest scores; for robust z also the column that stands out most.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. The isolation forest draws its small samples per tree, as the method prescribes, and scores all rows. Medians are exact. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Flagged does not mean wrong: check the rows.

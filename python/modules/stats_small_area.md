@@ -31,6 +31,10 @@ Forty regions with sampling variances from 0.5 to 6, one auxiliary variable. The
 - **coefficients**: the regression on the auxiliary figures.
 - **summary**: σ²_u, the mean γ and the mean coefficient of variation before and after.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 
 - The sampling variances ψ_i must come from the survey design, not from the model; smoothed variances are better than raw ones for very small samples.

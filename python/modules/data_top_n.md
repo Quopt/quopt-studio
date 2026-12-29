@@ -29,6 +29,10 @@ Province x has municipalities a (5), b (9), c (7) and d (7); y has e (1). Top 2 
 
 The kept rows, per group from first to last place, with a column place; groups in the order they first appear.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. It sorts the rows. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run.
+
 ## Pitfalls
 
 - Rows with a missing value in order by are never kept.

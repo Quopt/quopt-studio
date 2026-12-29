@@ -45,6 +45,10 @@ Twenty students, hours studied and whether they passed: B = 1.50 per hour (stand
 
 *coefficients*: B on the log-odds scale; odds_ratio and its interval for logit. *fit*: the model chi-square tests all predictors together. *classification*: overall percent correct, also compare with always predicting the most common outcome. *marginal_effects*: only when chosen.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. The best fit is found in rounds: every round reads the rows again and improves the coefficients, usually 5 to 15 times. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - A rare event (below 5 %) with few rows gives unstable estimates.

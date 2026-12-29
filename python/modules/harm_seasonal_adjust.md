@@ -15,6 +15,10 @@ Eurostat's monthly unemployment rate for the Netherlands (not adjusted, 2015 to 
 - **summary**: period, window, model and the method note.
 - **comparison**: with an official series, the mean and largest absolute difference, the mean difference and how well the month-to-month changes agree.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 - STL needs at least two full seasons plus one value, without gaps.
 - At the ends of the series the season is less certain; the last months can change when new data arrive (as with the offices' own adjustment).

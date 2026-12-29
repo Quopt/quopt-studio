@@ -207,8 +207,6 @@ def combine(params, ctx, inputs=None):
     n = len(names)
     if n < 2:
         raise ValueError("edges: at least two nodes are needed")
-    if n > 5000:
-        raise ValueError(f"{n:,} nodes is more than this step handles in the browser (5,000)")
     cost = (lambda x: x) if means == "distance" else (lambda x: 1 / x)
     adj = [[] for _ in range(n)]
     succ = [set() for _ in range(n)]

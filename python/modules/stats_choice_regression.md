@@ -33,6 +33,10 @@ Twenty people aged 20 to 68 rate a service low (0), medium (1) or high (2). The 
 
 *coefficients*: ordinal first the predictors, then the thresholds; multinomial one block per answer against the reference. *predicted*: observed shares next to the predicted probabilities at the means.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. The best fit is found in rounds: every round reads the rows again and improves the coefficients, usually 5 to 15 times. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - An answer that hardly occurs makes the model unstable; merge it with a neighbour.

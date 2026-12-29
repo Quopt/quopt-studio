@@ -53,6 +53,10 @@ Conditions `age >= 18` AND `city in [Utrecht, Zwolle]` keep Ann, Eli and Fay. Bo
 
 Look at the row count before and after the step (the step pane shows both). A filter that keeps 0 rows usually has a typo in a value ("utrecht" is not "Utrecht"); one that keeps every row did nothing.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. Every row needs only itself, so the time grows in step with the number of rows.
+
 ## Pitfalls
 
 - Text is compared exactly: case, spaces and accents matter.

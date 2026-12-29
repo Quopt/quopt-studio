@@ -42,6 +42,10 @@ On Zachary's karate club (34 members, weights 1 to 4) the step's betweenness, cl
 - **cycles**: each loop with its length.
 - **summary**: nodes, edges, density, components, communities and modularity, cycles.
 
+## Large files
+
+**This step does not support large files in blocks.** A path can run through any connection, so shortest paths, betweenness and communities need the whole network at any moment. There is no fixed limit: the step tries until the memory of the browser is full (4 GB for one Python Worker) and then stops with a message; it never uses part of the network. Memory and time grow with the square of the number of nodes: 5,000 nodes take about 0.2 GB, 20,000 about 3.2 GB. For a larger network, first filter the connections or combine nodes with *Group and aggregate*.
+
 ## Pitfalls
 
 - Centrality depends on what an edge means: a weight read as a strength when it is a distance turns the results upside down. Set *weight means*.

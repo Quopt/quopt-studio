@@ -21,6 +21,10 @@ Two groups of 700, six items, a latent mean difference of 0.5. All four levels h
 - **parameters**: per level and group the loadings, intercepts, residual variances, factor means and variances.
 - **summary**: the highest level that holds in a row.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps sums, squares and products, which are enough for the exact answer. There is no limit on the number of rows, and the step never takes a sample by itself. The memory grows with the number of columns, categories and groups, not with the number of rows.
+
 ## Pitfalls
 - Δχ² is significant for trivial differences in large samples; give ΔCFI and ΔRMSEA more weight.
 - Partial invariance needs at least two invariant items per factor.

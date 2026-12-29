@@ -33,11 +33,14 @@ The CBS 100 m grid 2017–2025 holds 3.7 million squares per year. Correlating t
 
 *pairs*: one row per pair: column_a, column_b, r, p, n, ci_low, ci_high. *matrix*: r for every pair, 1 on the diagonal.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. One read is enough. The memory grows with the number of pairs of columns: 100 columns give 4,950 pairs.
+
 ## Pitfalls
 
 - Pearson's r measures a straight-line relation only; look at a scatter plot of a sample.
 - With huge n, p is always tiny; the interval and the size of r carry the information.
-- At most 50 columns at once (1,225 pairs).
 
 ## References
 

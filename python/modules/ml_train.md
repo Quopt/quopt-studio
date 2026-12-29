@@ -39,6 +39,12 @@ One test set gives one number with chance in it. *Tune model* uses k-fold cross-
 - *importance*: shares that add up to 1. For trees it is impurity importance, which favours features with many values; *Explain model* gives permutation importance, which is more reliable.
 - *model*: the model itself as rows: meta rows (task, classes, the feature encoding), coefficients or tree nodes. It can be read, exported and used to score new rows without training again.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. Linear and logistic models need sums, in rounds. Trees and boosting put every value in the order of its column once and then count per possible split, in rounds that read the rows again; they find the same splits as with everything in memory. There is no limit on the number of rows, and the step never takes a sample by itself. 
+
+A **random forest is the exception**: the training rows stay in memory, as numbers of 4 bytes, because every tree draws its own rows at random and needs all of them in every split. It works up to the memory of the browser (4 GB for one Python Worker) and then stops with a message; it never trains on part of the rows.
+
 ## Pitfalls
 
 - **Leakage**: a feature that is only known after the fact (the outcome's date, a later status) makes the model look brilliant and useless.

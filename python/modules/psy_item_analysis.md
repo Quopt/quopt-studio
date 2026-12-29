@@ -41,6 +41,10 @@ On an exact one-factor structure with loadings 0.8, 0.7, 0.6 and 0.5, Σλ = 2.6
 
 *items*: n, mean, p, sd, item_rest_r, alpha_if_deleted, loading and answers. *summary*: items, persons used and left out, alpha, standardised alpha, omega, mean inter-item correlation, mean and sd of the score.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps sums, squares and products, which are enough for the exact answer. There is no limit on the number of rows, and the step never takes a sample by itself. The memory grows with the number of columns, categories and groups, not with the number of rows.
+
 ## Pitfalls
 
 - Persons with a missing item are left out of everything.

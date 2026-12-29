@@ -41,6 +41,10 @@ Twelve provinces with values from 49 to 72, plus one code that does not exist (P
 
 The map with its legend. *map*: per region the code, value, class number and class label. *classes*: per class the lowest and highest value and the number of regions.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 
 - An outlier or an unknown region with an extreme value takes a class of its own; remove it first or use quantiles.

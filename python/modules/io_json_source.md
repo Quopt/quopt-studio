@@ -35,6 +35,10 @@ The answer `{"meta": {"count": 2}, "data": [{"id": 1, "name": "Ams", "geo": {"la
 - A field missing in some records is empty there.
 - The row count is in the step's report.
 
+## Large files
+
+A list of records is read record by record, and only the found columns are kept. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of records or columns. A file with an unusual structure, where the list cannot be recognised while reading, is read whole.
+
 ## Pitfalls
 
 - An API can change its answer at any time: note the date you fetched it.

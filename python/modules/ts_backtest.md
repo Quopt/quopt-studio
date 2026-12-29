@@ -36,6 +36,10 @@ A perfect line 1, 3, 5 … with five origins and a horizon of 2: the drift metho
 - *accuracy*: lowest MASE ranks first. A difference of a few per cent between methods is usually noise; look at coverage too.
 - *errors*: each forecast with its origin and the step ahead; a chart of errors by step shows how fast accuracy falls with the horizon.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 
 - Few origins give unstable rankings; use at least 5 to 10.

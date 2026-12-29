@@ -40,6 +40,10 @@ Eurostat and the OECD publish under CC BY 4.0: free to use, also commercially, i
 
 Unemployment in the Netherlands in 2023 from three sources: the step reads each with its own *value* name (`u_eurostat`, `u_oecd`, `u_ilo`). A join on `ref_area` and `year` puts the three side by side; small differences come from the definitions (age band, seasonal adjustment), which the model lists.
 
+## Large files
+
+SDMX-CSV is a kind of CSV and is read in blocks, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Mixing monthly and yearly series: check `period`.

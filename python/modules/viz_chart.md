@@ -58,6 +58,10 @@ Start the y axis at zero when the size of a value matters (bars, totals); a line
 
 The epidemic run gives a table with time and susceptible, infected and recovered. Three small charts show: susceptible falling in an S-shape, infected rising to a peak and falling again, recovered rising to a plateau. Looking down the charts you see that infected peaks exactly when susceptible has fallen to the point where each ill person infects fewer than one other.
 
+## Large files
+
+The step reads its table whole and draws at most *max points* of it, because a screen cannot show more; the numbers in the table do not change. With *moment* every row counts and is kept. For millions of rows, first use *Group and aggregate* or *Show distribution*, which read in blocks.
+
 ## Pitfalls
 
 - Two different y scales side by side look alike; read the axis labels.

@@ -38,6 +38,10 @@ Thirty units over six years, y = 1 + 2x − z + α_i + λ_t + noise, where x goe
 - **coefficients**: per term B, standard error, t, p and a 95 % interval. Fixed effects have no constant.
 - **summary**: observations, entities, periods, R² (*within* for fixed effects: the share of the variation within units that the model explains), residual degrees of freedom; for random effects σ_u (spread of the unit effects), σ_e, mean θ, ρ (share of the variance due to units) and the Hausman test.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. The best fit is found in rounds: every round reads the rows again and improves the coefficients, usually 5 to 15 times. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Fixed effects use only the variation within units: a predictor that hardly changes over time gets a wide interval.

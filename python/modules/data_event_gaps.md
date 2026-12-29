@@ -43,6 +43,10 @@ Case 1: receive on 1 January, check on 4 January, pay on 9 January. Case 2: rece
 - **cases**: the duration and the path of every case.
 - **paths**: how many cases follow each path.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It sorts the events per case. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Cases that are not finished look short. Leave them out, or compare only cases with the last event in them.

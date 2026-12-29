@@ -47,6 +47,10 @@ Trending series are cointegrated when a combination of them does not wander: the
 - **cointegration**: Engle–Granger per pair and Johansen per rank with critical values; a trace statistic above its critical value rejects "rank at most r".
 - **error_correction**: adjustment speeds and long-run relation.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 
 - A VAR is about prediction and dynamics; causal readings rest on the ordering and the shocks' identification.

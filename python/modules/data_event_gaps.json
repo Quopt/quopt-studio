@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "title": "Measure the time between events",
   "summary": "See how long each case waits between events.",
-  "description": "Puts the events of every case in order of time and measures the time between them: the previous event and the wait per row, which step takes longest, and the duration and the path of every case. For orders, tickets, patients or permits. Reads the table whole, up to 1,000,000 rows.",
+  "description": "Puts the events of every case in order of time and measures the time between them: the previous event and the wait per row, which step takes longest, and the duration and the path of every case. For orders, tickets, patients or permits.",
   "aliases": [
     "event log",
     "process mining",

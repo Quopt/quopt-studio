@@ -31,6 +31,10 @@ Five comments, two about the bus and three about the train. For the bus: "The bu
 - **keywords**: per group the *top* terms by TF-IDF, rank 1 first.
 - Texts that are empty are skipped; the number of texts read is in the step's report.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps one count per item, so the memory grows with the number of different words and phrases, not with the number of rows. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Counts are not meanings: "not good" counts *good*. Look at the bigrams, and read a sample of the answers.

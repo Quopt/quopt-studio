@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "title": "Find duplicate records",
   "summary": "Find the same person or firm, also when spelled differently.",
-  "description": "Finds rows of one table that are the same record, also when names or addresses are spelled differently: compares the chosen columns after removing case, accents and punctuation, joins matches into groups and keeps one row per group (first, last or the most complete). Reads the table whole, up to 1,000,000 rows.",
+  "description": "Finds rows of one table that are the same record, also when names or addresses are spelled differently: compares the chosen columns after removing case, accents and punctuation, joins matches into groups and keeps one row per group (first, last or the most complete).",
   "aliases": [
     "deduplicate",
     "dedupe",

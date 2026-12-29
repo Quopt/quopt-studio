@@ -32,6 +32,10 @@ Items: a key figures table (width 2), a line chart, a summary table and a map, o
 - **filters**: the filter columns.
 - The assistant reads the dashboard with *read_dashboard*, sets a filter with *set_dashboard_filter* and downloads it with *download_dashboard*.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 
 - A dashboard shows the last run: run the pipeline again after changing data or parameters.

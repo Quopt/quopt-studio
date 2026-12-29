@@ -37,6 +37,10 @@ Anscombe's first dataset (x 10, 8, 13, 9, 11, 14, 6, 4, 12, 7, 5 and y 8.04 … 
 
 *pairs*: column_a, column_b, r, p and n. *matrix*: one row per column; the diagonal is 1.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. Pearson needs sums only. Spearman and Kendall need ranks, so they sort the values. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - A strong curved relation can give r near 0: look at the scatter plot.

@@ -13,7 +13,7 @@
 #
 """data.stack — append the rows of two to five tables.
 
-Kind `blocks`: the inputs are read whole (at most 1,000,000 rows each).
+Kind `blocks`: the inputs pass one after the other, a block at a time.
 
 `match` "name" (default) lines up columns by name: the result has every
 column of every table, in first-seen order, and a table without a column

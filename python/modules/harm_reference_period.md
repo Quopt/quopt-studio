@@ -16,6 +16,10 @@ Eurostat's yearly unemployment rate rebased to 2015 = 100: 2016 becomes 7.0 / 7.
 - **data**: the input plus the corrected column (or the shifted period labels).
 - **log**: per group the change, the base value and how many periods it rests on; a note when the base period is incomplete.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 - Rebasing a rate or a level is rarely meaningful for comparison; it is meant for indices.
 - The last period has no next moment, so its average stays empty.

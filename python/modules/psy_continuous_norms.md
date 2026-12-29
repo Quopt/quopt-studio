@@ -21,6 +21,10 @@ Terms are added one at a time, each time the one that raises the adjusted R² mo
 - **selection** and **model**: which terms were chosen and their coefficients.
 - **checks**: ages where the raw score does not rise with L. That means the model is implausible there: lower the degree or fix the number of terms.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. The curves are improved in rounds that read the rows again. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 - Continuous norming needs a sample spread over the whole age range; at the edges the polynomial is extrapolating.
 - Too many terms overfit; watch the checks and the percentile curves.

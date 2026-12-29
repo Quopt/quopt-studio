@@ -37,6 +37,10 @@ Group A scores 12, 14, 11, 15, 13 (mean 13); group B 9, 10, 12, 8, 11 (mean 10).
 
 *result*: one row per test; for independent samples first "equal variances assumed", then "not assumed", Levene's F and p on the first. *groups*: the descriptives per group or measurement (paired: also the differences).
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps sums, squares and products, which are enough for the exact answer. There is no limit on the number of rows, and the step never takes a sample by itself. The memory grows with the number of columns, categories and groups, not with the number of rows.
+
 ## Pitfalls
 
 - Paired data tested as independent loses power: the same people measured twice belong in a paired test.

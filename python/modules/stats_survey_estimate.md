@@ -37,6 +37,10 @@ Two strata. In a, 3 rows with weight 100 and values 2, 4 and 9; in b, 2 rows wit
 
 *estimates*: per group (and per category for shares) the estimate, se, ci_lower and ci_upper, cv_pct (se as % of the estimate; above 30 % many offices do not publish), deff, rows (n) and the sum of weights. *design*: rows, strata, clusters, degrees of freedom, sum of weights, Kish's effective n.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps sums, squares and products, which are enough for the exact answer. There is no limit on the number of rows, and the step never takes a sample by itself. The memory grows with the number of columns, categories and groups, not with the number of rows.
+
 ## Pitfalls
 
 - A stratum with a single cluster adds nothing to the variance (it cannot be estimated); merge it with a similar stratum.

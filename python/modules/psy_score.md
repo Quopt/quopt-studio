@@ -33,6 +33,10 @@ Three items on a 1–5 scale, q3 reversed, at most one missing answer. A person 
 
 *data*: per scale a column with the score and one with the number of missing answers (and the consistency columns if asked). *scales*: items, persons scored, mean, sd, minimum, maximum and alpha.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. Every person needs only their own row; scores against the group mean take one extra read.
+
 ## Pitfalls
 
 - Set the scale minimum and maximum when not every answer occurs in the data, or reversing goes wrong.

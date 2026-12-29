@@ -37,6 +37,10 @@ Two road types, each observed over 10 years: type A has 30 accidents, type B 60.
 
 *coefficients*: rate_ratio is the multiplicative effect on the rate; for the negative binomial the last row is alpha. *fit*: compare AIC between Poisson and negative binomial; lower is better.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. The best fit is found in rounds: every round reads the rows again and improves the coefficients, usually 5 to 15 times. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Forgetting the exposure turns a rate question into a size question.

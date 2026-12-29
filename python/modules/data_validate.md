@@ -29,6 +29,10 @@ Rules: id unique, age 0-120, age not empty, sex in f, m. On four rows with ids 1
 
 *data*: the input. *issues*: rule number, the check, column, row number, value and problem. *summary*: per rule the rows checked and broken.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. The rule *unique* must remember every value it has seen. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run.
+
 ## Pitfalls
 
 - An empty value only breaks not_empty and number; add not_empty when a value is required.

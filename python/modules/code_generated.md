@@ -31,6 +31,10 @@ Asked for "the income in thousands, rounded to one decimal", the assistant write
 - The step's notes hold anything the code printed and the run's messages.
 - read_step shows the result to the assistant after the run.
 
+## Large files
+
+**This step does not support large files in blocks.** The code gets its tables whole, because it may do anything with them: look at the last row first, or compare every row with all others. The app cannot know in advance that a block at a time would give the same answer. There is no fixed limit: it tries until the memory of the browser is full (4 GB for one Python Worker) and then stops with a message. Make the table smaller before this step, with *Filter rows and columns*, *Group and aggregate* or *Select and rename columns*, or use an ordinary step: those do read in blocks.
+
 ## Pitfalls
 
 - Approve only code you understand; ask the assistant to explain any line you do not.

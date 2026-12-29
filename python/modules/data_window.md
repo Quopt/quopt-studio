@@ -33,6 +33,10 @@ Group x has 10 (2019), 20 (2020), 30 (2021) and 40 (2022). Running total: 10, 30
 
 One new column, named *into* or function_column; empty where the window is not full (the first rows of a moving average or lag).
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. Running totals, previous values and moving averages need the order, so it sorts the rows per group. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Missing periods are not filled in: a lag of 1 then compares with an older period. Complete the series first.

@@ -13,9 +13,8 @@
 #
 """data.sort — order rows by one or more columns.
 
-Kind `blocks` with one input: the table is read whole (at most 1,000,000
-rows, pipeline.SIM_INPUT_ROWS), because a sort needs every row before it can
-give the first one.
+Kind `blocks`: blocks are sorted one by one, kept (in temporary storage when
+they do not fit in memory) and merged into the order of the whole table.
 
 The sort is stable: rows that tie on every sort column keep their original
 order. Text is ordered by Unicode code point, so upper case comes before

@@ -23,7 +23,7 @@ Each column gets a similarity between 0 and 1. **Jaro-Winkler** counts matching 
 
 ### Blocking
 
-Comparing every pair of n rows takes n(n−1)/2 comparisons: half a million for a thousand rows, fifty billion for 300,000. **Block on** columns that duplicates share exactly, such as a postcode or a birth date: only rows in the same block are compared. The step refuses to compare more than *max pairs* and asks for a block instead.
+Comparing every pair of n rows takes n(n−1)/2 comparisons: half a million for a thousand rows, fifty billion for 300,000. **Block on** columns that duplicates share exactly, such as a postcode or a birth date: only rows in the same block are compared. Set *max pairs* when you want the step to stop, and ask for a block, above a number of comparisons you choose.
 
 ### Groups and chains
 
@@ -42,6 +42,10 @@ Names: "Jansen BV", "JANSEN bv", "Janssen BV", "Pietersen". With similar matchin
 - **data**: one row per record, in the original order.
 - **groups**: every row of a group with duplicates: *group*, *group_size*, *kept* (1 for the row that stays), *similarity* to that row and the original *row* number. Review this before you trust the result.
 - **summary**: rows, records, rows removed, groups, pairs compared and the threshold.
+
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. Rows in the same block of *block on* are compared a portion at a time. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of comparisons unless you set *max pairs* yourself. Without *block on* the time grows with the square of the number of rows: 100,000 rows give 5 billion pairs.
 
 ## Pitfalls
 

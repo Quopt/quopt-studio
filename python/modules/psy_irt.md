@@ -26,6 +26,10 @@ Estimation is marginal maximum likelihood with the EM algorithm over 61 quadratu
 - **information**: plot test information or `theta_se` against θ: the test is most precise where information peaks.
 - **dif**: look at the ETS class and both p values.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. People with the same answers are taken together, and the model is improved in rounds. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 - Items must be scored from 0: 0/1, or 0..K−1 for ordered answers.
 - IRT assumes one dimension; check it first (for example with **Run confirmatory factor analysis** on one factor).

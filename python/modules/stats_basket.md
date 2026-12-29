@@ -47,6 +47,10 @@ Five baskets: {bread, butter}, {bread, butter, milk}, {bread, milk}, {butter}, {
 - **pairs**: every pair once, with the number of baskets you would expect by chance next to the number found.
 - **items**: every item with the baskets that hold it; the starting point for what is common at all.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It counts every pair of items; the number of pairs, not the number of baskets, sets the time. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Together is not because of: items may be bought together because both are on offer or in season.

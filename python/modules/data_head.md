@@ -21,6 +21,10 @@ Files are often sorted: by region, by date, by size. The first 20 rows may all b
 
 A CBS file of 3.7 million grid squares sorted by coordinate: the first 20 rows are all from the south-west corner of the country, many of them sea or empty land with missing values. The peek tells you the columns and the missing-value codes; it says nothing about the average house value in the Netherlands.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps only the rows you asked for.
+
 ## Pitfalls
 
 - Do not compute statistics on the first rows.

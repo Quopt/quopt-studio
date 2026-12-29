@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "title": "Find what is bought together",
   "summary": "See which items often occur in the same order.",
-  "description": "Finds which items occur together in a basket (an order, a visit, a person) more often than chance: for every pair the number of baskets, support, confidence and lift. Reads the table whole, up to 1,000,000 rows.",
+  "description": "Finds which items occur together in a basket (an order, a visit, a person) more often than chance: for every pair the number of baskets, support, confidence and lift.",
   "aliases": [
     "market basket",
     "basket analysis",

@@ -43,6 +43,10 @@ Correct classification is the share of votes the model predicts right. The aggre
 - **motions**: per motion its discrimination, difficulty and cutting point, yea and nay counts and the share predicted right.
 - **summary**: members and motions used, the unanimous motions and members with too few votes left out, correct classification, APRE and log-likelihood.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. The votes are read again in every round of the search. The positions of all people and motions stay in memory. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Unanimous and near-unanimous motions carry no information; they are left out.

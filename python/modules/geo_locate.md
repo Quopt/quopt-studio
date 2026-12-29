@@ -34,6 +34,10 @@ The Dom tower in Utrecht (52.0907 N, 5.1214 E) lies in Utrecht, GM0344; the Dam 
 - **data**: the rows with two new columns, the region code (GM…, PV…, CR…) and name. Rows without a region have both empty.
 - **summary**: rows, located, not located, and the boundaries used (with their licence: name CBS when you publish).
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. Every row needs only itself, so the time grows in step with the number of rows.
+
 ## Pitfalls
 
 - Latitude and longitude are easily swapped: x is longitude, y is latitude.

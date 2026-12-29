@@ -21,6 +21,10 @@ A synthetic EPPS-like set: 700 persons, five needs, six statements per need (hal
 - **pairs**: thresholds and the observed against the predicted share choosing the first statement (large gaps point to badly fitting pairs).
 - **correlations**: the trait correlations.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. In every round it finds the best scores person by person and then improves the items. There is no limit on the number of rows, and the step never takes a sample by itself. This is a heavy model: count on about a second per thousand people for one read, and longer in the browser.
+
 ## Pitfalls
 - With only positively keyed statements the overall level is hardly identified; scores are then still mostly relative.
 - Pairs within one scale are not supported in this version.

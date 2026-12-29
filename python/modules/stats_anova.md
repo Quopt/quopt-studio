@@ -41,6 +41,10 @@ Scores in three groups: low 4, 5, 6, 5; mid 7, 8, 6, 7; high 9, 10, 9, 8. F(2, 9
 
 *anova*: one row per factor (and interaction), then Error and Total. *means*: one block per factor, and for two factors per combination. *posthoc*: group_a minus group_b.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps sums, squares and products, which are enough for the exact answer. There is no limit on the number of rows, and the step never takes a sample by itself. The memory grows with the number of columns, categories and groups, not with the number of rows.
+
 ## Pitfalls
 
 - ANOVA assumes roughly normal values and equal variances per group; with very unequal groups and variances, or skewed data, use Kruskal–Wallis (*Test without assumptions*).

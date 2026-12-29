@@ -15,6 +15,10 @@ Men, raw score 3: old T 55, new T 61. The category moves from average to high. I
 - **summary**: per norm group the mean and largest shift and the share changing category.
 - **checks**: raw scores found in only one table (a changed score range, or groups that do not match).
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 - The groups must have the same names in both tables; otherwise everything shows up as only old or only new.
 - A shift of a few T points is normal sampling noise in small norm groups; look at the norm groups' sizes.

@@ -42,6 +42,10 @@ Ten years 2000–2009 with test share 0.2, method time: 2000–2007 are train, 2
 - `split` (train or test) or `fold` (1 to k) is added to every row.
 - The step notes how many rows went to each side.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. Stratified and group splits first count the groups in one extra read.
+
 ## Pitfalls
 
 - A fixed seed makes the split repeatable; change it to see how much results depend on chance.

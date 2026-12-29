@@ -39,6 +39,10 @@ Regions A, B, C with income 20, 30, 40 and crime 5, 1, 3 (lower is better). Minâ
 - **weights**: per indicator its weight, direction and correlation with the index; a weight that is high but a correlation near zero means the indicator hardly drives differences.
 - **sensitivity**: per alternative the mean and largest rank shift and who comes first.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 
 - Indicators that measure the same thing twice get double weight in effect.

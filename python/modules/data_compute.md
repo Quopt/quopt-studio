@@ -83,6 +83,10 @@ Six people with an `income` (thousand euro), one of them unknown: 30, 50, —, 2
 
 The new column appears at the right end of the table (or in place of the column it replaces). Check a few rows by hand in the sample of the step pane, and look at the missing count in *Describe*: a sudden rise in missing values usually means a column that is text where you expected numbers, or a division by zero.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. Every row needs only itself, so the time grows in step with the number of rows.
+
 ## Pitfalls
 
 - Text and numbers do not mix: `"Total: " + amount` is refused; write `concat("Total: ", text(amount))`.

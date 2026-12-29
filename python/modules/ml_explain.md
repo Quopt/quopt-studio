@@ -33,7 +33,11 @@ A linear model y = 3·x1 − 2·x2 + 1.5·(South) on 400 rows: shuffling x1 drop
 
 - *importance*: `importance` is the drop in score, `sd` its spread over the repeats, `base_score` the score before shuffling. Needs the target column in the data.
 - *dependence*: per feature, `value` (and `value_number` for numbers) against the mean prediction or class probability; chart it as a line per feature.
-- *about*: what the dependence shows (which class) and how many rows were used (at most 5 000, sampled).
+- *about*: what the dependence shows (which class) and how many rows were used (all).
+
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It uses all rows, not a sample. Every feature takes extra reads, so with many features and rows this takes long: use fewer repeats or choose the features.
 
 ## Pitfalls
 

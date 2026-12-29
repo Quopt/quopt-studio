@@ -39,6 +39,10 @@ Left: Den Haag, s-Hertogenbosch, Utreht, Groningen, Atlantis. Right: 's-Gravenha
 - **matches**: approximate matches, lowest similarity first: check the top of this list.
 - **summary**: how many rows matched exactly, approximately or not at all.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. The names are compared a portion at a time. There is no limit on the number of rows, and the step never takes a sample by itself. Every different name of the left table is compared with those of the right table that share pieces of text, so the time grows with the product of the two.
+
 ## Pitfalls
 
 - A low threshold gives wrong matches ("Hengelo" and "Hengevelde" share much); a high threshold misses real ones. Look at the *matches* table and adjust.

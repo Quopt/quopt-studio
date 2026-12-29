@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "title": "Remove duplicates",
   "summary": "Keep one row per combination of columns.",
-  "description": "Keeps one row per combination of the key columns (all columns by default), the first or the last; the kept rows keep their order. Missing values count as equal. Reads the table whole, up to 1,000,000 rows.",
+  "description": "Keeps one row per combination of the key columns (all columns by default), the first or the last; the kept rows keep their order. Missing values count as equal.",
   "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",

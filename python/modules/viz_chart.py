@@ -206,8 +206,7 @@ def simulate(params, ctx, inputs=None):
         if x_num:  # a number line runs from low to high
             up = np.argsort(xs, kind="stable")
             xs, cols = xs[up], {n: v[up] for n, v in cols.items()}
-    if params.get("moment") and len(xs) > 5000:  # thinning would take groups out of a moment
-        raise ValueError(f"a chart with moment takes at most 5,000 rows, and this table has {len(xs):,}")
+    # every row when there is a moment: thinning would take groups out of it
     idx = np.arange(len(xs)) if params.get("moment") else thin(len(xs), int(params["max_points"]))
     names = [x] + list(cols)
     cols = {n: v[idx] for n, v in cols.items()}

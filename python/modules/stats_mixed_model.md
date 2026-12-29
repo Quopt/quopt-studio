@@ -36,6 +36,10 @@ Twenty-five schools with eight pupils each, drawn with σ_u = 2 and σ_e = 3. Fo
 - **groups**: each group's estimated deviation and size.
 - **summary**: observations, groups, ICC, log-likelihood; with a random intercept only also the ratio of ordinary regression's standard error to the multilevel one per predictor, and the design effect.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps one small table of sums per group, which is enough for the exact model. There is no limit on the number of rows, and the step never takes a sample by itself. The memory grows with the number of groups and predictors.
+
 ## Pitfalls
 
 - At least about 20 to 30 groups are needed for a stable group variance; with five groups, use fixed effects per group instead.

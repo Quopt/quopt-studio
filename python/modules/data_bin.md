@@ -33,6 +33,10 @@ Ages 3, 17, 18, 40, 64, 65 and 90 with breaks 18, 65: "< 18" (3, 17), "[18, 65)"
 
 *data*: the input with the class column (empty for a missing value). *bins*: each class with its lower and upper bound and its number of rows.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. Bins with equal numbers of rows need the exact quantiles, which take a few reads instead of keeping every value. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - [18, 65) excludes 65: check the boundaries match the definition you need (CBS age groups are "65 years and older").

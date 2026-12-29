@@ -31,6 +31,10 @@ A logistic model trained on x1 and x2 has constant −0.1 and coefficients 2.0 a
 - `probability_<class>`: for two classes the probability of the second class; for more, one column per class.
 - The step notes how many text values were not seen in training.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. The model table is small and stays in memory.
+
 ## Pitfalls
 
 - The new rows must have the feature columns with the same names and types.

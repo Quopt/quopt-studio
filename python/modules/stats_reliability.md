@@ -33,6 +33,10 @@ Six people answer four items (rows 4 5 4 5, 2 2 3 2, 5 4 5 5, 3 3 2 3, 4 4 4 3 a
 
 *summary*: alpha, standardised alpha, number of items and rows used. *items*: reversed items are marked; alpha_if_deleted above the overall alpha points at a weak item.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps sums, squares and products, which are enough for the exact answer. There is no limit on the number of rows, and the step never takes a sample by itself. The memory grows with the number of columns, categories and groups, not with the number of rows.
+
 ## Pitfalls
 
 - Forgetting to reverse negatively worded items gives a low or negative alpha.

@@ -35,6 +35,10 @@ y_t = 0.4·y_{t−1} + 0.8·x_{t−2} + noise, 200 periods. The cross-correlatio
 - **granger**: every direction and lag with F, degrees of freedom and p.
 - **cross_correlation**: per pair and lag the correlation; chart r against lag.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 
 - Testing many lags and pairs gives some small p-values by chance.

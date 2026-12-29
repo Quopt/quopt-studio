@@ -30,6 +30,10 @@ From the Dam in Amsterdam (52.3731 N, 4.8932 E) to the Dom in Utrecht (52.0907 N
 - **data**: the rows with the new columns: distance_km (pairs), nearest and nearest_km (nearest), or within_R_km (within).
 - **summary**: the mean and largest distance and the share of points with a facility within the radius.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. The distances are written block by block, so every pair of two large tables is possible; the number of rows of the result is then the product of the two.
+
 ## Pitfalls
 
 - Straight-line distance is not travel time; for decisions about access, check routes as well.

@@ -37,6 +37,10 @@ Turnover 200, 220, 242 and 266.2 in 2020–2023: index 100, 110, 121, 133.1; gro
 
 *data*: index, growth_pct and chain_index (and value_real with a deflator). *summary*: per group the first and last period and value, total growth and CAGR in %.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 
 - A base period with a value of 0 or a missing value gives no index; choose another base.

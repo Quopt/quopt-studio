@@ -23,7 +23,7 @@ Many sources write a special number when a value is unknown or kept secret. CBS,
 
 ### Reading in blocks
 
-The file is read a block at a time and every later step works on blocks too (streaming). Memory use stays small however large the file is, but steps that need the whole table at once (such as a join) collect it first.
+The file is read a block at a time and every later step works on blocks too (streaming). Memory use stays small however large the file is.
 
 ## Worked example
 
@@ -34,6 +34,10 @@ Vlieland;1150;-99997
 ```
 
 With delimiter `;` and missing values `[-99997]`, *inkomen* is a number column with one missing value. Without the missing-value setting, the mean income of these two would be about −49 982: a nonsense number that looks like a number.
+
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. Texts of very different lengths take no more room than their own length. There is no limit on the number of rows, and the step never takes a sample by itself. Steps after it read in blocks too; the information of a step says so when it is different.
 
 ## Pitfalls
 

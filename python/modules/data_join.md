@@ -52,11 +52,14 @@ People: (Ann, UT), (Bo, ZW), (Cas, GR), (Dee, —). Cities: (UT, Utrecht, 361 00
 
 The step pane shows the rows in and out. Look at the empty right-hand columns after a `left` or `full` join: they are the rows that did not match, and they tell you whether the keys are clean.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. The left table passes in blocks; the right table is taken in portions that fit in memory, and the left table is read once for each portion. There is no limit on the number of rows, and the step never takes a sample by itself. Put the smaller table on the right: that is faster. With a cross join the result has left × right rows, which can take long.
+
 ## Pitfalls
 
 - Keys stored with different types or formats ("0344" against 344) do not match.
 - Duplicate keys multiply rows; check uniqueness first.
-- Both tables are read whole, up to a million rows each.
 
 ## References
 

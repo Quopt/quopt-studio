@@ -29,7 +29,7 @@ Tick *ignore case* to treat `A` and `a` as the same letter. Language-aware order
 
 ### When you need sorting, and when not
 
-Sorting costs time (about n·log n comparisons) and needs every row in memory, so this step reads the whole table (at most 1,000,000 rows). You need it for **presentation** (a top 10, a readable table) and for calculations that depend on order: ranks, running totals, the previous year's value. You do **not** need it before *Group and aggregate*: a mean or a total does not depend on the order of the rows.
+Sorting costs time (about n·log n comparisons). You need it for **presentation** (a top 10, a readable table) and for calculations that depend on order: ranks, running totals, the previous year's value. You do **not** need it before *Group and aggregate*: a mean or a total does not depend on the order of the rows.
 
 ## Worked example
 
@@ -49,6 +49,10 @@ Sort by `region`, then `income` descending: Fe (north, 60), An (north, 30), Cy (
 ## How to read the result
 
 Look at the first and last rows in the step pane. Missing values gather at one end, which is a quick way to see how many there are.
+
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It sorts pieces that fit in memory, writes each sorted piece to temporary storage in the browser and then merges them, so the order is exactly that of sorting everything at once. There is no limit on the number of rows, and the step never takes a sample by itself. The temporary storage needs about as much space as the table itself.
 
 ## Pitfalls
 

@@ -29,6 +29,10 @@ Unlike CSV, Parquet records whether a column is a whole number, a decimal number
 
 A Parquet file of 3.7 million grid squares with 40 columns. Asking for `inwoners` and `woz` where `jaar == 2025` reads two columns and only the row groups of 2025: a few megabytes instead of the whole file.
 
+## Large files
+
+The file is read one row group at a time, and only the columns that later steps use. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Conditions on a column the file is not sorted by skip little; the gain is largest on sorted columns such as year or region.

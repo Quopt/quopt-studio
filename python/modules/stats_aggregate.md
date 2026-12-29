@@ -84,6 +84,10 @@ With weight `w`, south becomes: count 2 + 3 = 5, sum 2·50 + 3·10 = 130, mean 1
 
 One row per group. Read the counts first: a mean of a group of 3 is fragile, and a large `missing` count warns that the mean may not describe the whole group. Compare mean and median to see skew. For a chart, follow this step with *Sort rows* to put the groups in a meaningful order.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps the totals per group. Medians and counts of different values are exact and need all values of a group. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - An average of group averages is not the overall average; use the *totals* row.

@@ -47,6 +47,10 @@ Input: region North, South, North with income 100, 300, 100. The code above give
 - Text written with `print` is in the step's notes (read_step shows them).
 - "not approved on this computer" means: read the code in the step pane and press Approve code.
 
+## Large files
+
+**This step does not support large files in blocks.** The code gets its tables whole, because it may do anything with them: look at the last row first, or compare every row with all others. The app cannot know in advance that a block at a time would give the same answer. There is no fixed limit: it tries until the memory of the browser is full (4 GB for one Python Worker) and then stops with a message. Make the table smaller before this step, with *Filter rows and columns*, *Group and aggregate* or *Select and rename columns*, or use an ordinary step: those do read in blocks.
+
 ## Pitfalls
 
 - A changed code needs a new approval, also after an undo or a merge.

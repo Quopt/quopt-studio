@@ -46,6 +46,10 @@ with *others* `keep` gives the columns `inc, name, region`: income first under i
 
 The step pane shows the output columns. Check that every later step still finds the names it uses: a rename here makes an old name disappear, and a later step that uses it gets a red **!**.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. Every row needs only itself, so the time grows in step with the number of rows.
+
 ## Pitfalls
 
 - Renaming a column that a later step uses breaks that step until you change the name there too.

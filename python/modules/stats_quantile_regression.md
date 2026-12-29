@@ -32,6 +32,10 @@ Chart each predictor's coefficient against the quantile, with its interval. A fl
 - **slopes_differ**: per predictor the slope at the highest minus the lowest quantile, with z and p.
 - **summary**: per quantile the pseudo R² (Koenker & Machado 1999) and the rows.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. The best fit is found in rounds: every round reads the rows again and improves the coefficients, usually 5 to 15 times. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Extreme quantiles (below 0.05 or above 0.95) need many rows: their estimates are unstable.

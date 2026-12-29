@@ -33,6 +33,10 @@ Ages 12, 34, 67, 45, (missing), 18 with the ranges *up to 18* child, *18 to 65* 
 
 The table is the input with the recoded column. A new column holds numbers when every rule gives a number, else text.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. Every row needs only itself, so the time grows in step with the number of rows.
+
 ## Pitfalls
 
 - Gaps between ranges: a value between two ranges falls to *else*. With *else* "keep" it keeps its number, in a column of class names.

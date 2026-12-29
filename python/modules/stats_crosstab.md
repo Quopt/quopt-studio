@@ -41,6 +41,10 @@ The kidney stone data with rows *treatment* and columns *result*: A has 77 failu
 
 *table*: the first column holds the row values, then one column per value of the columns variable, then Total. *missing*: how many rows were left out for a missing value, and how many were used. *test* (with test on): Pearson chi-square, likelihood ratio, for 2×2 Yates and Fisher, Cramér's V and the expected-count check. *expected* (with expected on): the expected counts.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps one count per item, so the memory grows with the number of cells, not with the number of rows. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Percentages over small counts jump around: show the counts too.

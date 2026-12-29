@@ -38,6 +38,10 @@ Of 100 test rows, 20 are positive. The model flags 25 rows, 15 of them right. Pr
 - *curve*: plot `false_positive_rate` against `true_positive_rate`; for regression, plot `predicted` against `residual` to see patterns the model missed.
 - *calibration*: `mean_predicted` against `observed` should lie near the diagonal.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. The ROC curve and the area under it are exact; for these it sorts the predictions. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Evaluating on the training rows overstates every metric.

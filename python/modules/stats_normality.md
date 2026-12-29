@@ -41,6 +41,10 @@ Fourteen waiting times in minutes, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 8, 11, 15 and 2
 
 *tests*: one row per column and group. *qq*: plot expected_normal against observed; points on the diagonal mean normal, a curve upwards at the right means a long right tail.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. The values are sorted once per variable and group. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - A non-significant test with few rows does not prove normality.

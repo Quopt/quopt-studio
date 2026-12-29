@@ -41,6 +41,10 @@ The values 10, 11, 12, 13, 12, 11, 10 and 50: Q1 = 10.75, Q3 = 12.25, IQR = 1.5,
 
 *data*: with outlier (flag), without the rows (drop) or with capped values (cap). *outliers*: row number, column, group, value, both limits and a score (how many IQRs, standard deviations or MADs away).
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. The quartiles and the median are exact; they take a few reads instead of keeping every value. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Skewed data (incomes) have many "outliers" on the long side by the IQR rule; consider a log scale first.

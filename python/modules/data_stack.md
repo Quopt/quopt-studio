@@ -33,6 +33,10 @@ Table one has region, year and v with rows (N, 2023, 1) and (S, 2023, 2). Table 
 
 One table; rows of the first input first. The run report shows the rows in (all inputs) and out.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. Every row needs only itself, so the time grows in step with the number of rows.
+
 ## Pitfalls
 
 - Stacking tables of different kinds (persons and households) gives nonsense with no error.

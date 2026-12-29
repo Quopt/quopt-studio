@@ -3759,13 +3759,14 @@ const HANDLERS = {
     return { drafts: S.drafts?.kind ?? "none", persisted: S.persisted ?? (await navigator.storage?.persisted?.().catch(() => null)) ?? null,
       usage: est?.usage ?? null, quota: est?.quota ?? null, lastError: S.drafts?.lastError ?? null, unsavedChanges: !!S.dirty };
   },
+  // large_files: whether the step reads a file larger than the memory in blocks (A56); its page says how, or why not
   find_steps: ({ query, category } = {}) => {
     if (category != null && !CATEGORIES.some((c) => c.id === category || c.title === category)) throw new Error(`unknown category '${category}'; known: ${CATEGORIES.map((c) => c.id).join(", ")}`);
     const cat = CATEGORIES.find((c) => c.id === category || c.title === category);
     const pool = cat ? S.latest.filter((d) => categoryOf(d.id) === cat) : S.latest;
     const list = String(query ?? "").trim() ? searchSteps(pool, query).map((h) => h.def) : pool;
     // the steps first: the language model reads the start of a long answer
-    return { steps: list.map((d) => ({ id: d.id, title: d.title, category: categoryOf(d.id).title, summary: stepSummary(d), description: d.description, page: !!S.pageFile?.[d.id] })),
+    return { steps: list.map((d) => ({ id: d.id, title: d.title, category: categoryOf(d.id).title, summary: stepSummary(d), description: d.description, large_files: READS_IN_BLOCKS.includes(d.kind) ? "reads in blocks" : "needs its whole table in memory", page: !!S.pageFile?.[d.id] })),
       categories: CATEGORIES.filter((c) => c.id !== "other").map((c) => ({ id: c.id, title: c.title, contains: c.text })) };
   },
   list_modules: () => S.latest.map((d) => ({ id: d.id, version: d.version, title: d.title, aliases: d.aliases ?? [], description: d.description, kind: d.kind, params: d.params, page: S.pageFile[d.id] ?? null })),
@@ -3780,7 +3781,8 @@ const HANDLERS = {
     return { id: s.id, module: s.module, version: s.version, title: findDef(S.defs, s.module, s.version)?.title ?? s.module, inputs: s.inputs ?? {}, params: s.params ?? {},
       problems: stepProblems(wf, S.defs, S.model)[s.id] ?? [], ...withWarnings(pipeline, s), results: tables, ran: !!S.results[pipeline],
       // A source or transform that streams keeps no whole table: give the rows the run sampled (first rows, row count).
-      ...(sm && !tables.length ? { sample: { columns: sm.columns, rows: (sm.rows ?? []).slice(0, 20), num_rows: sm.num_rows } } : {}) };
+      ...(sm && !tables.length ? { sample: { columns: sm.columns, rows: (sm.rows ?? []).slice(0, 20), num_rows: sm.num_rows } } : {}),
+      ...((x) => (x ? { large_files: x.text } : {}))(pageSection(s.module, /^large files$/i)) };
   },
   debug_code: async ({ step, pipeline = "model" } = {}) => {
     const x = await walkCode(pipeline, step);
@@ -7100,6 +7102,7 @@ function changedAll() { S.results.analysis = null; S.stepState.analysis = {}; re
 
 // A step as a card (approved mockup, ROADMAP A4): what goes in, what it does,
 // what comes out, and a badge with its state.
+const READS_IN_BLOCKS = ["source", "transform", "streaming", "blocks"];
 const KIND_GLYPH = { source: "IN", transform: "Y", streaming: "Σ", combine: "⋈", blocks: "⋈", simulation: "∿", in_memory: "Σ" };
 const stepDoes = (s) => (S.pages[s.module]?.match(/^\*Module `[^`]+`\.\s*(.+?)\*\s*$/m)?.[1] ?? String(findDef(S.defs, s.module, s.version)?.description ?? "").split(/(?<=[.!?])\s+/)[0]) || "—";
 function stepCard(kind, s, { broken, blocked, rep, sm }) {

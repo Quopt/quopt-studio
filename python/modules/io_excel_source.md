@@ -40,12 +40,16 @@ Groningen    | 130.4      | 48.4
 
 With *header row* 4 the table has three columns and two rows; *households* and *mean income* are numeric.
 
+## Large files
+
+The sheet is read row by row, so only the texts that cells share stay in memory. An Excel sheet holds at most 1,048,576 rows. Reading Excel is about ten times slower than CSV or Parquet: use those for large data.
+
 ## Pitfalls
 
 - Old .xls files (Excel 97-2003) are a different format: open them in Excel and save as .xlsx.
 - A number stored as text in Excel (the green triangle) makes its column text.
 - Only the first sheet is read unless you name another one.
-- The whole sheet is read at once: a sheet holds at most about a million rows, but very large sheets take memory. Use CSV or Parquet for really large data.
+- A sheet holds at most about a million rows, and reading it is slow. Use CSV or Parquet for really large data.
 
 ## References
 

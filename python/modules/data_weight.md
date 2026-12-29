@@ -33,6 +33,10 @@ Four respondents with weights 1, 3, 2 and 2 (a fifth has no weight and counts 0)
 
 *data*: the input with `case_weight`. *summary*: rows, rows with weight 0, sum of weights, effective sample size, design effect, smallest, largest and mean weight.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. Rescaling the weights takes one extra read.
+
 ## Pitfalls
 
 - Weights far apart (largest / smallest above 10) make estimates unstable; trimming extreme weights is common.

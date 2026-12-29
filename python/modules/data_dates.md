@@ -37,6 +37,10 @@ A date without a time has no time zone. Timestamps are cut to their date as writ
 
 New columns named prefix + part (by default column_year, column_month …); a part that a period does not have (the month of a year) is empty, as is everything for a value that does not read as a date.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the step never takes a sample by itself. Every row needs only itself, so the time grows in step with the number of rows.
+
 ## Pitfalls
 
 - 03-04-2024 is 3 April in the Netherlands and 4 March in the United States: set the format.

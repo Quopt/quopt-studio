@@ -34,6 +34,12 @@ A tree regressor on y = 3·x1 − 2·x2 + noise, 200 rows, 4 folds: depth 1 scor
 - *results*: each combination with `mean_r_squared` or `mean_accuracy`, `sd` over the folds and `rank`. Differences smaller than the `sd` are not meaningful: prefer the simpler setting.
 - *best*: the winning settings.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It does what *Train prediction model* does, once per combination and fold, so the time is that many times longer. There is no limit on the number of rows, and the step never takes a sample by itself. 
+
+A **random forest is the exception**: the training rows stay in memory, as numbers of 4 bytes, because every tree draws its own rows at random and needs all of them in every split. It works up to the memory of the browser (4 GB for one Python Worker) and then stops with a message; it never trains on part of the rows.
+
 ## Pitfalls
 
 - The mean score of the best combination is slightly optimistic: it was chosen because it did well (nested cross-validation corrects this, Varma & Simon 2006).

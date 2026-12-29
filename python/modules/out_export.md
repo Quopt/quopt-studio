@@ -27,6 +27,10 @@ A missing value is written as an empty cell, not as 0. In Excel an empty cell is
 
 The table *mean income per city* (city, households, mean income) with format xlsx and file name *income per city* gives `income per city.xlsx`: one sheet *Data*, a bold header, and rows Utrecht 65.1, Amsterdam 64.0, and so on.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. The file is made in pieces. An Excel sheet holds at most 1,048,575 rows below the header; that is a limit of Excel. The page receives the file as one message from the Python Worker, so a file of more than about 380 MB does not get through: export fewer columns or write several files.
+
 ## Pitfalls
 
 - An Excel sheet holds at most 1,048,575 rows below the header; export a summary, not raw data of millions of rows.

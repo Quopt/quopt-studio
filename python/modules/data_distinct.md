@@ -33,6 +33,10 @@ Rows (a, 1), (b, 2), (a, 1), (a, 3), (missing, missing), (missing, missing). Wit
 
 The input's columns, fewer rows. Compare the counts in the run report.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It remembers every different key. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Removing duplicates on too few key columns throws away real data.

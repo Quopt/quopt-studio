@@ -30,6 +30,10 @@ The airline passengers forecast (models/showcase/time-series-forecast.qs), with 
 - `contributions`, regression: per term the `coefficient`, the `reference_value` (the mean of the data or of the *from* group), the `value` (the row or the *to* group), the `contribution` and its `share_pct` of the difference. The constant is left out: it is the same on both sides.
 - `contributions`, forecast: per period the `value` and its `trend`, `season` and `rest`; `kind` says whether it is actual or forecast.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 
 - A part is the model's arithmetic, not a proven cause: a confounded coefficient gives a confounded part.

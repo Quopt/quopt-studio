@@ -38,6 +38,10 @@ Five years of a count: 10, 12, 11, 15, 14. The naive forecast for the next three
 - *fit*: `method` is the model, for example ETS(A,Ad,A): additive errors, damped additive trend, additive season. `sigma` is the typical one-step error; `aicc` compares models on the same data only.
 - An interval of 95 % means: if the model is right, 19 of 20 actual values fall inside. Real intervals are often too narrow, because the model itself is uncertain too.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 
 - A forecast extends the past. A break (a crisis, a new law) is not in the data and not in the forecast.

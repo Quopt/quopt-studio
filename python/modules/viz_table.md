@@ -25,6 +25,10 @@ Utrecht with income 65,123.456 and share 0.25, Zeeland with 52,000 and 0.125; in
 
 *table*: every cell as text, ready to show and export. *highlights*: row number (1 is the first row), column, value and why. *align*: right or left per column.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 
 - The table is text: compute before this step, not after.

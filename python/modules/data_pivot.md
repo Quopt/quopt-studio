@@ -33,6 +33,10 @@ Rows (N, 2023, 1), (N, 2024, 2), (S, 2023, 3), (S, 2023, 4), (S, 2024, missing),
 
 One row per combination of the row columns, in the order they first appear, then one column per key value.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. Only the result is kept: one row per combination of the row columns. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - A key value that is also the name of a row column cannot become a column.

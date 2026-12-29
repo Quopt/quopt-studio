@@ -29,6 +29,10 @@ The values 10, 20, 20 and 40: rank 1, 2.5, 2.5, 4; dense 1, 2, 2, 3; percentile 
 
 One new column, named *into* or method_column. Missing values get no rank and do not count in n.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. Ranking needs the order of the values, so it sorts them. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - n-tiles with many ties split equal values over two groups (as SQL NTILE does); percentile classes from *Group into bins* keep them together.

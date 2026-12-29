@@ -35,6 +35,10 @@ Incomes 30, (gap), 40, 20, 10, (gap). The mean of the four present values is (30
 
 The same columns; fewer rows after *drop*, filled values otherwise. Count the rows before and after (the run report shows both).
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. Filling with the median, or with the value before or after, needs the order of the values or rows. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - Never fill and then report the filled values as measured. Say how many were filled.

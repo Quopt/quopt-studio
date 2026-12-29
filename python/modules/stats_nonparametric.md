@@ -29,6 +29,10 @@ The groups A (12, 14, 11, 15, 13) and B (9, 10, 12, 8, 11): U = 2, Z = −2.21, 
 
 *result*: Mann–Whitney gives two rows (U and Wilcoxon W with the same Z and p); Kruskal–Wallis gives H with its degrees of freedom and epsilon squared. *ranks*: for paired tests the negative and positive differences and the ties.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. Ranks need the number of rows per value and group in the order of the values. Tests of signs need no order. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - A rank test does not test medians unless both distributions have the same shape.

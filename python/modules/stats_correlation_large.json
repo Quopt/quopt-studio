@@ -45,7 +45,7 @@
           "type": "string"
         },
         "default": [],
-        "description": "The number columns to correlate. Empty: all number columns (at most 50)."
+        "description": "The number columns to correlate. Empty: all number columns."
       },
       "missing": {
         "type": "string",

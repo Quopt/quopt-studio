@@ -150,8 +150,14 @@ async def run(params, ctx, inputs=None):
     else:
         if fam == "negative_binomial":
             fit, scores = nb2(m, offset)
-            spread = sum(float((((b["y"] - mu) ** 2 - b["y"]) / mu).sum()) for b, _, _, mu in glm.fitted()) / n
-            theta, llf, H, converged = climb(fit, np.r_[glm.b, max(spread, 0.1)])
+            spread = more = llf = 0.0
+            for b, _, _, mu in glm.fitted():
+                over = (b["y"] - mu) ** 2 - b["y"]
+                spread, more, llf = spread + float((over / mu).sum()) / n, more + float(over.sum()), llf + glm.ll(b["y"], mu, b["w"])
+            if more > 0:
+                theta, llf, H, converged = climb(fit, np.r_[glm.b, max(spread, 0.1)])
+            else:  # the counts vary no more than Poisson counts do: the best alpha is 0, which is the Poisson model
+                theta, H = np.r_[glm.b, 0.0], None
             names = names + ["alpha (dispersion)"]
             extra = [("alpha", float(theta[-1]))]
         else:
@@ -162,8 +168,12 @@ async def run(params, ctx, inputs=None):
             theta, llf, H, converged = climb(fit, np.r_[np.log(more / (1 - more)), glm.b])
             names = ["zero inflation (constant)"] + names
             extra = [("share of zeros observed", none)]
-        bread = np.linalg.inv(-H)
-        V = bread if m.errors == "ordinary" else robust(ctx.store, lambda: scores(theta), bread, n, m.errors, len(m.clusters), m.lags)[0]
+        if H is None:
+            V = np.full((k + 1, k + 1), np.nan)
+            V[:k, :k] = glm.covariance(ctx.store)
+        else:
+            bread = np.linalg.inv(-H)
+            V = bread if m.errors == "ordinary" else robust(ctx.store, lambda: scores(theta), bread, n, m.errors, len(m.clusters), m.lags)[0]
         est = Estimates(theta, V)
         aic, bic = -2 * llf + 2 * len(theta), -2 * llf + np.log(n) * len(theta)
     rows = coef_rows(est, names, conf, transform=True)

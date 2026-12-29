@@ -30,6 +30,10 @@ The v4 answer `{"value": [{"@odata.etag": "W/1", "Id": 1, "Perioden": "2024JJ00"
 - One row per record, one column per field; nested objects become columns such as `Adres.Plaats`.
 - Codes stay codes (GM0363, 2024JJ00): join a code list to get names.
 
+## Large files
+
+The records are read one by one. What does not fit in memory goes to temporary storage in the browser, which is emptied after the run. The page fetches at most 500 pages of a service.
+
 ## Pitfalls
 
 - Without `$filter` a large service can mean many pages; narrow the address first.

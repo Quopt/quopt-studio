@@ -20,6 +20,10 @@ Standard errors come from the information matrix. Fit indices (Hu & Bentler 1999
 - **reliability**: omega per factor (0.7 or higher) and the average variance extracted (0.5 or higher).
 - **modification_indices**: candidates to free, largest first, with the expected change.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. It keeps sums, squares and products, which are enough for the exact answer. There is no limit on the number of rows, and the step never takes a sample by itself. The memory grows with the number of columns, categories and groups, not with the number of rows.
+
 ## Pitfalls
 - χ² rejects almost every model with large samples; judge fit with the indices together.
 - Only free a parameter when it makes substantive sense; chasing modification indices overfits the sample.

@@ -31,6 +31,10 @@ Six years of monthly values that rise by 0.5 a month and swing ±10 with the sea
 - The seasonal component of a month says how much that month lies above or below the trend; the series minus the seasonal component is the **seasonally adjusted** series.
 - *strength*: a seasonal strength below about 0.3 means there is little season worth adjusting for.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 
 - STL needs more than two full seasons.

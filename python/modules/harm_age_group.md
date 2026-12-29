@@ -18,6 +18,10 @@ Eurostat's unemployed and unemployment rates for the Netherlands, 15–24 and 25
 - **data**: per target group (and per kept column, such as year) the summed count, the denominator, the rate and the classes used.
 - **issues**: target groups that could not be built and why.
 
+## Large files
+
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+
 ## Pitfalls
 - This is only a correction when the source has the breakdown; you cannot turn 15–74 into 15–64 without it. Then the relation stays Approximate.
 - Rounded rates make derived denominators slightly inaccurate; prefer a denominator column when the source has one.

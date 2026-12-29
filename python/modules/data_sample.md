@@ -37,6 +37,10 @@ From the numbers 0 to 999 (mean 499.5, standard deviation 288.7) a random sample
 
 The input's columns, fewer rows, in their original order. The run report shows the rows in and out.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. There is no limit on the number of rows, and the sample is the one you choose here. The same seed gives the same rows, wherever a block ends.
+
 ## Pitfalls
 
 - *first* is not random.

@@ -37,6 +37,10 @@ x = 1, 2, 3, 4 (train) and 100 (test). Standardised with the train rows: mean 2.
 
 - New columns are named `<column>_<transform>`, `<column>=<value>` for one-hot, and `<a>*<b>` for interactions; with replace on, the originals are replaced.
 
+## Large files
+
+The step reads the rows in blocks and forgets each block after use, so the file may be larger than the memory. Means, spreads and categories take one read first. There is no limit on the number of rows, and the step never takes a sample by itself.
+
 ## Pitfalls
 
 - log of zero or a negative number does not exist: use log1p or shift the column.
