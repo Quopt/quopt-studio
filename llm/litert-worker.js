@@ -135,7 +135,7 @@ const wire = (m) => ({ role: m.role, content: [{ type: "text", text: String(m.co
 const textOf = (c) => (typeof c === "string" ? c : (c ?? []).map((x) => (x.type === "text" ? x.text : "")).join(""));
 
 // A new conversation per request: the app sends the whole history each time.
-async function chat({ messages, maxTokens, temperature, thinking, thinkingBudget, tools }, onDelta) {
+async function chat({ messages, maxTokens, temperature, thinking, tools }, onDelta) {
   stopped = false;
   await conv?.close();
   conv = null;
@@ -145,8 +145,7 @@ async function chat({ messages, maxTokens, temperature, thinking, thinkingBudget
     ...(tools ? { tools, automaticToolCalling: false, enableConstrainedDecoding: true } : {}),
     samplerConfig: temperature > 0 ? { temperature } : { type: L.SamplerType.GREEDY ?? L.SamplerType.TOP_K, k: 1, temperature: 0 },
     sessionConfig: { maxOutputTokens: maxTokens },
-    // Thoughts come apart from the answer (channels, not content) and are not read here.
-    thinkingConfig: { enableThinking: thinking, ...(thinking && thinkingBudget ? { thinkingTokenBudget: thinkingBudget } : {}) },
+    thinkingConfig: { enableThinking: thinking },
   });
   let text = "", toolCalls = [], end = null, first = null, pieces = 0;
   try {

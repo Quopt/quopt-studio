@@ -17,7 +17,7 @@
 // No inline styles (CSP style-src 'self'): classes only, widths through the DOM.
 
 import "./storage-keys.js"; // first: moves old "statsnow.*" settings to "qs.*" (A29)
-import { config, llmConfig, abilityOf, scoreOf, factsOf, THINKING_TEXT, APP_VERSION, SITE, siteFacts, weightsURL } from "../config.js";
+import { config, llmConfig, abilityOf, scoreOf, factsOf, APP_VERSION, SITE, siteFacts, weightsURL } from "../config.js";
 import { pruneWeights, weightsCached, storageRoom } from "../llm/weights-cache.js";
 import { downloadModel, downloadAhead, halfDownloaded, fileFacts } from "../llm/model-download.js";
 import { termsOf, termsOfSource, termsText, adapterOf } from "./data-terms.js";
@@ -41,7 +41,7 @@ import { twoQuestions } from "./one-question.js";
 import { STATS, calculation, asksStatistic, asksToCalculate, aggregateParams, figuresOf, figureColumn } from "./calc-once.js";
 import { numbersIn, LEFT_OUT, saysLeftOut, cellToKeep, logWithoutRefused, knownFacts, traceNumbers } from "./number-check.js";
 import { wholeRow, isUnit, aboutMessages, wordMessage, otherNamed, namesFigure, countedWord, strangeWords, cellsWith, figureName, OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
-import { TRIES, estimateSize, roomToThink, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
+import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
   doiOf, crossrefDoiUrl, crossrefSearchUrl, crossrefWork, crossrefResults, dataciteDoiUrl, dataciteWork, doajSearchUrl, doajResults, WIKIDATA_HOST } from "./web-search.js";
@@ -1081,11 +1081,6 @@ function renderOverview() {
     b.title = off || (b.dataset.s === recommendedText() ? "Recommended for this computer" : warn ? `You can try it. ${warn[0].toUpperCase()}${warn.slice(1)}.` : "");
   });
   $("sizes-can").innerHTML = SIZES.map((z) => `<li><b>${z}</b> ${esc(abilityOf(modelAt(z)))} ${esc(scoreOf(modelAt(z)))}.</li>`).join("");
-  const think = SIZES.filter(canThink).join(", ");
-  $("think-row").hidden = !think;
-  $("think-lbl").textContent = `${think} · extra thinking`;
-  $("think-says").textContent = `${THINKING_TEXT} The same language model as ${think}, no extra download. Off by default.`;
-  $("set-thinking").checked = assistant.thinking;
   $("sizes-rec").textContent = `Recommended for this computer: ${recommendedText()}.`;
   $("sizes").title = "Assistant size: decides what the assistant may do; it belongs to this computer, not to the model";
   renderDataBlock();
@@ -1381,7 +1376,6 @@ async function refineHardware() {
   const card = q.get("gpuCard"), cardMaker = /intel/i.test(card) ? "intel" : /amd|radeon/i.test(card) ? "amd" : "nvidia";
   S.sizeEst = SIZES.includes(q.get("sizeEst")) ? { size: q.get("sizeEst"), why: "set in the address (?sizeEst)", budgetGB: null }
     : { ...estimateSize(card ? { ok: true, f16: true, gpu: cardMaker, card } : g, { deviceMemory: Number(q.get("ram")) || navigator.deviceMemory, platform, gpuGB }), platform };
-  assistant.roomToThink = roomToThink(S.sizeEst, { deviceMemory: Number(q.get("ram")) || navigator.deviceMemory, card: card || g.card });
   if (SIZES.includes(q.get("failLoad"))) assistant.failLoad = q.get("failLoad");
   S.speedOverride = q.get("speeds") ? Object.fromEntries(q.get("speeds").split(",").map((x) => x.split(":")).filter(([z, v]) => SIZES.includes(z) && Number.isFinite(Number(v))).map(([z, v]) => [z, Number(v)])) : null;
   const renamed = g.ok && renameSizes(); // without a GPU nothing is known yet
@@ -1512,31 +1506,6 @@ $("set-websearch").checked = webOn();
 $("set-websearch").onchange = (e) => { setWebSearch(e.target.checked); renderHostSettings(); $("websearch-msg").textContent = e.target.checked ? "On. Reload the page once to use it." : "Off."; };
 $("set-autoload").checked = autoLoadOn();
 $("set-autoload").onchange = (e) => { try { localStorage.setItem("qs.autoload", e.target.checked ? "1" : "0"); } catch { /* private mode */ } log("INFO", "assistant", `load assistant at start: ${e.target.checked ? "on" : "off"}`); };
-
-// Extra thinking (owner, 2026-12-27): the language model thinks before it chooses or calculates. Only for a
-// model that can (config.js thinking: M), off until a person switches it on, kept on this computer. No size
-// of its own: the same language model, and nothing of it goes into a model file.
-const canThink = (size) => !!modelAt(size)?.thinking;
-try { assistant.thinking = localStorage.getItem("qs.thinking") === "1"; } catch { /* private mode */ }
-function setThinking(on) {
-  if (assistant.thinking === !!on) return;
-  assistant.thinking = !!on;
-  try { localStorage.setItem("qs.thinking", on ? "1" : "0"); } catch { /* private mode */ }
-  log("INFO", "assistant", `extra thinking: ${on ? "on" : "off"}`);
-  renderOverview();
-  if (loadedSize() === S.size && canThink(S.size)) preload(S.size); // loads again only when it gets another context (assistant.js ensure)
-}
-$("set-thinking").onchange = (e) => setThinking(e.target.checked);
-// While it thinks, the question and the size chip say so; the thoughts themselves are never shown.
-const THINKS = "The language model is thinking…";
-let beforeThinking = null; // {cell, text}: what the question said before
-assistant.onThinking = (on) => {
-  if (!!S.thinking === on) return;
-  S.thinking = on;
-  if (on) { const cell = S.asking && S.cells.find((c) => c.status); beforeThinking = cell ? { cell, text: BASE.get(cell) } : null; if (cell) cellStatus(cell, THINKS); }
-  else if (beforeThinking) { const { cell, text } = beforeThinking; beforeThinking = null; if (cell.status && BASE.get(cell) === THINKS && text) cellStatus(cell, text); }
-  paintLlm();
-};
 
 // ------------------------------------------------------------ the notebook is the conversation (ADR-0028)
 // Every question, typed in the command bar or asked with ✦ on an object, becomes
@@ -3642,7 +3611,7 @@ const HANDLERS = {
     return openChartZoom(hit.key);
   },
   set_chart_size: ({ size, step = null, pipeline = null } = {}) => setChartSize(size, step, pipeline),
-  read_assistant_size: () => ({ size: S.size, ...(canThink(S.size) || assistant.thinking ? { extra_thinking: `${assistant.thinking ? "on" : "off"}; only at ${SIZES.filter(canThink).join(", ")}: ${THINKING_TEXT}` } : {}),
+  read_assistant_size: () => ({ size: S.size,
     // Per size one line: the language model behind it; may it be chosen here, and if not why; a warning; measured speed. It stands first: the language model reads only the start of a long result.
     sizes: Object.fromEntries(SIZES.map((z) => { const x = S.gate?.sizes?.[z] ?? {}, off = sizeOff(z);
       return [z, [modelName(modelAt(z)), factsOf(modelAt(z)), `${modelAt(z).downloadGB} GB to download`, off ? (assistant.gpuInfo?.ok === false && !S.sizesOff?.[z] ? "disabled" : `disabled: ${off}`) : z === recommendedText() ? "recommended" : "allowed", off ? "" : x.warn, x.tps != null ? `${x.tps} tokens/s measured` : ""].filter(Boolean).join("; ")]; })), max_on_this_computer: S.hwMax ?? null, removed: Object.values(GONE).join("; "), no_language_model: assistant.gpuInfo?.ok === false ? { cause: assistant.gpuInfo.cause === "gpu" ? "graphics card" : "browser", why: assistant.gpuInfo.reason } : modelOff() ? { cause: "graphics card", why: modelOff() } : null, recommended: recommendedText(), offered_next: S.gate?.offer ?? null, handles_well: S.gate?.estimate ?? null, estimate_why: assistant.gpuInfo?.ok === false ? null : S.gate?.why ?? null, // no_language_model says why; the text for the language model is short
@@ -3657,15 +3626,11 @@ const HANDLERS = {
     setAhead(!!on);
     return { background_download: !!on, text: on ? "The language model for this computer is downloaded in the background when none is here yet, and starts when the assistant is opened." : "Nothing is downloaded in the background; the first question that needs the language model downloads the rest." };
   },
-  set_assistant_size: ({ size, extra_thinking: think }) => {
-    if (size === undefined && think !== undefined) size = S.size;
+  set_assistant_size: ({ size }) => {
     if (!SIZES.includes(size)) return { error: `${GONE[size] ?? `unknown size ${size}`}: choose XS, S or M` };
     if (sizeOff(size)) return { error: `${size} cannot be chosen here: ${sizeOff(size)}; this computer can use up to ${S.hwMax}` };
-    if (think && !canThink(size)) return { error: `extra thinking is not possible at ${size}: choose ${SIZES.filter(canThink).join(", ")}` };
-    const same = think !== undefined && size === S.size; // only the thinking changes
-    if (think !== undefined) setThinking(think);
-    if (!same) chooseSize(size);
-    return { size: S.size, loading: !same, ...(think !== undefined ? { extra_thinking: assistant.thinking } : {}) };
+    chooseSize(size);
+    return { size: S.size, loading: true };
   },
   reload_language_model: () => reloadLlm(),
   set_main_variable: ({ variable }) => editModelText("main_variable", variable ?? "", { label: "the main chart" }),
@@ -5197,7 +5162,7 @@ function loopTools(size) {
   // The web tools are offered on or off (off, they say how to turn it on); web_search only with the installation's engine.
   const custom = !!customUrl(S.site.webSearch, "x");
   const dashboard = [S.model?.pipeline, ...(S.model?.analyses ?? []).map((a) => a.pipeline)].some((w) => w?.steps?.some((s) => s.module === "viz.dashboard")); // without one the dashboard tools can only fail
-  return toolList().filter((t) => (lookupOnly(size) ? looksUp(t.name) || isDataTool(t.name) : loopAllows(t.name, size)) && loopFits(t.name, S.model, { calculated: !!S.lastCalc || S.cells.some((x) => x.calc), ...repairs.now(), proposal: proposeUI.open() }) && (dashboard || !["read_dashboard", "set_dashboard_filter", "download_dashboard"].includes(t.name)) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: canThink(size) && t.thinking ? t.description + t.thinking : t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
+  return toolList().filter((t) => (lookupOnly(size) ? looksUp(t.name) || isDataTool(t.name) : loopAllows(t.name, size)) && loopFits(t.name, S.model, { calculated: !!S.lastCalc || S.cells.some((x) => x.calc), ...repairs.now(), proposal: proposeUI.open() }) && (dashboard || !["read_dashboard", "set_dashboard_filter", "download_dashboard"].includes(t.name)) && (t.name !== "web_search" || custom)).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, changes: !!t.confirm, examples: t.examples }));
 }
 // A typed command: run it and say true, or false when the text is no command.
 function runCommand(q) {
@@ -5867,8 +5832,7 @@ function openSizeMenu() {
       const b = e.target.closest("button");
       if (!b || b.disabled) return;
       closeSizeMenu(true);
-      if (b.dataset.think) { setThinking(true); chooseSize(b.dataset.think); }
-      else if (b.dataset.size) { if (canThink(b.dataset.size)) setThinking(false); chooseSize(b.dataset.size); } else if (modelOff()) chooseSize(S.size); else preload(S.size);
+      if (b.dataset.size) chooseSize(b.dataset.size); else if (modelOff()) chooseSize(S.size); else preload(S.size);
     });
   }
   const label = (z) => `${abilityOf(modelAt(z)).replace(/\.$/, "")}${z === "M" ? "; slower than S, for a GPU with more than 8 GB" : ""}`;
@@ -5876,7 +5840,7 @@ function openSizeMenu() {
   m.innerHTML = SIZES.map((z) => {
     const off = sizeOff(z), gz = S.gate?.sizes?.[z];
     const extra = off ? ` · ${off}` : z === recommendedText() ? " · recommended for this computer" : z === S.gate?.offer ? ` · ${S.size} runs smoothly here: you can try this one` : gz?.warn ? ` · ${gz.warn}${gz.slow ? ` (${gz.tps} tokens/s)` : ""}` : "";
-    return `<button role="menuitemradio" aria-checked="${z === S.size && !(canThink(z) && assistant.thinking)}" data-size="${z}"${off ? ` disabled title="${esc(off)}"` : ""}><b>${z}</b> <span class="small muted"><span class="llmname">${esc(modelName(modelAt(z)))}</span> · ${esc(label(z))}${esc(extra)}<span class="llmscore">${esc(scoreOf(modelAt(z)))}</span></span></button>${canThink(z) ? `<button role="menuitemradio" aria-checked="${z === S.size && assistant.thinking}" data-think="${z}"${off ? ` disabled title="${esc(off)}"` : ""}><b>${z} · extra thinking</b> <span class="small muted">${esc(THINKING_TEXT)}</span></button>` : ""}`;
+    return `<button role="menuitemradio" aria-checked="${z === S.size}" data-size="${z}"${off ? ` disabled title="${esc(off)}"` : ""}><b>${z}</b> <span class="small muted"><span class="llmname">${esc(modelName(modelAt(z)))}</span> · ${esc(label(z))}${esc(extra)}<span class="llmscore">${esc(scoreOf(modelAt(z)))}</span></span></button>`;
   }).join("") + (canLoad ? `<button role="menuitem" class="llmload">Load ${esc(S.size)} now</button>` : "")
     + `<p class="small muted">${deviceSize() ? "Your choice, kept on this computer for every model" : `Not chosen yet: the recommended size (${esc(recommendedText())})${S.storageQuotaGB ? `, with ${S.storageQuotaGB.toFixed(1)} GB of browser storage for this site` : ""}`}; also under ⚙ Settings.</p>${assistant.gpuInfo?.ok === false ? `<p class="small">${esc(assistant.gpuInfo.reason)}</p>` : ""}`;
   m.hidden = false;
@@ -5907,10 +5871,10 @@ function paintLlm() {
   const canLoad = S.llm.state === "idle" || (S.llm.state === "error" && assistant.gpuInfo?.ok);
   const canPick = canLoad || S.llm.state === "ready" || (S.llm.state === "error" && assistant.gpuInfo?.ok !== false);
   // Prepared in the background: one quiet line, only while there is nothing else to say (prepareAhead).
-  const ahead = S.ahead?.state === "running" && S.llm.state === "idle" && !S.thinking, pct = ahead ? Math.floor((100 * S.ahead.got) / (S.ahead.all || 1)) : 0;
+  const ahead = S.ahead?.state === "running" && S.llm.state === "idle", pct = ahead ? Math.floor((100 * S.ahead.got) / (S.ahead.all || 1)) : 0;
   $("llm-ahead-stop").hidden = !ahead;
   $("download-says").textContent = S.ahead?.state === "running" ? `Now: ${S.ahead.size}, ${(S.ahead.got / 1e9).toFixed(1)} of ${(S.ahead.all / 1e9).toFixed(1)} GB.` : "";
-  el.textContent = S.thinking ? "thinking…" : ahead ? `Preparing assistant ${pct}% ▾` : S.llm.state === "idle" ? `${modelOff() ? "no language model" : `${S.size} not loaded`} ▾` : `${S.llm.text}${canPick ? " ▾" : ""}`;
+  el.textContent = ahead ? `Preparing assistant ${pct}% ▾` : S.llm.state === "idle" ? `${modelOff() ? "no language model" : `${S.size} not loaded`} ▾` : `${S.llm.text}${canPick ? " ▾" : ""}`;
   el.className = `pill llmstate ${S.llm.state}${canPick ? " clickable" : ""}${ahead ? " ahead" : ""}`;
   el.hidden = !el.textContent;
   // Not a live region: a screen reader read its long tooltip (why there is no
@@ -9041,7 +9005,7 @@ const nameTools = {
       if (!own && fresh.length) asked = fresh; else if (!own) seen.clear();
       later = Math.max(0, asked.length - 24);
       const facts = asked.slice(0, 24).map((c) => { const k = known.find((x) => x.name === c), i = all.indexOf(c); return { name: c, type: k?.type, source: sourced(c), examples: rows.length ? [...new Set(rows.slice(0, 50).map((r) => r[i]))].filter((v) => v !== null && v !== "").slice(0, 3) : Array.isArray(k?.values) ? k.values.slice(0, 3) : typeof k?.min === "number" ? [k.min, k.max] : [] }; });
-      for (let i = 0; i < facts.length; i += 8) Object.assign(got, readProposals(await assistant.json(proposalMessages({ title: e.title ?? data, about: e.description }, facts.slice(i, i + 8)), PROPOSAL_SCHEMA, { size: S.size, thinks: false }), facts.slice(i, i + 8)));
+      for (let i = 0; i < facts.length; i += 8) Object.assign(got, readProposals(await assistant.json(proposalMessages({ title: e.title ?? data, about: e.description }, facts.slice(i, i + 8)), PROPOSAL_SCHEMA, { size: S.size }), facts.slice(i, i + 8)));
       for (const f of facts) seen.add(f.name);
     }
     if (S.model.data?.[data] !== e) return { data, text: "Another model was opened meanwhile." };
