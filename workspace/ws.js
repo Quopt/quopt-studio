@@ -17,7 +17,7 @@
 // No inline styles (CSP style-src 'self'): classes only, widths through the DOM.
 
 import "./storage-keys.js"; // first: moves old "statsnow.*" settings to "qs.*" (A29)
-import { config, llmConfig, abilityOf, scoreOf, factsOf, APP_VERSION, SITE, siteFacts, weightsURL } from "../config.js";
+import { config, llmConfig, abilityOf, scoreOf, briefOf, testedOf, factsOf, APP_VERSION, SITE, siteFacts, weightsURL } from "../config.js";
 import { pruneWeights, weightsCached, storageRoom } from "../llm/weights-cache.js";
 import { downloadModel, downloadAhead, halfDownloaded, fileFacts } from "../llm/model-download.js";
 import { termsOf, termsOfSource, termsText, adapterOf } from "./data-terms.js";
@@ -5835,18 +5835,28 @@ function openSizeMenu() {
       if (b.dataset.size) chooseSize(b.dataset.size); else if (modelOff()) chooseSize(S.size); else preload(S.size);
     });
   }
-  const label = (z) => `${abilityOf(modelAt(z)).replace(/\.$/, "")}${z === "M" ? "; slower than S, for a GPU with more than 8 GB" : ""}`;
+  // One row per size: ✓, the size, its language model with one line on what it does, and the download with the
+  // share of right answers; every part in its own column (owner, 2026-12-29).
+  const label = (z) => (z === "M" ? `Like S, but slower${S.gate?.sizes?.[z]?.warn ? "" : "; for a GPU with more than 8 GB"}` : briefOf(modelAt(z)));
   const canLoad = S.llm.state === "idle" || (S.llm.state === "error" && assistant.gpuInfo?.ok);
+  const tested = testedOf(SIZES.map(modelAt));
   m.innerHTML = SIZES.map((z) => {
-    const off = sizeOff(z), gz = S.gate?.sizes?.[z];
-    const extra = off ? ` · ${off}` : z === recommendedText() ? " · recommended for this computer" : z === S.gate?.offer ? ` · ${S.size} runs smoothly here: you can try this one` : gz?.warn ? ` · ${gz.warn}${gz.slow ? ` (${gz.tps} tokens/s)` : ""}` : "";
-    return `<button role="menuitemradio" aria-checked="${z === S.size}" data-size="${z}"${off ? ` disabled title="${esc(off)}"` : ""}><b>${z}</b> <span class="small muted"><span class="llmname">${esc(modelName(modelAt(z)))}</span> · ${esc(label(z))}${esc(extra)}<span class="llmscore">${esc(scoreOf(modelAt(z)))}</span></span></button>`;
+    const off = sizeOff(z), gz = S.gate?.sizes?.[z], x = modelAt(z);
+    const extra = off ? off : z === recommendedText() ? "" : z === S.gate?.offer ? `${S.size} runs smoothly here: you can try this one` : gz?.warn ? `${gz.warn}${gz.slow ? ` (${gz.tps} tokens/s)` : ""}` : "";
+    return `<button role="menuitemradio" aria-checked="${z === S.size}" data-size="${z}"${off ? ` disabled title="${esc(off)}"` : ""}><span class="llmtick" aria-hidden="true">${z === S.size ? "✓" : ""}</span><b>${z}</b> <span class="llmwhat"><span class="llmname">${esc(modelName(x))}</span>${z === recommendedText() ? ` <span class="llmrec" title="Recommended for this computer">Recommended</span>` : ""} <span class="small muted llmdoes">${esc(label(z))}${extra ? ` · ${esc(extra)}` : ""}</span></span> <span class="small llmfacts">${x.test ? `<span>${x.test.right}% right</span>` : ""} <span class="muted llmgb">${esc(sizeOnDisk(z))}</span></span></button>`;
   }).join("") + (canLoad ? `<button role="menuitem" class="llmload">Load ${esc(S.size)} now</button>` : "")
-    + `<p class="small muted">${deviceSize() ? "Your choice, kept on this computer for every model" : `Not chosen yet: the recommended size (${esc(recommendedText())})${S.storageQuotaGB ? `, with ${S.storageQuotaGB.toFixed(1)} GB of browser storage for this site` : ""}`}; also under ⚙ Settings.</p>${assistant.gpuInfo?.ok === false ? `<p class="small">${esc(assistant.gpuInfo.reason)}</p>` : ""}`;
+    + `<p class="small muted">${tested ? `Right answers in our own test (${esc(tested)}). ` : ""}${deviceSize() ? "Your choice is kept on this computer for every model" : `Not chosen yet: the recommended size (${esc(recommendedText())})${S.storageQuotaGB ? `, with ${S.storageQuotaGB.toFixed(1)} GB of browser storage for this site` : ""}`}; also under ⚙ Settings.</p>${assistant.gpuInfo?.ok === false ? `<p class="small">${esc(assistant.gpuInfo.reason)}</p>` : ""}`;
+  lookOnDisk().then(() => { for (const el of m.querySelectorAll("button[data-size]")) el.querySelector(".llmgb").textContent = sizeOnDisk(el.dataset.size); });
   m.hidden = false;
   $("llm-state").setAttribute("aria-expanded", "true");
   (m.querySelector('button[aria-checked="true"]') ?? m.querySelector("button:not([disabled])"))?.focus();
   setTimeout(() => document.addEventListener("click", closeOnOutside, true), 0);
+}
+// A click on a size loads it, and downloads it first when it is not in this browser yet: the menu says how much.
+S.onDisk = {};
+const sizeOnDisk = (z) => (S.onDisk[z] ? "on this computer" : `${modelAt(z).downloadGB} GB to download`);
+async function lookOnDisk() {
+  for (const z of SIZES) S.onDisk[z] = loadedSize() === z || await weightsCached(globalThis.caches, modelAt(z).id).catch(() => false);
 }
 function closeOnOutside(e) { if (!e.target.closest("#llm-menu, #llm-state")) closeSizeMenu(false); }
 function closeSizeMenu(focusChip) {
@@ -5865,7 +5875,7 @@ function paintLlm() {
   // The chip follows the language model that is really loaded (a question loads one too,
   // and another model keeps it): never "not loaded" while one is ready.
   if (S.llm.state !== "loading") {
-    if (assistant.modelId) S.llm = { state: "ready", text: `${shortModel(assistant.modelId)} ready` };
+    if (assistant.modelId) S.llm = { state: "ready", text: `${loadedSize() ?? shortModel(assistant.modelId)} ready` };
     else if (S.llm.state === "ready") S.llm = { state: "idle", text: "not loaded" };
   }
   const canLoad = S.llm.state === "idle" || (S.llm.state === "error" && assistant.gpuInfo?.ok);
@@ -5914,7 +5924,7 @@ async function reloadLlm() {
 }
 function shortModel(id) { return String(id ?? "").replace(/-q4f(16|32)_1-MLC$/, "").replace(/-/g, " "); }
 function llmReady() {
-  if (assistant.modelId) S.llm = { state: "ready", text: `${shortModel(assistant.modelId)} ready` };
+  if (assistant.modelId) S.llm = { state: "ready", text: `${loadedSize() ?? shortModel(assistant.modelId)} ready` };
   paintLlm();
   if (current() === "prompt") renderPrompt();
 }

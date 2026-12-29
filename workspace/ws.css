@@ -1127,18 +1127,19 @@ dialog.exdlg{width:min(1180px,95vw);height:86vh;overflow:hidden}
 .exkind.live{background:var(--c-data-bg);color:var(--c-data-fg)}.exkind.simulation{background:var(--c-nb-bg);color:var(--c-nb-fg)}
 @media (max-width:760px){.ex-wrap{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.ex-fields{display:flex;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}.ex-fields button{flex:none;width:auto}.exrow{grid-template-columns:minmax(0,1fr) auto}.exrow p{grid-row:2;grid-column:1/-1}}
 /* the size menu under the size chip in the command bar (owner, 2026-12-19) */
-.llmmenu{position:absolute;top:calc(100% + 4px);right:0;z-index:40;min-width:300px;display:flex;flex-direction:column;gap:2px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14)}
-.llmmenu button{display:flex;gap:8px;align-items:baseline;text-align:left;border:0;background:none;padding:6px 8px;border-radius:6px;cursor:pointer}
+.llmmenu{position:absolute;top:calc(100% + 4px);right:0;z-index:40;box-sizing:border-box;width:max(100%,min(500px,60vw));display:flex;flex-direction:column;gap:2px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14)}
+.llmmenu button{display:grid;grid-template-columns:1em 1.6em 1fr auto;gap:0 8px;align-items:baseline;text-align:left;border:0;background:none;padding:6px 8px;border-radius:6px;cursor:pointer}
 .llmmenu button:hover,.llmmenu button:focus{background:var(--accent-soft);outline:none}
 .llmmenu button[aria-checked="true"]{background:var(--accent-soft)}
-.llmmenu button[aria-checked="true"] b::after{content:" ✓"}
 .llmmenu .llmname{color:var(--ink)}
-.llmmenu .llmscore{display:block}
+.llmmenu .llmdoes{display:block}
+.llmmenu .llmrec{display:inline-block;margin-left:4px;padding:0 7px;border-radius:999px;background:var(--accent);color:#fff;font-size:11px}
+.llmmenu .llmfacts{display:flex;flex-direction:column;align-items:flex-end;white-space:nowrap}
 .sizefacts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;color:var(--muted)}
 .sizefacts b{color:var(--ink)}
 .llmmenu button b{white-space:nowrap}
 .llmmenu button[disabled]{opacity:.45;cursor:default}
-.llmmenu .llmload{color:var(--accent);border-top:1px solid var(--line);border-radius:0 0 6px 6px;margin-top:2px}
+.llmmenu .llmload{display:block;color:var(--accent);border-top:1px solid var(--line);border-radius:0 0 6px 6px;margin-top:2px}
 .llmmenu p{margin:4px 8px}
 /* ⤢ full size chart (owner, 2026-12-19) */
 .secchart .mt{display:flex;align-items:center;gap:6px}

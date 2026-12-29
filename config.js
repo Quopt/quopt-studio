@@ -91,7 +91,13 @@ export const llmConfig = {
 // What a size can do and how good it is, in words: the size menu, Settings and read_assistant_size.
 export const abilityOf = (model) => (model?.tools === "internet" ? "Answers questions and searches the internet. For changes to your model by the assistant, choose S or M."
   : model?.tools ? "Answers questions, searches the internet and changes your model when you allow it." : "Answers questions.");
-export const scoreOf = ({ test } = {}) => (test ? `Right answers in our test: ${test.right}% (${test.questions} questions, ${new Date(`${test.date}T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })})` : "Right answers in our test: not measured yet");
+const testMonth = (test) => new Date(`${test.date}T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+export const scoreOf = ({ test } = {}) => (test ? `Right answers in our test: ${test.right}% (${test.questions} questions, ${testMonth(test)})` : "Right answers in our test: not measured yet");
+// The size menu has one short line per size, with what makes it different, and the share of right answers in a
+// column of its own; how it was tested stands once, below the sizes (owner, 2026-12-29).
+export const briefOf = (model) => (model?.tools === "internet" ? "Questions and internet; does not change your model"
+  : model?.tools ? "Also changes your model when you allow it" : "Answers questions");
+export const testedOf = (models) => [...new Set(models.filter((m) => m?.test).map((m) => `${m.test.questions} questions, ${testMonth(m.test)}`))].join("; ");
 // The same in few words for the tool: the language model reads at most 300 tokens of a result.
 export const factsOf = (m) => `${m?.tools === true ? "questions, internet, changes the model" : m?.tools ? "questions and internet, no changes to the model" : "questions"}; ${m?.test ? `${m.test.right}% right of ${m.test.questions} test questions, ${scoreOf(m).match(/, ([^,]+)\)$/)[1]}` : "not measured yet"}`;
 
