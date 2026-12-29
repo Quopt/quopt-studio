@@ -365,7 +365,8 @@ async function boot() {
   S.booting = true; // opening at start-up keeps the stored results; opening a file later resets them
   const q = new URLSearchParams(location.search);
   try {
-    const last = JSON.parse(localStorage.getItem("qs.workspace.last") || "null");
+    const last = JSON.parse(localStorage.getItem("qs.workspace.last") || "null"), again = sessionStorage.getItem("qs.reopen"); // reloadHere
+    sessionStorage.removeItem("qs.reopen");
     if (last?.large) last.text = await lastFile().then((f) => f?.get("open")) ?? "";
     S.ran = !!last?.ran && (!q.get("model") || last.source === `url ${modelPath(q.get("model"))}`);
     if (q.get("model") && last?.source === `url ${modelPath(q.get("model"))}` && last.edited) {
@@ -374,7 +375,7 @@ async function boot() {
       log("INFO", "model", "Your edited copy of this model was restored. Open the link from the Model page to start from the original again.");
     } else if (q.get("model")) await openFromURL(q.get("model"));
     else if (last?.edited) openModelText(last.text, last.source, "", true, true); // your own work
-    else if (last?.ran) { // only run: open it again, an example in its latest version
+    else if (last?.ran || (last && again)) { // only run: open it again, an example in its latest version
       const url = /^url (.+)$/.exec(last.source)?.[1];
       await (url ? openFromURL(url) : Promise.reject()).catch(() => openModelText(last.text, last.source, "", true, false));
     }
@@ -639,13 +640,18 @@ function renderTabNote() {
 // opening another model, Home offers the unsaved work back.
 // The open model, for the next start. ran: it was run here, so it comes back with its results, unchanged.
 const lastFile = () => (S.lastFile ??= opfsStore("qs-last"));
-function keepLast() {
+async function keepLast() {
   if (S.readOnly || !S.model) return;
   const text = serializeModel(S.model), about = { source: S.source, edited: !!S.edited, ran: !!S.ran }, put = (x) => localStorage.setItem("qs.workspace.last", JSON.stringify(x));
   try { put({ text, ...about }); }
   catch { // too large for this storage (a model with counts of maps, for one): the text goes to the private file storage
-    lastFile().then((f) => f?.set("open", text)).then(() => put({ large: true, ...about })).catch(() => { /* full: a draft still keeps changes */ });
+    await lastFile().then((f) => f?.set("open", text)).then(() => put({ large: true, ...about })).catch(() => { /* full: a draft still keeps changes */ });
   }
+}
+// Reloads the page with the same model open, also one that was only opened (a new host needs a reload).
+async function reloadHere() {
+  if (!embed.on && !S.readOnly) { await keepLast(); try { sessionStorage.setItem("qs.reopen", "1"); } catch { /* private mode */ } }
+  location.reload();
 }
 async function keepDraft() {
   await S.claimReady?.catch(() => null);
@@ -9888,7 +9894,7 @@ const storyUI = createStoryUI({
   startEdit: (el) => el && startEdit(el),
   render: () => { route(); },
   run: (o) => runPipeline("model", o), embed,
-  toast, compute: computeChoices, series: scenarioSeries, computeArea, keepArea, allowHosts: allowMapHosts, io: mapIo, toRead: mapToRead, outlines: mapOutlines, counted: mapCounted, allows: (url) => S.hosts.allows(url),
+  toast, compute: computeChoices, series: scenarioSeries, computeArea, keepArea, allowHosts: allowMapHosts, reload: reloadHere, io: mapIo, toRead: mapToRead, outlines: mapOutlines, counted: mapCounted, allows: (url) => S.hosts.allows(url),
   page: () => current(), rows: (steps) => pipelineRows(steps), table: (t, n) => tableHTML(t, n), does: stepDoes,
   change: (id, params) => QS_API.do(id, params).catch((e) => { toast(e.message); }),
   changed: (r) => { S.dirty = true; remember(); log("INFO", "model", "the story or the view of the notebook changed"); storyUI.applyView(); renderMode(current()); return r; },

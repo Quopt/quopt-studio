@@ -52,6 +52,11 @@ export function createMap(host) {
   let places = [], placesFor = "", placesText = "", outlineFor = "", listOpen = false, drawn = "";
   const block = () => (S.model ? host.blocks().find((b) => b.type === "map") ?? null : null);
   const on = () => !!block();
+  // An allowed host that this page may not reach yet: the page was loaded before the server knew it.
+  document.addEventListener("securitypolicyviolation", (e) => {
+    if (reload || host.embed?.on || !on() || !hostsOf().some((h) => e.blockedURI.startsWith(`https://${h}/`) && host.allows(`https://${h}/`))) return;
+    reload = true; state();
+  });
   const layers = () => { const b = block(); return b ? Mb.layersOfBlock(b, S.model) : []; };
   const shown = () => (layer === "" ? null : layers().find((l) => l.data === layer) ?? layers()[0] ?? null);
   const kinds = () => { const b = block(); return b ? Mb.markersOf(b) : []; };
@@ -60,7 +65,8 @@ export function createMap(host) {
   const counted = () => mapData(S.model).some((d) => d.map_service.kind !== "wms");
   const base = () => Mb.areaOf(S.model);
   // The hosts of the maps in this model that are not allowed yet; a person allows them with a click.
-  const blocked = () => [...new Set(mapData(S.model).flatMap((d) => [d.map_service.address, d.map_service.picture?.address]).filter(Boolean).map((u) => new URL(u).host))].filter((h) => !host.allows(`https://${h}/`));
+  const hostsOf = () => [...new Set(mapData(S.model).flatMap((d) => [d.map_service.address, d.map_service.picture?.address]).filter(Boolean).map((u) => new URL(u).host))];
+  const blocked = () => hostsOf().filter((h) => !host.allows(`https://${h}/`));
 
   function forget() {
     job?.abort(); job = null; clearTimeout(timer);
@@ -219,7 +225,7 @@ export function createMap(host) {
       if (!b) return;
       if (b.dataset.mplayer !== undefined) { setLayer(b.dataset.mplayer); box.querySelector(`[data-mplayer="${CSS.escape(b.dataset.mplayer)}"]`)?.focus(); }
       if (b.dataset.mpallow !== undefined) host.allowHosts(blocked()).then((ok) => { if (ok === "reload") { reload = true; state(); } else if (ok) { drawn = "-"; picture(); refresh(); } });
-      if (b.dataset.mpreload !== undefined) location.reload();
+      if (b.dataset.mpreload !== undefined) host.reload();
       if (b.dataset.mpgo !== undefined) follow(true);
       if (b.dataset.mpstop !== undefined) { job?.abort(); job = null; part = ""; error = "Stopped. The figures of this view are not calculated."; out = host.shownRun() ? { base: host.shownRun().res, area: view, key: "", none: true, tables: {}, charts: [] } : null; host.refresh(true); refresh(); }
       if (b.dataset.mpagain !== undefined) { error = ""; if (out) out.area = null; follow(true); }
