@@ -36,6 +36,20 @@ For a model of your own, put your `.qs` file in a public GitHub repository or on
 
 **This comes from GitHub, so GitHub's limits can apply.** In this example your page gets both the model and Quopt Studio from GitHub. With many visitors, GitHub can slow requests down or refuse them, and then the model does not show ([limits of GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)). GitHub also sees the IP address of your visitors.
 
+## Share a model with a link
+
+A link can open Quopt Studio with a model already in it. Name the model after `?model=`:
+
+**[community.quopt.com/app/workspace.html?model=models/rabbits_foxes_sd.qs](https://community.quopt.com/app/workspace.html?model=models/rabbits_foxes_sd.qs)**
+
+It works for every example, and for your own models when you run Quopt Studio on your own server. Put the `.qs` file on that server, for example in a folder `shared` next to `app`, and send the link:
+
+```
+https://studio.example.org/app/workspace.html?model=shared/my-model.qs
+```
+
+Whoever opens the link gets the whole workspace with your model in it, to run and to change. Changes stay in their own browser; your file stays as it is. The model does not appear in the list of examples, but it is not secret: anyone with the link can open and download it. The file must be on the same server as Quopt Studio. For a model that is somewhere else, use the two lines of HTML above, or send the `.qs` file itself.
+
 ## Make a model with an AI agent
 
 For AI agents that make `.qs` files: see [quopt-studio-agent-kit](https://github.com/Quopt/quopt-studio-agent-kit).
