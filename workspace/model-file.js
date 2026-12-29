@@ -19,7 +19,7 @@ import { dataUrl as worldBankDataUrl } from "./worldbank.js";
 import { dataUrl as owidDataUrl } from "./owid.js";
 import { dataUrl as openDataUrl } from "./open-data.js";
 import { dataUrl as jsonstatDataUrl } from "./jsonstat.js";
-import { sourceFor, isMap } from "./map-service.js";
+import { sourceFor, isMap, overviewProblem } from "./map-service.js";
 import { termsOf, termsText } from "./data-terms.js";
 import { PARKED_SOURCES, parkedSource } from "./data-sources.js";
 import { mappingProblems } from "./compare.js";
@@ -151,6 +151,7 @@ export function checkModel(m) {
         let want = null;
         try { want = sourceFor(d.map_service, m.notebook?.area); } catch (e) { errs.push(`data '${name}': ${e.message}`); }
         if (want && want !== s) errs.push(`data '${name}': source does not match its map_service and notebook.area`);
+        if (d.overview !== undefined && overviewProblem(d.overview)) errs.push(`data '${name}': overview ${overviewProblem(d.overview)}`);
       }
     } else {
       const e = d.embedded;

@@ -331,5 +331,5 @@ export function createStoryUI(host) {
   };
   // A question the maker answered, typed or clicked: its answer with the figures of now, or null.
   const answer = (q) => { const f = S.model && St.findQuestion(S.model, q); return f && { text: St.fillText(f.answer, figures()), notes: [`Written by the maker of this model.${St.missingIn(f.answer, figures()).length ? " … stands for a figure that appears when the model has run." : ""}`] }; };
-  return { answer, chosen: time.chosen, mapArea: () => (map.on() ? map.areaOfFigures() : null), calcAlone, hidesAssistant, ranHere, questions: () => (S.model ? St.questionsOf(S.model) : []), applyView, reader, opened, startPage, has: () => !!S.model && St.hasStory(S.model), draw, fill, figures, shownRun, cardHTML, wireCard, forExport, handlers, scenarioFigures: (name, tables) => St.scenarioFigures(S.model, name, tables) };
+  return { answer, chosen: time.chosen, followMap: () => map.follow(), mapArea: () => (map.on() ? map.areaOfFigures() : null), calcAlone, hidesAssistant, ranHere, questions: () => (S.model ? St.questionsOf(S.model) : []), applyView, reader, opened, startPage, has: () => !!S.model && St.hasStory(S.model), draw, fill, figures, shownRun, cardHTML, wireCard, forExport, handlers, scenarioFigures: (name, tables) => St.scenarioFigures(S.model, name, tables) };
 }

@@ -7,6 +7,7 @@ Each release: its version, its date and what changed for the person using Quopt 
 
 - **A map in your story:** a story can hold a large map to pan and zoom, with OpenFreeMap as the background. The figures and charts below it are always about the area in view and are calculated again when the map stands still. Next to the map a legend tells what part of the view has which value. Schools, hospitals and other places have a marker with their name.
 - **Map services as data:** *Add data › Map service* reads a layer of a map service (WMS, WCS, WFS or OGC API) from the address you paste, in squares or in areas with figures. A new address asks for your permission once. The assistant does the same with tools.
+- **A whole country on the map in seconds:** *Count large areas beforehand* on the Data page counts a layer of a map service once and keeps the counts in the model. A large view then has its figures at once; from close by every square is still read from the service. Without it, your browser remembers for 30 days what it counted.
 - **Charts that hide when empty:** a chart in a story can disappear when there are no figures for it. One line says what is hidden.
 
 ## 1.0.1 (2026-12-29)

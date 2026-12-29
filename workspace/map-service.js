@@ -29,6 +29,8 @@
 // The service puts its squares on a grid of degrees (nearest square), so a count can differ a
 // fraction of a percent from one on its own grid. Tests: tests/map-service.test.mjs.
 
+import { FAR, FAR_AREAS, addTiles, areasCsv, packAreas, packTiles, smallArea, sumTiles, tileDeg, touching, unpackAreas, unpackTiles } from "./map-overview.js";
+
 export const MAP_HINT = "#map=";
 export const KINDS = ["wcs", "features", "wfs", "wms"];
 export const isMap = (url) => /^https:\/\//.test(String(url)) && String(url).includes(MAP_HINT);
@@ -45,7 +47,7 @@ export function areaProblem(a) {
 }
 export const cleanArea = (a) => ({ west: round(a.west), south: round(a.south), east: round(a.east), north: round(a.north) });
 export const sameArea = (a, b) => !!a && !!b && ["west", "south", "east", "north"].every((k) => Math.abs(a[k] - b[k]) < 1e-5);
-const KM = 111.195; // km per degree of latitude, on a sphere of 6371 km
+export const KM = 111.195; // km per degree of latitude, on a sphere of 6371 km
 export const sizeOf = (a) => ({ width_km: (a.east - a.west) * KM * Math.cos(((a.south + a.north) / 2) * Math.PI / 180), height_km: (a.north - a.south) * KM });
 
 // ------------------------------------------------------------ the reference and its address
@@ -97,7 +99,7 @@ const query = (address, p) => `${address}${address.includes("?") ? (/[?&]$/.test
 
 // ------------------------------------------------------------ squares: blocks
 // Blocks lie on fixed lines, so the next view asks only for the blocks it does not have yet.
-const STEPS = [0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30];
+export const STEPS = [0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30];
 export const blockDeg = (cell_m) => STEPS.filter((d) => (d * KM * 1000) / cell_m <= 700).at(-1) ?? STEPS[0];
 export function* blocksOf(ref, area) {
   const d = blockDeg(ref.cell_m);
@@ -168,7 +170,7 @@ export function addBlock(sum, ref, tiff, area) {
 }
 export function sumRows(ref, sum) {
   const all = sum.reduce((s, c) => s + c.km2, 0);
-  return ref.classes.map((c, i) => { const s = sum[i], some = s.squares > 0; return [i + 1, c.label, i ? ref.classes[i - 1].to : null, c.to ?? null, s.squares, round(s.km2, 6), all ? round(s.km2 / all, 6) : null, some ? round(s.sum / s.km2, 4) : null, some ? round(s.min, 4) : null, some ? round(s.max, 4) : null]; });
+  return ref.classes.map((c, i) => { const s = sum[i], some = s.squares > 0; return [i + 1, c.label, i ? ref.classes[i - 1].to : null, c.to ?? null, s.squares, round(s.km2, 6), all ? round(s.km2 / all, 6) : null, some ? round(s.sum / s.km2, 4) : null, some && num(s.min) ? round(s.min, 4) : null, some && num(s.max) ? round(s.max, 4) : null]; });
 }
 export const GRID_COLUMNS = ["n", "class", "from", "to", "squares", "area_km2", "share", "mean", "min", "max"];
 
@@ -179,7 +181,7 @@ export function pageUrl(ref, area, start = 0) {
   if (ref.kind === "wfs") return query(ref.address, { service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: ref.layer, outputFormat: "application/json", srsName: "EPSG:4326", bbox: `${box},EPSG:4326`, count: 1000, startIndex: start });
   return query(`${ref.address.replace(/\/$/, "")}/collections/${encodeURIComponent(ref.layer)}/items`, { f: "json", limit: PAGE, bbox: box, datetime: ref.datetime });
 }
-const ringArea = (r) => { let s = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += r[j][0] * r[i][1] - r[i][0] * r[j][1]; return Math.abs(s / 2); };
+export const ringArea = (r) => { let s = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += r[j][0] * r[i][1] - r[i][0] * r[j][1]; return Math.abs(s / 2); };
 // A ring cut off at the edges of the area (Sutherland-Hodgman).
 export function clipRing(ring, a) {
   let pts = ring;
@@ -227,45 +229,129 @@ async function readBlock(r, b, io, take, depth = 0) {
     return;
   }
 }
+// The counts made beforehand (map-overview.js) belong to this layer, with these classes or columns.
+export const overviewKey = (ref) => JSON.stringify({ address: ref.address, ...essence(ref) });
+// ready: {tiles, d, sq, area} or {columns, areas, area}, unpacked counts of a large area; kept: {get(key), put(key, value)}, what
+// the browser remembers per block. With more than FAR blocks (or FAR_AREAS areas) in view these are used; `counted` says so.
+const within = (b, a) => !!a && b.west >= a.west - 1e-6 && b.east <= a.east + 1e-6 && b.south >= a.south - 1e-6 && b.north <= a.north + 1e-6;
+export const blockKey = (ref, b) => `${overviewKey(ref)}|${b.west}|${b.south}`;
+// The tiles of one block, from the service. Also used to count beforehand.
+export async function tilesOfBlock(r, b, io, stop = () => {}) {
+  const tiles = new Map(), K = r.classes.length;
+  await readBlock(r, b, io, (bytes) => { stop(); addTiles(tiles, r, readTiff(bytes), b); });
+  return [...tiles].map(([id, t]) => [id, t.map((v, k) => (k >= K && k < 2 * K ? round(v, 2) : v))]);
+}
+async function fromTiles(r, io, { onPart, stop, together, ready, kept }) {
+  const sum = newSum(r), d = tileDeg(r.cell_m), all = [...blocksOf(r, r.area)], todo = [];
+  if (ready?.tiles) sumTiles(sum, ready.tiles, r.area, d);
+  for (const b of all) if (!(ready?.tiles && within(b, ready.area))) todo.push(b);
+  // A block at the edge of what was counted beforehand is read whole; its tiles must not count twice.
+  const had = ready?.tiles, queue = todo.values();
+  let done = 0;
+  await Promise.all(Array.from({ length: Math.min(together, todo.length) }, async () => {
+    for (const b of queue) {
+      stop();
+      const key = blockKey(r, b);
+      let x = await kept?.get(key);
+      if (!x) { x = await tilesOfBlock(r, b, io, stop); await kept?.put(key, x); }
+      sumTiles(sum, had ? x.filter(([id]) => !had.has(id)) : x, r.area, d);
+      stop(); onPart?.(++done, todo.length);
+    }
+  }));
+  return { csv: `${[GRID_COLUMNS, ...sumRows(r, sum)].map(csvLine).join("\n")}\n`, rows: r.classes.length, version: null, counted: true };
+}
+// How many blocks of a view still have to come from the service.
+export function blocksToRead(ref, area, ready, has = () => false) {
+  const n = blockCount(ref, area);
+  if (n <= FAR) return n;
+  let k = 0;
+  for (const b of blocksOf(ref, area)) if (!(ready && within(b, ready)) && !has(blockKey(ref, b))) k++;
+  return k;
+}
+// Counts a layer beforehand for an area: {made, key, area, gz}, to keep in the model as data.<name>.overview.
+export async function makeOverview(ref, area, io, { onPart, signal, together = 6, kept, extent, today = new Date().toISOString().slice(0, 10) } = {}) {
+  const stop = () => { if (signal?.aborted) throw Object.assign(new Error("stopped"), { name: "AbortError" }); };
+  if (ref.kind === "wms") throw new Error("this map service is only a picture; it has no figures to count");
+  const key = overviewKey(ref), all = (a) => (extent && within(extent, a) ? { whole: true } : {}); // whole: outside this area the layer has nothing
+  if (ref.kind === "wcs") {
+    const d = blockDeg(ref.cell_m), a = cleanArea({ west: Math.floor(area.west / d + 1e-9) * d, south: Math.floor(area.south / d + 1e-9) * d, east: Math.ceil(area.east / d - 1e-9) * d, north: Math.ceil(area.north / d - 1e-9) * d });
+    const tiles = new Map(), of = blockCount(ref, a), todo = blocksOf(ref, a);
+    let done = 0;
+    await Promise.all(Array.from({ length: Math.min(together, of) }, async () => {
+      for (const b of todo) {
+        stop();
+        let x = await kept?.get(blockKey(ref, b));
+        if (!x) { x = await tilesOfBlock(ref, b, io, stop); await kept?.put(blockKey(ref, b), x); }
+        for (const [id, t] of x) tiles.set(id, t);
+        stop(); onPart?.(++done, of);
+      }
+    }));
+    if (!tiles.size) throw new Error("the service has no figures in this area");
+    return { made: today, key, area: a, ...all(a), gz: await packTiles(tiles, ref.classes.length, tileDeg(ref.cell_m)) };
+  }
+  const areas = [];
+  let cols = null;
+  await eachArea(ref, area, io, { stop, onPart, take: (c, list) => { cols ??= c; for (const { f, values } of list) areas.push(smallArea(f.geometry, csvLine(values))); } });
+  if (!areas.length) throw new Error("the service has no areas here");
+  return { made: today, key, area: cleanArea(area), ...all(area), gz: await packAreas(cols, areas) };
+}
+const EVERYWHERE = { west: -180, south: -90, east: 180, north: 90 };
+export const coverOf = (o) => (o.whole ? EVERYWHERE : o.area);
+export const fits = (ref, o) => !!o && !overviewProblem(o) && o.key === overviewKey(ref); // not for other classes or columns
+export async function openOverview(ref, o) {
+  if (!fits(ref, o)) return null;
+  return { area: coverOf(o), made: o.made, ...(ref.kind === "wcs" ? await unpackTiles(o.gz, ref.classes.length) : await unpackAreas(o.gz)) };
+}
+export function overviewProblem(o) {
+  return isObj(o) && typeof o.made === "string" && typeof o.key === "string" && !areaProblem(o.area) && typeof o.gz === "string" && /^[A-Za-z0-9+/=]+$/.test(o.gz) ? "" : "needs made, key, area and gz, as prepare_map_overview makes it";
+}
+
 // io: {json(url), bytes(url) -> ArrayBuffer, null when the block holds nothing, undefined when it is too much for the service}. onPart(done, of) tells how far it is; of is null when it is not known.
-export async function fetchCsv(url, io, { onPart, signal, together = 4, keepShape } = {}) {
+export async function fetchCsv(url, io, { onPart, signal, together = 4, keepShape, ready = null, kept = null } = {}) {
   const r = refOf(url);
   if (!r) throw new Error("the address of this map service cannot be read; add it again on the Data page");
   if (r.kind === "wms") throw new Error("this map service is only a picture, to show on the map; it has no figures to read");
   const stop = () => { if (signal?.aborted) throw Object.assign(new Error("stopped"), { name: "AbortError" }); };
   if (r.kind === "wcs") {
-    const sum = newSum(r), of = blockCount(r, r.area), todo = blocksOf(r, r.area);
+    const of = blockCount(r, r.area);
+    if (of > FAR) return fromTiles(r, io, { onPart, stop, together, ready, kept });
+    const sum = newSum(r), todo = blocksOf(r, r.area);
     let done = 0;
     await Promise.all(Array.from({ length: Math.min(together, of) }, async () => {
       for (const b of todo) { stop(); await readBlock(r, b, io, (bytes) => { stop(); addBlock(sum, r, readTiff(bytes), r.area); }); stop(); onPart?.(++done, of); }
     }));
     return { csv: `${[GRID_COLUMNS, ...sumRows(r, sum)].map(csvLine).join("\n")}\n`, rows: r.classes.length, version: null };
   }
+  if (ready?.areas && within(r.area, ready.area) && !keepShape) { const list = touching(ready, r.area); if (list.length > FAR_AREAS) return { ...areasCsv(ready, list, r.area), counted: true }; }
   const parts = [];
+  let cols = null;
+  const rows = await eachArea(r, r.area, io, { stop, onPart, keep: (f) => { const s = shareInside(f.geometry, r.area); return s === 0 ? undefined : s; }, // its box touches the area, its shape does not
+    take: (c, list) => { cols = c; if (list.length) parts.push(new Blob([`${list.map(({ values, kept: s }) => csvLine([...values, s === null ? null : round(s, 6)])).join("\n")}\n`])); for (const { f } of list) keepShape?.(f); } }); // the browser keeps a Blob outside the memory of the page
+  return { csv: new Blob([`${csvLine([...(cols ?? r.columns ?? []), "share_in_view"])}\n`, ...parts]), rows, version: null };
+}
+// The areas of a service, page by page: take(columns, [{f, values, kept}]). keep(f) undefined leaves one out.
+async function eachArea(r, area, io, { stop, onPart, take, keep = () => null }) {
   let before = new Set(); // the ids of the page before: a service that shifts between two pages gives one twice
-  let cols = r.columns?.length ? r.columns : null, next = pageUrl(r, r.area), rows = 0, start = 0;
+  let cols = r.columns?.length ? r.columns : null, next = pageUrl(r, area), rows = 0, start = 0;
   for (let page = 1; next; page++) {
     stop();
     const x = await io.json(next), list = x?.features;
     if (!Array.isArray(list)) throw new Error("the service did not answer with a list of areas (GeoJSON)");
     cols ??= list.length ? Object.entries(list[0].properties ?? {}).filter(([, v]) => typeof v !== "object" || v === null).map(([k]) => k) : null;
-    const lines = [], ids = new Set();
+    const good = [], ids = new Set();
     for (const f of list) {
       const id = f.id ?? JSON.stringify(f.properties);
       if (before.has(id) || ids.has(id)) continue;
       ids.add(id);
-      const share = shareInside(f.geometry, r.area);
-      if (share === 0) continue; // its box touches the area, its shape does not
-      const p = f.properties ?? {};
-      lines.push(csvLine([...cols.map((c) => { const v = p[c]; return num(v) && num(r.missing_below) && v < r.missing_below ? null : v; }), share === null ? null : round(share, 6)]));
-      keepShape?.(f);
+      const kept = keep(f), p = f.properties ?? {};
+      if (kept !== undefined) good.push({ f, kept, values: cols.map((c) => { const v = p[c]; return num(v) && num(r.missing_below) && v < r.missing_below ? null : v; }) });
     }
     before = ids;
-    rows += lines.length;
-    if (lines.length) parts.push(new Blob([`${lines.join("\n")}\n`])); // the browser keeps a Blob outside the memory of the page
+    rows += good.length;
+    take(cols ?? [], good);
     onPart?.(page, null, rows);
     start += list.length;
-    if (r.kind === "wfs") next = list.length >= 1000 ? pageUrl(r, r.area, start) : null;
+    if (r.kind === "wfs") next = list.length >= 1000 ? pageUrl(r, area, start) : null;
     else {
       const to = x.links?.find((l) => l.rel === "next")?.href, was = next;
       next = to && list.length ? new URL(to, was).href : null;
@@ -273,7 +359,7 @@ export async function fetchCsv(url, io, { onPart, signal, together = 4, keepShap
       if (next === was) next = null;
     }
   }
-  return { csv: new Blob([`${csvLine([...(cols ?? r.columns ?? []), "share_in_view"])}\n`, ...parts]), rows, version: null };
+  return rows;
 }
 
 // ------------------------------------------------------------ the picture on the map

@@ -174,7 +174,7 @@ export const META = {
   set_data_source: m("Data and sources", "U"), list_data_sources: tool("Data and sources", "L"), read_data_terms: tool("Data and sources", "L"),
   office_search: tool("Data and sources", "L"), office_table: tool("Data and sources", "L"), add_office_data: tool("Data and sources", "W"),
   sdmx_search: m("Data and sources", "L", { via: "find_sources_for_question" }), sdmx_table: tool("Data and sources", "L"), sdmx_preview: m("Data and sources", "L", { via: "sdmx_table" }),
-  list_map_layers: tool("Data and sources", "L"), add_map_data: tool("Data and sources", "W"),
+  list_map_layers: tool("Data and sources", "L"), add_map_data: tool("Data and sources", "W"), prepare_map_overview: tool("Data and sources", "W"),
   owid_search: tool("Data and sources", "L"), owid_table: tool("Data and sources", "L"), add_owid_data: tool("Data and sources", "W"),
   wb_search: tool("Data and sources", "L"), wb_table: tool("Data and sources", "L"), add_wb_data: tool("Data and sources", "W"),
   add_cbs_data: tool("Data and sources", "W"), add_sdmx_data: tool("Data and sources", "W"), add_data: tool("Data and sources", "W"), add_table_data: tool("Data and sources", "W"), embed_data: tool("Data and sources", "W"),
@@ -232,7 +232,7 @@ const STORED = ["read_stored_data", "check_new_data"]; // only where a table is 
 const hasData = (m) => Object.keys(m?.data ?? {}).length > 0, hasSteps = (m) => !!m?.pipeline?.steps?.length;
 const hasNames = (m) => Object.values(m?.data ?? {}).some((d) => d?.column_names);
 const hasMap = (m) => Array.isArray(m?.notebook?.story) && m.notebook.story.some((b) => b?.type === "map");
-const NEEDS = { ...Object.fromEntries(["read_map", "set_map_area", "set_map_layer", "show_map_places", "keep_map_area"].map((id) => [id, hasMap])), read_column_names: hasData, set_column_name: hasData, propose_column_names: hasData, remove_column_name: hasNames, refresh_column_names: (m) => Object.values(m?.data ?? {}).some((d) => /^https:|\.(sav|zsav|dta)$/i.test(d?.source ?? "")),
+const NEEDS = { ...Object.fromEntries(["read_map", "set_map_area", "set_map_layer", "show_map_places", "keep_map_area"].map((id) => [id, hasMap])), prepare_map_overview: (m) => Object.values(m?.data ?? {}).some((d) => d?.map_service), read_column_names: hasData, set_column_name: hasData, propose_column_names: hasData, remove_column_name: hasNames, refresh_column_names: (m) => Object.values(m?.data ?? {}).some((d) => /^https:|\.(sav|zsav|dta)$/i.test(d?.source ?? "")),
   read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), find_data: (m) => hasData(m) || hasSteps(m), query_data: (m) => hasData(m) || hasSteps(m), compare_row: (m) => hasData(m) || hasSteps(m), query_sql: (m) => hasData(m) || hasSteps(m), check_numbers: (m) => hasData(m) || hasSteps(m), make_embed_code: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated, read_calculated: (m, now) => !!now?.calculated,
   suggest_next_steps: hasData, add_next_step: hasData, propose_step_settings: hasSteps, read_step_proposal: (m, now) => !!now?.proposal, apply_step_proposal: (m, now) => !!now?.proposal,
   find_repairs: (m, now) => !!now?.mistakes, apply_repair: (m, now) => !!now?.mistakes, propose_code_repair: (m, now) => !!now?.codeStopped };

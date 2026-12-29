@@ -78,7 +78,8 @@ import { readText, editText, editableTexts, learnAlias, tourFromCells, reviewLis
 import { parseTableText, MAX_TABLE_ROWS } from "./table-text.js";
 import { addTourStep, editTourStep, deleteTourStep, moveTourStep, TOUR_PAGES, aboutOf } from "./tour-edit.js";
 import { discover, PROVIDERS as DISCOVER_PROVIDERS } from "./discover.js";
-import { isMap, refOf as mapRefOf, fetchCsv as mapFetchCsv, withArea, areaProblem, cleanArea, askService, entryOf, firstArea, mapData } from "./map-service.js";
+import { isMap, refOf as mapRefOf, fetchCsv as mapFetchCsv, withArea, areaProblem, cleanArea, askService, entryOf, firstArea, mapData, overviewKey, makeOverview, openOverview, coverOf, fits, blocksToRead } from "./map-service.js";
+import { createCounts, touching, outlinesOf, FAR_AREAS } from "./map-overview.js";
 import { isPaged, isOData, fetchPages, ODATA_HINT } from "./json-pages.js";
 import { isCbs, refOf as cbsRefOf, versionUrl as cbsVersionUrl, fetchCsv as cbsFetchCsv, checkSelection as cbsCheckSelection, questions as cbsQuestions, searchUrl as cbsSearchUrl, dimensionsUrl as cbsDimensionsUrl, codesUrl as cbsCodesUrl, hasCodeList as cbsHasCodeList, cbsEntry } from "./cbs.js";
 import { request, explainFetch, matchesSource, isSdmx, askSdmx } from "./source-fetch.js";
@@ -365,6 +366,7 @@ async function boot() {
   const q = new URLSearchParams(location.search);
   try {
     const last = JSON.parse(localStorage.getItem("qs.workspace.last") || "null");
+    if (last?.large) last.text = await lastFile().then((f) => f?.get("open")) ?? "";
     S.ran = !!last?.ran && (!q.get("model") || last.source === `url ${modelPath(q.get("model"))}`);
     if (q.get("model") && last?.source === `url ${modelPath(q.get("model"))}` && last.edited) {
       // Same start link, and you changed the model since: keep your copy.
@@ -636,9 +638,14 @@ function renderTabNote() {
 // saving the model as a file drops its draft. After a crash, a closed tab or
 // opening another model, Home offers the unsaved work back.
 // The open model, for the next start. ran: it was run here, so it comes back with its results, unchanged.
+const lastFile = () => (S.lastFile ??= opfsStore("qs-last"));
 function keepLast() {
   if (S.readOnly || !S.model) return;
-  try { localStorage.setItem("qs.workspace.last", JSON.stringify({ text: serializeModel(S.model), source: S.source, edited: !!S.edited, ran: !!S.ran })); } catch { /* full: a draft still keeps changes */ }
+  const text = serializeModel(S.model), about = { source: S.source, edited: !!S.edited, ran: !!S.ran }, put = (x) => localStorage.setItem("qs.workspace.last", JSON.stringify(x));
+  try { put({ text, ...about }); }
+  catch { // too large for this storage (a model with counts of maps, for one): the text goes to the private file storage
+    lastFile().then((f) => f?.set("open", text)).then(() => put({ large: true, ...about })).catch(() => { /* full: a draft still keeps changes */ });
+  }
 }
 async function keepDraft() {
   await S.claimReady?.catch(() => null);
@@ -2946,6 +2953,7 @@ function datasetFacts(obj) {
   const sx = e?.sdmx ? [`From ${PROFILES[e.sdmx.provider]?.name ?? e.sdmx.provider} (SDMX dataflow ${e.sdmx.flow}), licence ${e.licence ?? "not stated"}.`, ...(e.definition ? [`Definition: ${Object.entries(e.definition).map(([k, v]) => `${k} ${v}`).join("; ")}.`] : [])] : [];
   const notes = [...sx, ...cols.map((c) => `${c.name}${named[c.name] ? ` “${named[c.name]}”` : ""} (${c.type})${c.min !== undefined ? `: ${fmtNum(c.min)} to ${fmtNum(c.max)}` : Array.isArray(c.values) ? `: ${c.values.length} value(s), e.g. ${c.values.slice(0, 4).join(", ")}` : ""}${c.missing ? `, ${c.missing} missing` : ""}`)];
   if (e) notes.unshift(`Terms for the person: ${termsText(termsOf(e))}`);
+  if (mapCountText(d.name)) notes.unshift(mapCountText(d.name));
   const copy = d.url ? S.cache?.entry(d.url) : null;
   if (d.url) notes.unshift(`${copy?.stored ? `Local copy of ${copyDate(copy)}` : "No local copy yet"}${e?.fingerprint ? `, version ${e.fingerprint}` : ""}. Every run checks the source for newer figures.`);
   const use = datasetUseFacts(d);
@@ -3687,6 +3695,7 @@ const HANDLERS = {
     return { address: s.address, kind: s.kind, ...(s.licence ? { licence: s.licence } : {}), layers: s.layers.length, found: hit.length, first: hit.slice(0, 20).map((l) => ({ layer: l.layer, title: l.title })), ...(s.kind === "wms" ? { note: "only pictures; for figures use the WCS, WFS or OGC API Features address of this service" } : {}) };
   },
   add_map_data: (p) => addMapData(p),
+  prepare_map_overview: (p) => countMap(p),
   owid_search: async (p = {}) => foundPage(await owidSearch(p.words), p, 20),
   owid_table: (p) => owidPreview(p),
   add_owid_data: (p) => addOwidData(p),
@@ -6188,6 +6197,65 @@ const mapIo = {
   })),
   text: getSourceText,
 };
+// Counts of large areas (map-overview.js): made beforehand and kept in the model, or remembered by this browser.
+const mapCounts = createCounts(() => opfsStore("qs-map-counts")), mapOpened = new WeakMap(); // overview -> its unpacked counts
+const mapEntry = (key) => mapData(S.model).find((d) => overviewKey(d.map_service) === key);
+const keptOf = (ref) => (ref.kind === "wcs" ? mapCounts.of(overviewKey(ref)) : null);
+function openedOf(ref) {
+  const o = mapEntry(overviewKey(ref))?.overview;
+  if (!fits(ref, o)) return null;
+  if (!mapOpened.has(o)) mapOpened.set(o, openOverview(ref, o).catch((e) => { log("WARN", "map", `The counts made beforehand could not be read: ${e.message}`); return null; }));
+  return mapOpened.get(o);
+}
+const mapCsv = async (url, opt) => { const ref = mapRefOf(url); return mapFetchCsv(url, mapIo, { ...opt, ready: ref && (await openedOf(ref)), kept: ref && keptOf(ref) }); };
+// Counts a layer beforehand and keeps the counts in the model. One layer at a time; it can take
+// a long time, so it goes on next to other work and a tool gets its answer at once.
+function countMap({ name, remove = false, west, south, east, north } = {}) {
+  const e = S.model.data?.[name], ref = e?.map_service;
+  if (!ref) throw new Error(`no map service named '${name}'; there are ${mapData(S.model).map((d) => d.name).join(", ") || "none"}`);
+  if (remove) {
+    if (S.mapCount?.name === name) S.mapCount.stop.abort();
+    if (!e.overview) return { ok: true, name, text: "There were no counts to remove." };
+    const { overview: _gone, ...rest } = S.model.data[name];
+    S.model.data[name] = rest; changedMap();
+    return { ok: true, name, text: "The counts are removed; a large area is read from the service again." };
+  }
+  if (S.mapCount) throw new Error(`'${S.mapCount.name}' is being counted (${S.mapCount.text}); one layer at a time`);
+  const given = [west, south, east, north].some((x) => x !== undefined && x !== null && x !== "") ? { west: Number(west), south: Number(south), east: Number(east), north: Number(north) } : null;
+  if (given && areaProblem(given)) throw new Error(`the area ${areaProblem(given)}`);
+  const model = S.model, job = S.mapCount = { name, text: "asking the service", stop: new AbortController() }, tell = (text) => { job.text = text; const el = $("map-count-text"); if (el) el.textContent = text; };
+  job.done = (async () => {
+    const extent = await askService(ref.address, mapIo, ref.kind).then((s) => s.layers.find((l) => l.layer === ref.layer)?.area).catch(() => null), area = given ?? extent;
+    if (!area) throw new Error("the service does not say which area this layer covers; give west, south, east and north");
+    const kept = keptOf(ref), o = await makeOverview(ref, area, mapIo, { signal: job.stop.signal, extent, kept, onPart: (n, of, rows) => tell(of ? `${n.toLocaleString("en")} of ${of.toLocaleString("en")} parts of the map` : `${rows.toLocaleString("en")} areas`) });
+    await kept?.save();
+    if (S.model !== model && S.model?.id !== model.id) throw new Error("another model was opened meanwhile");
+    if (overviewKey(S.model.data?.[name]?.map_service ?? {}) !== o.key) throw new Error("the layer was changed meanwhile");
+    S.model.data[name] = { ...S.model.data[name], overview: o }; changedMap();
+    log("INFO", "map", `'${name}' is counted beforehand (${(o.gz.length / 1e6).toFixed(1)} MB in the model)`);
+    toast(`${e.title || name}: counted. Save the model to keep it.`);
+  })().catch((err) => { if (err.name === "AbortError") { log("INFO", "map", `Counting '${name}' was stopped; what was read is remembered`); return keptOf(ref)?.save(); } log("ERROR", "map", `Counting '${name}': ${err.message}`); toast(`${e.title || name}: ${err.message}`); })
+    .finally(() => { if (S.mapCount === job) S.mapCount = null; if (current() === "data") renderData(); });
+  if (current() === "data") renderData();
+  return { ok: true, name, text: "Counting has started and goes on while you work; read_dataset tells how far it is. A country at squares of 10 metres takes about half an hour." };
+}
+function changedMap() { S.dirty = true; dataChanged(); remember(); if (current() === "data") renderData(); }
+function mapCountText(name) {
+  const e = S.model.data?.[name], o = e?.overview;
+  if (!e?.map_service || e.map_service.kind === "wms") return "";
+  return S.mapCount?.name === name ? `Being counted for large areas now: ${S.mapCount.text}.` : fits(e.map_service, o) ? `Counted beforehand for large areas on ${o.made}; a small area is read from the service itself.` : o ? "The counts made beforehand are of other classes or columns and are not used; count again (prepare_map_overview)." : "Not counted beforehand: a large area is read from the service part by part (prepare_map_overview makes it quick).";
+}
+function mapCountBar(d) {
+  const e = S.model.data?.[d.name];
+  if (!e?.map_service || e.map_service.kind === "wms") return "";
+  return S.mapCount?.name === d.name ? `<span class="sep"></span><span class="small">Counting: <span id="map-count-text">${esc(S.mapCount.text)}</span></span><button id="map-count-stop">Stop</button>`
+    : `<span class="sep"></span><button id="map-count" data-name="${esc(d.name)}" title="${esc(mapCountText(d.name).replace(/ \(prepare_map_overview[^)]*\)/, ""))} Counting a country can take half an hour; you can go on working.">${e.overview ? "Count large areas again" : "Count large areas beforehand"}</button>${e.overview ? `<span class="small muted">counted on ${esc(e.overview.made)}</span><button id="map-count-off" data-name="${esc(d.name)}">Remove counts</button>` : ""}`;
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest?.("#map-count, #map-count-off, #map-count-stop"), id = b?.id, name = b?.dataset.name;
+  if (!id) return;
+  try { if (id === "map-count-stop") S.mapCount?.stop.abort(); else countMap({ name, remove: id === "map-count-off" }); } catch (e) { toast(e.message); }
+});
 // ---- are there newer figures than the local copy? (owner, 2026-12-22; source-version.js)
 const isMade = (url) => isCbs(url) || isJsonStat(url) || isPaged(url) || isWorldBank(url) || isOwid(url) || isOpenData(url) || isMap(url); // answers turned into one file in this page
 const canMake = (url) => isMade(url) || isSdmx(url);
@@ -6213,7 +6281,7 @@ async function makeFile(d, onTitles = (titles) => { if (titles) TITLES.set(d.url
   }
   if (isMap(url)) {
     const say = (text) => { S.sourceAnswered?.(); prepBar(`Reading ${d.title || d.name} · ${text}`); };
-    const x = await mapFetchCsv(url, mapIo, { signal: S.runStop?.signal, onPart: (n, of, rows) => say(of ? `${n} of ${of} parts of the map` : `page ${n}, ${rows.toLocaleString("en")} areas`) });
+    const x = await mapCsv(url, { signal: S.runStop?.signal, onPart: (n, of, rows) => say(of ? `${n} of ${of} parts of the map` : `page ${n}, ${rows.toLocaleString("en")} areas`) });
     return { file: new File([x.csv], `${d.name}.csv`, { type: "text/csv" }), rows: x.rows, version: x.version };
   }
   if (isOpenData(url)) {
@@ -9254,7 +9322,7 @@ const embCols = (e) => e.columns.map((c) => (typeof c === "string" ? c : c.name)
 const variantsOf = (d) => Object.entries(S.model.variants ?? {}).filter(([, v]) => v.of === d.name);
 function rowsBar(d) {
   const vs = d.embedded ? variantsOf(d) : [], cur = S.dataView.variant, v = cur && S.model.variants?.[cur];
-  const vbar = refreshUI.barHTML(d) + (!d.embedded ? (d.name !== undefined && S.model.data?.[d.name] ? `<span class="sep"></span><button id="emb-go" data-emb="${esc(d.name)}" title="Copy the rows into the model file, so the table travels with the model and can get variants">Store in the model file</button><span class="small muted">for variants</span>` : "") : `<span class="sep"></span><label class="small" for="var-sel">Variant</label><select id="var-sel"><option value="">Base · original, read-only</option>${vs.map(([n, x]) => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>${esc(x.title || n)} · ${x.changes?.length ?? 0} change(s)</option>`).join("")}</select>${v ? `<button id="var-del" title="Remove this variant from the model">🗑 Delete variant</button><span class="small muted">Edit a cell to change this variant.</span>` : `<input id="var-name" placeholder="new variant name" aria-label="Name of a new variant" size="16"><button id="var-new">＋ New variant</button>`}`);
+  const vbar = refreshUI.barHTML(d) + mapCountBar(d) + (!d.embedded ? (d.name !== undefined && S.model.data?.[d.name] ? `<span class="sep"></span><button id="emb-go" data-emb="${esc(d.name)}" title="Copy the rows into the model file, so the table travels with the model and can get variants">Store in the model file</button><span class="small muted">for variants</span>` : "") : `<span class="sep"></span><label class="small" for="var-sel">Variant</label><select id="var-sel"><option value="">Base · original, read-only</option>${vs.map(([n, x]) => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>${esc(x.title || n)} · ${x.changes?.length ?? 0} change(s)</option>`).join("")}</select>${v ? `<button id="var-del" title="Remove this variant from the model">🗑 Delete variant</button><span class="small muted">Edit a cell to change this variant.</span>` : `<input id="var-name" placeholder="new variant name" aria-label="Name of a new variant" size="16"><button id="var-new">＋ New variant</button>`}`);
   return `<div class="toolbar rowsbar"><label class="small" for="rows-filter">Filter</label><input id="rows-filter" type="search" value="${esc(S.dataView.filter)}" placeholder="text in any column" size="16" title="Show only the rows with this text"><span class="sep"></span><label class="small" for="rows-find">Search</label><input id="rows-find" type="search" value="${esc(S.dataView.find)}" placeholder="in the whole dataset" size="18" title="Enter: next hit, Shift+Enter: previous hit" aria-describedby="find-msg"><button id="find-prev" title="Previous hit (Shift+Enter)" aria-label="Previous hit" disabled>↑</button><button id="find-next" title="Next hit (Enter)" aria-label="Next hit" disabled>↓</button><span class="small" id="find-msg" role="status"></span><span class="sep"></span><label class="small" for="rows-goto">Go to row</label><input id="rows-goto" inputmode="numeric" size="7" title="A row number of the # column, then Enter">${vbar}<span class="small" id="var-msg" role="status"></span></div>`;
 }
 // Above the rows, for data with a licence or from a connected source; a file of your own says it in its definition.
@@ -9820,7 +9888,7 @@ const storyUI = createStoryUI({
   startEdit: (el) => el && startEdit(el),
   render: () => { route(); },
   run: (o) => runPipeline("model", o), embed,
-  toast, compute: computeChoices, series: scenarioSeries, computeArea, keepArea, allowHosts: allowMapHosts, io: mapIo, allows: (url) => S.hosts.allows(url),
+  toast, compute: computeChoices, series: scenarioSeries, computeArea, keepArea, allowHosts: allowMapHosts, io: mapIo, toRead: mapToRead, outlines: mapOutlines, counted: mapCounted, allows: (url) => S.hosts.allows(url),
   page: () => current(), rows: (steps) => pipelineRows(steps), table: (t, n) => tableHTML(t, n), does: stepDoes,
   change: (id, params) => QS_API.do(id, params).catch((e) => { toast(e.message); }),
   changed: (r) => { S.dirty = true; remember(); log("INFO", "model", "the story or the view of the notebook changed"); storyUI.applyView(); renderMode(current()); return r; },
@@ -9855,7 +9923,7 @@ async function computeArea(model, { signal, onPart, skip = [], label = "the area
   await Promise.all(mapped.map(async (d) => {
     let f = areaFiles.get(d.url);
     if (f === undefined) {
-      const x = await mapFetchCsv(d.url, mapIo, { signal, together: 6, onPart: (n, of, rows) => { at.set(d.name, `${d.title || d.name} ${of ? `${n} of ${of}` : `${rows.toLocaleString("en")} areas`}`); tell(); } }).catch((e) => { throw e.name === "AbortError" ? e : new Error(`${d.title || d.name}: ${e.message}`); });
+      const x = await mapCsv(d.url, { signal, together: 6, onPart: (n, of, rows) => { at.set(d.name, `${d.title || d.name} ${of ? `${n} of ${of}` : `${rows.toLocaleString("en")} areas`}`); tell(); } }).catch((e) => { throw e.name === "AbortError" ? e : new Error(`${d.title || d.name}: ${e.message}`); });
       f = x.rows ? new File([x.csv], `${d.name}.csv`, { type: "text/csv" }) : null; // null: there is nothing here
       areaFiles.set(d.url, f);
       if (areaFiles.size > 40) areaFiles.delete(areaFiles.keys().next().value);
@@ -9870,6 +9938,11 @@ async function computeArea(model, { signal, onPart, skip = [], label = "the area
   if (!wf.steps.length) return { tables: {} };
   return (await ensurePool()).runWorkflow(JSON.stringify(wf), { label, files });
 }
+// For the map (map-ui.js): how many parts of a layer a view still asks from the service; the borders from
+// the counts, when there are many; and when a layer was counted beforehand.
+function mapToRead(d, area) { const k = keptOf(d.map_service); if (!k.loaded()) k.ready.then(() => storyUI.followMap()); return blocksToRead(d.map_service, area, fits(d.map_service, d.overview) ? coverOf(d.overview) : null, k.has); }
+async function mapOutlines(ref, area) { const o = await openedOf(ref), list = o?.areas ? touching(o, area) : []; return list.length > FAR_AREAS ? outlinesOf(list) : null; }
+function mapCounted(d, area) { return fits(d.map_service, d.overview) && blocksToRead(d.map_service, area, null) !== blocksToRead(d.map_service, area, coverOf(d.overview)) ? d.overview.made : null; }
 // The area in which the map opens, kept in the model: the sources of its map services follow from it.
 function keepArea(area) {
   const bad = areaProblem(area);
