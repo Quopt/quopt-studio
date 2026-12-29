@@ -30,7 +30,7 @@ assert.ok(helpText("support", { ...site, support: "help@example.org" }).includes
 assert.ok(/Firefox \| 128 \| 141/.test(helpText("requirements", site)), "requirements from support.js");
 assert.ok(helpText("licences", site, { notices: [{ name: "Pyodide", version: "1", license: "MPL-2.0", source: "https://pyodide.org" }], sources: [{ title: "Income", licence: "CC-BY-4.0", attribution: "CBS" }] }).includes("Income: CC-BY-4.0, CBS"));
 assert.equal(topicOf("Privacy").id, "privacy");
-assert.ok(/version 1\.0\.0[\s\S]*updated[\s\S]*### 0\.1\.0/.test(helpText("changes", site, { changelog: "<!-- c -->\n# Change log\n\nEach release: x\n\n## 0.1.0 — first\n\n- a", updatedFrom: "0.0.9" })), "What's new: the version, the update and the change log");
+assert.ok(/version 1\.0\.0[\s\S]*updated[\s\S]*### 0\.1\.0/.test(helpText("changes", { ...site, version: "1.0.0" }, { changelog: "<!-- c -->\n# Change log\n\nEach release: x\n\n## 0.1.0 — first\n\n- a", updatedFrom: "0.0.9" })), "What's new: the version, the update and the change log");
 const asks = { "What are the system requirements?": "requirements", "Does it run in Safari?": "requirements", "Is my data sent anywhere?": "faq",
   "How do I contact support?": "support", "Where is the source code?": "source", "What are the keyboard shortcuts?": "keys", "What about privacy?": "privacy",
   "How do I get started?": "start", "Is there a warranty?": "terms", "Which licence do the included parts have?": "licences", "What's new in this version?": "changes" };

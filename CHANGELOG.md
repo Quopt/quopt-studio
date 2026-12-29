@@ -3,6 +3,17 @@
 
 Each release: its version, its date and what changed for the person using Quopt Studio. The newest comes first. Help › What's new shows this file.
 
+## 1.0.1 (2026-12-29)
+
+- **Phones and tablets:** Quopt Studio can be used on a phone or tablet, also with *desktop site* on. The notebook no longer pushes the page off the screen but lies over it, every button of the top bar can be reached, blocks stand below each other on a phone, and buttons that showed only under a mouse are always there. A phone or tablet uses at most two Workers, and downloads a language model only after you choose a size.
+- **Large files:** most steps now read a table block by block, so memory use hardly grows with the number of rows. What does not fit in memory goes to a temporary file on your computer, and a long run says about how long it still takes. Behind the ⓘ of a step you read what it does with a large file. Nothing is refused because of a fixed limit, and no sample is taken unless you ask for one. Tested with 10 million rows.
+- **Questions and answers under the command bar:** the arrow at the end of the command bar opens a list of your questions with their answers, newest first. It opens by itself when you ask something. When the assistant asks something back, you see a card with a button per choice, or you type your own answer. The notebook now gets only the real answer, with your first question. The list is kept per model in this browser and does not go into the .qs file.
+- **A clearer menu for the assistant's size:** every size has one short line, its share of right answers in our test and what a click downloads, or that the size is already on this computer. The recommended size has a label, and the button says *S ready* and no longer the long name of the language model.
+- **The assistant is ready sooner:** on a computer that can run it, the language model is downloaded in the background after the page has opened (2.4 to 6.4 GB), so the first question does not wait for it. Turn it off with × in the command bar or under Settings. An answer of the language model says how long it took and how many tokens it wrote.
+- **Names with a typing slip:** the assistant reads a name with a slip as the name in the data and says so; when two names fit, it asks. A town with the name of its province, such as Utrecht, gives its own row.
+- **A story opens with its figures:** a story shows the figures and charts of the run saved in the model, and says so, until you run the model again.
+- **Extra thinking is gone:** size M answers without it, as XS and S do.
+
 ## 1.0.0 — first release (2026-12-28)
 
 The first public version. Quopt Studio is experimental: check every number that matters.
@@ -180,6 +191,3 @@ The first public version. Quopt Studio is experimental: check every number that 
 - **Describe what you want to study, in Dutch:** a question in Dutch that names no country or region now gives the tables of the CBS first. Words such as *hypotheken*, *vergrijzing*, *bevolkingsprognose*, *veestapel*, *auto's* and *misdaad* find their tables.
 - **Years without a thousands mark:** tables show 2024 and not 2,024, also in a column such as *Perioden_title* of the CBS.
 - **Statistics sources that answer late or badly:** an answer that Eurostat is still preparing is waited for, and a source that is busy or fails for a moment is asked again. Figures of the Philippines are right, the population table of Canada (17100009) opens, and searching in Norwegian or Swedish finds tables of Norway and Sweden. Tables that have no figures at the source are no longer offered.
-- **A clearer menu for the assistant's size:** every size has one short line, its share of right answers in our test and what a click downloads, or that the size is already on this computer. The recommended size has a label, and the button says *S ready* and no longer the long name of the language model.
-- **Questions and answers under the command bar:** the arrow at the end of the command bar opens a list of your questions with their answers, newest first. It opens by itself when you ask something. When the assistant asks something back, you see a card with a button per choice, or you type your own answer. The notebook now gets only the real answer, with your first question. The list is kept per model in this browser and does not go into the .qs file.
-- **Phones and tablets:** Quopt Studio can be used on a phone or tablet, also with *desktop site* on. The notebook no longer pushes the page off the screen but lies over it, every button of the top bar can be reached, blocks stand below each other on a phone, and buttons that showed only under a mouse are always there. A phone or tablet uses at most two Workers, and downloads a language model only after you choose a size.
