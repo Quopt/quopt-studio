@@ -68,6 +68,7 @@ There is no assistant in a model on another website.
 - With `run="off"`, texts and charts that need a run stay empty: a `.qs` file does not hold the results of the last run.
 - `run="auto"` works when every step is one of the standard types and all data are stored in the model file. A model with Python, SQL or a live source waits for the visitor, who clicks *Run model*.
 - Data from an address on the internet are read by the visitor's browser. The source must allow that, and its host must be one that Quopt Studio trusts.
+- Nothing is kept on the visitor's computer: every run reads a live source again.
 - A file from your computer or from Quopt Studio's own server is not found on your website. Use *Store in the model file* on the Data page first.
 
 ## What your website needs

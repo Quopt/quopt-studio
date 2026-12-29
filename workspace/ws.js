@@ -6468,7 +6468,13 @@ async function prepareRun(wf, { quiet = false, own = null } = {}) {
     if (!d.url) continue;
     wf.refs[p].fingerprint = refFingerprint(e);
     if (untrusted(d) && !quiet) log("WARN", "data", `Data '${d.name}' comes from ${hostOf(d.url)}, which is not in app/data/trusted_hosts.json.`);
-    if (!S.cache) continue;
+    if (!S.cache) { // no local copies (a model on another website): an answer that this page asks for in its own way or turns into a file goes to the run as it is
+      if (canMake(d.url)) {
+        say(`fetching from ${makerOf(d.url)}`);
+        files[p] = (await quietLimit(makeFile(d), d).catch((err) => { throw Object.assign(new Error(`data '${d.name}': ${err.message}`), { blocked: err.kind === "blocked" ? d.name : undefined }); })).file;
+      }
+      continue;
+    }
     const entry = S.cache.entry(d.url);
     if (entry?.stored && entry.fingerprint !== (e.fingerprint ?? "")) { // old version: replaced only once the new one is here
       if (canMake(d.url) || (e.bytes ?? entry.bytes) <= SMALL_BYTES) {

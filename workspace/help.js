@@ -46,6 +46,8 @@ export function outsideServices(site = {}) {
     ...Object.entries(JSONSTAT_OFFICES).map(([id, o]) => ({ name: o.name, host: hostOf(o.base), sent: canChoose(id) ? search : "Table" })),
     ...Object.entries(OPEN_SOURCES).map(([id, o]) => ({ name: o.name, host: hostsOf(id).join(", "), sent: o.search === "live" ? search : data })),
     { name: "OpenFreeMap (the background map in a story)", host: "tiles.openfreemap.org", sent: "The area of the map you look at" },
+    { name: "RIVM (maps of the Netherlands)", host: "data.rivm.nl", sent: "Map layer and the area of the map you look at" },
+    { name: "PDOK (maps and areas of the Netherlands)", host: "api.pdok.nl", sent: "Map layer and the area of the map you look at" },
     { name: "Wikipedia", host: `${wikiHost("en")}, ${wikiHost("nl")}`, sent: web },
     { name: "Eurostat Statistics Explained (definitions)", host: EXPLAINED_HOST, sent: web },
     { name: "Wikidata (facts)", host: WIKIDATA_HOST, sent: web },

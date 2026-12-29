@@ -1555,6 +1555,7 @@ body.no-run [data-act="run"],body.no-run [data-drawchart],body.no-run #sc-run,bo
   .page > .pb{flex-direction:column;overflow:auto}
   .page > .pb > .pane,.page > .pb > .col{width:100%;flex:none;border-left:0;border-right:0;border-bottom:1px solid var(--line)}
   .page > .pb > .col.scrollcol,.page > .pb > .pane:not(.half){max-height:70vh}
+  body.embed .page > .pb > .col.storycol:only-child{flex:1;min-height:0;max-height:none;border-bottom:0} /* a story alone in its frame fills it */
 }
 @media (hover:none){ /* no mouse: what shows under a mouse stands there */
   .edit .gap .plus{opacity:.6}
