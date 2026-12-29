@@ -61,7 +61,10 @@ class KMeans:
             D = self._distances(X, self.C)
             for r in range(len(self.runs)):
                 self.loss[r] += np.minimum.reduce(D[self.at[r]:self.at[r + 1]], axis=0).sum()
-        self.best = {k: ks.index(k) * starts + int(np.argmin(self.loss[ks.index(k) * starts:(ks.index(k) + 1) * starts])) for k in ks}
+        self.best = {}
+        for i, k in enumerate(ks):  # starts that end in the same clusters differ in the last digit only: the first of them
+            loss = self.loss[i * starts:(i + 1) * starts]
+            self.best[k] = i * starts + int(np.argmax(loss <= loss.min() * (1 + 1e-9)))
 
     def _pieces(self):
         step = max(256, CELLS // max(1, len(self.C)))

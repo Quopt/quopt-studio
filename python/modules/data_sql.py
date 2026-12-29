@@ -78,7 +78,11 @@ async def run(params, ctx, inputs=None):
         if rows:  # the result as a table of its own, to read back in blocks
             names = [d[0] for d in con.execute(f"DESCRIBE ({last.query.strip().rstrip(';')})").fetchall()]
             if len(set(names)) == len(names):
-                con.execute(f'CREATE TEMP TABLE "quopt result" AS ({last.query.strip().rstrip(";")})')
+                text = last.query.strip().rstrip(";")
+                try:
+                    con.execute(f'CREATE TEMP TABLE "quopt result" AS ({text})')
+                except duckdb.ParserException:  # DESCRIBE and SHOW give rows too, but only as a part of a SELECT
+                    con.execute(f'CREATE TEMP TABLE "quopt result" AS SELECT * FROM ({text})')
         else:
             res = con.execute(last)
             names = [d[0] for d in res.description]
