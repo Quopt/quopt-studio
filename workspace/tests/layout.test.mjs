@@ -40,6 +40,8 @@ assert.equal(workerCount({ cores: 24, deviceMemoryGB: 8 }), 23);
 assert.equal(workerCount({ cores: 24, deviceMemoryGB: 4 }), 13);
 assert.equal(workerCount({ cores: 4 }), 3);
 assert.equal(workerCount({ cores: 1 }), 1);
+assert.equal(workerCount({ cores: 8, deviceMemoryGB: 8, handheld: true }), 2, "a phone or tablet");
+assert.equal(workerCount({ cores: 2, handheld: true }), 1);
 assert.equal(workerCount({ cores: 24, deviceMemoryGB: 8, tasks: 9 }), 9);
 
 assert.equal(compact(3677479), "3.68M");

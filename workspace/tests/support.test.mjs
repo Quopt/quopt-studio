@@ -47,7 +47,7 @@ assert.ok(r2.works.includes("keeping your work and results across reloads"));
 const r3 = supportReport({ ...full, webgpu: false, width: 390, memoryGB: 2, userAgent: UA.iphone });
 assert.deepEqual(r3.missing.map((m) => m.feature), ["WebGPU", "memory", "a larger screen"]);
 assert.ok(r3.small_screen);
-assert.match(r3.missing[2].effect, /laptop or desktop.*open, read and run models/);
+assert.match(r3.missing[2].effect, /open, read, run and change models.*laptop or desktop/);
 
 // An old Firefox: below the tested minimum.
 const r4 = supportReport({ ...full, webgpu: false, userAgent: UA.oldff });

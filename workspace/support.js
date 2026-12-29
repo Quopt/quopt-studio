@@ -87,7 +87,7 @@ export function supportReport(env) {
   if (!env.opfs) limits.push({ feature: "the private file system (OPFS)", effect: "Unsaved work, downloaded data and the last results are not kept when you reload the page; save the model file yourself." });
   if (!env.webgpu) limits.push({ feature: "WebGPU", effect: `The assistant's language model cannot run in ${name}. The commands, the slash menu, the step menus and everything else work.${WEBGPU_FROM[b.name] ? ` ${name} has WebGPU from version ${WEBGPU_FROM[b.name]}${b.name === "firefox" ? " (on Windows)" : ""}.` : ""}` });
   if (env.memoryGB != null && env.memoryGB < 4) limits.push({ feature: "memory", effect: `The browser reports ${env.memoryGB} GB. Small models and data run; large data sets (millions of rows) and the larger assistant sizes may not fit.` });
-  if (env.width != null && env.width < 768) limits.push({ feature: "a larger screen", effect: "Quopt Studio is made for a laptop or desktop. On a phone you can open, read and run models and ask the assistant; building pipelines is cramped." });
+  if (env.width != null && env.width < 768) limits.push({ feature: "a larger screen", effect: "On a phone you can do everything: open, read, run and change models. Building a pipeline is easier on a laptop or desktop." });
   const old = b.version != null && MINIMUM[b.name] && b.version < MINIMUM[b.name];
   if (old) limits.unshift({ feature: `${name} ${MINIMUM[b.name]} or later`, effect: `This is ${name} ${b.version}; Quopt Studio is tested from version ${MINIMUM[b.name]}. Update the browser if something does not work.` });
   if (b.name === "other") limits.unshift({ feature: "a tested browser", effect: "Quopt Studio is tested in Chrome, Edge, Firefox and Safari; this browser may work, but is not tested." });

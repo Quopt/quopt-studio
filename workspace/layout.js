@@ -66,8 +66,11 @@ export function dataReads(steps, datasets) {
 
 // Workers: cores − 1 (at least 1), balanced against memory (ADR-0006, ADR-0018).
 export const MB_PER_WORKER = 110;
-export function workerCount({ cores, deviceMemoryGB, tasks = Infinity }) {
-  const c = Math.max(1, (Number(cores) || 2) - 1);
+// On a phone or tablet at most HANDHELD_WORKERS: the browser closes a tab there that takes about 2 GB
+// (measured by others on an iPhone), and one Worker with its packages takes 0.3 to 0.7 GB (2026-12-29).
+export const HANDHELD_WORKERS = 2;
+export function workerCount({ cores, deviceMemoryGB, tasks = Infinity, handheld = false }) {
+  const c = Math.min(Math.max(1, (Number(cores) || 2) - 1), handheld ? HANDHELD_WORKERS : Infinity);
   const budget = deviceMemoryGB ? deviceMemoryGB * 1024 * 0.35 : 2600;
   return Math.max(1, Math.min(c, Math.floor(budget / MB_PER_WORKER), tasks));
 }

@@ -41,7 +41,7 @@ import { twoQuestions } from "./one-question.js";
 import { STATS, calculation, asksStatistic, asksToCalculate, aggregateParams, figuresOf, figureColumn } from "./calc-once.js";
 import { numbersIn, LEFT_OUT, saysLeftOut, cellToKeep, logWithoutRefused, knownFacts, traceNumbers } from "./number-check.js";
 import { wholeRow, isUnit, aboutMessages, wordMessage, otherNamed, namesFigure, countedWord, strangeWords, cellsWith, figureName, OTHER, notInData, vague, amounts, amountSchema, amountMessages, amountOf, ORDER_SCHEMA, IS, asksFigure, orderList, orderMessages, readOrder, namesStatistic, leftOver, wordChoices, wordsSchema, SAME_SCHEMA, sameMessages, guessed, baseless, wordMessages, readWords, rowChoices, doubles, chosen, filterWhere, filterText } from "./calc-order.js";
-import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
+import { TRIES, estimateSize, sizeGate, slowNote, keepSpeed, platformOf, isHandheld, gpuMemoryError, GPU_GB } from "../llm/size-gate.js";
 import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResults, hostOf as webHostOf,
   explainedSearchUrl, explainedPageUrl, explainedTitles, explainedResult, wikidataSearchUrl, wikidataClaimsUrl, wikidataLabelsUrl, wikidataFacts, wikidataLabelIds, wikidataResult,
   doiOf, crossrefDoiUrl, crossrefSearchUrl, crossrefWork, crossrefResults, dataciteDoiUrl, dataciteWork, doajSearchUrl, doajResults, WIKIDATA_HOST } from "./web-search.js";
@@ -129,6 +129,10 @@ const MODES = ["overview", "home", "model", "prompt", "data", "scenarios", "pipe
 const EXAMPLES = [];
 
 // ------------------------------------------------------------ state
+// A phone, or a tablet or a phone with the desktop site on (980 wide): the notebook lies over the page
+// instead of next to it, and starts closed. The same width as in ws.css, "Narrow screens".
+const NARROW = matchMedia("(max-width:1000px)");
+const narrow = () => NARROW.matches && !embed.on;
 const S = {
   defs: [], latest: [], trusted: [], cache: null,  // trusted data hosts; local copies (ADR-0022)
   model: null, baseDir: "", source: "",           // the open .qs and where it came from
@@ -137,7 +141,7 @@ const S = {
   stepState: { model: {}, analysis: {} },          // step id -> waiting|run|done|cache|err
   cells: [], log: [], running: null, pool: null, size: "XS", hwMax: "S",
   asking: false, llm: { state: "idle", text: "" }, preload: null,  // the assistant; its answers are notebook cells (ADR-0028)
-  cmdCtx: null, ctxDismissed: "", suggest: null, thinkP: null, nbOpen: localStorage.getItem("qs.nbside") !== "off",
+  cmdCtx: null, ctxDismissed: "", suggest: null, thinkP: null, nbOpen: localStorage.getItem("qs.nbside") !== "off" && !narrow(),
   dataView: { ds: null, pos: 0, def: false, filter: "", find: "", sort: null, variant: null },
 };
 // The datasets of the open model (its named data sources). The workspace has
@@ -802,10 +806,13 @@ $("btn-nb").onclick = () => {
   if (m === "overview") { $("b-output").scrollIntoView({ block: "start", behavior: "smooth" }); return; }
   if (m === "output") { location.hash = "#"; return; }
   S.nbOpen = !S.nbOpen;
-  localStorage.setItem("qs.nbside", S.nbOpen ? "on" : "off");
+  if (!narrow()) localStorage.setItem("qs.nbside", S.nbOpen ? "on" : "off");
   route();
 };
-$("nbs-close").onclick = () => { S.nbOpen = false; localStorage.setItem("qs.nbside", "off"); route(); };
+$("nbs-close").onclick = () => { S.nbOpen = false; if (!narrow()) localStorage.setItem("qs.nbside", "off"); route(); };
+// On a narrow screen the notebook lies over the page: another page is chosen to be seen.
+window.addEventListener("hashchange", () => { if (narrow()) S.nbOpen = false; });
+$("rail").addEventListener("click", (e) => { if (narrow() && S.nbOpen && e.target.closest("a")?.dataset.m === current()) { S.nbOpen = false; route(); } });
 window.addEventListener("hashchange", route);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && current() !== "overview" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !storyUI.reader()) location.hash = "#";
@@ -1360,6 +1367,7 @@ function slowSpeed() {
   const z = loadedSize() ?? S.size, x = S.gate?.sizes?.[z];
   return x?.slow ? x.tps : null;
 }
+const devicePlatform = () => platformOf({ uaPlatform: navigator.userAgentData?.platform ?? "", userAgent: navigator.userAgent, touchPoints: navigator.maxTouchPoints ?? 0, cpu: navigator.platform ?? "" });
 async function refineHardware() {
   const g = await assistant.gpu();
   // navigator.deviceMemory stops at 8 in Chrome and Edge before version 147, so 8
@@ -1369,7 +1377,7 @@ async function refineHardware() {
   // Size gate (owner, 2026-12-22, size-gate.js): a careful first size; a person may pick any.
   // ?sizeEst=S and ?speeds=M:3,S:20 set them for a test.
   const q = new URLSearchParams(location.search);
-  const platform = platformOf({ uaPlatform: navigator.userAgentData?.platform ?? "", userAgent: navigator.userAgent, touchPoints: navigator.maxTouchPoints ?? 0 });
+  const platform = devicePlatform();
   // The sizes whose language model this graphics card cannot run. ?f16=0: as on such a card, for a test.
   if (q.get("f16") === "0") g.f16 = false;
   S.sizesOff = Object.fromEntries(SIZES.filter((z) => g.f16 === false && modelAt(z).needsF16).map((z) => [z, `This computer's graphics card has no 16-bit floating point numbers, which ${modelName(modelAt(z))} needs`]));
@@ -1448,7 +1456,7 @@ async function runAhead(wait) {
   const cached = await Promise.all(SIZES.filter((z) => !sizeOff(z)).map((z) => weightsCached(globalThis.caches, modelAt(z).id)));
   const half = url ? await halfDownloaded(url) : null, room = await storageRoom();
   const pick = downloadAhead({ on: aheadOn() && p !== "0", automated: !!navigator.webdriver && p !== "1", embedded: embed.on, hidden: storyUI.hidesAssistant(), model: g?.ok ? modelOff() || (url ? "" : `${size} is not downloaded ahead`) : g?.reason ?? "no language model here",
-    saveData: !!navigator.connection?.saveData, size, chosen: deviceSize() !== null, stored: cached.some(Boolean), half: !!half, needGB: m.downloadGB - (half?.bytes ?? 0) / 1e9, roomGB: room === null ? null : room / 1e9 });
+    saveData: !!navigator.connection?.saveData, handheld: isHandheld(devicePlatform()), size, chosen: deviceSize() !== null, stored: cached.some(Boolean), half: !!half, needGB: m.downloadGB - (half?.bytes ?? 0) / 1e9, roomGB: room === null ? null : room / 1e9 });
   if (!pick.size) { S.ahead = { state: "none", size: null, got: 0, all: 0, why: pick.why }; log("INFO", "assistant", `no language model prepared in the background: ${pick.why}`); return; }
   const gate = aheadGate = new AbortController(), t0 = performance.now(), from = half?.bytes ?? 0;
   const mine = S.ahead = { state: "running", size, got: from, all: m.downloadGB * 1e9, why: "" };
@@ -1791,7 +1799,7 @@ function notebookFacts() {
 }
 function runFacts() {
   const f = pipelineFacts("model");
-  const workers = S.pool ? workerCount({ cores: navigator.hardwareConcurrency, deviceMemoryGB: navigator.deviceMemory }) : 0;
+  const workers = S.pool ? workerCount({ cores: navigator.hardwareConcurrency, deviceMemoryGB: navigator.deviceMemory, handheld: isHandheld(devicePlatform()) }) : 0;
   const stops = R.stops?.length ? `${R.stops.length} stop(s) on the Run page, ${Object.keys(R.done ?? {}).length} done${R.state ? `, state ${R.state}` : ""}` : "";
   f.notes = [workers ? `${workers} Worker(s) (cores − 1, within the memory budget).` : "No Workers started yet.", ...(stops ? [`${stops}.`] : []), ...(f.notes ?? [])];
   return f;
@@ -3034,6 +3042,7 @@ async function ask(q, obj = null, reply = null) {
   if (embed.on) { toast("There is no assistant on this website."); return; }
   const sparked = obj, clicked = !!obj && (!String(q ?? "").trim() || obj.type === "catalogue"); // ✦ itself, not a question typed about the object
   q = String(q ?? "").trim() || (obj ? ASK_DEFAULT[obj.type]?.(obj) ?? "What is this?" : "");
+  if (narrow() && !S.nbOpen && current() !== "overview" && current() !== "output") { S.nbOpen = true; route(); } // the answer in view, not only a dot
   if (S.pagesBusy && !clicked) await pagesHere(); // ✦ itself answers at once
   if (S.asking && clicked) { // the language model is at work on another question: the app answers this one
     const c = newAskCell(q, obj), f = appAnswer(obj, q);
@@ -6596,7 +6605,7 @@ const NO_RUN = "This website shows the model without calculating.";
 async function ensurePool() {
   if (S.pool) return S.pool;
   if (embed.options?.run === "off") throw new Error(NO_RUN);
-  const most = workerCount({ cores: navigator.hardwareConcurrency, deviceMemoryGB: navigator.deviceMemory }), size = embed.on ? Math.min(2, most) : most; // a website may show several models
+  const most = workerCount({ cores: navigator.hardwareConcurrency, deviceMemoryGB: navigator.deviceMemory, handheld: isHandheld(devicePlatform()) }), size = embed.on ? Math.min(2, most) : most; // a website may show several models
   const made = await createPool({ indexURL: config.indexURL, size, onLog: (t) => log("INFO", "workers", t) });
   S.pool = made.pool;
   log("INFO", "pool", `${size} Worker(s): cores − 1 = ${Math.max(1, (navigator.hardwareConcurrency || 2) - 1)}, memory budget ${navigator.deviceMemory ? `${navigator.deviceMemory} GB reported` : "unknown"}, ${MB_PER_WORKER} MB per Worker (${made.kind})`);

@@ -31,16 +31,21 @@ const at = (i) => SIZES[Math.max(0, Math.min(SIZES.length - 1, i))];
 const atMost = (z, max) => at(Math.min(SIZES.indexOf(z), SIZES.indexOf(max)));
 
 // The platform, for its memory rules: windows, mac, ios, android, linux or other.
-// iPadOS presents itself as a Mac; a Mac with a touch screen is an iPad.
-export function platformOf({ uaPlatform = "", userAgent = "", touchPoints = 0 } = {}) {
+// iPadOS presents itself as a Mac; a Mac with a touch screen is an iPad. Android with "desktop
+// site" on presents itself as Linux: its processor (navigator.platform) and touch screen tell.
+export function platformOf({ uaPlatform = "", userAgent = "", touchPoints = 0, cpu = "" } = {}) {
   const p = `${uaPlatform} ${userAgent}`.toLowerCase();
   if (/iphone|ipad|ipod/.test(p) || (/mac/.test(p) && touchPoints > 1)) return "ios";
   if (/android/.test(p)) return "android";
   if (/win/.test(p)) return "windows";
   if (/mac/.test(p)) return "mac";
+  if (/linux|x11/.test(p) && !/cros/.test(p) && touchPoints > 1 && /arm|aarch/i.test(cpu)) return "android";
   if (/linux|x11|cros/.test(p)) return "linux";
   return "other";
 }
+
+// A phone or tablet: the browser gives a tab far less memory than on a computer.
+export const isHandheld = (platform) => platform === "ios" || platform === "android";
 
 // GPU memory each size needs (config.js gpuGB).
 export const GPU_GB = { XS: 1.3, S: 2.9, M: 7.4 };

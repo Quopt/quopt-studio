@@ -1508,3 +1508,64 @@ body.no-run [data-act="run"],body.no-run [data-drawchart],body.no-run #sc-run,bo
   body.embed .cmdbar{position:static;min-width:0;margin:0}
   body.embed .cmdprog{left:6px;right:6px;width:auto;min-width:0;max-width:none}
 }
+
+/* ---------- Narrow screens: phones, tablets, and both with "desktop site" on (owner, 2026-12-29) ----------
+   The same pages as on a computer. Nothing falls off the screen, and nothing is squeezed to nothing. */
+@media (max-width:1180px){ /* the top bar in two rows: the question bar has its own */
+  body:not(.embed) .topbar{flex-wrap:wrap;height:auto;padding:6px 10px;gap:6px 8px}
+  body:not(.embed) .modelname{flex:1 1 150px;max-width:none}
+  body:not(.embed) .cmdbar{order:9;flex:1 1 100%;max-width:none;min-width:0;margin:0}
+  body:not(.embed) .settings{max-height:calc(100vh - 100px)}
+}
+@media (max-width:1000px){ /* the notebook over the page; ws.js: narrow() */
+  body:not(.embed) #run-state{display:none} /* the run bar and the log say the same */
+  body:not(.embed) #app{position:relative}
+  body:not(.embed) #nbside{position:absolute;z-index:20;top:0;bottom:0;right:0;width:min(420px,calc(100% - var(--rail)));box-shadow:-6px 0 20px rgba(0,0,0,.18)}
+}
+@media (max-width:960px){
+  /* All: the blocks below each other */
+  body:not(.embed) #v-overview.on{overflow:auto}
+  body:not(.embed) .ov{height:auto}
+  body:not(.embed) .ov-cols{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+  body:not(.embed) .ov-cols > .block{height:auto}
+  body:not(.embed) .ov-cols > .block > .body{max-height:60vh}
+  body:not(.embed) #links{display:none}
+}
+@media (max-width:1000px),(max-height:640px){ /* a low screen, as a phone on its side: the menus scroll, the page does not */
+  #rail{overflow-y:auto}
+  #rail a,#rail .sep{flex:none}
+  .llmmenu{max-height:calc(100vh - 100px);overflow-y:auto}
+}
+@media (max-width:760px){
+  :root{--rail:48px}
+  #rail a{width:46px;font-size:9px;flex:none}
+  body:not(.embed) .topbar .brand .lw{display:none}
+  body:not(.embed) .topbar > button,body:not(.embed) .settings-wrap > button{padding:4px 8px}
+  body:not(.embed) .modelname{flex:1 1 calc(100% - 180px)}
+  body:not(.embed) .settings{position:fixed;left:8px;right:8px;top:52px;width:auto;max-height:calc(100% - 64px)}
+  .home{padding:20px 14px 40px;gap:24px}
+  .home-head h1{font-size:25px}
+  .gnode.card2,.gpar .gnode.card2,.gap{width:min(320px,calc(100vw - 104px))}
+  .logpage .logtop{flex-wrap:wrap}
+  .inspector input,.inspector select{min-width:0;max-width:100%}
+  .inspector .kv{grid-template-columns:90px minmax(0,1fr)}
+  /* A page with panes: below each other, and the page scrolls */
+  .page > .ph{flex-wrap:wrap;gap:4px 10px;padding:8px 10px}
+  .page > .ph h1{flex:none}
+  .page > .pb{flex-direction:column;overflow:auto}
+  .page > .pb > .pane,.page > .pb > .col{width:100%;flex:none;border-left:0;border-right:0;border-bottom:1px solid var(--line)}
+  .page > .pb > .col.scrollcol,.page > .pb > .pane:not(.half){max-height:70vh}
+}
+@media (hover:none){ /* no mouse: what shows under a mouse stands there */
+  .edit .gap .plus{opacity:.6}
+  .gnode .ntools,#aflow .vstep .ntools,.gnode .sideplus,#aflow .vstep .sideplus,.secchart .zoombtn,.sttools{opacity:1}
+}
+@media (pointer:coarse){ /* a finger needs more room than a mouse */
+  .topbar > button,.settings-wrap > button,.toolbar button,.modelbtn,#nbside > header .x{min-height:34px}
+  .modelbtn{line-height:26px}
+  .cmdbar input{min-height:34px}
+  .gap .plus,.sideplus{width:26px;height:26px;line-height:23px}
+}
+@supports (-webkit-touch-callout:none){ /* an iPhone zooms in on a field with smaller letters */
+  input,select,textarea{font-size:16px}
+}

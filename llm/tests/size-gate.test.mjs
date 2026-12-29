@@ -71,6 +71,11 @@ assert.equal(platformOf({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_
 assert.equal(platformOf({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", touchPoints: 5 }), "ios");
 assert.equal(platformOf({ userAgent: "Mozilla/5.0 (Linux; Android 14)" }), "android");
 assert.equal(platformOf({ uaPlatform: "Linux" }), "linux");
+// Android with "desktop site" on; a Linux laptop with a touch screen and a Chromebook are none.
+const X11 = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36";
+assert.equal(platformOf({ uaPlatform: "Linux", userAgent: X11, touchPoints: 5, cpu: "Linux armv81" }), "android");
+assert.equal(platformOf({ uaPlatform: "Linux", userAgent: X11, touchPoints: 10, cpu: "Linux x86_64" }), "linux");
+assert.equal(platformOf({ userAgent: "Mozilla/5.0 (X11; CrOS aarch64 14541.0.0)", touchPoints: 10, cpu: "Linux aarch64" }), "linux");
 
 // Every size may be tried; larger than recommended comes with a warning.
 const est = { size: "S", why: "test" };

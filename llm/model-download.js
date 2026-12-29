@@ -139,10 +139,10 @@ export async function downloadModel({ id, url, size, mark = "" }, { onProgress =
 /**
  * Which size to download without being asked, or none and why (owner, 2026-12-28): the size of this
  * computer, a person's choice first, and nothing where no language model can run or one is there already.
- * @param {{on, automated, embedded, hidden, model, saveData, size, chosen, stored, half, needGB, roomGB}} f  model: "" or why there is none;
+ * @param {{on, automated, embedded, hidden, model, saveData, handheld, size, chosen, stored, half, needGB, roomGB}} f  model: "" or why there is none;
  *   stored: a size this computer can run is stored; half: the download of this size had begun
  */
-export function downloadAhead({ on = true, automated = false, embedded = false, hidden = false, model = "", saveData = false, size = null, chosen = false, stored = false, half = false, needGB = 0, roomGB = null }) {
+export function downloadAhead({ on = true, automated = false, embedded = false, hidden = false, model = "", saveData = false, handheld = false, size = null, chosen = false, stored = false, half = false, needGB = 0, roomGB = null }) {
   const no = (why) => ({ size: null, why });
   if (embedded) return no("a model on another website has no assistant");
   if (hidden) return no("this model hides the assistant for its readers");
@@ -152,6 +152,8 @@ export function downloadAhead({ on = true, automated = false, embedded = false, 
   // One that fits is there. Another one only when a person chose it and its download had begun.
   if (stored && !(chosen && half)) return no("a language model is on this computer already");
   if (saveData) return no("this browser saves data");
+  // Gigabytes over a mobile connection, for a model that may not fit: a person picks a size first.
+  if (handheld && !chosen) return no("a phone or tablet: choose a size to download it");
   if (roomGB !== null && roomGB < needGB * 1.05) return no(`too little browser storage: ${roomGB.toFixed(1)} GB free, ${needGB.toFixed(1)} GB needed`);
   return { size, why: "" };
 }
