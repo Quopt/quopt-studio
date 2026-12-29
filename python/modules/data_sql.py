@@ -42,6 +42,7 @@ async def run(params, ctx, inputs=None):
         con.execute("SET enable_external_access = false")
     except Exception:  # noqa: BLE001 (older DuckDB: no such setting)
         pass
+    con.execute("SET GLOBAL pandas_analyze_sample = 0")  # our texts are texts: looking at them first took a second per block in the browser
     used = 0
     for i, name in enumerate(NAMES):
         T = inputs.get(name)
@@ -49,10 +50,24 @@ async def run(params, ctx, inputs=None):
             continue
         used += 1
         con.execute(f"CREATE TABLE {_name(aliases[i])} ({', '.join(f'{_name(f.name)} {TYPES[f.type]}' for f in T.schema.fields)})")
-        async for b in T:
+
+        def insert(parts):
+            b = Batch.concat(parts)
             con.register("quopt block", {f.name: b[f.name] for f in b.schema.fields})
             con.execute(f'INSERT INTO {_name(aliases[i])} SELECT * FROM "quopt block"')
             con.unregister("quopt block")
+
+        con.execute("BEGIN")
+        parts, n = [], 0
+        async for b in T:
+            parts.append(b)
+            n += b.num_rows
+            if n >= 2 * PIECE:  # every insert has a fixed cost, so a few blocks go together
+                insert(parts)
+                parts, n = [], 0
+        if parts:
+            insert(parts)
+        con.execute("COMMIT")
     if not used:
         raise ValueError("data.sql needs at least one input table")
     try:

@@ -135,7 +135,7 @@ def repeated(kept, column="n"):
         while n > 0:
             if have is None or not have.num_rows:
                 have = next(it)
-                left = have[column].astype(np.int64)
+                left = have[column].astype(np.intp)
             ends = np.cumsum(left)
             k = min(int(np.searchsorted(ends, n)) + 1, len(ends))  # rows of have that are needed
             got = left[:k].copy()

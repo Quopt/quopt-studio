@@ -87,7 +87,7 @@ async def run(params, ctx, inputs=None):
     def blocks():
         """One row per unit and period, from 1 to its last period, made for a few units at a time."""
         for b in kept:
-            last = b["t"].astype(np.int64)
+            last = b["t"].astype(np.intp)
             parts = np.cumsum(last) // max(1, CELLS // width)
             starts = np.flatnonzero(np.r_[True, parts[1:] != parts[:-1]])
             for i, j in zip(starts, np.r_[starts[1:], len(last)]):

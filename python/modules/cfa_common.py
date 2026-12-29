@@ -128,7 +128,9 @@ def fit(spec, S, M, N, start):
         var |= {int(spec.P[g][a, a]) for a in range(spec.k) if spec.P[g][a, a] >= 0}
     bounds = [(1e-6, None) if i in var else (None, None) for i in range(spec.n)]
     res = minimize(lambda t: objective(spec, t, S, M, N), start, jac=True, method="L-BFGS-B", bounds=bounds, options={"maxiter": 10000, "gtol": 1e-10, "ftol": 1e-15})
-    return res.x, float(res.fun), bool(res.success)
+    # the search may stop on rounding, right at the best point: there the slope is flat
+    slope = np.where([lo is not None and x <= lo for x, (lo, _) in zip(res.x, bounds)], np.minimum(res.jac, 0), res.jac)
+    return res.x, float(res.fun), bool(res.success or np.abs(slope).max() < 1e-5)
 
 
 def hessian(spec, th, S, M, N, eps=1e-5):
