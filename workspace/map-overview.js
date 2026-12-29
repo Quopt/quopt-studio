@@ -42,7 +42,7 @@ const middle = (id, d) => ({ lat: (Math.floor(id / ROW) + 0.5) * d - 90, lon: ((
 // The squares of one answer added to the tiles: Map(id -> [squares per class, total per class, size of a square
 // in degrees x degrees]). A service gives squares of slightly other sizes from block to block.
 export function addTiles(tiles, ref, tiff, block, d = tileDeg(ref.cell_m)) {
-  const K = ref.classes.length, tops = ref.classes.map((c) => c.to ?? Infinity), none = tiff.nodata, big = none !== null && Math.abs(none) > 1e30;
+  const K = ref.classes.length, tops = ref.classes.map((c) => c.to ?? Infinity), none = tiff.nodata, big = none !== null && Math.abs(none) > 1e30, least = ref.missing_below ?? -Infinity;
   const size = tiff.dx * tiff.dy;
   for (let y = 0; y < tiff.height; y++) {
     const lat = tiff.north - (y + 0.5) * tiff.dy;
@@ -51,7 +51,7 @@ export function addTiles(tiles, ref, tiff, block, d = tileDeg(ref.cell_m)) {
       const lon = tiff.west + (x + 0.5) * tiff.dx;
       if (lon < block.west || lon >= block.east) continue;
       const v = tiff.value(x, y);
-      if (!Number.isFinite(v) || v === none || (big && Math.abs(v) > 1e30)) continue;
+      if (!Number.isFinite(v) || v === none || (big && Math.abs(v) > 1e30) || v < least) continue;
       let k = 0;
       while (k < K - 1 && v > tops[k]) k++;
       const id = idOf(lon, lat, d);

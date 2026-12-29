@@ -56,6 +56,12 @@ assert.deepEqual([got[2][4], got[0][8]], ["0", ""], "the lowest value is not kno
 // A view that ends between tiles counts whole tiles: a tile when its middle is in view.
 const odd = await rowsOf(await M.fetchCsv(M.sourceFor(ref, { west: 4.303, south: 52.001, east: 4.697, north: 52.198 }), io, { ready }));
 assert.equal(Number(odd[0][4]) + Number(odd[1][4]), 40 * 20 * 100);
+// Values below missing_below are left out of the counts too.
+{
+  const loud = { ...ref, missing_below: 45 }, x = await M.makeOverview(loud, land, io, { extent: land }), r = await rowsOf(await M.fetchCsv(M.sourceFor(loud, view), io, { ready: await M.openOverview(loud, x) }));
+  assert.deepEqual([r[0][4], r[1][6]], ["0", "1"]); assert.equal(Number(r[1][4]), all[1][4]); assert.equal(M.fits(loud, o), false, "counts made without it are not used");
+  asked = 0;
+}
 // Beyond what the layer covers nothing is asked either; without `whole` the blocks outside are.
 await M.fetchCsv(M.sourceFor(ref, { west: 3, south: 51.9, east: 5, north: 52.2 }), io, { ready }); assert.equal(asked, 0);
 await M.fetchCsv(M.sourceFor(ref, { west: 4.1, south: 51.9, east: 4.8, north: 52.2 }), io, { ready: await M.openOverview(ref, { ...o, whole: undefined }) }); assert.equal(asked, 12);

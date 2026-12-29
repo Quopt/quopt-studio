@@ -224,7 +224,7 @@ export function createMap(host) {
       const b = e.target.closest("button");
       if (!b) return;
       if (b.dataset.mplayer !== undefined) { setLayer(b.dataset.mplayer); box.querySelector(`[data-mplayer="${CSS.escape(b.dataset.mplayer)}"]`)?.focus(); }
-      if (b.dataset.mpallow !== undefined) host.allowHosts(blocked()).then((ok) => { if (ok === "reload") { reload = true; state(); } else if (ok) { drawn = "-"; picture(); refresh(); } });
+      if (b.dataset.mpallow !== undefined) host.allowHosts(blocked()).then((ok) => { if (ok === "reload") { reload = true; state(); } else if (ok) { drawn = "-"; picture(); refresh(); host.allowed(); } });
       if (b.dataset.mpreload !== undefined) host.reload();
       if (b.dataset.mpgo !== undefined) follow(true);
       if (b.dataset.mpstop !== undefined) { job?.abort(); job = null; part = ""; error = "Stopped. The figures of this view are not calculated."; out = host.shownRun() ? { base: host.shownRun().res, area: view, key: "", none: true, tables: {}, charts: [] } : null; host.refresh(true); refresh(); }

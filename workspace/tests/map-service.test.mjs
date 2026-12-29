@@ -68,6 +68,12 @@ assert.equal(rows[2][7], "", "a class without squares has no mean");
 // The answer does not depend on how the area is cut into blocks.
 const oneSum = M.addBlock(M.newSum(grid), grid, M.readTiff(tiff(20, 10, 4.3, 52.1, cell, (x) => val(4.3 + (x + 0.5) * cell))), wide);
 assert.deepEqual(M.sumRows(grid, oneSum).map((r) => r[4]), [8, 0, 40]);
+// A value that stands for no figure does not count: not in the shares, the area or the mean.
+{
+  const from = { ...grid, missing_below: 46 }, some = M.sumRows(from, M.addBlock(M.newSum(from), from, M.readTiff(tiff(20, 10, 4.3, 52.1, cell, (x) => val(4.3 + (x + 0.5) * cell))), wide));
+  assert.deepEqual(some.map((r) => r[4]), [0, 0, 40]); assert.equal(some[2][6], 1); assert.equal(some[0][7], null);
+  assert.equal(M.refOf(M.sourceFor(from, wide)).missing_below, 46); assert.notEqual(M.overviewKey(from), M.overviewKey(grid));
+}
 // Nothing there (404): no squares, no share, no error.
 const none = await M.fetchCsv(M.sourceFor(grid, wide), { bytes: async () => null });
 assert.match(none.csv.split("\n")[1], /^1,up to 50,,50,0,0,,,,$/);

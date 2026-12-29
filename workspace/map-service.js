@@ -19,7 +19,8 @@
 //   wms       only a picture of a map, to look at
 // In the model:  data.<name> = {map_service: {kind, address, layer, ...}, source, title, licence, …}
 //   wcs: cell_m (size of a square in m), classes [{to, label, color}], picture {address, layer}, unit
-//   features, wfs: columns [names], datetime, missing_below (a number that stands for no figure)
+//   features, wfs: columns [names], datetime
+//   all but wms: missing_below (a lower number stands for no figure, such as 8 dB where no noise was calculated)
 // The source is asked for one area only: notebook.area {west, south, east, north}, or what is in view.
 //
 // Large areas (COBOL principle): a map of squares is read in blocks and areas in pages. A block is
@@ -68,7 +69,7 @@ export function refProblem(r) {
   return "";
 }
 // What decides the figures; a colour or a unit does not.
-const essence = (r) => ({ kind: r.kind, layer: r.layer, ...(r.kind === "wcs" ? { cell_m: r.cell_m, classes: r.classes.map((c) => [c.to ?? null, c.label]) } : { ...(r.columns?.length ? { columns: r.columns } : {}), ...(r.datetime ? { datetime: r.datetime } : {}), ...(num(r.missing_below) ? { missing_below: r.missing_below } : {}) }) });
+const essence = (r) => ({ kind: r.kind, layer: r.layer, ...(r.kind === "wcs" ? { cell_m: r.cell_m, classes: r.classes.map((c) => [c.to ?? null, c.label]) } : { ...(r.columns?.length ? { columns: r.columns } : {}), ...(r.datetime ? { datetime: r.datetime } : {}) }), ...(num(r.missing_below) ? { missing_below: r.missing_below } : {}) });
 export function sourceFor(ref, area) {
   const bad = refProblem(ref);
   if (bad) throw new Error(`this map service ${bad}`);
@@ -149,7 +150,7 @@ export const newSum = (ref) => ref.classes.map(() => ({ squares: 0, km2: 0, sum:
 // Adds the squares of one block whose middle lies in the area.
 export function addBlock(sum, ref, tiff, area) {
   const tops = ref.classes.map((c) => c.to ?? Infinity), last = tops.length - 1, none = tiff.nodata;
-  const big = none !== null && Math.abs(none) > 1e30;
+  const big = none !== null && Math.abs(none) > 1e30, least = ref.missing_below ?? -Infinity;
   for (let y = 0; y < tiff.height; y++) {
     const lat = tiff.north - (y + 0.5) * tiff.dy;
     if (lat < area.south || lat >= area.north) continue;
@@ -157,7 +158,7 @@ export function addBlock(sum, ref, tiff, area) {
     const x0 = Math.max(0, Math.ceil((area.west - tiff.west) / tiff.dx - 0.5)), x1 = Math.min(tiff.width, Math.ceil((area.east - tiff.west) / tiff.dx - 0.5));
     for (let x = x0; x < x1; x++) {
       const v = tiff.value(x, y);
-      if (!Number.isFinite(v) || v === none || (big && Math.abs(v) > 1e30)) continue;
+      if (!Number.isFinite(v) || v === none || (big && Math.abs(v) > 1e30) || v < least) continue;
       let k = 0;
       while (k < last && v > tops[k]) k++;
       const c = sum[k];
@@ -465,6 +466,7 @@ export async function entryOf(service, layer, choice, area, io) {
     }
   }
   if (ref.kind === "features" && choice.datetime) ref.datetime = choice.datetime;
+  if (num(choice.missing_below)) ref.missing_below = choice.missing_below;
   if (choice.unit) ref.unit = choice.unit;
   const licence = choice.licence || service.licence;
   return { source: sourceFor(ref, area), title: choice.title || l.title, ...(l.description ? { description: l.description } : {}), ...(licence ? { licence } : {}), attribution: choice.attribution || new URL(ref.address).host, map_service: ref, read_only: true };

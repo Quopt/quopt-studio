@@ -143,6 +143,20 @@ no((x) => x.pipeline.steps.push({ id: "q", module: "data.sql", version: "1.0.0",
 no((x) => { x.pipeline.steps[0].module = "my.module"; x.notebook.view.safe = true; x.safe = true; x.provenance.trusted = true; }, /my\.module/);
 no((x) => { x.data.population.source = "https://example.org/x.csv"; }, /population/);
 no((x) => { x.pipeline.steps[0].params.path = "https://example.org/x.csv"; }, /path/);
+// A story with a map reads its sources by itself, with SQL, once the reader allowed every host.
+{
+  const x = structuredClone(work), url = "https://maps.example.org/zones.csv", yes = () => true;
+  x.data.zones = { source: url }; x.pipeline.steps.push({ id: "zones_in", module: "io.csv_source", version: "1.0.1", params: { data: "zones" } }, { id: "q", module: "data.sql", version: "1.0.0", inputs: { data: "zones_in.data" }, params: { query: "SELECT 1 AS one" } });
+  assert.match(calcRefusal(x, yes), /io\.csv_source/, "without a map nothing changes");
+  x.notebook.story.push({ type: "map" });
+  assert.equal(calcRefusal(x, yes), null); assert.match(calcRefusal(x, (u) => u !== url), /not allowed in this browser/); assert.match(calcRefusal(x), /io\.csv_source/, "on another website it waits");
+  const but = (change, re) => { const y = structuredClone(x); change(y); assert.match(calcRefusal(y, yes) ?? "allowed", re); };
+  but((y) => { y.data.zones.source = "http://maps.example.org/zones.csv"; }, /https/);
+  but((y) => { y.data.zones.source = "data/zones.csv"; }, /https/);
+  but((y) => { y.pipeline.steps.at(-2).params.path = url; }, /io\.csv_source/);
+  but((y) => { y.pipeline.steps.at(-1).params.file = url; }, /data\.sql/);
+  but((y) => y.pipeline.steps.push({ id: "free", module: "code.python", version: "1.0.0", params: { code: "1" } }), /code\.python/);
+}
 // ---- a run saved with the model
 {
   const steps = [{ id: "a", module: "data.sql", params: { q: 1 } }], data = { t: { embedded: { columns: ["x"], rows: [[1]] }, columns: [{ name: "x" }] } };

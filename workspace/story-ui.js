@@ -63,8 +63,8 @@ export function createStoryUI(host) {
   function calcAlone() {
     if (offered || host.embed.options?.run === "off" || !S.started || S.booting || S.running || S.auto || host.page() !== "output") return;
     offered = true;
-    if (!St.viewOf(S.model).calculate || ranHere() || failed() || St.calcRefusal(S.model)) return;
-    host.log("INFO", "run", "The story calculates when it opens (set by the maker; every step is a standard type and all data are in the model).");
+    if (!St.viewOf(S.model).calculate || ranHere() || failed() || St.calcRefusal(S.model, host.embed.on ? null : host.allows)) return;
+    host.log("INFO", "run", "The story calculates when it opens (set by the maker; every step is a type that may, and all data are in the model or from hosts allowed in this browser).");
     S.auto = host.run({ auto: true }).finally(() => { S.auto = null; });
     draw();
   }
@@ -84,7 +84,7 @@ export function createStoryUI(host) {
   }
   const baseRun = () => ranHere() ?? keptRun();
   // A story with a map shows the figures of what is in view (map-ui.js), next to the last run, which stays as it is.
-  const map = createMap({ ...host, blocks: () => St.storyBlocks(S.model), shownRun: baseRun, reader, storySteps: () => [...new Set([...St.storyTexts(S.model).flatMap((x) => St.refsIn(x.text).map((r) => r.ref?.step)), ...St.storyBlocks(S.model).map((b) => b.step)].filter(Boolean))], refresh: (now) => refresh(now) });
+  const map = createMap({ ...host, blocks: () => St.storyBlocks(S.model), shownRun: baseRun, reader, storySteps: () => [...new Set([...St.storyTexts(S.model).flatMap((x) => St.refsIn(x.text).map((r) => r.ref?.step)), ...St.storyBlocks(S.model).map((b) => b.step)].filter(Boolean))], refresh: (now) => refresh(now), allowed: () => { offered = false; calcAlone(); } });
   const shownRun = () => map.over(baseRun());
   function ranHere() {
     const res = S.results.model;
@@ -262,7 +262,7 @@ export function createStoryUI(host) {
 
   // ------------------------------------------------------------ the card on the Model page
   function cardHTML() {
-    const v = St.viewOf(S.model), n = St.storyBlocks(S.model).length, no = St.calcRefusal(S.model);
+    const v = St.viewOf(S.model), n = St.storyBlocks(S.model).length, no = St.calcRefusal(S.model, () => true);
     return `<div class="card" id="viewcard"><h4>For the reader</h4><p class="small">${n ? `The notebook is a story of ${n} block(s). <a href="#output">Open it</a>` : `The notebook can read as a story: texts with the figures of the run, and charts between them. <button id="m-story">Start a story</button>`}</p>
       <p class="small"><label><input type="checkbox" data-view="open"${v.open ? " checked" : ""}> Open this model in the notebook</label></p>
       <p class="small"><label><input type="checkbox" data-view="calculate"${v.calculate && !no ? " checked" : ""}${no ? ` disabled aria-describedby="view-calc-why"` : ""}> Calculate when the story opens</label>${no ? `<br><span class="muted" id="view-calc-why">Not for this model: ${esc(no)}.</span>` : ""}</p>
@@ -272,7 +272,7 @@ export function createStoryUI(host) {
   function wireCard(root) {
     const box = root.querySelector("#viewcard");
     if (!box) return;
-    box.onchange = () => host.change("set_notebook_view", { open: box.querySelector("[data-view=open]").checked, ...(St.calcRefusal(S.model) ? {} : { calculate: box.querySelector("[data-view=calculate]").checked }), hide: St.HIDEABLE.filter((h) => box.querySelector(`[data-view=${h}]`).checked) });
+    box.onchange = () => host.change("set_notebook_view", { open: box.querySelector("[data-view=open]").checked, ...(St.calcRefusal(S.model, () => true) ? {} : { calculate: box.querySelector("[data-view=calculate]").checked }), hide: St.HIDEABLE.filter((h) => box.querySelector(`[data-view=${h}]`).checked) });
     box.querySelector("#m-story")?.addEventListener("click", async () => { await host.change("add_story_block", { text: `# ${S.model.title}\n\n${S.model.description ?? "Write your story here."}` }); showView("full"); location.hash = "#output"; });
   }
 
@@ -304,7 +304,7 @@ export function createStoryUI(host) {
   function read({ n, offset = 0, limit = 8 } = {}) {
     const ctx = figures(), blocks = St.storyBlocks(S.model), v = St.viewOf(S.model);
     const one = (b, max) => (b.type === "text" ? { n: b.n, type: "text", text: ((t) => (t.length > max ? `${t.slice(0, max - 1)}…` : t))(St.fillText(b.text, ctx)), ...(St.missingIn(b.text, ctx).length ? { missing: St.missingIn(b.text, ctx).map((x) => `${x.raw}: ${x.why}`) } : {}) } : b.type === "map" ? { ...b, layers: b.layers?.map((l) => l.data), markers: b.markers?.map((m) => m.kind), more: "read_map" } : { ...b, title: stepName(b.step) });
-    const view = { opens_in_notebook: v.open, calculates_when_it_opens: v.calculate && !St.calcRefusal(S.model), ...(St.calcRefusal(S.model) ? { cannot_calculate_by_itself: St.calcRefusal(S.model) } : {}), hidden_for_a_reader: v.hide, now: reader() ? "reader view" : "full view" };
+    const view = { opens_in_notebook: v.open, calculates_when_it_opens: v.calculate && !St.calcRefusal(S.model, host.allows), ...(St.calcRefusal(S.model, host.allows) ? { cannot_calculate_by_itself: St.calcRefusal(S.model, host.allows) } : {}), hidden_for_a_reader: v.hide, now: reader() ? "reader view" : "full view" };
     if (n != null) { const b = blocks.find((x) => x.n === Number(n)); if (!b) throw new Error(`no story block ${n}`); return { ...one(b, 4000), ...(b.type === "text" ? { as_written: b.text } : {}) }; }
     if (!blocks.length) return { ...view, text: "This notebook has no story; add_story_block starts one." };
     return { ...view, blocks: blocks.length, story: blocks.slice(offset, offset + limit).map((b) => one(b, 160)), ...(offset + limit < blocks.length ? { more_from_offset: offset + limit } : {}) };

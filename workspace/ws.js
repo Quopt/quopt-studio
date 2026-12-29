@@ -8284,10 +8284,10 @@ function offerHost(address) {
   b.onclick = async () => { const r = await allowMapHosts([h]); if (r === "reload") wizMsg("Allowed. Reload the page once to use it."); else if (r) $("map-look")?.click(); };
   $("wiz-msg")?.append(" ", b);
 }
-async function addMapData({ name, address, layer, title, unit, min, max, datetime, licence } = {}) {
+async function addMapData({ name, address, layer, title, unit, min, max, datetime, missing_below, licence } = {}) {
   const s = await askService(address, mapIo), n = (x) => (x === undefined || x === null || x === "" ? undefined : Number(x));
   const area = S.model.notebook?.area && !areaProblem(S.model.notebook.area) ? S.model.notebook.area : firstArea(s.layers.find((l) => l.layer === layer)?.area);
-  const entry = await entryOf(s, layer, { title, unit, min: n(min), max: n(max), datetime, licence }, area, mapIo);
+  const entry = await entryOf(s, layer, { title, unit, min: n(min), max: n(max), datetime, missing_below: n(missing_below), licence }, area, mapIo);
   const had = S.model.notebook?.area;
   if (!had) S.model.notebook = { ...(S.model.notebook ?? {}), area };
   try { await addData(String(name ?? "").trim(), null, entry); } catch (e) { if (!had) delete S.model.notebook.area; throw e; }

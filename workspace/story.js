@@ -201,12 +201,23 @@ export const CALC_ALONE = ["io.embedded_source", "data.compute", "data.filter", 
 const ADDRESS = /^(path|paths|url|urls|href|file|files|source|code|sql|query|script)$/i;
 // Why this model may not calculate by itself, or null. Read from the pipeline, the data and the
 // variants themselves; nothing the file says about its own safety counts.
-export function calcRefusal(model) {
+// allows(address): a story with a map may read its data and use SQL too, when the person who looks
+// allowed every host it reads (owner, 2026-12-29). SQL runs in a database in memory, without access
+// to the network or to files (data_sql.py). Without allows, as on another website, it may not.
+export function calcRefusal(model, allows = null) {
   const steps = model?.pipeline?.steps ?? [], data = model?.data ?? {};
   if (!steps.length) return "the model has no steps";
   if (model.pipeline.refs !== undefined) return "the pipeline names files or addresses";
   const live = (n) => !isObj(data[n]) || !isObj(data[n].embedded) || data[n].source !== undefined;
+  const map = !!allows && storyBlocks(model).some((b) => b.type === "map");
   for (const s of steps) {
+    if (map && s.module === "io.csv_source" && Object.keys(s.params ?? {}).join() === "data" && live(s.params.data)) {
+      const url = data[s.params.data]?.source;
+      if (typeof url !== "string" || !/^https:\/\//.test(url)) return `the data '${s.params.data}' have no https address`;
+      if (!allows(url)) return `the source of '${s.params.data}' is not allowed in this browser yet`;
+      continue;
+    }
+    if (map && s.module === "data.sql" && Object.keys(s.params ?? {}).every((k) => ["query", "aliases"].includes(k))) continue;
     if (!CALC_ALONE.includes(s.module)) return `step '${s.id}' (${s.module}) is not a type that may start by itself`;
     const p = isObj(s.params) ? s.params : {}, odd = Object.keys(p).find((k) => ADDRESS.test(k));
     if (odd) return `step '${s.id}' has the setting '${odd}'`;
@@ -289,7 +300,7 @@ export function checkStory(model) {
     else {
       if (nb.view.open !== undefined && typeof nb.view.open !== "boolean") errs.push("notebook.view: open is true or false; it is ignored");
       if (nb.view.calculate !== undefined && typeof nb.view.calculate !== "boolean") errs.push("notebook.view: calculate is true or false; it is ignored");
-      if (nb.view.calculate === true && calcRefusal(model)) errs.push(`notebook.view: calculate does nothing, because ${calcRefusal(model)}; the reader starts the calculation`);
+      if (nb.view.calculate === true && calcRefusal(model, () => true)) errs.push(`notebook.view: calculate does nothing, because ${calcRefusal(model, () => true)}; the reader starts the calculation`);
       if (nb.view.hide !== undefined && !Array.isArray(nb.view.hide)) errs.push(`notebook.view: hide is a list of ${HIDEABLE.join(", ")}; it is ignored`);
       for (const h of Array.isArray(nb.view.hide) ? nb.view.hide : []) if (!HIDEABLE.includes(h)) errs.push(`notebook.view: hide does not know “${h}” (${HIDEABLE.join(", ")}); it is ignored`);
     }
@@ -380,7 +391,7 @@ export function deleteStoryBlock(model, n) {
 export function setView(model, { open, calculate, hide } = {}) {
   const v = viewOf(model);
   if (calculate !== undefined) {
-    const no = calculate ? calcRefusal(model) : null;
+    const no = calculate ? calcRefusal(model, () => true) : null; // the hosts are asked of the reader
     if (no) throw new Error(`this model cannot calculate when it opens: ${no}`);
     v.calculate = !!calculate;
   }
