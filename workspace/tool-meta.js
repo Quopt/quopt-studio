@@ -51,6 +51,8 @@ export const AGENT_INTENTS = [
   { id: "read_log", kind: "tool", description: "Log lines, newest first: filter by level (ERROR, WARN, INFO) and step, the last n", params: { level: S, step: S, last: I }, required: [] },
   { id: "list_cells", kind: "tool", description: "The notebook cells, newest first: number, kind, question and a short outcome", params: { offset: I, limit: I }, required: [] },
   { id: "read_cell", kind: "tool", description: "One notebook cell by its number: the question or run, the answer, how long it took and how many tokens, its notes, its charts and maps, and its tables", params: { n: I }, required: ["n"] },
+  { id: "read_conversation", kind: "tool", description: "The questions asked to the assistant about this model with their answers, newest first, also what it asked back and what was chosen; the notebook has only the real answers", params: { offset: I, limit: I }, required: [] },
+  { id: "clear_conversation", changes: true, kind: "tool", description: "Empty the list of questions and answers under the command bar, or bring it back with restore; the notebook stays as it is", params: { restore: B }, required: [] },
   { id: "read_variants", kind: "tool", description: "The variants of the model's tables: what each changes (row, column, old and new value)" },
   { id: "read_scenarios", kind: "tool", description: "The scenarios: which variants each uses, and the comparison with the base after a run" },
   // Computing: the app computes, the language model never does.
@@ -193,7 +195,7 @@ export const META = {
   list_variables: tool("Model", "L"), read_variable: tool("Model", "L"), read_loops: tool("Model", "L"), read_series: tool("Runs and results", "L"), explain_series: tool("Runs and results", "L"),
   read_pipeline: tool("Pipeline and steps", "L"), read_module: tool("Pipeline and steps", "L"), read_result: tool("Runs and results", "L"),
   read_dataset: tool("Data and sources", "L"), read_run: tool("Runs and results", "L"), list_runs: tool("Runs and results", "L"),
-  read_log: tool("Runs and results", "L"), list_cells: tool("Notebook", "L"), read_cell: tool("Notebook", "L"),
+  read_log: tool("Runs and results", "L"), list_cells: tool("Notebook", "L"), read_conversation: tool("Notebook", "L"), clear_conversation: tool("Notebook", "W"), read_cell: tool("Notebook", "L"),
   read_variants: tool("Model", "L"), read_scenarios: tool("Model", "L"),
   compute: tool("Runs and results", "R"), compare_scenarios: tool("Runs and results", "R"), why_chain: tool("Runs and results", "R"),
   why_causes: tool("Runs and results", "R"), why_loops: tool("Runs and results", "R"), why_loop_score: tool("Runs and results", "R"),

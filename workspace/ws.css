@@ -652,6 +652,31 @@ body.dark .warnbox { background: #3a2e14; border-color: #8a6a20; }
 .cmdprog{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:0;box-shadow:0 4px 14px rgba(0,0,0,.08)}
 /* Run model: the same bar for a run's steps; below the language model's bar when both show */
 .llmbar:not([hidden])~.runbar{top:calc(100% + 58px)}
+/* Questions and answers under the command bar (chat.js; owner, 2026-12-29) */
+.qapanel{position:absolute;right:0;top:calc(100% + 4px);z-index:29;box-sizing:border-box;width:max(100%,min(500px,60vw));max-height:min(70vh,640px);overflow-y:auto;padding:0 12px 10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14)}
+.cmdprog:not([hidden])~.qapanel{top:calc(100% + 58px)}
+.qahead{position:sticky;top:0;z-index:1;display:flex;gap:8px;align-items:center;padding:8px 0 6px;background:var(--panel);border-bottom:1px solid var(--line)}
+.qahead .muted{flex:1}
+.qahead button,.qapanel .qago{border:0;background:none;color:var(--acctext,var(--accent));cursor:pointer;min-height:24px;min-width:24px;padding:0 4px}
+.qalist{list-style:none;margin:0;padding:0}
+.qalist li{padding:8px 0;border-bottom:1px solid var(--line)}
+.qalist li:last-child{border-bottom:0}
+.qarow{display:grid;grid-template-columns:1.4em 1fr;gap:0 6px;padding:2px 0;overflow-wrap:anywhere}
+.qarow .qak{font-weight:700;color:var(--muted)}
+.qaq{font-weight:600}
+.qaq .small{font-weight:400}
+.qarow p{margin:0 0 6px}
+.qarow .spin{display:inline-block;margin-right:6px}
+.qapanel .qago{margin-left:calc(1.4em + 2px)}
+.qarow .qago{margin-left:-4px}
+.qaback{border:1px solid var(--accent);border-radius:8px;padding:8px 10px;background:var(--accent-soft)}
+.qaback.old{border:0;padding:0;background:none;color:var(--muted)}
+.qachoices{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.qaown{display:flex;gap:6px}
+.qaown input{flex:1;min-width:0}
+.cmdbar .qaown input{border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:4px 8px}
+.qanone{padding:10px 0}
+#qa-btn.asks{color:#fff;background:var(--accent)}
 .runbar.err{border-color:var(--err);background:var(--errbg)}
 body.dark .cmdprog.runbar.err{border-color:var(--err)}
 .runbar.err .lbtext{color:var(--err)}
@@ -1139,7 +1164,7 @@ dialog.exdlg{width:min(1180px,95vw);height:86vh;overflow:hidden}
 .sizefacts b{color:var(--ink)}
 .llmmenu button b{white-space:nowrap}
 .llmmenu button[disabled]{opacity:.45;cursor:default}
-.llmmenu .llmload{display:block;color:var(--accent);border-top:1px solid var(--line);border-radius:0 0 6px 6px;margin-top:2px}
+.llmmenu .llmload{display:block;color:var(--acctext,var(--accent));border-top:1px solid var(--line);border-radius:0 0 6px 6px;margin-top:2px}
 .llmmenu p{margin:4px 8px}
 /* ⤢ full size chart (owner, 2026-12-19) */
 .secchart .mt{display:flex;align-items:center;gap:6px}

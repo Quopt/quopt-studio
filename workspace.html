@@ -41,8 +41,10 @@
     <span class="pill llmstate" id="llm-state" title="Language model of the assistant"></span>
     <button class="llmreload" id="llm-ahead-stop" title="Stop preparing the assistant" aria-label="Stop preparing the assistant" hidden>×</button>
     <button class="llmreload" id="llm-reload" title="Reload the language model" aria-label="Reload the language model" hidden>↻</button>
+    <button class="llmreload" id="qa-btn" title="Questions and answers" aria-label="Questions and answers" aria-expanded="false" aria-controls="qa-panel">▾</button>
     <div class="llmbar cmdprog" id="llm-bar" hidden><div class="lbtext small"></div><div class="lbtrack"><i></i></div></div>
     <div class="llmbar cmdprog runbar" id="run-bar" hidden><div class="lbtext small"></div><div class="lbtrack" role="progressbar" aria-label="Run progress" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+    <section class="qapanel" id="qa-panel" aria-label="Questions and answers" hidden></section>
   </div>
   <span class="small muted" id="run-state"></span>
   <button class="primary" id="btn-run">▶ Run model</button>

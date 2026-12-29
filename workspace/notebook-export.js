@@ -81,7 +81,7 @@ export function toMarkdown(cells, meta = {}) {
     if (c.kind === "text") { out.push(fill(String(c.text ?? "")), ""); continue; }
     out.push(`## ${head(c)}`, "");
     if (c.title) out.push(`**${c.title}**`, "");
-    if (c.question) out.push(`> ✦ ${c.question}`, "");
+    if (c.question) out.push(`> ✦ ${c.question}${c.said ? ` (chosen: ${c.said})` : ""}`, "");
     if (c.answer?.before) {
       out.push(`*Answer ${KIND[c.answer.kind] ?? ""}, written by the language model:* ${c.answer.before}${c.answer.after ? ` ${c.answer.after}` : ""}`, "");
       if (c.answer.bad?.length) out.push(`⚠ Not in the result or the pipeline: ${c.answer.bad.join(", ")}.`, "");
@@ -151,7 +151,7 @@ export function toHTML(cells, meta = {}) {
   const body = story + [...cells].reverse().map((c) => {
     if (c.kind === "text") return `<section><p>${esc(fill(String(c.text ?? "")))}</p></section>`;
     const parts = [`<h2>${esc(head(c))}</h2>${c.title ? `<h3>${esc(c.title)}</h3>` : ""}`];
-    if (c.question) parts.push(`<p class="q">✦ ${esc(c.question)}</p>`);
+    if (c.question) parts.push(`<p class="q">✦ ${esc(c.question)}${c.said ? ` (chosen: ${esc(c.said)})` : ""}</p>`);
     if (c.answer?.before) parts.push(`<div class="a"><p class="m">Answer ${esc(KIND[c.answer.kind] ?? "")}, written by the language model</p><p>${esc(c.answer.before)}${c.answer.after ? ` ${esc(c.answer.after)}` : ""}</p>${c.answer.bad?.length ? `<p class="w">⚠ Not in the result or the pipeline: ${esc(c.answer.bad.join(", "))}.</p>` : ""}${saysLeftOut(c.answer) ? `<p class="m">${LEFT_OUT}</p>` : ""}</div>`);
     if (c.text) parts.push(`<p>${esc(c.text)}</p>`);
     if (c.sources?.length) parts.push(`<p class="m">Sources: ${webSources(c).map((x) => `<a href="${esc(x.url)}">${esc(x.title)}</a> (${esc(x.name)})`).join("; ")}</p>`);

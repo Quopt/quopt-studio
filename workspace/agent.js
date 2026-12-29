@@ -46,7 +46,7 @@ const CONCEPT_TOOLS = {
   run: ["read_run", "run_model", "stop_run", "list_runs", "read_pipeline"],
   column_names: ["read_column_names", "set_column_name", "propose_column_names", "remove_column_name", "refresh_column_names"],
   data: ["find_data", "query_data", "read_dataset", "read_data_rows", "find_data_rows", "ask_analysis", "add_data"],
-  cells: ["list_cells", "read_cell", "delete_cell"],
+  cells: ["list_cells", "read_cell", "delete_cell", "read_conversation"],
   remove: ["remove_step", "delete_variant", "delete_scenario", "delete_cell"],
   move: ["move_step"],
   connect: ["connect_step"],

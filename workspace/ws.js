@@ -104,6 +104,7 @@ import { PROFILES, sdmxEntry, catalogueUrl, structureUrl, dimensionsOf, definiti
 import { createRecipeUI } from "./recipe-ui.js";
 import { createExamplesUI, fieldId, filterExamples } from "./examples-ui.js";
 import { createStoryUI } from "./story-ui.js";
+import { createChat } from "./chat.js";
 import { createRefresh } from "./refresh-ui.js";
 import { createProposeUI } from "./propose-ui.js";
 import { createNextUI } from "./next-ui.js";
@@ -499,6 +500,7 @@ function openModelText(text, source, baseDir = "", quiet = false, edited = false
     S.suggest = null; S.cmdCtx = null;
   }
   S.cells = loadNotebook();
+  chat.load(!S.booting);
   if (!S.booting) storyUI.opened();
   refreshCodeApprovals().catch(() => {}); // code steps approved on this computer before (A19)
   // Another model keeps the loaded language model (owner, 2026-12-19): the size is the
@@ -767,13 +769,14 @@ async function checkSources() {
 }
 
 // ------------------------------------------------------------ notebook (belongs to the user, ADR-0019)
+const chat = createChat({ S, esc, log: (...a) => log(...a), ask: (...a) => ask(...a), goCell: (n) => goCell(n) });
 const nbKey = () => `qs.notebook.${S.model?.id}`;
 function loadNotebook() {
   // Cells saved before A6c carry the old answer fields; normCell reads them (ADR-0035).
   try { const t = localStorage.getItem(nbKey()); if (t) return JSON.parse(t).map(normCell).map(cellToKeep); } catch { /* */ }
   return JSON.parse(JSON.stringify(S.model?.notebook?.cells ?? [])).map(normCell).map(cellToKeep);
 }
-function saveNotebook() { try { localStorage.setItem(nbKey(), JSON.stringify(S.cells.slice(0, 40))); } catch { /* */ } }
+function saveNotebook() { chat.settle(); try { localStorage.setItem(nbKey(), JSON.stringify(S.cells.slice(0, 40))); } catch { /* */ } }
 
 // ------------------------------------------------------------ routing
 const current = () => { const m = (location.hash || "#").slice(1) || "overview"; const p = MODES.includes(m) ? m : "overview"; return embed.on ? embedPage(p) : p; };
@@ -1542,7 +1545,7 @@ function askCellHTML(c, compactView) {
   const tables = c.chain ? [] : Object.entries(c.tables ?? {});
   const result = `${cellCharts(c, compactView)}${tables.slice(0, compactView ? 1 : 9).map(([k, t]) => `${compactView ? "" : `<h4 class="small">${esc(k)} <span class="muted">· ${fmt.format(t.num_rows)} rows</span></h4>`}${tableHTML(t, compactView ? 6 : 200)}`).join("")}`;
   const showChart = c.target ? `<a class="small showchart" data-showchart="${c.n}">📈 Show ${esc(c.target.title)} in a chart</a>` : "";
-  return `<div class="askq">${objChip(c)}<i>${esc(c.question)}</i></div>
+  return `<div class="askq">${objChip(c)}<i>${esc(c.question)}</i>${c.said ? ` <span class="small muted">· you chose: ${esc(c.said)}</span>` : ""}</div>
     ${c.status ? `<div class="cstatus small muted"><span class="spin"></span><span class="st">${esc(c.status)}</span></div>` : ""}
     ${c.lead ? `<div class="ans plain"><p>${terms(c.lead)}</p></div>` : ""}
     ${a?.before ? `<div class="ans"><div class="small muted">${esc(ANSWER_HEAD(a))}${cost ? ` · ${cost}` : ""}</div>${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}${check}</div>` : short ? `<div class="ans plain">${short.split(/\n\n/).map((p) => `<p>${terms(p)}</p>`).join("")}</div>` : ""}
@@ -1567,6 +1570,7 @@ const sidebarOn = () => document.body.classList.contains("focus") && S.nbOpen &&
 // Where the new cell is seen: light it up and scroll it into view; when no
 // notebook is on screen, a dot on the Notebook button says there is news.
 function showCell(n) {
+  if (!S.cells.some((c) => c.n === n)) return; // a question back stands in the list under the command bar
   const kept = $("v-output").querySelector("details.storycells"); // under a story the cells are folded; an answer opens them
   if (kept && !kept.open && S.cells.find((c) => c.n === n)?.kind === "ask") { kept.open = true; renderCells($("nb-full"), false); }
   const els = [...document.querySelectorAll(`.cell[data-n="${n}"]`)].filter((el) => el.offsetParent);
@@ -1596,14 +1600,17 @@ function paintStatus(c, tick = false) {
     const chars = /(\d+) characters/.exec(base)?.[1];
     c.status = `${base} · ${slowNote(tps, (performance.now() - (STARTED.get(c) ?? performance.now())) / 1000, chars ? Math.round(Number(chars) / 3.2) : null)}`;
   } else c.status = base;
+  chat.status(c);
   const els = document.querySelectorAll(`.cell[data-n="${c.n}"] .cstatus .st`);
   if (els.length && c.status) els.forEach((el) => (el.textContent = c.status));
   else if (!tick) renderNotebooks(); // the ticker never redraws the notebook
 }
-function newAskCell(question, object) {
-  const n = Math.max(0, ...S.cells.map((c) => c.n ?? 0)) + 1;
+function newAskCell(question, object, reply = null) { // reply: it answers what the assistant asked back (chat.js)
+  const n = chat.nextN();
   const c = { n, kind: "ask", at: new Date().toTimeString().slice(0, 5), question, object: object ?? null, status: "Thinking…", notes: [], warnings: [] };
   S.cells.unshift(c);
+  S.lastAsk = c;
+  chat.begin(c, reply);
   renderNotebooks();
   showCell(n);
   return c;
@@ -1683,7 +1690,7 @@ function nameLoops(loopNames) {
 // obj: the chart the question is about. When it compares scenarios, the answer says
 // what each does to it next to the causes (owner, 2026-12-22); at most four.
 async function askWhy(q, c, plan, obj = null) {
-  if (plan.none) { c.text = plan.none; S.aliasAsk = { q, at: Date.now() }; return; }
+  if (plan.none) { c.text = plan.none; c.asksBack = true; S.aliasAsk = { q, at: Date.now() }; return; }
   const shown = obj?.type === "chart" ? chartRunFacts(obj) : null;
   const compared = shown?.notes.filter((n) => n.startsWith("In scenario “")).slice(0, 4) ?? [];
   learnFrom(q, plan);
@@ -2031,6 +2038,7 @@ async function askCalculation(c, q) {
   if (!r) return false;
   if (r.ask) {
     c.text = fixedAnswer("calc_which", q).replace("{columns}", r.choices.slice(0, 12).join(", "));
+    c.asksBack = true;
     if (r.source) c.calcAsk = { calc: { source: r.source, columns: [], stats: r.stats, group: r.group ?? null }, choices: r.choices.slice(0, 12), q };
     return true;
   }
@@ -2061,8 +2069,8 @@ async function runOrder(c, calc, q, all = []) {
 }
 // The answer to "which one do you mean?": the first, a number or a name; anything else is a new question.
 async function askWhich(c, q) {
-  const before = S.cells.filter((x) => x !== c && x.kind === "ask").reduce((a, b) => (!a || b.n > a.n ? b : a), null), a = before?.calcAsk;
-  const i = a ? chosen(q, a.choices) : -1;
+  const before = chat.cells().find((x) => x !== c), a = before?.calcAsk;
+  const i = a ? c.pick ?? chosen(q, a.choices) : -1;
   if (i < 0) return false;
   const f = a.filters?.[i]; // a choice of rows; the last one is all rows
   const r = await runOrder(c, a.calcs ? a.calcs[i] : a.filters ? { ...a.calc, where: [...a.calc.where, ...(f ? [f] : [])] } : { ...a.calc, columns: [a.choices[i]] }, a.q).catch((e) => ({ fault: String(e?.message ?? e).split("\n")[0] }));
@@ -2353,7 +2361,7 @@ async function askAgent(c, q, web = null, data = null) {
   c.answer = a;
   // Several rows are shown under the answer: a sentence names one or two of the twelve provinces.
   if (read?.[1]?.rows?.length > 1 && !a.asked && !a.changed) c.tables = { [read[0]]: read[1] };
-  if (a.asked) c.notes = ["The assistant asks you something back: answer it in the command bar."];
+  if (a.asked) c.notes = ["The assistant asks you something back: answer it under the command bar."];
   if (noBuild && !a.asked) c.tip = fixedAnswer("to_build", q);
   // what came from outside is marked, with its sources
   if (S.webUsed) c.notes = [...(c.notes ?? []), `🌐 This answer used the web${S.webSources.length ? `: ${S.webSources.length} result(s)` : ""}. Check what comes from outside.`];
@@ -2994,7 +3002,7 @@ const spellings = () => namesIn(dataTables().filter((t) => t.rows), [S.model.tit
 // answer says so; when two names fit, the person says which one ({ask: true}). The app does it, the same with every language
 // model and without one. A change to the model and a written statement stay as they are.
 function nameSlips(c, q) {
-  const before = S.cells.filter((x) => x !== c && x.kind === "ask").reduce((a, b) => (!a || b.n > a.n ? b : a), null), a = before?.nameAsk, i = a ? chosen(q, a.choices) : -1;
+  const before = chat.cells().find((x) => x !== c), a = before?.nameAsk, i = a ? c.pick ?? chosen(q, a.choices) : -1;
   if (i >= 0) {
     c.read = fixedAnswer("name_read", a.q).replace("{said}", () => a.said).replace("{name}", () => a.choices[i]);
     return { q: a.q.replace(a.said, () => a.choices[i]) };
@@ -3022,7 +3030,7 @@ function spelled(x) {
 }
 const closeNames = (x) => (x?.maybe ? ` Names that come close: ${x.maybe.join(", ")}.` : "");
 
-async function ask(q, obj = null) {
+async function ask(q, obj = null, reply = null) {
   if (embed.on) { toast("There is no assistant on this website."); return; }
   const sparked = obj, clicked = !!obj && (!String(q ?? "").trim() || obj.type === "catalogue"); // ✦ itself, not a question typed about the object
   q = String(q ?? "").trim() || (obj ? ASK_DEFAULT[obj.type]?.(obj) ?? "What is this?" : "");
@@ -3067,7 +3075,8 @@ async function ask(q, obj = null) {
   S.asking = true;
   showBar(barNow); // a quiet load shows its bar from here on
   stopThinking();
-  const c = newAskCell(q, obj), asked = performance.now(), spent = assistant.spent = noCost();
+  if (!obj) reply ??= chat.reply(q); // typed in the command bar: the choice, or the words, that the assistant asked for
+  const c = newAskCell(q, obj, reply), asked = performance.now(), spent = assistant.spent = noCost();
   paintCmd();
   if (clicked) { c.text = appAnswer(obj, q).text; cellStatus(c, "The app's answer is below; the assistant is looking further…"); renderNotebooks(); showCell(c.n); }
   await S.thinkP?.catch(() => {});
@@ -3129,7 +3138,7 @@ async function ask(q, obj = null) {
     // Two different things in one question: the person asks them one at a time, no half answer (owner, 2026-12-27).
     const two = !sparked && !choices && !change && !web && !changeAsked(q, S.model.pipeline, S.latest) ? twoQuestions(q) : null;
     if (two) {
-      c.object = null; c.text = fixedAnswer("one_thing", q).replace("{first}", () => two[0]);
+      c.object = null; c.asksBack = true; c.text = fixedAnswer("one_thing", q).replace("{first}", () => two[0]);
       log("INFO", "assistant", `two things in one question: “${two[0]}” and “${two[1]}”; asked for one at a time`);
       return;
     }
@@ -3920,7 +3929,7 @@ const cellForModel = (c) => (c.answer?.bad?.length ? [cellPlain({ ...c, answer: 
   : [cellPlain(c), saysLeftOut(c.answer) ? LEFT_OUT : ""].filter(Boolean).join("\n"));
 // Short text of the latest answers, for follow-up questions ("and for 2020?").
 function recentAnswers(n = 2) {
-  return S.cells.filter((c) => c.kind === "ask" && !c.status && !c.answer?.bad?.length).slice(0, n)
+  return chat.cells().filter((c) => !c.status && !c.answer?.bad?.length).slice(0, n)
     .map((c) => `[${c.n}] ${c.question}${c.object ? ` (about ${c.object.type} ${c.object.label ?? ""})` : ""} → ${String(cellPlain(c)).split("\n")[0].slice(0, 160)}`).join("\n");
 }
 const scenarioCell = () => S.cells.find((x) => x.kind === "run" && x.scenarios?.length);
@@ -4296,6 +4305,16 @@ const AGENT_HANDLERS = {
     const lines = S.log.filter((l) => (!level || lc(l.level) === lc(level)) && (!step || l.step === step)).slice(0, Math.min(50, last));
     return lines.length ? { text: lines.map((l) => `${l.t} ${l.level} ${l.source}${l.step ? ` [${l.step}]` : ""}: ${logWithoutRefused(l.msg)}`).join("\n") } : { text: "No such log lines." };
   },
+  // The list under the command bar (chat.js): also what the assistant asked back, which is not in the notebook.
+  read_conversation: ({ offset = 0, limit = 10 } = {}) => {
+    const r = chat.read(Math.max(0, offset), limit);
+    return r.total ? r : { text: "No questions were asked about this model yet." };
+  },
+  clear_conversation: ({ restore = false } = {}) => {
+    if (restore) { const k = chat.restore(); return k ? { text: `The list of ${k} question(s) and answers is back.` } : { changed: false, text: "There is no emptied list to bring back." }; }
+    const k = chat.clear();
+    return k ? { text: `The list of ${k} question(s) and answers under the command bar is empty. The notebook did not change. Until the next question it can be brought back with restore.` } : { changed: false, text: "Nothing was emptied: the list has no questions, or one is being answered now." };
+  },
   list_cells: ({ offset = 0, limit = 10 } = {}) => {
     const cells = S.cells.slice(offset, offset + Math.min(30, limit));
     return cells.length ? cells.map((c) => ({ n: c.n, kind: c.kind, at: c.at, question: c.question ?? c.title ?? null, outcome: String(c.kind === "run" ? (c.errors ? "failed" : `${Number(c.seconds ?? 0).toFixed(1)} s`) : cellForModel(c)).split("\n")[0].slice(0, 120) })) : { text: "The notebook is empty." };
@@ -4384,7 +4403,7 @@ const AGENT_HANDLERS = {
     return { text: out.text, tables: { scenarios: out.table } };
   },
   read_calculated: () => {
-    const cell = S.cells.filter((x) => x.calc || x.calcAsk).reduce((a, b) => (!a || b.n > a.n ? b : a), null);
+    const cell = chat.cells().filter((x) => x.calc || x.calcAsk).reduce((a, b) => (!a || b.n > a.n ? b : a), null);
     if (cell?.calcAsk?.filters) return { text: `The app calculated nothing yet: it found no place in the table for ${cell.calcAsk.words.join(", ")}, and asked which rows are meant: ${cell.calcAsk.choices.join(", ")}. Answer with a number or a name.` };
     if (cell?.calcAsk) return { text: `The app asked which column is meant: ${cell.calcAsk.choices.join(", ")}. Answer with the first, a number or a name.`, choices: cell.calcAsk.choices, question: cell.calcAsk.q };
     const calc = S.lastCalc ?? cell?.calc;
@@ -5099,7 +5118,7 @@ function addedReport(c, q, a) {
   if (did.length < parts.length && !did.some((x) => x.tool === "build_pipeline") && !a?.asked) lines.push(say("add_part_left"));
   const text = lines.join("\n\n"), more = a?.asked || (parts.length > 1 && /\?\s*$/.test(parts.at(-1)));
   if (a?.before?.trim()) log("INFO", "assistant", `the app tells what was added; the language model wrote: ${a.before.slice(0, 200)}`);
-  if (more && a?.before?.trim() && !a.unsure) { c.answer = a; c.lead = text; if (a.asked) c.notes = ["The assistant asks you something back: answer it in the command bar."]; }
+  if (more && a?.before?.trim() && !a.unsure) { c.answer = a; c.lead = text; if (a.asked) c.notes = ["The assistant asks you something back: answer it under the command bar."]; }
   else Object.assign(c, { answer: { ...(a ?? {}), before: "", after: "" }, text });
   return true;
 }
@@ -5108,7 +5127,7 @@ function addedReport(c, q, a) {
 function mustBeAsked(id, s, steps, def, set = {}) {
   const q = S.agentQuestion;
   if (!q || !S.agentSteps?.has(s.id)) return;
-  const before = S.cells.filter((c) => c.kind === "ask" && !c.status && !c.answer?.bad?.length).slice(0, 2).map((c) => [c.question, c.answer?.asked?.question ?? ""].join("\n")).join("\n");
+  const before = chat.cells().filter((c) => !c.status && !c.answer?.bad?.length).slice(0, 2).map((c) => [c.question, c.answer?.asked?.question ?? ""].join("\n")).join("\n");
   const miss = notAsked({ q, before, tool: id, step: s, steps: steps.filter((x) => S.agentSteps.has(x.id)), set, was: s.params ?? {}, def, defs: S.latest });
   if (!miss) return;
   if (miss.named) throw new Error(`nothing changed: the request is about the step ${miss.steps.map((x) => x.id).join(" and ")}, not ${s.id}`); // clear enough: the language model tries again
@@ -5497,6 +5516,7 @@ $("cmd").addEventListener("keydown", (ev) => {
     if (!q && !o) return;
     $("cmd").value = "";
     ask(q, o);
+    chat.show();
   } else if (ev.key === "Escape") {
     ev.preventDefault();
     if ($("cmd").value) { $("cmd").value = ""; paintSlash(); }
@@ -6811,7 +6831,7 @@ function refreshFlows() {
 
 // ------------------------------------------------------------ notebook cells
 function addCell(kind, wf, reply, secs, into = null) {
-  const n = Math.max(0, ...S.cells.map((c) => c.n ?? 0)) + 1;
+  const n = chat.nextN();
   const chartSteps = new Set(wf.steps.filter((s) => s.module === "viz.chart" || FILE_STEPS.has(s.module)).map((s) => s.id));
   const files = wf.steps.filter((s) => FILE_STEPS.has(s.module)).map((s) => exportFile(reply, s)).filter(Boolean);
   for (const f of files) FILES.set(`cell${n}:${f.step}`, f);
@@ -9694,6 +9714,14 @@ async function exportNotebook(format) {
   else download(`${S.model.id}-notebook.md`, toMarkdown(S.cells, meta), "text/markdown");
   return { pictures, story };
 }
+// The list under the command bar: every question with its answer, and the cards of what the assistant asks back (chat.js).
+function goCell(n) {
+  if (current() !== "overview" && current() !== "output" && !S.nbOpen) { S.nbOpen = true; route(); }
+  renderNotebooks();
+  if ([...document.querySelectorAll(`.cell[data-n="${n}"]`)].some((el) => el.offsetParent)) return showCell(n);
+  location.hash = "#output";
+  setTimeout(() => showCell(n), 120);
+}
 const storyUI = createStoryUI({
   S, $, esc, md: mdToHTML, stepLabel, log, announce, plainSteps: () => stripPriv(wfOf("model") ?? {}).steps ?? [],
   startEdit: (el) => el && startEdit(el),
@@ -11007,12 +11035,11 @@ const QS_API = window.QuoptStudio = {
   // What a screen reader user hears when the model opens (full: the long one).
   orientation: (full = true) => orientText(full),
   async ask(q, obj = null) {
-    const before = S.log.length, top = S.cells.find((c) => c.kind === "ask")?.n ?? 0;
+    const before = S.log.length, was = S.lastAsk;
     const cmd = obj ? null : matchCommand(q);
     if (cmd) await runCommand(q);
     else await ask(q, obj);
-    const c = S.cells.find((x) => x.kind === "ask");
-    const fresh = c && c.n > top ? c : null;
+    const fresh = S.lastAsk && S.lastAsk !== was ? S.lastAsk : null; // also when the assistant asks something back
     // llm: whether the language model wrote the answer, and the numbers in it
     // that the result does not hold (the app's own check), for the benchmark.
     const llm = fresh?.answer?.before ? { used: true, text: [fresh.answer.before, fresh.answer.after].filter(Boolean).join("\n"), bad: fresh.answer.bad ?? [], left_out: fresh.answer.left_out?.count ?? 0, model: assistant.modelId } : { used: false };
