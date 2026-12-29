@@ -27,6 +27,7 @@ Pyodide, WebLLM, LiteRT-LM, the model libraries and the language models are not 
 | WebLLM | 0.2.89 | Apache-2.0 | https://github.com/mlc-ai/web-llm | [Apache-2.0.txt](licenses/Apache-2.0.txt) |
 | LiteRT-LM (@litert-lm/core) | 0.21.0 | Apache-2.0; its parts have their own licences | https://github.com/google-ai-edge/LiteRT-LM | [Apache-2.0.txt](licenses/Apache-2.0.txt), parts: [litert-lm-parts.txt](licenses/litert-lm-parts.txt) |
 | LiteRT.js utils (@litertjs/utils) | 2.6.0 | Apache-2.0 | https://github.com/google-ai-edge/LiteRT | [Apache-2.0.txt](licenses/Apache-2.0.txt) |
+| MapLibre GL JS (maplibre-gl) | 6.23.1 | BSD-3-Clause; its parts have their own licences | https://github.com/maplibre/maplibre-gl-js | [maplibre-gl-LICENSE.txt](licenses/maplibre-gl-LICENSE.txt), parts: [maplibre-gl-parts.txt](licenses/maplibre-gl-parts.txt) |
 | MLC compiled model libraries | | Apache-2.0 | https://github.com/mlc-ai/binary-mlc-llm-libs | [Apache-2.0.txt](licenses/Apache-2.0.txt) |
 | Literata (weight 600, Latin), for the logo and the opening page on GitHub Pages | fontsource 5.3.1 | OFL-1.1 | https://github.com/googlefonts/literata | [Literata-OFL-1.1.txt](licenses/Literata-OFL-1.1.txt) |
 | Fira Sans (weights 400 and 600, Latin), for the logo and the opening page on GitHub Pages | fontsource 5.3.1 | OFL-1.1 | https://github.com/mozilla/Fira | [FiraSans-OFL-1.1.txt](licenses/FiraSans-OFL-1.1.txt) |
@@ -66,6 +67,7 @@ Licence text: [Apache-2.0.txt](licenses/Apache-2.0.txt). Models under a non-comm
 | ECB Data Portal (read over SDMX) | reuse with attribution, also commercial | European Central Bank. Source: ECB |
 | World Bank Open Data (Indicators API, and indicator titles in the search index) | CC BY 4.0 (some indicators CC BY 3.0 IGO) | World Bank, <https://data.worldbank.org>. Source: World Bank |
 | Our World in Data (charts read as CSV, and chart titles in the search index) | CC BY 4.0; the original figures keep their makers' licence, which the app reads per chart | Global Change Data Lab, <https://ourworldindata.org>. Source: the makers named with the chart, processed by Our World in Data |
+| OpenFreeMap (background map): map tiles, names and places, read live and never stored | ODbL 1.0 (data), schema of OpenMapTiles CC BY 4.0 | OpenFreeMap © OpenMapTiles Data from © OpenStreetMap, <https://openfreemap.org>, <https://www.openstreetmap.org/copyright> |
 | Statistics Norway StatBank (read as JSON-stat) | CC BY 4.0 | Statistisk sentralbyrå. Source: Statistics Norway |
 | Statistics Sweden Statistical Database (read as JSON-stat) | CC0 1.0 | Statistiska centralbyrån. Source: Statistics Sweden |
 | CSO Ireland PxStat (read as JSON-stat) | CC BY 4.0 | Central Statistics Office. Source: CSO Ireland |

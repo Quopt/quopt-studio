@@ -317,6 +317,39 @@
    ]
   },
   {
+   "name": "MapLibre GL JS",
+   "version": "6.23.1",
+   "kind": "js",
+   "scope": "shipped",
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/maplibre/maplibre-gl-js (npm package maplibre-gl)",
+   "license_file": "licenses/maplibre-gl-LICENSE.txt",
+   "notes": "Draws the map in a story. Unchanged from npm.",
+   "parts": {
+    "@mapbox/point-geometry": "ISC",
+    "@mapbox/tiny-sdf": "BSD-2-Clause",
+    "@mapbox/unitbezier": "BSD-2-Clause",
+    "@mapbox/vector-tile": "BSD-3-Clause",
+    "@maplibre/geojson-vt": "ISC",
+    "@maplibre/maplibre-gl-style-spec": "ISC",
+    "@maplibre/mlt": "MIT",
+    "@maplibre/vt-pbf": "MIT",
+    "bidi-js": "MIT",
+    "earcut": "ISC",
+    "gl-matrix": "MIT",
+    "kdbush": "ISC",
+    "murmurhash-js": "MIT",
+    "pbf": "BSD-3-Clause",
+    "potpack": "ISC",
+    "tinyqueue": "ISC",
+    "zustand": "MIT"
+   },
+   "parts_license_file": "licenses/maplibre-gl-parts.txt",
+   "files": [
+    "vendor/maplibre-gl/**"
+   ]
+  },
+  {
    "name": "MLC compiled model libraries",
    "kind": "wasm",
    "scope": "shipped",
@@ -596,6 +629,14 @@
     "api.ourworldindata.org"
    ],
    "notes": "Charts read over the Chart Data API (app/workspace/owid.js). Their own work is CC BY 4.0; the original figures keep the licence of their makers, which the app reads from the metadata of each indicator before a chart is added. app/data/source_index.json holds titles only of charts whose makers all give an open licence. No code of their Grapher is used (it needs permission). Attribution: the makers named with the chart, processed by Our World in Data."
+  },
+  {
+   "name": "OpenFreeMap (background map)",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "ODbL-1.0",
+   "source": "https://openfreemap.org (tiles.openfreemap.org); schema and style of OpenMapTiles, data of OpenStreetMap",
+   "notes": "Read live by the browser when a map is on the page; never stored in the app, a model or a table. The map always shows OpenFreeMap © OpenMapTiles Data from © OpenStreetMap. ODbL allowed for map data shown this way (owner, 2026-12-29, ADR-0025 addendum)."
   },
   {
    "name": "ECB Data Portal",

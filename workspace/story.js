@@ -34,9 +34,10 @@
 
 import { language } from "../locales/index.js";
 
+import { mapBlockProblem, checkMap, allLayers, asLayers, asMarkers } from "./map-block.js";
 export const HIDEABLE = ["pipeline", "assistant", "run"];
 export const HIDE_TEXT = { pipeline: "the pipeline", assistant: "the assistant", run: "running the model" };
-export const BLOCK_TYPES = ["text", "chart", "questions", "calculation", "sliders"];
+export const BLOCK_TYPES = ["text", "chart", "questions", "calculation", "sliders", "map"];
 export const MISSING = "…";
 const MAX_TEXT = 20000;
 const REF = /\{\{([^{}]{1,400})\}\}/g;
@@ -171,7 +172,9 @@ const blockProblem = (b, model) => {
     const s = (model.pipeline?.steps ?? []).find((x) => x.id === b.step);
     if (!s) return `shows step '${b.step ?? ""}', which is not in the pipeline`;
     if (!PICTURES.includes(s.module)) return `shows step '${b.step}', which draws no chart or map`;
+    if (b.hide_when_empty !== undefined && typeof b.hide_when_empty !== "boolean") return "is a chart whose hide_when_empty is not true or false";
   }
+  if (b.type === "map") return mapBlockProblem(b, model);
   if (b.type === "calculation" && b.notes !== undefined && !isObj(b.notes)) return "is a calculation whose notes are not {step id: text}";
   return "";
 };
@@ -304,6 +307,8 @@ export function checkStory(model) {
     if (!steps.has(id)) errs.push(`notebook.story ${b.n} explains step '${id}', which is not in the pipeline; it is left out`);
     else if (typeof t !== "string") errs.push(`notebook.story ${b.n}: the explanation of step '${id}' is not a text; it is left out`);
   }
+  if (storyBlocks(model).filter((b) => b.type === "map").length > 1) errs.push("notebook.story has more than one map; only the first is shown");
+  errs.push(...checkMap(model));
   for (const { where, text } of storyTexts(model)) for (const x of refsIn(text)) {
     if (x.error) errs.push(`${where}: the figure ${x.raw} cannot be read: ${x.error}`);
     else if (!steps.has(x.ref.step)) errs.push(`${where}: the figure ${x.raw} names step '${x.ref.step}', which is not in the pipeline`);
@@ -326,9 +331,14 @@ export function scenarioFigures(model, name, tables) {
 // ------------------------------------------------------------ changing it
 const cleanText = (v) => String(v ?? "").replace(/\r\n?/g, "\n").trim().slice(0, MAX_TEXT);
 const brief = (b) => (b.type === "text" ? { type: "text", starts_with: b.text.length > 120 ? `${b.text.slice(0, 117)}…` : b.text } : { ...b });
-function made(model, { type, text, step, scenarios, notes }) {
+function made(model, { type, text, step, scenarios, notes, hide_when_empty, layers, markers, outline }) {
   const t = type || (step ? "chart" : "text");
-  const b = t === "text" ? { type: t, text: cleanText(text) } : t === "chart" ? { type: t, step: String(step ?? ""), ...(scenarios ? { scenarios: true } : {}) } : { type: t, ...(t === "calculation" && isObj(notes) ? { notes } : {}), ...(t === "sliders" && String(text ?? "").trim() ? { text: cleanText(text) } : {}) };
+  if (t === "map") {
+    const b = { type: t, layers: layers === undefined || layers === null ? allLayers(model) : asLayers(layers, model), ...(asMarkers(markers).length ? { markers: asMarkers(markers) } : {}), ...(outline ? { outline } : {}) }, p = blockProblem(b, model);
+    if (p) throw new Error(`this block ${p}`);
+    return b;
+  }
+  const b = t === "text" ? { type: t, text: cleanText(text) } : t === "chart" ? { type: t, step: String(step ?? ""), ...(scenarios ? { scenarios: true } : {}), ...(hide_when_empty ? { hide_when_empty: true } : {}) } : { type: t, ...(t === "calculation" && isObj(notes) ? { notes } : {}), ...(t === "sliders" && String(text ?? "").trim() ? { text: cleanText(text) } : {}) };
   const p = blockProblem(b, model);
   if (p) throw new Error(`this block ${p}`);
   return b;
@@ -341,6 +351,7 @@ function at(model, n) {
 // Adds a block after block `after` (0: at the start; left out: at the end). A model without a story gets one.
 export function addStoryBlock(model, { after, ...p } = {}) {
   const b = made(model, p);
+  if (b.type === "map" && storyBlocks(model).some((x) => x.type === "map")) throw new Error("the story has a map already; edit_story_block changes it");
   const list = rawBlocks(model), pos = after == null || after === "" ? list.length : Math.trunc(Number(after));
   if (!(pos >= 0 && pos <= list.length)) throw new Error(`after is a block number from 0 to ${list.length}`);
   list.splice(pos, 0, b);

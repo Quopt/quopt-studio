@@ -1569,3 +1569,45 @@ body.no-run [data-act="run"],body.no-run [data-drawchart],body.no-run #sc-run,bo
 @supports (-webkit-touch-callout:none){ /* an iPhone zooms in on a field with smaller letters */
   input,select,textarea{font-size:16px}
 }
+
+/* The map in a story (owner, 2026-12-29): map-ui.js. The map and the texts take the whole width, charts stand next to each other. */
+.story.withmap{max-width:1400px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 28px;align-items:start}
+.story.withmap>*{grid-column:1/-1;min-width:0}
+.story.withmap>.st-chart{grid-column:auto}
+.story.withmap .st-text{max-width:860px}
+.story .stblock.stnone{display:none}
+.stgone:empty{display:none}
+.mpbox{display:grid;grid-template-columns:minmax(0,1fr) 280px;height:72vh;min-height:420px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel);font-size:13px;line-height:1.45}
+.mpmain{position:relative;min-width:0;min-height:0}
+.mpmain .mpmap{position:absolute;inset:0;background:#e9ecef;color:#111827}
+.mptop{position:absolute;z-index:2;left:10px;top:10px;right:56px;pointer-events:none}
+.mplayers{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:8px;background:rgba(255,255,255,.94);box-shadow:0 1px 4px rgba(0,0,0,.25);pointer-events:auto}
+.mplayers button{min-height:30px;padding:3px 10px;border:1px solid transparent;border-radius:6px;background:transparent;color:#111827;font-size:13px}
+.mplayers button:hover{background:#e5e7eb}
+.mplayers button[aria-pressed=true]{background:#1b2a41;color:#fff}
+.mpattr{position:absolute;z-index:2;right:0;bottom:0;padding:1px 7px;background:rgba(255,255,255,.88);color:#374151;font-size:11px;border-top-left-radius:6px}
+.mpattr a{color:#1f2937}
+.mpstate{position:absolute;z-index:3;left:50%;bottom:34px;transform:translateX(-50%);max-width:min(92%,560px);padding:8px 12px;border-radius:8px;background:rgba(17,24,39,.92);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.mpstate:empty{display:none}
+.mpstate button{margin-left:8px;min-height:28px}
+.mpleg{overflow:auto;padding:12px 14px;border-left:1px solid var(--line)}
+.story .mpleg h3{font-size:15px;margin:0 0 4px}
+.story .mpleg h4{font-size:13px;margin:14px 0 4px}
+.story .mpleg p{margin:0 0 6px}
+.mphead{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin:6px 0 2px}
+.mpleg ul{list-style:none;margin:0;padding:0}
+.story .mpleg li{margin:0}
+.mpclasses li,.mpkinds label{display:flex;align-items:center;gap:8px;padding:2px 0}
+.mpkinds label{min-height:26px;cursor:pointer}
+.mpsw{flex:none;width:22px;height:14px;border:1px solid rgba(0,0,0,.35);border-radius:3px}
+.mpic{display:inline-flex}.mpic canvas{width:20px;height:20px}
+.mpn{margin-left:auto;font-variant-numeric:tabular-nums}
+.mplist ul{max-height:180px;overflow:auto}
+.mplist button.lnk{text-align:left}
+.mpfoot{margin-top:12px;color:var(--muted);font-size:12px}
+.mpform{flex-basis:100%;text-align:left;font-size:13px}
+.mpform fieldset{display:flex;flex-wrap:wrap;gap:2px 14px;border:1px solid var(--line);border-radius:6px;margin:4px 0}
+.story.mpbusy .fig,.story.mpbusy .st-chart{opacity:.45;transition:opacity .15s}
+.mpbox:fullscreen{height:100vh;border-radius:0}
+@media (max-width:820px){.mpbox{grid-template-columns:minmax(0,1fr);grid-template-rows:60vh auto;height:auto}.mpleg{border-left:0;border-top:1px solid var(--line);max-height:none}}
+@media (prefers-reduced-motion:reduce){.story.mpbusy .fig,.story.mpbusy .st-chart{transition:none}}

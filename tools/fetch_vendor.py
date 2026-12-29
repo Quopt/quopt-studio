@@ -32,6 +32,7 @@ What is fetched, and from where (only during this script):
                            the one WebAssembly build the app uses
   vendor/model-libs/       compiled model code (*.wasm) from raw.githubusercontent.com
                            (github.com/mlc-ai/binary-mlc-llm-libs), names as in WebLLM's model list
+  vendor/maplibre-gl/<v>/  MapLibre GL JS (npm package maplibre-gl), the map in a story
   vendor/models/<id>/resolve/main/
                            model weights and tokenizer from huggingface.co/mlc-ai/<id>
   vendor/models/<id>/*.litertlm
@@ -67,6 +68,8 @@ VENDOR = ROOT / "vendor"
 PYODIDE_VERSION = "314.0.8"
 PYODIDE_PACKAGES = ["numpy", "duckdb", "scipy", "statsmodels", "scikit-learn"]  # app/compute/pyodide-worker.js, PACKAGES and LAZY_PACKAGES; scipy and statsmodels for the Phase 1 statistics steps (A17), with their dependencies; scikit-learn for the Phase 2 machine-learning steps (A19)
 WEBLLM_VERSION = "0.2.89"
+MAPLIBRE_VERSION = "6.23.1"  # MapLibre GL JS (BSD-3-Clause), draws the map in a story
+MAPLIBRE_SHA256 = "4737512e1c38a5ca48213669e895c8bf22ee18c967917900117f829d9aef08cd"
 # No size runs on WebLLM since 2026-12-26 (owner: Qwen3 8B, then size M, is gone); the sizes are in
 # LITERT_MODELS. XS and S were Qwen3 1.7B and 4B until 2026-12-24.
 # LiteRT-LM and the models that run on it (config.js: LITERT_VERSION and the field litert), by tier
@@ -376,6 +379,24 @@ def fetch_webllm(check):
     return patch_webllm(out, check)
 
 
+def fetch_maplibre(check):
+    """MapLibre GL JS: the module, its Worker, its style sheet and its licence."""
+    out = VENDOR / "maplibre-gl" / MAPLIBRE_VERSION
+    names = {"LICENSE.txt": "LICENSE.txt", **{n: f"dist/{n}" for n in ("maplibre-gl.css", "maplibre-gl-worker.mjs", "maplibre-gl.mjs")}}
+    if all((out / n).exists() for n in names):
+        return []
+    if check:
+        return [f"maplibre-gl/{MAPLIBRE_VERSION}/"]
+    print(f"maplibre-gl {MAPLIBRE_VERSION}: from npm")
+    tar = npm_tarball("maplibre-gl", MAPLIBRE_VERSION, MAPLIBRE_SHA256)
+    out.mkdir(parents=True, exist_ok=True)
+    for name, member in names.items():
+        tmp = out / (name + ".part")
+        tmp.write_bytes(tar.extractfile(f"package/{member}").read())
+        tmp.replace(out / name)
+    return []
+
+
 def fetch_litert(check):
     """LiteRT-LM without its source maps and type files. Its two
     imports of @litertjs/utils become a path: a browser cannot find a package by its name."""
@@ -584,6 +605,8 @@ def main():
             manifest["models"][mid] = {"model_lib": lib, "files": n, "bytes": total}
     gaps += fetch_litert(args.check)
     manifest["litert_lm"] = LITERT_VERSION
+    gaps += fetch_maplibre(args.check)
+    manifest["maplibre_gl"] = MAPLIBRE_VERSION
     litert = [] if args.no_models else LITERT_MODELS[1] + LITERT_MODELS[2] + (LITERT_MODELS[3] if args.with_m else [])
     for m in litert:
         print(f"model {m['id']}", flush=True)

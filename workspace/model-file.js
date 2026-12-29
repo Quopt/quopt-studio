@@ -19,6 +19,7 @@ import { dataUrl as worldBankDataUrl } from "./worldbank.js";
 import { dataUrl as owidDataUrl } from "./owid.js";
 import { dataUrl as openDataUrl } from "./open-data.js";
 import { dataUrl as jsonstatDataUrl } from "./jsonstat.js";
+import { sourceFor, isMap } from "./map-service.js";
 import { termsOf, termsText } from "./data-terms.js";
 import { PARKED_SOURCES, parkedSource } from "./data-sources.js";
 import { mappingProblems } from "./compare.js";
@@ -146,6 +147,11 @@ export function checkModel(m) {
         try { want = openDataUrl(d.opendata); } catch (e) { errs.push(`data '${name}': ${e.message}`); }
         if (want && want !== s) errs.push(`data '${name}': source does not match its opendata reference (expected ${want})`);
       }
+      if (d.map_service !== undefined) { // a map service (map-service.js): the source follows from it and from the area of the notebook
+        let want = null;
+        try { want = sourceFor(d.map_service, m.notebook?.area); } catch (e) { errs.push(`data '${name}': ${e.message}`); }
+        if (want && want !== s) errs.push(`data '${name}': source does not match its map_service and notebook.area`);
+      }
     } else {
       const e = d.embedded;
       if (!Array.isArray(e?.columns) || !Array.isArray(e?.rows) || e.rows.some((r) => !Array.isArray(r) || r.length !== e.columns.length)) errs.push(`data '${name}': embedded needs columns and rows of equal length`);
@@ -240,6 +246,7 @@ export const isUpload = (src) => /^upload:[^/\\:*?"<>|]{1,160}\.(csv|txt|xlsx|pa
 // remote/<name><extension of the URL>, so modules still see .csv or .parquet.
 export function refPath(name, url) {
   if (String(url).endsWith(SDMX_HINT)) return `remote/${name}.csv`; // an SDMX answer is SDMX-CSV (ADR-0032)
+  if (isMap(url)) return `remote/${name}.csv`; // a map service: its answers become one CSV in the page
   let ext = "";
   try { ext = (/\.[A-Za-z0-9]{1,8}$/.exec(new URL(url).pathname) ?? [""])[0].toLowerCase(); } catch { /* keep "" */ }
   return `remote/${name}${ext}`;
@@ -333,7 +340,8 @@ export function modelDatasets(model, baseDir = "") {
       ...(d.jsonstat ? { jsonstat: d.jsonstat, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}),
       ...(d.worldbank ? { worldbank: d.worldbank, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}),
       ...(d.owid ? { owid: d.owid, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}),
-      ...(d.opendata ? { opendata: d.opendata, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}) });
+      ...(d.opendata ? { opendata: d.opendata, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}),
+      ...(d.map_service ? { map_service: d.map_service, definition: d.definition, licence: d.licence, attribution: d.attribution } : {}) });
   }
   return out;
 }

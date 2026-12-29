@@ -40,6 +40,9 @@ export const WEBLLM_BUILD = 2; // 2: shards load as they download, one GPU wait 
 // (Apache-2.0). A model with the field litert (its file in vendor/models/<id>/) runs on it, whatever
 // its size: another model is one line below, and one in LITERT_MODELS of app/tools/fetch_vendor.py.
 export const LITERT_VERSION = "0.21.0";
+// The map in a story (owner, 2026-12-29): MapLibre GL JS (BSD-3-Clause), loaded when a map opens.
+export const MAPLIBRE_VERSION = "6.23.1";
+export const MAPLIBRE_URL = `${VENDOR_URL}maplibre-gl/${MAPLIBRE_VERSION}/`;
 export const llmConfig = {
   litertURL: `${VENDOR_URL}litert-lm/${LITERT_VERSION}/`,
   webllmURL: `${VENDOR_URL}web-llm/${WEBLLM_VERSION}/index.js?build=${WEBLLM_BUILD}`,

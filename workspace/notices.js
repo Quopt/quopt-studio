@@ -30,6 +30,13 @@ export const NOTICES = [
   "source": "https://github.com/google-ai-edge/LiteRT"
  },
  {
+  "name": "MapLibre GL JS",
+  "version": "6.23.1",
+  "kind": "js",
+  "license": "BSD-3-Clause",
+  "source": "https://github.com/maplibre/maplibre-gl-js"
+ },
+ {
   "name": "Pyodide",
   "version": "314.0.8",
   "kind": "js",
@@ -182,6 +189,13 @@ export const NOTICES = [
   "kind": "data",
   "license": "CC-BY-4.0",
   "source": "https://data-explorer.oecd.org"
+ },
+ {
+  "name": "OpenFreeMap (background map)",
+  "version": "",
+  "kind": "data",
+  "license": "ODbL-1.0",
+  "source": "https://openfreemap.org"
  },
  {
   "name": "Our World in Data",

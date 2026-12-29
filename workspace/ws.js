@@ -78,6 +78,7 @@ import { readText, editText, editableTexts, learnAlias, tourFromCells, reviewLis
 import { parseTableText, MAX_TABLE_ROWS } from "./table-text.js";
 import { addTourStep, editTourStep, deleteTourStep, moveTourStep, TOUR_PAGES, aboutOf } from "./tour-edit.js";
 import { discover, PROVIDERS as DISCOVER_PROVIDERS } from "./discover.js";
+import { isMap, refOf as mapRefOf, fetchCsv as mapFetchCsv, withArea, areaProblem, cleanArea, askService, entryOf, firstArea, mapData } from "./map-service.js";
 import { isPaged, isOData, fetchPages, ODATA_HINT } from "./json-pages.js";
 import { isCbs, refOf as cbsRefOf, versionUrl as cbsVersionUrl, fetchCsv as cbsFetchCsv, checkSelection as cbsCheckSelection, questions as cbsQuestions, searchUrl as cbsSearchUrl, dimensionsUrl as cbsDimensionsUrl, codesUrl as cbsCodesUrl, hasCodeList as cbsHasCodeList, cbsEntry } from "./cbs.js";
 import { request, explainFetch, matchesSource, isSdmx, askSdmx } from "./source-fetch.js";
@@ -103,6 +104,7 @@ import { isOwid, chartOf, chartId, refOf as owidRefOf, fileUrl as owidFileUrl, m
 import { PROFILES, sdmxEntry, catalogueUrl, structureUrl, dimensionsOf, definitionDiffs, hasCodes, codesUrl as sdmxCodesUrl, tableOf as sdmxTableOf, previewUrl as sdmxPreviewUrl, seriesOf as sdmxSeriesOf, describeSeries, keepOf, dimTitles, buildKey, profileOf } from "./sdmx.js";
 import { createRecipeUI } from "./recipe-ui.js";
 import { createExamplesUI, fieldId, filterExamples } from "./examples-ui.js";
+import { without as withoutMaps } from "./map-block.js";
 import { createStoryUI } from "./story-ui.js";
 import { createChat } from "./chat.js";
 import { createRefresh } from "./refresh-ui.js";
@@ -3680,6 +3682,11 @@ const HANDLERS = {
   wb_search: async (p = {}) => foundPage(await wbSearch(p.words), p, 25),
   wb_table: (p) => wbPreview(p),
   add_wb_data: (p) => addWbData(p),
+  list_map_layers: async ({ address, words = "" } = {}) => {
+    const s = await askService(address, mapIo), w = String(words ?? "").toLowerCase().split(/\s+/).filter(Boolean), hit = s.layers.filter((l) => w.every((x) => `${l.layer} ${l.title} ${l.description}`.toLowerCase().includes(x)));
+    return { address: s.address, kind: s.kind, ...(s.licence ? { licence: s.licence } : {}), layers: s.layers.length, found: hit.length, first: hit.slice(0, 20).map((l) => ({ layer: l.layer, title: l.title })), ...(s.kind === "wms" ? { note: "only pictures; for figures use the WCS, WFS or OGC API Features address of this service" } : {}) };
+  },
+  add_map_data: (p) => addMapData(p),
   owid_search: async (p = {}) => foundPage(await owidSearch(p.words), p, 20),
   owid_table: (p) => owidPreview(p),
   add_owid_data: (p) => addOwidData(p),
@@ -6154,10 +6161,37 @@ async function patiently(ask) {
 }
 const openIo = { json: (url, opts) => patiently(() => getSourceJSON(url, opts)), text: (url, opts) => patiently(() => getSourceText(url, opts)), index: async () => (await sourceIndex()).items ?? [] };
 
+// What the maps read (map-service.js, map-ui.js): parts of a map and pages of areas stay in memory
+// for a while, so a next view asks only for what is new. The oldest goes when it is full.
+const mapKept = new Map(), MAP_KEEP = 96 << 20;
+async function keptPart(url, size, get) {
+  const hit = mapKept.get(url);
+  if (hit) { mapKept.delete(url); mapKept.set(url, hit); return hit.value; }
+  const it = { size: 0, value: get() };
+  mapKept.set(url, it);
+  try { it.size = size(await it.value); } catch (e) { mapKept.delete(url); throw e; }
+  let all = [...mapKept.values()].reduce((s, x) => s + x.size, 0);
+  for (const [k, x] of mapKept) { if (all <= MAP_KEEP || k === url) break; mapKept.delete(k); all -= x.size; }
+  return it.value;
+}
+const mapIo = {
+  // A page of areas takes about six times its text in memory.
+  json: (url) => keptPart(url, (x) => x.kept, () => patiently(async () => { const text = await getSourceText(url, { headers: { Accept: "application/geo+json, application/json" } }), x = JSON.parse(text); Object.defineProperty(x, "kept", { value: text.length * 6 }); return x; })),
+  bytes: (url) => keptPart(url, (x) => x?.byteLength ?? 0, () => patiently(async () => {
+    const r = await fetchSource(url);
+    if (r.status === 404) return null; // the layer has nothing there
+    const why = r.ok ? "" : await r.clone().text();
+    if (/unable to read a coverage for the current request/i.test(why)) return null; // less than one square
+    if (/too much data/i.test(why)) return undefined; // map-service.js asks for smaller parts
+    if (!r.ok) throw Object.assign(new Error(explainFetch(null, { url, status: r.status }).message), { kind: "http", status: r.status });
+    return r.arrayBuffer();
+  })),
+  text: getSourceText,
+};
 // ---- are there newer figures than the local copy? (owner, 2026-12-22; source-version.js)
-const isMade = (url) => isCbs(url) || isJsonStat(url) || isPaged(url) || isWorldBank(url) || isOwid(url) || isOpenData(url); // answers turned into one file in this page
+const isMade = (url) => isCbs(url) || isJsonStat(url) || isPaged(url) || isWorldBank(url) || isOwid(url) || isOpenData(url) || isMap(url); // answers turned into one file in this page
 const canMake = (url) => isMade(url) || isSdmx(url);
-const makerOf = (url) => (isOpenData(url) ? OPEN_SOURCES[openRefOf(url)?.source]?.name ?? hostOf(url) : isWorldBank(url) ? "the World Bank" : isOwid(url) ? "Our World in Data" : isJsonStat(url) ? JSONSTAT_OFFICES[jsRefOf(url).office].name : isCbs(url) ? "CBS" : hostOf(url));
+const makerOf = (url) => (isMap(url) ? hostOf(url) : isOpenData(url) ? OPEN_SOURCES[openRefOf(url)?.source]?.name ?? hostOf(url) : isWorldBank(url) ? "the World Bank" : isOwid(url) ? "Our World in Data" : isJsonStat(url) ? JSONSTAT_OFFICES[jsRefOf(url).office].name : isCbs(url) ? "CBS" : hostOf(url));
 const copyDate = (entry) => new Date(entry.storedAt ?? 0).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
 // What a source says about its columns goes with the data entry (column-names.js). Reading data
 // is no change of the model, as with the statistics of its columns (profileSource).
@@ -6176,6 +6210,11 @@ async function makeFile(d, onTitles = (titles) => { if (titles) TITLES.set(d.url
     const once = async () => { const r = await fetchSource(url); if (!r.ok) throw Object.assign(new Error(explainFetch(null, { url, status: r.status }).message), { kind: "http" }); return r.blob(); };
     const blob = await once().catch(async (err) => { if (err.kind !== "blocked") throw err; await new Promise((r) => setTimeout(r, 1500)); return once(); }); // offices drop a connection now and then
     return { file: new File([blob], `${d.name}.csv`, { type: blob.type }), rows: null, version: null };
+  }
+  if (isMap(url)) {
+    const say = (text) => { S.sourceAnswered?.(); prepBar(`Reading ${d.title || d.name} · ${text}`); };
+    const x = await mapFetchCsv(url, mapIo, { signal: S.runStop?.signal, onPart: (n, of, rows) => say(of ? `${n} of ${of} parts of the map` : `page ${n}, ${rows.toLocaleString("en")} areas`) });
+    return { file: new File([x.csv], `${d.name}.csv`, { type: "text/csv" }), rows: x.rows, version: x.version };
   }
   if (isOpenData(url)) {
     const x = await openFetchCsv(url, openIo);
@@ -6322,7 +6361,7 @@ async function prepareRun(wf, { quiet = false, own = null } = {}) {
       const cached = S.cache?.entry(d.url);
       const ask = statedVersion(d.url);
       if (ask) now = await versionNow(d, cached, ask, quiet, fromSource);
-      else if (isSdmx(d.url) || isPaged(d.url) || isOpenData(d.url)) now = await versionByContent(d, e, cached, { quiet, keep, fresh: fromSource }); // the ECB, OData, paged JSON and some of open-data.js state no version
+      else if (isSdmx(d.url) || isPaged(d.url) || isOpenData(d.url) || isMap(d.url)) now = await versionByContent(d, e, cached, { quiet, keep, fresh: fromSource }); // the ECB, OData, paged JSON and some of open-data.js state no version
       else {
         try {
           const r = await fetchSource(d.url, { method: "HEAD" });
@@ -6390,7 +6429,7 @@ async function prepareRun(wf, { quiet = false, own = null } = {}) {
       if (!put.ok) throw new Error(`data '${d.name}': ${put.reason}`);
       await S.cache.noteTitles(d.url, TITLES.get(d.url));
       if (!e.fingerprint && put.fingerprint) { e.fingerprint = put.fingerprint; changed = true; }
-      log("INFO", "data", `'${d.name}': ${got.rows.toLocaleString("en")} ${isPaged(d.url) ? "records" : isOpenData(d.url) ? "rows" : "figures"} from ${who}, kept on this computer.`);
+      log("INFO", "data", `'${d.name}': ${got.rows.toLocaleString("en")} ${isPaged(d.url) ? "records" : isOpenData(d.url) || isMap(d.url) ? "rows" : "figures"} from ${who}, kept on this computer.`);
       f = await S.cache.file(d.url);
       } finally { done(); delete S.cbsBusy[d.url]; }
     }
@@ -8066,6 +8105,7 @@ const ADD_FROM = [
   ["file", "A file from your computer", "CSV, Excel or Parquet; or a .qs model file to copy data from"],
   ["type", "Type or paste a table", "Rows copied from a spreadsheet, or CSV; stored in the model file"],
   ["url", "Your own web address", "A file or an API on the web (https://), at your own responsibility"],
+  ["map", "A map service", "Noise, air, heat, borders and other maps: the address of a WCS, WFS, WMS or OGC API Features service"],
   ["workspace", "This workspace", "A file or a model file in the workspace folder"],
 ];
 const wizMsg = (t, bad = false) => { const m = $("wiz-msg"); if (m) { m.textContent = t; m.className = `small${bad ? " status-bad" : ""}`; } };
@@ -8073,7 +8113,7 @@ function addWizard() {
   const from = S.addFrom ?? "public";
   return `<div class="pad16 addwiz"><h2 id="wiz-h" tabindex="-1">Add data</h2>
     <fieldset class="wizfrom"><legend>Where does it come from?</legend>${ADD_FROM.map(([k, title, sub]) => `<label class="wizopt"><input type="radio" name="addfrom" value="${k}"${from === k ? " checked" : ""}><span><b>${title}</b><small>${sub}</small></span></label>`).join("")}</fieldset>
-    <div id="wiz-panel">${from === "public" ? catalogPanel() : from === "file" ? filePanel() : from === "type" ? typePanel() : from === "url" ? urlPanel(false) : urlPanel(true)}</div>
+    <div id="wiz-panel">${from === "public" ? catalogPanel() : from === "file" ? filePanel() : from === "type" ? typePanel() : from === "map" ? mapServicePanel() : from === "url" ? urlPanel(false) : urlPanel(true)}</div>
     <div class="small" id="wiz-msg" role="status"></div></div>`;
 }
 // What a person may do with data, in plain words (data-terms.js): closed under a chart, open where data is chosen.
@@ -8136,6 +8176,49 @@ function typePanel() {
     <input id="type-name" placeholder="name (letters, digits, _)" aria-label="Name in the model"><input id="type-title" placeholder="title (optional)" aria-label="Title of the table"><button id="type-go">Add</button></div>
     <p class="small muted">The table is stored in the model file (up to ${MAX_TABLE_ROWS} rows), so it travels with the model and can get variants on the Scenarios page.</p>`;
 }
+// A map service (map-service.js): its address, then one of its layers.
+function mapServicePanel() {
+  const f = S.mapForm ??= { address: "", words: "", service: null, pick: null }, s = f.service, w = f.words.toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = s ? s.layers.filter((l) => w.every((x) => `${l.layer} ${l.title} ${l.description}`.toLowerCase().includes(x))) : [], l = s?.layers.find((x) => x.layer === f.pick);
+  const what = { wcs: "squares with a value each", features: "areas or places with their figures", wfs: "areas or places with their figures", wms: "only pictures, to look at on the map" };
+  return `<div class="addform"><input id="map-address" type="url" placeholder="https://…/wcs, /wfs, /wms or /ogc/v1" aria-label="The https address of the map service" value="${esc(f.address)}"><button id="map-look">Look what is there</button></div>
+    ${s ? `<p class="small">${s.layers.length} layer(s): ${what[s.kind]}.</p>${s.layers.length > 8 ? `<label class="small">Find <input id="map-words" type="search" value="${esc(f.words)}"></label>` : ""}
+    <ul class="catlist" aria-label="Layers">${hit.slice(0, 60).map((x) => `<li><button data-maplayer="${esc(x.layer)}" aria-pressed="${x === l}"><b>${esc(x.title)}</b><small class="mono">${esc(x.layer)}</small></button></li>`).join("") || `<li class="small muted">No layer with these words.</li>`}</ul>${hit.length > 60 ? `<p class="small muted">The first 60 of ${hit.length}; type words to find another.</p>` : ""}` : ""}
+    ${l ? `<h4>${esc(l.title)}</h4>${l.description ? `<p class="small">${esc(l.description)}</p>` : ""}<div class="addform">
+      <input id="map-name" placeholder="name (letters, digits, _)" aria-label="Name in the model" value="${esc(l.title.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "_$1").slice(0, 30))}"><input id="map-title" placeholder="title" aria-label="Title" value="${esc(l.title)}">
+      ${s.kind === "wcs" ? `<input id="map-unit" placeholder="unit, such as dB" aria-label="Unit" size="10"><input id="map-min" type="number" step="any" placeholder="lowest value" aria-label="Lowest value, for classes"><input id="map-max" type="number" step="any" placeholder="highest value" aria-label="Highest value, for classes">` : ""}
+      ${s.kind === "features" ? `<input id="map-datetime" placeholder="moment, if there are more: 2024-06-01T00:00:00Z" aria-label="Moment, for a layer with more than one" size="30">` : ""}
+      <input id="map-licence" placeholder="licence" aria-label="Licence" value="${esc(s.licence)}"><button id="map-add">Add</button></div>
+      <p class="small muted">${s.kind === "wcs" ? "Lowest and highest value are only needed when the service has no classes of its own. " : ""}${s.kind === "wms" ? "A picture can be a layer of the map in a story. For figures, add the WCS, WFS or OGC API Features address." : "The model asks the service for one area: the one the map in the story opens with, or what is in view."}</p>` : ""}`;
+}
+function wireMapPanel() {
+  const f = S.mapForm, fail = (e) => { wizMsg(e.message, true); if (e.kind === "not_allowed") offerHost(f.address); };
+  $("map-look").onclick = async () => { f.address = $("map-address").value.trim(); try { wizMsg("Asking the service…"); f.service = await askService(f.address, mapIo); f.pick = null; f.words = ""; renderData(); wizMsg(""); } catch (e) { fail(e); } };
+  $("map-address").onkeydown = (e) => { if (e.key === "Enter") $("map-look").click(); };
+  $("map-words")?.addEventListener("change", () => { f.words = $("map-words").value; renderData(); $("map-words")?.focus(); });
+  document.querySelectorAll("[data-maplayer]").forEach((b) => (b.onclick = () => { f.pick = b.dataset.maplayer; renderData(); $("map-name")?.focus(); }));
+  $("map-add")?.addEventListener("click", async () => {
+    const v = (id) => $(`map-${id}`)?.value.trim() || undefined;
+    try { wizMsg("Reading the layer…"); await addMapData({ name: v("name"), address: f.address, layer: f.pick, title: v("title"), unit: v("unit"), min: v("min"), max: v("max"), datetime: v("datetime"), licence: v("licence") }); S.dataView.add = false; renderData(); } catch (e) { fail(e); }
+  });
+}
+// A host that is not allowed yet: a button below the message allows it.
+function offerHost(address) {
+  const h = hostOfURL(address), b = document.createElement("button");
+  if (!h) return;
+  b.textContent = `Allow ${h}`;
+  b.onclick = async () => { const r = await allowMapHosts([h]); if (r === "reload") wizMsg("Allowed. Reload the page once to use it."); else if (r) $("map-look")?.click(); };
+  $("wiz-msg")?.append(" ", b);
+}
+async function addMapData({ name, address, layer, title, unit, min, max, datetime, licence } = {}) {
+  const s = await askService(address, mapIo), n = (x) => (x === undefined || x === null || x === "" ? undefined : Number(x));
+  const area = S.model.notebook?.area && !areaProblem(S.model.notebook.area) ? S.model.notebook.area : firstArea(s.layers.find((l) => l.layer === layer)?.area);
+  const entry = await entryOf(s, layer, { title, unit, min: n(min), max: n(max), datetime, licence }, area, mapIo);
+  const had = S.model.notebook?.area;
+  if (!had) S.model.notebook = { ...(S.model.notebook ?? {}), area };
+  try { await addData(String(name ?? "").trim(), null, entry); } catch (e) { if (!had) delete S.model.notebook.area; throw e; }
+  return { ok: true, name, title: entry.title, kind: entry.map_service.kind, ...(entry.licence ? { licence: entry.licence } : {}), area, next: storyUI.has() ? "edit_story_block or add_story_block with type map shows it on the map" : "add_story_block with type map shows it on a map" };
+}
 // A typed or pasted table (table-text.js) becomes named data stored in the model file.
 async function addTableData({ name, text, title } = {}) {
   const t = parseTableText(text);
@@ -8187,7 +8270,7 @@ async function embedData({ name } = {}) {
   const t = await readHead(d, MAX_TABLE_ROWS + 1, own);
   if (t.rows.length > MAX_TABLE_ROWS) throw new Error(`'${name}' has more than ${MAX_TABLE_ROWS} rows: too large to store in the model file. Filter it in the pipeline instead.`);
   const plain = (v) => (typeof v === "bigint" ? Number(v) : v === undefined ? null : v);
-  const { source, fingerprint, bytes, read_only, columns: _stats, sdmx, cbs, jsonstat, worldbank, owid, opendata, ...keep } = e; // the licence, title and attribution stay
+  const { source, fingerprint, bytes, read_only, columns: _stats, sdmx, cbs, jsonstat, worldbank, owid, opendata, map_service, ...keep } = e; // the licence, title and attribution stay
   S.model.data[name] = { ...keep, embedded: { columns: t.schema.map((f) => f.name), rows: t.rows.map((r) => r.map(plain)) }, embedded_from: source, ...keptSource(name, e, own ?? { ...sourceStepFor(d), version: undefined }) };
   // The steps that read the file now read the stored table.
   for (const x of readers) { x.module = "io.embedded_source"; x.version = defVersion("io.embedded_source") ?? "1.0.0"; x.params = { data: name }; }
@@ -8253,6 +8336,7 @@ function wireAddWizard() {
     if ($("owid-q")) wireOwidForm();
     if ($("st-q")) wireSdmxTableForm();
   }
+  if ($("map-look")) wireMapPanel();
   $("add-go")?.addEventListener("click", () => addData($("add-name").value.trim(), $("add-src").value.trim()).then(() => { S.dataView.add = false; renderData(); }).catch((e) => { $("add-msg").textContent = e.message; $("add-msg").className = "small status-bad"; }));
   $("from-go")?.addEventListener("click", () => listFromQs($("from-qs").value.trim()));
   $("up-file")?.addEventListener("change", async () => {
@@ -8874,7 +8958,7 @@ const sourceStep = (d) => { const k = sourceStepFor(d); return { ...k, version: 
 function sourceStepFor(d) {
   const p = String(d.path ?? d.source ?? "");
   if (S.model?.data?.[d.name]?.sdmx || d.sdmx) { const keep = (S.model?.data?.[d.name]?.sdmx ?? d.sdmx).keep; return { module: "io.sdmx_source", params: keep?.length ? { keep } : {} }; }
-  if (isCbs(p) || isJsonStat(p) || isWorldBank(p) || isOwid(p) || isOpenData(p)) return { module: "io.csv_source", params: {} }; // the long CSV made in this page
+  if (isCbs(p) || isJsonStat(p) || isWorldBank(p) || isOwid(p) || isOpenData(p) || isMap(d.url ?? p)) return { module: "io.csv_source", params: {} }; // the long CSV made in this page
   const from = String(d.url ?? d.source ?? p); // the address: the path in the Worker (remote/<name>) has lost its #odata or #json-pages
   if (isOData(from)) return { module: "io.odata_source", params: {} }; // all pages, stored as one JSON file (A19)
   if (isPaged(from) || /\.(json|jsonl|ndjson)$/i.test(p.split("?")[0])) return { module: "io.json_source", params: {} };
@@ -8919,7 +9003,7 @@ async function addData(name, src, entry = null, { lenient = false } = {}) {
     if (!isRemote(s) && (/^[a-z]+:/i.test(s) || s.startsWith("/") || s.split(/[\\/]/).includes(".."))) throw new Error("Give a path relative to the workspace root (without ..) or an https:// address.");
     if (isRemote(s) && sourceOfUrl(s)) needDataSource(sourceOfUrl(s).id);
     let r, why = "";
-    try { r = isRemote(s) ? (isSdmx(s) || isCbs(s) || isJsonStat(s) || isPaged(s) || isWorldBank(s) || isOwid(s) || isOpenData(s) ? { ok: true, headers: new Headers() } : await fetchSource(s, { method: "HEAD" })) : await fetch(new URL(s, WORKSPACE), { method: "HEAD", cache: "no-store" }); }
+    try { r = isRemote(s) ? (isSdmx(s) || isCbs(s) || isJsonStat(s) || isPaged(s) || isWorldBank(s) || isOwid(s) || isOpenData(s) || isMap(s) ? { ok: true, headers: new Headers() } : await fetchSource(s, { method: "HEAD" })) : await fetch(new URL(s, WORKSPACE), { method: "HEAD", cache: "no-store" }); }
     catch (err) { if (err.kind === "not_allowed" || !lenient) throw err; r = { ok: false, status: 0, headers: new Headers() }; why = `${s}: ${err.message}`; }
     why ||= r.ok ? "" : `${s}: ${isRemote(s) ? explainFetch(null, { url: s, status: r.status }).message : `HTTP ${r.status}${r.status === 404 ? " (not found)" : ""}`}`;
     if (why && !lenient) throw new Error(why);
@@ -9736,7 +9820,7 @@ const storyUI = createStoryUI({
   startEdit: (el) => el && startEdit(el),
   render: () => { route(); },
   run: (o) => runPipeline("model", o), embed,
-  toast, compute: computeChoices, series: scenarioSeries,
+  toast, compute: computeChoices, series: scenarioSeries, computeArea, keepArea, allowHosts: allowMapHosts, io: mapIo, allows: (url) => S.hosts.allows(url),
   page: () => current(), rows: (steps) => pipelineRows(steps), table: (t, n) => tableHTML(t, n), does: stepDoes,
   change: (id, params) => QS_API.do(id, params).catch((e) => { toast(e.message); }),
   changed: (r) => { S.dirty = true; remember(); log("INFO", "model", "the story or the view of the notebook changed"); storyUI.applyView(); renderMode(current()); return r; },
@@ -9747,11 +9831,68 @@ const storyUI = createStoryUI({
 // The model calculated with the choices of the sliders: next to the last run, which stays as it is.
 // The data the run read are used again, so moving a slider asks no source for anything.
 async function computeChoices(model) {
+  const seen = storyUI.mapArea(); // a story with a map: the choices are calculated for the area of the figures on show
+  if (seen) return computeArea(withArea(model, seen), { label: "your choices" });
   while (S.running) await new Promise((r) => setTimeout(r, 40));
   await refreshCodeApprovals();
   const wf = runnable(stripPriv(model.pipeline), model, S.baseDir), base = S.results.model;
   if (S.choicePrep?.base !== base) S.choicePrep = { base, files: (await prepareRun(wf, { quiet: true })).files };
   return (await ensurePool()).runWorkflow(JSON.stringify(wf), { label: "your choices", files: S.choicePrep.files });
+}
+// The model calculated for the area in view of the map (map-ui.js): what the map services give for that
+// area, and the other data as the last run read them. signal: another view is asked for meanwhile.
+const areaFiles = new Map(); // address with its area -> file; small tables, the newest ones
+async function computeArea(model, { signal, onPart, skip = [], label = "the area in view" } = {}) {
+  const halt = () => { if (signal?.aborted) throw Object.assign(new Error("stopped"), { name: "AbortError" }); };
+  while (S.running) { await new Promise((r) => setTimeout(r, 40)); halt(); }
+  await refreshCodeApprovals();
+  const plan = stripPriv(model.pipeline), wf = runnable({ ...plan, steps: withoutMaps(plan.steps, skip) }, model, S.baseDir), sets = modelDatasets(model, S.baseDir), base = S.results.model;
+  const mapped = sets.filter((d) => isMap(d.url) && wf.steps.some((s) => s.params?.path === d.path));
+  if (S.areaPrep?.base !== base || S.areaPrep?.pipeline !== S.model.pipeline) S.areaPrep = { base, pipeline: S.model.pipeline, files: await (async () => { const all = runnable(plan, model, S.baseDir); return (await prepareRun({ ...all, steps: all.steps.filter((s) => !isMap(all.refs?.[s.params?.path]?.url)) }, { quiet: true })).files; })() };
+  const files = { ...S.areaPrep.files }, nothing = [];
+  halt();
+  const at = new Map(), tell = () => onPart?.(`Reading the map: ${[...at.values()].join(" · ")}`);
+  await Promise.all(mapped.map(async (d) => {
+    let f = areaFiles.get(d.url);
+    if (f === undefined) {
+      const x = await mapFetchCsv(d.url, mapIo, { signal, together: 6, onPart: (n, of, rows) => { at.set(d.name, `${d.title || d.name} ${of ? `${n} of ${of}` : `${rows.toLocaleString("en")} areas`}`); tell(); } }).catch((e) => { throw e.name === "AbortError" ? e : new Error(`${d.title || d.name}: ${e.message}`); });
+      f = x.rows ? new File([x.csv], `${d.name}.csv`, { type: "text/csv" }) : null; // null: there is nothing here
+      areaFiles.set(d.url, f);
+      if (areaFiles.size > 40) areaFiles.delete(areaFiles.keys().next().value);
+    }
+    if (f) files[d.path] = f; else nothing.push(d.name);
+  }));
+  halt();
+  while (S.running) { await new Promise((r) => setTimeout(r, 40)); halt(); }
+  onPart?.("Calculating this view…");
+  // Where a service has no areas, what is calculated from them does not exist either: those steps are left out.
+  if (nothing.length) wf.steps = withoutMaps(wf.steps.map((s) => { const d = mapped.find((x) => x.path === s.params?.path); return d ? { ...s, params: { ...s.params, data: d.name } } : s; }), nothing).map((s) => { const { data, ...params } = s.params ?? {}; return mapped.some((x) => x.name === data) ? { ...s, params } : s; });
+  if (!wf.steps.length) return { tables: {} };
+  return (await ensurePool()).runWorkflow(JSON.stringify(wf), { label, files });
+}
+// The area in which the map opens, kept in the model: the sources of its map services follow from it.
+function keepArea(area) {
+  const bad = areaProblem(area);
+  if (bad) throw new Error(`the area ${bad}`);
+  S.model.notebook = { ...(S.model.notebook ?? {}), area: cleanArea(area) };
+  S.model.data = withArea(S.model, area).data;
+  dataChanged();
+  return { area: S.model.notebook.area, text: "The map of this model opens here now. Save the model to keep it." };
+}
+// The hosts of a map, allowed by the person who looks. true: they can be asked now; "reload": after a reload; false: not.
+async function allowMapHosts(hosts) {
+  if (!hosts.length || !window.confirm(`Allow ${hosts.join(" and ")}?\n\nThe browser may then fetch data from ${hosts.length > 1 ? "them" : "it"}. The address of every request, with the area you look at, is sent to that host.`)) return false;
+  for (const h of hosts) { const r = addDataHost(h); if (!r.ok) { toast(r.problem); return false; } }
+  if (hosts.every((h) => S.hostsAtLoad.includes(h))) return true;
+  // The page's own policy may still refuse a host that was not known when it loaded: one question tells.
+  let refused = false;
+  const saw = (e) => { if (hosts.some((h) => e.blockedURI.includes(h))) refused = true; };
+  document.addEventListener("securitypolicyviolation", saw);
+  await Promise.all(hosts.map((h) => fetch(`https://${h}/`, { mode: "no-cors", cache: "no-store" }).catch(() => {})));
+  await new Promise((r) => setTimeout(r, 50));
+  document.removeEventListener("securitypolicyviolation", saw);
+  if (!refused) S.hostsAtLoad = [...S.hostsAtLoad, ...hosts];
+  return refused ? "reload" : true;
 }
 // A run cell with only the charts of one step.
 const storyCell = (c, b) => ({ ...c, charts: (c.charts ?? []).filter((x) => x.step === b.step).map((x) => ({ ...x, sources: onceEach(x.sources) })), dists: (c.dists ?? []).filter((x) => x.step === b.step),

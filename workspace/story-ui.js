@@ -19,6 +19,8 @@
 import * as St from "./story.js";
 import { createChoices } from "./choices-ui.js";
 import { createTime } from "./time-ui.js";
+import { createMap } from "./map-ui.js";
+import { emptyChart } from "./map-block.js";
 
 export function createStoryUI(host) {
   const { esc, S, $ } = host;
@@ -54,7 +56,7 @@ export function createStoryUI(host) {
   }
   $("btn-view").onclick = () => showView(reader() ? "full" : "reader");
   // A model file that is opened again starts in the reader view.
-  const opened = () => { offered = false; choices.forget(); time.forget(); try { localStorage.removeItem(fullKey()); } catch { /* */ } };
+  const opened = () => { offered = false; choices.forget(); time.forget(); map.forget(); try { localStorage.removeItem(fullKey()); } catch { /* */ } };
   // Calculate when the story opens (the maker's setting, only for a model that calcRefusal lets
   // through): once per opening, never when there is a result, and never again after a change.
   let offered = false;
@@ -80,7 +82,10 @@ export function createStoryUI(host) {
     if (kept.model !== S.model || kept.cell !== cell || kept.edits !== edits) kept = { model: S.model, cell, edits, run: S.model ? St.savedRun(S.model, S.cells, host.plainSteps()) : null };
     return kept.run;
   }
-  const shownRun = () => ranHere() ?? keptRun();
+  const baseRun = () => ranHere() ?? keptRun();
+  // A story with a map shows the figures of what is in view (map-ui.js), next to the last run, which stays as it is.
+  const map = createMap({ ...host, blocks: () => St.storyBlocks(S.model), shownRun: baseRun, reader, storySteps: () => [...new Set([...St.storyTexts(S.model).flatMap((x) => St.refsIn(x.text).map((r) => r.ref?.step)), ...St.storyBlocks(S.model).map((b) => b.step)].filter(Boolean))], refresh: (now) => refresh(now) });
+  const shownRun = () => map.over(baseRun());
   function ranHere() {
     const res = S.results.model;
     if (!res?.tables) return null;
@@ -94,7 +99,7 @@ export function createStoryUI(host) {
   const fill = (text) => St.fillText(text, figures());
   // ------------------------------------------------------------ the choices of the reader (sliders)
   const mineIn = (text) => St.refsIn(text).some((x) => x.ref?.choices);
-  const choices = createChoices({ ...host, shownRun: ranHere, figures, refresh: (now) => refresh(now),
+  const choices = createChoices({ ...host, shownRun: () => map.over(ranHere()), figures, refresh: (now) => refresh(now),
     // The first text that tells the outcome of the choices, for a screen reader and the tools.
     outcome: () => { const b = St.storyBlocks(S.model).find((x) => ["text", "sliders"].includes(x.type) && typeof x.text === "string" && mineIn(x.text)); return b && shownRun() ? fill(b.text.split(/\n\s*\n/).filter(mineIn).join(" ")).replace(/[*#_]/g, "").slice(0, 400) : ""; },
     placed: () => { if (St.hasStory(S.model) && !St.storyBlocks(S.model).some((b) => b.type === "sliders")) St.addStoryBlock(S.model, { type: "sliders" }); } });
@@ -103,7 +108,7 @@ export function createStoryUI(host) {
   const time = createTime({ ...host, shownRun, refresh: (now) => refresh(now),
     follows: (column) => ({ texts: St.storyTexts(S.model).filter((x) => timed(x.text)).map((x) => x.where), charts: S.model.pipeline.steps.filter((s) => s.module === "viz.chart" && [s.params?.x, s.params?.moment].includes(column)).map((s) => s.id) }),
     told: () => { const b = St.storyBlocks(S.model).find((x) => x.type === "text" && timed(x.text)); return b ? fill(b.text.split(/\n\s*\n/).filter(timed).join(" ")).replace(/[*#_]/g, "").slice(0, 400) : ""; } });
-  const moves = (text) => mineIn(text) || timed(text);
+  const moves = (text) => map.on() || mineIn(text) || timed(text);
   // Only what the choices or the moment change is drawn again, at most once per frame; the rest of the page stays as it is.
   let frame = 0;
   function refresh(now = false) {
@@ -123,8 +128,21 @@ export function createStoryUI(host) {
       if (b.type === "chart" && run?.cell) { const box = el.querySelector(".stbody"); box.classList.toggle("mine", !!mineOf(b, run)); put(box, chartOf(b, run)); }
       if (b.type === "sliders") choices.refresh(el, b);
     }
+    hideEmpty(root, run);
     time.refresh(root);
     root.dataset.painted = String(Number(root.dataset.painted ?? 0) + 1);
+  }
+  // A chart that may hide (hide_when_empty) is left out when it has nothing to show, and one line says so.
+  function hideEmpty(root, run) {
+    const gone = [];
+    for (const b of St.storyBlocks(S.model)) {
+      if (b.type !== "chart" || !b.hide_when_empty) continue;
+      const ch = run?.cell?.charts?.find((x) => x.step === b.step), el = root.querySelector(`[data-block="${b.n}"]`), none = !!ch && emptyChart(ch);
+      if (el) el.classList.toggle("stnone", none);
+      if (none) gone.push(stepName(b.step));
+    }
+    const line = root.querySelector("[data-stgone]"), text = gone.length ? `No figures ${map.on() ? "for this area" : "for"}: ${gone.join("; ")}.` : "";
+    if (line && line.textContent !== text) line.textContent = text;
   }
   // A chart of the run; when the choices change it, those next to it.
   const mineOf = (b, run) => { const c = run?.cell && choices.cell(run.cell), mine = c?.scenarios[0].charts.find((x) => x.step === b.step), was = c?.charts?.find((x) => x.step === b.step); return mine && was && JSON.stringify(mine.rows) !== JSON.stringify(was.rows) ? c : null; };
@@ -137,6 +155,7 @@ export function createStoryUI(host) {
     if (b.type === "chart") return `<div class="stbody${mineOf(b, run) ? " mine" : ""}">${(run?.cell && chartOf(b, run)) || `<div class="stempty small muted">${esc(stepName(b.step))}: the chart appears after a run.</div>`}</div>`;
     if (b.type === "questions") return questionsHTML(ctx);
     if (b.type === "sliders") return choices.html(!reader(), b);
+    if (b.type === "map") return b.n === St.storyBlocks(S.model).find((x) => x.type === "map").n ? map.hold() : "";
     if (b.type === "calculation") return `<p class="stcalc"><button data-stcalc aria-haspopup="dialog">How is this calculated?</button></p>`;
     return "";
   }
@@ -200,7 +219,7 @@ export function createStoryUI(host) {
     if (step) { const x = steps.find((y) => y.step === step); if (!x) throw new Error(`no step “${step}” in the pipeline`); return one(x, 20); }
     return { steps: steps.length, calculation: steps.slice(offset, offset + limit).map((x) => { const { settings, first_rows, columns, ...r } = one(x, 0); return r; }), ...(offset + limit < steps.length ? { more_from_offset: offset + limit } : {}) };
   }
-  const toolsHTML = (b, count) => `<div class="sttools" role="group" aria-label="Block ${b.n}">${b.type === "text" ? `<button data-st="edit" title="Change this text">✎ Edit</button>` : b.type !== "chart" ? `<span class="muted">${{ questions: "Questions", sliders: "Sliders" }[b.type] ?? "How is this calculated?"}</span>` : `<label class="small"><input type="checkbox" data-st="scenarios"${b.scenarios ? " checked" : ""}> next to the scenarios</label>`}<button data-st="up" title="Move up" aria-label="Move block ${b.n} up"${b.n === 1 ? " disabled" : ""}>↑</button><button data-st="down" title="Move down" aria-label="Move block ${b.n} down"${b.n === count ? " disabled" : ""}>↓</button><button data-st="delete" title="Remove this block from the story" aria-label="Remove block ${b.n}">🗑</button></div>`;
+  const toolsHTML = (b, count) => `<div class="sttools" role="group" aria-label="Block ${b.n}">${b.type === "text" ? `<button data-st="edit" title="Change this text">✎ Edit</button>` : b.type !== "chart" ? `<span class="muted">${{ questions: "Questions", sliders: "Sliders", map: "Map" }[b.type] ?? "How is this calculated?"}</span>${b.type === "map" ? map.form(b) : ""}` : `<label class="small"><input type="checkbox" data-st="scenarios"${b.scenarios ? " checked" : ""}> next to the scenarios</label><label class="small"><input type="checkbox" data-st="hide_when_empty"${b.hide_when_empty ? " checked" : ""}> hide without figures</label>`}<button data-st="up" title="Move up" aria-label="Move block ${b.n} up"${b.n === 1 ? " disabled" : ""}>↑</button><button data-st="down" title="Move down" aria-label="Move block ${b.n} down"${b.n === count ? " disabled" : ""}>↓</button><button data-st="delete" title="Remove this block from the story" aria-label="Remove block ${b.n}">🗑</button></div>`;
   function html() {
     const full = !reader(), run = shownRun(), ctx = figures(), blocks = St.storyBlocks(S.model), count = S.model.notebook.story.length;
     const pictures = S.model.pipeline.steps.filter((s) => St.PICTURES.includes(s.module));
@@ -208,10 +227,11 @@ export function createStoryUI(host) {
     const ready = !!run?.cell && !(run.saved && busy);
     const still = host.embed.options?.run === "off"; // on a website that shows it without calculating
     const said = !run?.saved || busy ? "" : `<div class="strun" role="note"><span>These figures come from the run of ${esc(run.cell.at)} that is saved with this model.</span>${still ? "" : `<button data-strun>▶ Run again</button>`}</div>`;
+    const chartsHere = blocks.some((b) => b.hide_when_empty), mapAt = blocks.find((b) => b.type === "map")?.n ?? blocks.at(-1)?.n;
     return `${said || ready || still ? said : `<div class="strun" role="note"><span>${busy ? "Calculating… You can read on; the figures appear by themselves." : failed() ? `The calculation did not finish: ${esc(failed())}` : "The figures and charts appear when the model has run."}</span><button class="primary" data-strun${busy ? " disabled" : ""}>▶ Show the figures</button></div>`}
       ${time.html(full)}
-      ${blocks.map((b) => `<section class="stblock st-${b.type}" data-block="${b.n}">${full ? toolsHTML(b, count) : ""}${b.type === "text" ? `<div class="sttext${full ? " ed multi" : ""}"${full ? ` data-edit="story.${b.n}.text" data-multi="1" data-label="this text" tabindex="0" role="group" aria-label="Text ${b.n}; press Enter to change it"` : ""}>${blockHTML(b, ctx, run)}</div>` : blockHTML(b, ctx, run)}</section>`).join("")}
-      ${full ? `<div class="stadd"><button data-stadd="text">＋ Text</button>${["sliders", "questions", "calculation"].filter((t) => !blocks.some((b) => b.type === t)).map((t) => `<button data-stadd="${t}">＋ ${{ questions: "Questions", sliders: "Sliders" }[t] ?? "How is this calculated?"}</button>`).join("")}${pictures.length ? `<label class="small">Chart <select data-stpick>${pictures.map((s) => `<option value="${esc(s.id)}">${esc(host.stepLabel(s))}</option>`).join("")}</select></label><button data-stadd="chart">＋ Chart</button>` : ""}${time.bar() ? "" : time.form()}<span class="small muted">A figure in a text: <span class="mono">{{step.column | year = 2050 | decimals 1 | unit %}}</span></span></div>` : ""}`;
+      ${blocks.map((b) => `<section class="stblock st-${b.type}" data-block="${b.n}">${full ? toolsHTML(b, count) : ""}${b.type === "text" ? `<div class="sttext${full ? " ed multi" : ""}"${full ? ` data-edit="story.${b.n}.text" data-multi="1" data-label="this text" tabindex="0" role="group" aria-label="Text ${b.n}; press Enter to change it"` : ""}>${blockHTML(b, ctx, run)}</div>` : blockHTML(b, ctx, run)}</section>${chartsHere && b.n === mapAt ? `<p class="stgone small muted" data-stgone aria-live="polite"></p>` : ""}`).join("")}
+      ${full ? `<div class="stadd"><button data-stadd="text">＋ Text</button>${["sliders", "questions", "calculation", ...(map.possible() ? ["map"] : [])].filter((t) => !blocks.some((b) => b.type === t)).map((t) => `<button data-stadd="${t}">＋ ${{ questions: "Questions", sliders: "Sliders", map: "Map" }[t] ?? "How is this calculated?"}</button>`).join("")}${pictures.length ? `<label class="small">Chart <select data-stpick>${pictures.map((s) => `<option value="${esc(s.id)}">${esc(host.stepLabel(s))}</option>`).join("")}</select></label><button data-stadd="chart">＋ Chart</button>` : ""}${time.bar() ? "" : time.form()}<span class="small muted">A figure in a text: <span class="mono">{{step.column | year = 2050 | decimals 1 | unit %}}</span></span></div>` : ""}`;
   }
   function wire(root) {
     if (!root.dataset.wired) { root.dataset.wired = "1"; choices.wire(root); time.wire(root); }
@@ -229,11 +249,12 @@ export function createStoryUI(host) {
       if (b.dataset.st === "up") host.change("edit_story_block", { n, to: n - 1 });
       if (b.dataset.st === "down") host.change("edit_story_block", { n, to: n + 1 });
     };
-    root.onchange = (e) => { if (e.target.dataset.st === "scenarios") host.change("edit_story_block", { n: Number(e.target.closest("[data-block]").dataset.block), scenarios: e.target.checked }); };
+    root.onchange = (e) => { const k = e.target.dataset.st; if (["scenarios", "hide_when_empty"].includes(k)) host.change("edit_story_block", { n: Number(e.target.closest("[data-block]").dataset.block), [k]: e.target.checked }); };
   }
   function draw(root = $("story")) {
     if (!root) return;
     root.innerHTML = html(); wire(root); choices.place(root); time.refresh(root);
+    root.classList.toggle("withmap", map.on()); map.place(root); hideEmpty(root, shownRun());
     root.querySelectorAll(".stq").forEach((d) => { d.ontoggle = () => { if (d.open) openQ.add(Number(d.dataset.q)); else openQ.delete(Number(d.dataset.q)); }; });
     queueMicrotask(calcAlone);
     choices.follow();
@@ -272,6 +293,8 @@ export function createStoryUI(host) {
         out.push({ md: `## How is this calculated?\n\n${steps.map((x) => `- **${x.title}**: ${x.note ? St.fillText(x.note, ctx).replace(/\n+/g, " ") : x.does}`).join("\n")}`,
           html: `<h2>How is this calculated?</h2><ol>${steps.map((x) => `<li><b>${esc(x.title)}</b> ${x.note ? St.fillHTML(x.note, ctx, host.md) : esc(x.does)}</li>`).join("")}</ol>` });
       }
+      if (b.type === "map") { const m = await map.forFile(); if (m) out.push(m); }
+      if (b.type === "chart" && b.hide_when_empty && run?.cell?.charts?.some((x) => x.step === b.step && emptyChart(x))) continue;
       if (b.type === "chart") out.push(run?.cell ? { chart: b.step, cell: run.cell, scenarios: !!b.scenarios, pictures: await host.pictures(run.cell, b) } : { md: `*${stepName(b.step)}: no result yet.*`, html: `<p class="m">${esc(stepName(b.step))}: no result yet.</p>` });
     }
     return out;
@@ -280,14 +303,14 @@ export function createStoryUI(host) {
   // ------------------------------------------------------------ tools (AI-first)
   function read({ n, offset = 0, limit = 8 } = {}) {
     const ctx = figures(), blocks = St.storyBlocks(S.model), v = St.viewOf(S.model);
-    const one = (b, max) => (b.type === "text" ? { n: b.n, type: "text", text: ((t) => (t.length > max ? `${t.slice(0, max - 1)}…` : t))(St.fillText(b.text, ctx)), ...(St.missingIn(b.text, ctx).length ? { missing: St.missingIn(b.text, ctx).map((x) => `${x.raw}: ${x.why}`) } : {}) } : { ...b, title: stepName(b.step) });
+    const one = (b, max) => (b.type === "text" ? { n: b.n, type: "text", text: ((t) => (t.length > max ? `${t.slice(0, max - 1)}…` : t))(St.fillText(b.text, ctx)), ...(St.missingIn(b.text, ctx).length ? { missing: St.missingIn(b.text, ctx).map((x) => `${x.raw}: ${x.why}`) } : {}) } : b.type === "map" ? { ...b, layers: b.layers?.map((l) => l.data), markers: b.markers?.map((m) => m.kind), more: "read_map" } : { ...b, title: stepName(b.step) });
     const view = { opens_in_notebook: v.open, calculates_when_it_opens: v.calculate && !St.calcRefusal(S.model), ...(St.calcRefusal(S.model) ? { cannot_calculate_by_itself: St.calcRefusal(S.model) } : {}), hidden_for_a_reader: v.hide, now: reader() ? "reader view" : "full view" };
     if (n != null) { const b = blocks.find((x) => x.n === Number(n)); if (!b) throw new Error(`no story block ${n}`); return { ...one(b, 4000), ...(b.type === "text" ? { as_written: b.text } : {}) }; }
     if (!blocks.length) return { ...view, text: "This notebook has no story; add_story_block starts one." };
     return { ...view, blocks: blocks.length, story: blocks.slice(offset, offset + limit).map((b) => one(b, 160)), ...(offset + limit < blocks.length ? { more_from_offset: offset + limit } : {}) };
   }
   const handlers = {
-    ...choices.handlers, ...time.handlers,
+    ...choices.handlers, ...time.handlers, ...map.handlers,
     read_story: read,
     add_story_block: (p = {}) => host.changed(St.addStoryBlock(S.model, p)),
     edit_story_block: ({ n, ...p } = {}) => host.changed(St.editStoryBlock(S.model, n, p)),
@@ -308,5 +331,5 @@ export function createStoryUI(host) {
   };
   // A question the maker answered, typed or clicked: its answer with the figures of now, or null.
   const answer = (q) => { const f = S.model && St.findQuestion(S.model, q); return f && { text: St.fillText(f.answer, figures()), notes: [`Written by the maker of this model.${St.missingIn(f.answer, figures()).length ? " … stands for a figure that appears when the model has run." : ""}`] }; };
-  return { answer, chosen: time.chosen, calcAlone, hidesAssistant, ranHere, questions: () => (S.model ? St.questionsOf(S.model) : []), applyView, reader, opened, startPage, has: () => !!S.model && St.hasStory(S.model), draw, fill, figures, shownRun, cardHTML, wireCard, forExport, handlers, scenarioFigures: (name, tables) => St.scenarioFigures(S.model, name, tables) };
+  return { answer, chosen: time.chosen, mapArea: () => (map.on() ? map.areaOfFigures() : null), calcAlone, hidesAssistant, ranHere, questions: () => (S.model ? St.questionsOf(S.model) : []), applyView, reader, opened, startPage, has: () => !!S.model && St.hasStory(S.model), draw, fill, figures, shownRun, cardHTML, wireCard, forExport, handlers, scenarioFigures: (name, tables) => St.scenarioFigures(S.model, name, tables) };
 }
