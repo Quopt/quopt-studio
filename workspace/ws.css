@@ -1635,3 +1635,72 @@ body.no-run [data-act="run"],body.no-run [data-drawchart],body.no-run #sc-run,bo
 .kblate{color:var(--err);font-weight:600}.kbbadge{color:var(--ink);font-weight:600}
 .kbroom{height:66px;margin:0}.kbslim{height:50px}.kbcard:not(:has(.kbnote)){height:50px}
 .kbmore{font-size:11px;color:var(--muted);min-height:15px;margin-top:2px}
+
+/* The water film in a story (ADR-0047): water-ui.js. The sliders stand beside the film; the film itself is always dark. */
+.story.withwater{max-width:1500px;display:grid;grid-template-columns:minmax(0,1fr);gap:0 24px;align-items:start}
+.story.withwater>*{min-width:0}
+.story.withwater>:not(.st-water,.st-sliders){max-width:860px}
+@media (min-width:1100px){
+  .story.withwater{grid-template-columns:330px minmax(0,1fr)}
+  .story.withwater>*{grid-column:1/-1}
+  .story.withwater>.st-sliders{grid-column:1}
+  .story.withwater>.st-water{grid-column:2;position:sticky;top:8px}
+}
+.wtbox{border:1px solid #2b3440;border-radius:10px;overflow:hidden;background:#161c24;color:#efefef;color-scheme:dark;font-size:13px;line-height:1.4}
+.wtbox button{min-height:30px;white-space:nowrap;padding:4px 10px;border:1px solid #2b3440;border-radius:7px;background:#202935;color:#efefef;font:inherit;cursor:pointer}
+.wtbox button:hover{background:#2a3543}
+.wtbox button:disabled{opacity:.4;cursor:default}
+.wtbox button[aria-pressed="true"]{background:#1757ac;border-color:#338ced}
+.wtbox :focus-visible{outline:2px solid #84b9f3;outline-offset:2px}
+.wtbox [hidden]{display:none!important}
+.wtpresets{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px}
+.wtpresets:empty{display:none}
+.wtstage{position:relative;height:clamp(340px,calc(100vh - 360px),680px);overflow:hidden;background:#0d1218}
+.wtgl{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+.wtgl:active{cursor:grabbing}
+.wtplaces{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.wtplace{position:absolute;transform:translate(-50%,-100%);padding-bottom:9px;white-space:nowrap;font-size:12px;font-weight:600;text-shadow:0 0 4px #000,0 0 4px #000,0 0 2px #000}
+.wtplace::after{content:"";position:absolute;left:50%;bottom:0;height:8px;border-left:2px solid #fff}
+.wttiles{position:absolute;left:10px;top:10px;max-width:calc(100% - 300px);display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}
+.wttiles>div{min-width:92px;max-width:158px;padding:6px 10px;border:1px solid #2b3440;border-radius:9px;background:rgba(13,18,24,.85)}
+.wttiles b{display:block;font-size:19px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.wttiles span{display:block;font-size:12px;line-height:1.3;color:#a4adb8}
+.wttools{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.wtviews,.wtzoom{display:flex;gap:6px}
+.wtzoom{flex-direction:column}
+.wtzoom button{width:40px;height:40px;padding:0;font-size:20px;line-height:1}
+.wtlow{position:absolute;left:10px;bottom:10px;max-width:calc(100% - 240px);display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.wtbox .wtclose{background:#1757ac;border-color:#338ced}
+.wtnote,.wtlegend,.wttip{border:1px solid #2b3440;border-radius:8px;background:rgba(13,18,24,.88);padding:6px 10px;font-size:12px}
+.wtlegend{position:absolute;right:10px;bottom:10px;width:205px}
+.wtramp{height:9px;margin:5px 0 2px;border-radius:3px}
+.wtends{display:flex;justify-content:space-between;color:#a4adb8}
+.wttip{position:absolute;pointer-events:none;white-space:pre-line}
+.wtstate{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:80%;padding:8px 14px;border-radius:8px;background:rgba(13,18,24,.92)}
+.wtstate:empty{display:none}
+.wtbox .wtfict{margin:0;padding:6px 12px;border-top:1px solid #2b3440;border-left:4px solid #d28e05;font-size:12px}
+.wtfoot{display:grid;grid-template-columns:92px 170px minmax(0,1fr);gap:12px;align-items:center;padding:8px 12px;border-top:1px solid #2b3440}
+.wtwheel{width:92px;height:92px;border-radius:50%;cursor:grab;touch-action:none}
+.wtplay>div:not([class]){display:flex;gap:6px;align-items:center;margin-bottom:5px}
+.wtspeed{min-width:62px;text-align:center}
+.wtclock{font-size:17px;font-variant-numeric:tabular-nums}
+.wtprog{min-height:2.8em;color:#a4adb8;font-size:12px}
+.wtchart{display:block;width:100%;height:122px;cursor:pointer}
+.wtform label{display:block;margin:4px 0}
+.wtform textarea{display:block;width:100%}
+.wtbox.narrow{display:flex;flex-direction:column}
+.wtbox.narrow .wtstage{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr);height:auto;overflow:visible}
+.wtbox.narrow .wttiles{position:static;max-width:none;padding:8px 10px;order:0}
+.wtbox.narrow .wttiles>div{flex:1 1 130px;max-width:none}
+.wtbox.narrow .wtgl,.wtbox.narrow .wtplaces{position:relative;grid-area:2/1;height:56vh;min-height:330px}
+.wtbox.narrow .wtplaces{pointer-events:none}
+.wtbox.narrow .wttiles{grid-area:1/1}
+.wtbox.narrow .wttools,.wtbox.narrow .wtlow,.wtbox.narrow .wtlegend,.wtbox.narrow .wtstate{position:relative;inset:auto;grid-area:2/1;margin:8px;align-self:start;justify-self:end;transform:none}
+.wtbox.narrow .wtlow{align-self:end;justify-self:start;max-width:55%}
+.wtbox.narrow .wtlegend{align-self:end;width:150px}
+.wtbox.narrow .wtstate{align-self:center;justify-self:center}
+.wtbox.narrow .wtfoot{grid-template-columns:92px minmax(0,1fr)}
+.wtbox.narrow .wtchart{grid-column:1/-1}
+.wtbox:fullscreen{display:flex;flex-direction:column;border:0;border-radius:0}
+.wtbox:fullscreen .wtstage{flex:1;height:auto;min-height:0}
+@media (pointer:coarse){.wtbox button{min-height:40px}}

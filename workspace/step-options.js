@@ -122,6 +122,7 @@ export const STEP_NAMES = {
   "viz.map": { region: "Region column", value: "Number to show", level: "Kind of region", show: "Show as", group: "Kinds of circles", moment: "Moment (for the time bar)", hold: "Keep a value until the next one" },
   "viz.kanban": { card: "What identifies a card", column: "Status column", lane: "One board per", title: "Text on the card", note: "Second line", done: "How far (%)", moment: "Moment (for the time bar)", max_cards: "Cards drawn per column" },
   "sim.cases_and_checks": { days: "How many days", start_date: "First day" },
+  "sim.water_over_land": { kind: "What brings the water", hours: "Hours of the film", every: "Hours between two rows" },
   "viz.table": { columns: "Columns to show" },
 };
 // The settings a step cannot do without or that decide what it does: they come first.
@@ -145,7 +146,7 @@ export const MAIN = {
   "sim.des_explain": ["target"], "sim.discrete_event": ["stop", "entity"], "sim.experiment_design": ["factors", "responses"], "sim.explain_spread": ["output"],
   "sim.markov": ["periods"], "sim.monte_carlo": ["runs", "outputs"], "sim.optimise": ["decisions", "objective"], "sim.replications": ["replications", "outputs"],
   "sim.sd_explain": ["target", "year"], "sim.sd_structures": ["structure", "input", "time"], "sim.sensitivity": ["constants", "output"],
-  "sim.supply_chain": ["policy", "periods", "demand_mean"], "sim.system_dynamics": ["start", "stop", "dt"], "sim.world3": ["year_max"],
+  "sim.supply_chain": ["policy", "periods", "demand_mean"], "sim.system_dynamics": ["start", "stop", "dt"], "sim.water_over_land": ["kind", "hours"], "sim.world3": ["year_max"],
   "sim.world3_explain": ["target", "year"], "sim.world3_sector": ["sector"], "sim.world3_solve": ["year_max"], "stats.aggregate": ["group_by", "aggregates"],
   "stats.anova": ["value", "factors"], "stats.basket": ["basket", "item"], "stats.causal_effect": ["method", "outcome", "treated"],
   "stats.choice_regression": ["outcome", "type", "predictors"], "stats.coalitions": ["party", "seats"], "stats.composite_index": ["indicators"],

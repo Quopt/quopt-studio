@@ -687,6 +687,14 @@
       "src": "python/modules/sim_cases_and_checks.py"
     },
     {
+      "dest": "modules/sim_water_over_land.json",
+      "src": "python/modules/sim_water_over_land.json"
+    },
+    {
+      "dest": "modules/sim_water_over_land.py",
+      "src": "python/modules/sim_water_over_land.py"
+    },
+    {
       "dest": "modules/viz_map.json",
       "src": "python/modules/viz_map.json"
     },

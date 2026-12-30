@@ -20,6 +20,7 @@ import * as St from "./story.js";
 import { createChoices } from "./choices-ui.js";
 import { createTime } from "./time-ui.js";
 import { createMap } from "./map-ui.js";
+import { createWater } from "./water-ui.js";
 import { emptyChart } from "./map-block.js";
 
 export function createStoryUI(host) {
@@ -56,7 +57,7 @@ export function createStoryUI(host) {
   }
   $("btn-view").onclick = () => showView(reader() ? "full" : "reader");
   // A model file that is opened again starts in the reader view.
-  const opened = () => { offered = false; choices.forget(); time.forget(); map.forget(); try { localStorage.removeItem(fullKey()); } catch { /* */ } };
+  const opened = () => { offered = false; choices.forget(); time.forget(); map.forget(); water.forget(); try { localStorage.removeItem(fullKey()); } catch { /* */ } };
   // Calculate when the story opens (the maker's setting, only for a model that calcRefusal lets
   // through): once per opening, never when there is a result, and never again after a change.
   let offered = false;
@@ -109,6 +110,9 @@ export function createStoryUI(host) {
     follows: (column) => ({ texts: St.storyTexts(S.model).filter((x) => timed(x.text)).map((x) => x.where), charts: S.model.pipeline.steps.filter((s) => s.module === "viz.chart" && [s.params?.x, s.params?.moment].some((c) => St.timedBy({ column }, c))).map((s) => s.id),
       pictures: S.model.pipeline.steps.filter((s) => ["viz.map", "viz.kanban"].includes(s.module) && St.timedBy({ column }, s.params?.moment)).map((s) => s.id) }),
     told: () => { const b = St.storyBlocks(S.model).find((x) => x.type === "text" && timed(x.text)); return b ? fill(b.text.split(/\n\s*\n/).filter(timed).join(" ")).replace(/[*#_]/g, "").slice(0, 400) : ""; } });
+  // ------------------------------------------------------------ the water film
+  const water = createWater({ ...host, blocks: () => St.storyBlocks(S.model), tables: () => (choices.active() ? choices.tables() : shownRun()?.res.tables ?? null), choose: (id, v) => choices.set(id, v),
+    choiceValues: () => Object.fromEntries(choices.sliders().map((s) => [s.id, choices.valueOf(s)])) });
   const moves = (text) => map.on() || mineIn(text) || timed(text);
   // Only what the choices or the moment change is drawn again, at most once per frame; the rest of the page stays as it is.
   let frame = 0;
@@ -130,6 +134,7 @@ export function createStoryUI(host) {
       if (b.type === "sliders") choices.refresh(el, b);
     }
     hideEmpty(root, run);
+    if (water.on()) water.follow();
     time.refresh(root);
     root.dataset.painted = String(Number(root.dataset.painted ?? 0) + 1);
   }
@@ -157,6 +162,7 @@ export function createStoryUI(host) {
     if (b.type === "questions") return questionsHTML(ctx);
     if (b.type === "sliders") return choices.html(!reader(), b);
     if (b.type === "map") return b.n === St.storyBlocks(S.model).find((x) => x.type === "map").n ? map.hold() : "";
+    if (b.type === "water") return b.n === St.storyBlocks(S.model).find((x) => x.type === "water").n ? water.hold() : "";
     if (b.type === "calculation") return `<p class="stcalc"><button data-stcalc aria-haspopup="dialog">How is this calculated?</button></p>`;
     return "";
   }
@@ -220,7 +226,7 @@ export function createStoryUI(host) {
     if (step) { const x = steps.find((y) => y.step === step); if (!x) throw new Error(`no step “${step}” in the pipeline`); return one(x, 20); }
     return { steps: steps.length, calculation: steps.slice(offset, offset + limit).map((x) => { const { settings, first_rows, columns, ...r } = one(x, 0); return r; }), ...(offset + limit < steps.length ? { more_from_offset: offset + limit } : {}) };
   }
-  const toolsHTML = (b, count) => `<div class="sttools" role="group" aria-label="Block ${b.n}">${b.type === "text" ? `<button data-st="edit" title="Change this text">✎ Edit</button>` : b.type !== "chart" ? `<span class="muted">${{ questions: "Questions", sliders: "Sliders", map: "Map" }[b.type] ?? "How is this calculated?"}</span>${b.type === "map" ? map.form(b) : ""}` : `<label class="small"><input type="checkbox" data-st="scenarios"${b.scenarios ? " checked" : ""}> next to the scenarios</label><label class="small"><input type="checkbox" data-st="hide_when_empty"${b.hide_when_empty ? " checked" : ""}> hide without figures</label>`}<button data-st="up" title="Move up" aria-label="Move block ${b.n} up"${b.n === 1 ? " disabled" : ""}>↑</button><button data-st="down" title="Move down" aria-label="Move block ${b.n} down"${b.n === count ? " disabled" : ""}>↓</button><button data-st="delete" title="Remove this block from the story" aria-label="Remove block ${b.n}">🗑</button></div>`;
+  const toolsHTML = (b, count) => `<div class="sttools" role="group" aria-label="Block ${b.n}">${b.type === "text" ? `<button data-st="edit" title="Change this text">✎ Edit</button>` : b.type !== "chart" ? `<span class="muted">${{ questions: "Questions", sliders: "Sliders", map: "Map", water: "Water film" }[b.type] ?? "How is this calculated?"}</span>${b.type === "map" ? map.form(b) : b.type === "water" ? water.form(b) : ""}` : `<label class="small"><input type="checkbox" data-st="scenarios"${b.scenarios ? " checked" : ""}> next to the scenarios</label><label class="small"><input type="checkbox" data-st="hide_when_empty"${b.hide_when_empty ? " checked" : ""}> hide without figures</label>`}<button data-st="up" title="Move up" aria-label="Move block ${b.n} up"${b.n === 1 ? " disabled" : ""}>↑</button><button data-st="down" title="Move down" aria-label="Move block ${b.n} down"${b.n === count ? " disabled" : ""}>↓</button><button data-st="delete" title="Remove this block from the story" aria-label="Remove block ${b.n}">🗑</button></div>`;
   function html() {
     const full = !reader(), run = shownRun(), ctx = figures(), blocks = St.storyBlocks(S.model), count = S.model.notebook.story.length;
     const pictures = S.model.pipeline.steps.filter((s) => St.PICTURES.includes(s.module));
@@ -232,7 +238,7 @@ export function createStoryUI(host) {
     return `${said || ready || still ? said : `<div class="strun" role="note"><span>${busy ? "Calculating… You can read on; the figures appear by themselves." : failed() ? `The calculation did not finish: ${esc(failed())}` : "The figures and charts appear when the model has run."}</span><button class="primary" data-strun${busy ? " disabled" : ""}>▶ Show the figures</button></div>`}
       ${time.html(full)}
       ${blocks.map((b) => `<section class="stblock st-${b.type}" data-block="${b.n}">${full ? toolsHTML(b, count) : ""}${b.type === "text" ? `<div class="sttext${full ? " ed multi" : ""}"${full ? ` data-edit="story.${b.n}.text" data-multi="1" data-label="this text" tabindex="0" role="group" aria-label="Text ${b.n}; press Enter to change it"` : ""}>${blockHTML(b, ctx, run)}</div>` : blockHTML(b, ctx, run)}</section>${chartsHere && b.n === mapAt ? `<p class="stgone small muted" data-stgone aria-live="polite"></p>` : ""}`).join("")}
-      ${full ? `<div class="stadd"><button data-stadd="text">＋ Text</button>${["sliders", "questions", "calculation", ...(map.possible() ? ["map"] : [])].filter((t) => !blocks.some((b) => b.type === t)).map((t) => `<button data-stadd="${t}">＋ ${{ questions: "Questions", sliders: "Sliders", map: "Map" }[t] ?? "How is this calculated?"}</button>`).join("")}${pictures.length ? `<label class="small">Chart <select data-stpick>${pictures.map((s) => `<option value="${esc(s.id)}">${esc(host.stepLabel(s))}</option>`).join("")}</select></label><button data-stadd="chart">＋ Chart</button>` : ""}${time.bar() ? "" : time.form()}<span class="small muted">A figure in a text: <span class="mono">{{step.column | year = 2050 | decimals 1 | unit %}}</span></span></div>` : ""}`;
+      ${full ? `<div class="stadd"><button data-stadd="text">＋ Text</button>${["sliders", "questions", "calculation", ...(map.possible() ? ["map"] : []), ...(water.possible() ? ["water"] : [])].filter((t) => !blocks.some((b) => b.type === t)).map((t) => `<button data-stadd="${t}">＋ ${{ questions: "Questions", sliders: "Sliders", map: "Map", water: "Water film" }[t] ?? "How is this calculated?"}</button>`).join("")}${pictures.length ? `<label class="small">Chart <select data-stpick>${pictures.map((s) => `<option value="${esc(s.id)}">${esc(host.stepLabel(s))}</option>`).join("")}</select></label><button data-stadd="chart">＋ Chart</button>` : ""}${time.bar() ? "" : time.form()}<span class="small muted">A figure in a text: <span class="mono">{{step.column | year = 2050 | decimals 1 | unit %}}</span></span></div>` : ""}`;
   }
   function wire(root) {
     if (!root.dataset.wired) { root.dataset.wired = "1"; choices.wire(root); time.wire(root); }
@@ -255,7 +261,7 @@ export function createStoryUI(host) {
   function draw(root = $("story")) {
     if (!root) return;
     root.innerHTML = html(); wire(root); choices.place(root); time.refresh(root);
-    root.classList.toggle("withmap", map.on()); map.place(root); hideEmpty(root, shownRun());
+    root.classList.toggle("withmap", map.on()); map.place(root); root.classList.toggle("withwater", water.on()); water.place(root); hideEmpty(root, shownRun());
     root.querySelectorAll(".stq").forEach((d) => { d.ontoggle = () => { if (d.open) openQ.add(Number(d.dataset.q)); else openQ.delete(Number(d.dataset.q)); }; });
     queueMicrotask(calcAlone);
     choices.follow();
@@ -295,6 +301,7 @@ export function createStoryUI(host) {
           html: `<h2>How is this calculated?</h2><ol>${steps.map((x) => `<li><b>${esc(x.title)}</b> ${x.note ? St.fillHTML(x.note, ctx, host.md) : esc(x.does)}</li>`).join("")}</ol>` });
       }
       if (b.type === "map") { const m = await map.forFile(); if (m) out.push(m); }
+      if (b.type === "water") { const w = water.forFile(); if (w) out.push(w); }
       if (b.type === "chart" && b.hide_when_empty && run?.cell?.charts?.some((x) => x.step === b.step && emptyChart(x))) continue;
       if (b.type === "chart") out.push(run?.cell ? { chart: b.step, cell: run.cell, scenarios: !!b.scenarios, pictures: await host.pictures(run.cell, b) } : { md: `*${stepName(b.step)}: no result yet.*`, html: `<p class="m">${esc(stepName(b.step))}: no result yet.</p>` });
     }
@@ -304,14 +311,14 @@ export function createStoryUI(host) {
   // ------------------------------------------------------------ tools (AI-first)
   function read({ n, offset = 0, limit = 8 } = {}) {
     const ctx = figures(), blocks = St.storyBlocks(S.model), v = St.viewOf(S.model);
-    const one = (b, max) => (b.type === "text" ? { n: b.n, type: "text", text: ((t) => (t.length > max ? `${t.slice(0, max - 1)}…` : t))(St.fillText(b.text, ctx)), ...(St.missingIn(b.text, ctx).length ? { missing: St.missingIn(b.text, ctx).map((x) => `${x.raw}: ${x.why}`) } : {}) } : b.type === "map" ? { ...b, layers: b.layers?.map((l) => l.data), markers: b.markers?.map((m) => m.kind), more: "read_map" } : { ...b, title: stepName(b.step) });
+    const one = (b, max) => (b.type === "text" ? { n: b.n, type: "text", text: ((t) => (t.length > max ? `${t.slice(0, max - 1)}…` : t))(St.fillText(b.text, ctx)), ...(St.missingIn(b.text, ctx).length ? { missing: St.missingIn(b.text, ctx).map((x) => `${x.raw}: ${x.why}`) } : {}) } : b.type === "map" ? { ...b, layers: b.layers?.map((l) => l.data), markers: b.markers?.map((m) => m.kind), more: "read_map" } : b.type === "water" ? { ...b, more: "read_water" } : { ...b, title: stepName(b.step) });
     const view = { opens_in_notebook: v.open, calculates_when_it_opens: v.calculate && !St.calcRefusal(S.model, host.allows), ...(St.calcRefusal(S.model, host.allows) ? { cannot_calculate_by_itself: St.calcRefusal(S.model, host.allows) } : {}), hidden_for_a_reader: v.hide, now: reader() ? "reader view" : "full view" };
     if (n != null) { const b = blocks.find((x) => x.n === Number(n)); if (!b) throw new Error(`no story block ${n}`); return { ...one(b, 4000), ...(b.type === "text" ? { as_written: b.text } : {}) }; }
     if (!blocks.length) return { ...view, text: "This notebook has no story; add_story_block starts one." };
     return { ...view, blocks: blocks.length, story: blocks.slice(offset, offset + limit).map((b) => one(b, 160)), ...(offset + limit < blocks.length ? { more_from_offset: offset + limit } : {}) };
   }
   const handlers = {
-    ...choices.handlers, ...time.handlers, ...map.handlers,
+    ...choices.handlers, ...time.handlers, ...map.handlers, ...water.handlers,
     read_story: read,
     add_story_block: (p = {}) => host.changed(St.addStoryBlock(S.model, p)),
     edit_story_block: ({ n, ...p } = {}) => host.changed(St.editStoryBlock(S.model, n, p)),

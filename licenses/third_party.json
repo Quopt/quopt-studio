@@ -997,6 +997,77 @@
    "notes": "How often a loss from fraud comes back (nothing, a part, everything), used in the example model advanced/telecom-fraud.qs. Three facts with the source named; no text, table or figure of the report is in the app."
   },
   {
+   "name": "USGS elevation model of Majuro Atoll",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-PublicDomain",
+   "source": "US Geological Survey, https://www.usgs.gov/data/one-meter-topobathymetric-digital-elevation-model-majuro-atoll-republic-marshall-islands-1944",
+   "providers": [
+    "USGS"
+   ],
+   "notes": "Height of land and reef, averaged to squares of 15 m, embedded in the example model advanced/sea-level-majuro.qs. Work of the US government. Attribution: US Geological Survey."
+  },
+  {
+   "name": "AHN, height map of the Netherlands",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC0-1.0",
+   "source": "Actueel Hoogtebestand Nederland, https://www.ahn.nl",
+   "providers": [
+    "AHN"
+   ],
+   "notes": "Height of the ground and of buildings, averaged to coarser squares, embedded in the example models advanced/dike-breach-rotterdam.qs and advanced/flash-flood-geul.qs."
+  },
+  {
+   "name": "Beeldmateriaal Nederland, aerial photo",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "Beeldmateriaal Nederland, https://www.beeldmateriaal.nl, through PDOK",
+   "providers": [
+    "Beeldmateriaal Nederland"
+   ],
+   "notes": "Two photos of the ground, changed (smaller, darker and greyer), embedded in the example models advanced/dike-breach-rotterdam.qs and advanced/flash-flood-geul.qs. Attribution: Beeldmateriaal Nederland."
+  },
+  {
+   "name": "CBS residents per square of 100 m",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "Centraal Bureau voor de Statistiek, https://cbs.nl, through PDOK",
+   "notes": "Residents in 2023, embedded in the example model advanced/dike-breach-rotterdam.qs. Attribution: Source: CBS."
+  },
+  {
+   "name": "BAG, building register of the Netherlands",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC0-1.0",
+   "source": "Kadaster, https://www.kadaster.nl/zakelijk/registraties/basisregistraties/bag",
+   "providers": [
+    "Kadaster"
+   ],
+   "notes": "Outlines of houses, embedded in the example model advanced/flash-flood-geul.qs."
+  },
+  {
+   "name": "Service public de Wallonie: height model (MNT 2021-2022) and houses (PICC)",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "Service public de Wallonie, https://metawal.wallonie.be",
+   "providers": [
+    "Service public de Wallonie"
+   ],
+   "notes": "Height, changed to squares of 100 m, and houses, drawn as squares of 10 m, embedded in the example model advanced/flash-flood-geul.qs. Attribution: Service public de Wallonie."
+  },
+  {
+   "name": "Published figures on water in the water examples",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-Facts",
+   "source": "The publications named in the list of sources in each model",
+   "notes": "Rain, flow and water levels of July 2021 (Waterschap Limburg), wave heights at Majuro (Merrifield and others), growth of a dike breach (Verheij and Van der Knaap), sea level in 2100 (IPCC AR6 through NASA) and reality checks, in the example models advanced/sea-level-majuro.qs, advanced/dike-breach-rotterdam.qs and advanced/flash-flood-geul.qs. Facts with the source named; no text or picture of others is in the app."
+  },
+  {
    "name": "US CDC data portal",
    "kind": "data",
    "scope": "shipped",

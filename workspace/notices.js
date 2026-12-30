@@ -58,11 +58,32 @@ export const NOTICES = [
   "source": "https://www.acfe.com"
  },
  {
+  "name": "AHN, height map of the Netherlands",
+  "version": "",
+  "kind": "data",
+  "license": "CC0-1.0",
+  "source": "https://www.ahn.nl"
+ },
+ {
+  "name": "BAG, building register of the Netherlands",
+  "version": "",
+  "kind": "data",
+  "license": "CC0-1.0",
+  "source": "https://www.kadaster.nl/zakelijk/registraties/basisregistraties/bag"
+ },
+ {
   "name": "Bank of Canada Valet",
   "version": "",
   "kind": "data",
   "license": "LicenseRef-Free-use-with-attribution",
   "source": "https://www.bankofcanada.ca/valet/docs"
+ },
+ {
+  "name": "Beeldmateriaal Nederland, aerial photo",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://www.beeldmateriaal.nl"
  },
  {
   "name": "CBS areas with figures, via PDOK",
@@ -84,6 +105,13 @@ export const NOTICES = [
   "kind": "data",
   "license": "CC-BY-4.0",
   "source": "https://www.cbs.nl"
+ },
+ {
+  "name": "CBS residents per square of 100 m",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://cbs.nl"
  },
  {
   "name": "CSO Ireland PxStat",
@@ -240,6 +268,13 @@ export const NOTICES = [
   "source": "https://openstat.psa.gov.ph"
  },
  {
+  "name": "Published figures on water in the water examples",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-Facts",
+  "source": ""
+ },
+ {
   "name": "Published tables and equations in the teaching models",
   "version": "",
   "kind": "data",
@@ -259,6 +294,13 @@ export const NOTICES = [
   "kind": "data",
   "license": "LicenseRef-PublicDomain",
   "source": "https://data.rivm.nl"
+ },
+ {
+  "name": "Service public de Wallonie: height model (MNT 2021-2022) and houses (PICC)",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://metawal.wallonie.be"
  },
  {
   "name": "Statistics Canada",
@@ -343,6 +385,13 @@ export const NOTICES = [
   "kind": "data",
   "license": "LicenseRef-PublicDomain",
   "source": "https://earthquake.usgs.gov"
+ },
+ {
+  "name": "USGS elevation model of Majuro Atoll",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-PublicDomain",
+  "source": "https://www.usgs.gov/data/one-meter-topobathymetric-digital-elevation-model-majuro-atoll-republic-marshall-islands-1944"
  },
  {
   "name": "World Bank Open Data",

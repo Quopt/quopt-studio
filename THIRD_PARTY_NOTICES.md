@@ -91,6 +91,13 @@ Licence text: [Apache-2.0.txt](licenses/Apache-2.0.txt). Models under a non-comm
 | US Bureau of Labor Statistics (also wages in models/advanced/telecom-fraud.qs) | Public domain (US government) | U.S. Bureau of Labor Statistics, <https://www.bls.gov> |
 | US Census Bureau, inhabitants per state 2020 (models/advanced/telecom-fraud.qs) | Public domain (US government) | US Census Bureau, <https://www.census.gov> |
 | ACFE Report to the Nations: three figures on losses that come back (models/advanced/telecom-fraud.qs) | facts, no licence needed | Association of Certified Fraud Examiners, <https://www.acfe.com> |
+| USGS elevation model of Majuro Atoll (models/advanced/sea-level-majuro.qs) | Public domain (US government) | US Geological Survey, <https://www.usgs.gov/data/one-meter-topobathymetric-digital-elevation-model-majuro-atoll-republic-marshall-islands-1944> |
+| AHN, height map of the Netherlands (models/advanced/dike-breach-rotterdam.qs, models/advanced/flash-flood-geul.qs) | CC0 1.0 | Actueel Hoogtebestand Nederland, <https://www.ahn.nl> |
+| Beeldmateriaal Nederland, aerial photo (models/advanced/dike-breach-rotterdam.qs, models/advanced/flash-flood-geul.qs) | CC BY 4.0, changed | Beeldmateriaal Nederland, <https://www.beeldmateriaal.nl>, through PDOK |
+| CBS residents per square of 100 m (models/advanced/dike-breach-rotterdam.qs) | CC BY 4.0 | Centraal Bureau voor de Statistiek, <https://cbs.nl>, through PDOK |
+| BAG, building register of the Netherlands (models/advanced/flash-flood-geul.qs) | CC0 1.0 | Kadaster, <https://www.kadaster.nl/zakelijk/registraties/basisregistraties/bag> |
+| Service public de Wallonie: height model (MNT 2021-2022) and houses (PICC) (models/advanced/flash-flood-geul.qs) | CC BY 4.0, changed | Service public de Wallonie, <https://metawal.wallonie.be> |
+| Published figures on water in the water examples (models/advanced/sea-level-majuro.qs, models/advanced/dike-breach-rotterdam.qs, models/advanced/flash-flood-geul.qs) | facts, no licence needed | The publications named in the list of sources in each model |
 | US CDC data portal | Per dataset: only CC BY, CC0, ODC-BY, PDDL and public domain are added | Centers for Disease Control and Prevention, <https://data.cdc.gov> |
 | Qatar Open Data | Per dataset: only CC BY, CC0, ODC-BY, PDDL and public domain are added | National Planning Council, <https://www.data.gov.qa> |
 | data.gov.il (Israel) | Per dataset: only CC BY, CC0, ODC-BY, PDDL and public domain are added | Government of Israel, <https://data.gov.il> |

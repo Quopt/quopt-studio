@@ -190,5 +190,5 @@ export function createChoices(host) {
   };
   // For a file: the choices as they are now, as a list.
   const lines = () => sliders().map((s) => ({ label: s.label, value: Sl.shown(s, valueOf(s)), note: Sl.noteAt(s, valueOf(s)) }));
-  return { sliders, active, tables, cell, set, reset, forget, follow, html, place, refresh, wire, handlers, lines, busy: () => busy, error: () => error };
+  return { sliders, valueOf, active, tables, cell, set, reset, forget, follow, html, place, refresh, wire, handlers, lines, busy: () => busy, error: () => error };
 }
