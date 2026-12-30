@@ -50,7 +50,7 @@ export function createExamplesUI(host) {
     dlg.querySelector(".ex-fields").innerHTML = subject("", "All subjects", inKind.length) + fields.filter((f) => f.id).map((f) => subject(f.id, f.title, f.list.length)).join("");
     dlg.querySelector(".ex-kinds").innerHTML = kinds.length ? [["", "Everything"], ...kinds.map((k) => [k, KINDS[k]])].map(([k, t]) => `<button type="button" data-kind="${k}" aria-pressed="${st.kind === k}">${t}</button>`).join("") : "";
     dlg.querySelector(".ex-count").textContent = n ? `${n} of ${index.models.length} examples` : "No example fits. Try another word, subject or kind.";
-    dlg.querySelector(".ex-list").innerHTML = shown.map((f) => `<h3>${esc(f.title)} <span class="muted">${f.list.length}</span></h3><div class="rowlist">${f.list.map((x) => `<article class="rowitem exrow"><button type="button" class="rowname" data-example="${esc(x.file)}" title="${esc(x.file)}">${esc(x.title)}</button><p>${esc(x.about ?? "")}</p>${KINDS[x.kind] ? `<span class="exkind ${x.kind}">${KINDS[x.kind]}</span>` : ""}</article>`).join("")}</div>`).join("");
+    dlg.querySelector(".ex-list").innerHTML = shown.map((f) => `<h3>${esc(f.title)} <span class="muted">${f.list.length}</span></h3>${f.about ? `<p class="small muted ex-about">${esc(f.about)}</p>` : ""}<div class="rowlist">${f.list.map((x) => `<article class="rowitem exrow"><button type="button" class="rowname" data-example="${esc(x.file)}" title="${esc(x.file)}">${esc(x.title)}</button><p>${esc(x.about ?? "")}</p>${KINDS[x.kind] ? `<span class="exkind ${x.kind}">${KINDS[x.kind]}</span>` : ""}</article>`).join("")}</div>`).join("");
   }
 
   async function open(want = {}) {

@@ -16,6 +16,7 @@
 // is calculated. What it is bound to: time.js. story-ui.js gives the host.
 
 import * as T from "./time.js";
+import { timedBy } from "./story.js";
 
 export function createTime(host) {
   const { S, esc, $ } = host;
@@ -29,7 +30,7 @@ export function createTime(host) {
   const at = () => { const l = list(), i = value === null ? -1 : T.findMoment(l, value); if (i >= 0) return i; const s = T.findMoment(l, bar()?.start); return s >= 0 ? s : l.length - 1; };
   const now = () => list()[at()] ?? null;
   // The chosen moment for a column, or null when the bar is not about that column.
-  const chosen = (column) => (bar()?.column === column ? now() : null);
+  const chosen = (column) => (timedBy(bar(), column) ? now() : null);
   const pace = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? 2000 : 900);
   function go(i) {
     const l = list();

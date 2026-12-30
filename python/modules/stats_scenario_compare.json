@@ -21,7 +21,7 @@
     {
       "name": "comparison",
       "type": "dataset",
-      "description": "Per scenario and indicator: the base value, the scenario's value, difference, ratio, difference in %, rank among all runs (1 = highest) and when it crosses the base."
+      "description": "Per scenario and indicator: the base value, the scenario's value, difference, ratio, difference in %, rank among all runs (1 = highest), when it crosses the base, and in how many replications it is lower than the base."
     },
     {
       "name": "series",

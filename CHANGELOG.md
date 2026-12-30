@@ -5,6 +5,12 @@ Each release: its version, its date and what changed for the person using Quopt 
 
 ## Unreleased
 
+- **Advanced examples:** a new group in *Open an example* with larger models: fraud at a fictional phone company, six kinds of Dutch municipality, and a noise map of the Netherlands with the people who live there. They were made with AI and are for educational purposes only; the group and each example say so.
+- **Kanban board:** a new step that shows tasks or cases as cards in columns, with how far they are, who works on it and when it is due. One board per team when you want. The assistant reads the board too.
+- **Simulate cases and checks:** a new step that plays, day by day, how cases such as fraud or errors arise and grow, which checks see them and how three lines of defence handle them. Tricks change when a check works. Everything is in tables you can change.
+- **States and provinces on the map:** *Map by region* now has the states or provinces of 211 countries. It can also draw circles that grow with the value, in a colour per kind.
+- **The time bar moves maps and boards:** a map or board with a moment per row follows the time bar of the story, without a new run.
+- **Compare scenarios:** the table says in how many runs a scenario came out lower than the base.
 - **A map in your story:** a story can hold a large map to pan and zoom, with OpenFreeMap as the background. The figures and charts below it are always about the area in view and are calculated again when the map stands still. Next to the map a legend tells what part of the view has which value. Schools, hospitals and other places have a marker with their name.
 - **Map services as data:** *Add data › Map service* reads a layer of a map service (WMS, WCS, WFS or OGC API) from the address you paste, in squares or in areas with figures. A new address asks for your permission once. When the page has to be reloaded for that, the map says so, and the model stays open. The assistant does the same with tools.
 - **A whole country on the map in seconds:** *Count large areas beforehand* on the Data page counts a layer of a map service once and keeps the counts in the model. A large view then has its figures at once; from close by every square is still read from the service. Without it, your browser remembers for 30 days what it counted.

@@ -23,6 +23,14 @@ not exceed, empty classes are dropped and the classes table gives the
 lowest and highest value in each class. Jenks's natural breaks are the
 classes with the smallest sum of squared deviations within them, found by
 dynamic programming.
+
+With a `moment` column the data has a row per region and moment, and the map
+follows the time bar of a story: the classes are computed over all moments, so
+a shade means the same all the way. `hold` keeps the last value of a region
+until its next row, so the data only needs the changes; an empty value clears
+the region. A `group` column gives a region several values side by side, drawn
+as circles of their own colour. Both columns are added to the output only when
+they are used.
 """
 import re
 
@@ -36,7 +44,7 @@ PREFIX = {"municipality": ("GM", 4), "province": ("PV", 2), "corop": ("CR", 2)}
 
 def norm_code(v, level):
     s = label(v).strip()
-    if level == "country":  # NL, NLD, EL or a name: the app matches them on the boundaries' codes and aliases
+    if level in ("country", "state"):  # NL, NLD, EL or a name: the app matches them on the boundaries' codes and aliases
         return s.upper() if len(s) <= 3 else s
     pre, w = PREFIX[level]
     m = re.fullmatch(r"(?i)(GM|PV|CR)?\s*0*(\d{1,4})", s)
@@ -89,30 +97,45 @@ def combine(params, ctx, inputs=None):
     rc = column(T, params.get("region"), "region")
     vc = column(T, params.get("value"), "value", numeric=True)
     level = params.get("level", "municipality")
-    if level not in PREFIX and level != "country":
-        raise ValueError("level must be country, municipality, province or corop")
+    if level not in PREFIX and level not in ("country", "state"):
+        raise ValueError("level must be country, state, municipality, province or corop")
+    if params.get("show", "colours") not in ("colours", "circles"):
+        raise ValueError("show must be colours or circles")
+    extra = [(n, column(T, params[n], n)) for n in ("moment", "group") if params.get(n)]
+    # the moment keeps the name of its column, so a time bar over that column finds it
+    names = [c if n == "moment" and c not in ("region", "value", "class", "class_label", "group") else n for n, c in extra]
+    if params.get("group") and params.get("show", "colours") != "circles":
+        raise ValueError("group: only circles can show several values per region; set show to circles")
     k = int(params.get("n_classes", 5))
     x = numbers(T, vc)
     codes = [None if is_missing(r) else norm_code(r, level) for r in T[rc].tolist()]
+    more = [[None if is_missing(v) else v for v in T[c].tolist()] for _, c in extra]
+    clears = bool(params.get("moment"))  # over time an empty value means: nothing here any more
     seen = {}
-    for c, v in zip(codes, x):
-        if c is None or not np.isfinite(v):
+    for c, v, *m in zip(codes, x.tolist(), *more):
+        if c is None or not (np.isfinite(v) or clears and v != v) or clears and m[0] is None:
             continue
-        if c in seen:
-            raise ValueError(f"region: {c} occurs twice; a map needs one value per region (Group and aggregate first)")
-        seen[c] = float(v)
-    if not seen:
+        key = (c, *m)
+        if key in seen:
+            at = "".join(f", {n} {label(w)}" for (n, _), w in zip(extra, m))
+            raise ValueError(f"region: {c}{at} occurs twice; a map needs one value per region{' and ' + ' and '.join(n for n, _ in extra) if extra else ''} (Group and aggregate first)")
+        seen[key] = v
+    vals = np.array([v for v in seen.values() if v == v])
+    if not len(vals):
         raise ValueError(f"value: no region has a number in '{vc}'")
-    vals = np.array(list(seen.values()))
     e = edges(vals, params.get("classes", "quantiles"), k)
     n = max(1, len(e) - 1)
     # a value belongs to the first class whose upper bound it does not exceed
-    which = {c: int(min(n - 1, np.searchsorted(e[1:], v, side="left"))) if n > 1 else 0 for c, v in seen.items()}
-    members = [[v for c, v in seen.items() if which[c] == i] for i in range(n)]
-    keep = [i for i in range(n) if members[i]]
+    which = np.minimum(n - 1, np.searchsorted(e[1:], vals, side="left")) if n > 1 else np.zeros(len(vals), dtype=int)
+    members = [vals[which == i] for i in range(n)]
+    keep = [i for i in range(n) if len(members[i])]
     renum = {i: j for j, i in enumerate(keep)}
-    labels = [f"{fmt(min(members[i]))} – {fmt(max(members[i]))}" if min(members[i]) != max(members[i]) else fmt(members[i][0]) for i in keep]
-    rows = [[c, v, float(renum[which[c]] + 1), labels[renum[which[c]]]] for c, v in seen.items()]
+    labels = [f"{fmt(min(members[i]))} – {fmt(max(members[i]))}" if min(members[i]) != max(members[i]) else fmt(float(members[i][0])) for i in keep]
+    at = iter(which.tolist())
+    rows = []
+    for (c, *m), v in seen.items():
+        j = renum[next(at)] if v == v else None
+        rows.append([c, v, *((float("nan"), None) if j is None else (float(j + 1), labels[j])), *m])
     classes = [[float(j + 1), float(min(members[i])), float(max(members[i])), float(len(members[i]))] for j, i in enumerate(keep)]
-    return {"map": result([("region", STRING), ("value", NUMBER), ("class", NUMBER), ("class_label", STRING)], rows),
+    return {"map": result([("region", STRING), ("value", NUMBER), ("class", NUMBER), ("class_label", STRING), *[(name, T.schema[c].type) for name, (_, c) in zip(names, extra)]], rows),
             "classes": result([("class", NUMBER), ("lower", NUMBER), ("upper", NUMBER), ("regions", NUMBER)], classes)}

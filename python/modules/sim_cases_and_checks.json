@@ -1,0 +1,131 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "schema_version": "0.1",
+  "id": "sim.cases_and_checks",
+  "version": "1.0.0",
+  "title": "Simulate cases and checks",
+  "summary": "Cases that grow, checks that find them, teams that handle them.",
+  "description": "Day by day: threats make cases that grow until somebody sees them, checks look for them in the records of a department, and teams in three lines of defence work on cards: cases, new checks, approvals, tests, audits and findings. Those who cause the losses drop what no longer pays and try something else. The threats, checks, teams, recurring tasks and settings are tables, so the same step plays fraud at a telecom company, false insurance claims or errors in invoices. Gives the losses and costs per day, the cards for a kanban board, the open cases per region for a map, and one row with the totals for comparing choices. One seed gives one and the same course of events.",
+  "kind": "simulation",
+  "mergeable": false,
+  "origin": "builtin",
+  "inputs": [
+    {
+      "name": "threats",
+      "type": "dataset",
+      "description": "What can go wrong, a row per kind. threat (its name), how (what happens), sign (how it shows without a check), weight (how often, against the others; with inside: times a year), opens (first day, 0 = from the start; empty: a new trick that starts when the others pay too little), tries_min and tries_max, gap (days between tries), size_min and size_max (units per try), value (money per unit), found_after (days until the sign shows), inside (1: by staff), tip_days (inside: days in which half of them are tipped), feeds (another threat that this one makes possible), report (1: a confirmed case has to be reported), cap and cap_customers (at most so many units per case, and honest customers a day who want more; used when the setting use_caps is 1). Only threat is needed."
+    },
+    {
+      "name": "checks",
+      "type": "dataset",
+      "description": "The check for a threat, at most one row per threat: threat, check (its name), department, text (what a card says; {n} is the size), look_back (days), limit (units within the look-back that make a case), live (1: from the start, 0: has to be built first), holds (1: stops the order or line at once), split (1: the records come from two systems), honest_per_day and honest_mean (honest customers it looks at and their mean size), lines (contracts of an honest customer)."
+    },
+    {
+      "name": "resources",
+      "type": "dataset",
+      "description": "The teams: name, line (1 handles cases and builds checks, 2 approves, tests and handles confidential reports, 3 audits), capacity (people), hours (a day per person), at_once (cards per person), wage (per hour), weekend (hours a day for urgent cases), people (names, with commas)."
+    },
+    {
+      "name": "constants",
+      "type": "dataset",
+      "optional": true,
+      "description": "Settings, name and value, to change with a scenario, a slider or an experiment: strict (1: limits a quarter lower, -1: higher), build_days, build_cost, adapt_days (until those outside notice that a trick pays less), use_caps, leave_pct (honest customers who leave after a week of waiting), customer_value (per contract), loss_limit and honest_limit (over four weeks; 0: none), improve (0: no new checks), joined (0: records of two systems stay apart), new_after (days), cases_per_day, work_per_case (%), back_none and back_part (% of cases of which nothing or a part comes back), sent_back_pct (% of new checks the second line sends back)."
+    },
+    {
+      "name": "tasks",
+      "type": "dataset",
+      "optional": true,
+      "description": "Work that comes back: line, title, why, first (day), every (days), hours, kind (empty; sample: reads 300 files nobody flagged; count: a surprise count of stock)."
+    },
+    {
+      "name": "places",
+      "type": "dataset",
+      "optional": true,
+      "description": "Where cases arise: region and weight. Without it there is no map."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "days",
+      "type": "dataset",
+      "description": "A row per day: day, date, lost, stopped, recovered, wages, building, customers (what honest customers who left are worth), the total cost so far, lost, known and stopped so far, open cases, running cases, loss and honest customers hit in four weeks with their limits, and the number of live checks."
+    },
+    {
+      "name": "cards",
+      "type": "dataset",
+      "description": "For a kanban board: a row for every change of a card, with day, date, card, line, column, title, note, done, badge, owner, due, amount, kind and mark. An empty column takes the card off the board."
+    },
+    {
+      "name": "places",
+      "type": "dataset",
+      "description": "For a map: the loss of the open cases per region and status (nobody has seen it, or seen), a row for every change."
+    },
+    {
+      "name": "cases",
+      "type": "dataset",
+      "description": "A row per case: threat, region, the day it started, was seen and was closed, lost, stopped and recovered."
+    },
+    {
+      "name": "checks",
+      "type": "dataset",
+      "description": "A row per threat: its check, its state, since when it is live, who saw the pattern, cases, loss, what was stopped, and real and honest cases it flagged."
+    },
+    {
+      "name": "log",
+      "type": "dataset",
+      "description": "What happened, in sentences: day, date, line and text."
+    },
+    {
+      "name": "summary",
+      "type": "dataset",
+      "description": "One row with the totals of the run: lost, recovered, wages, building, customers, total_cost, stopped, cases, honest_cases, customers_left, checks_live, not_seen. Comparisons over many runs read this table."
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "days": {
+        "type": "integer",
+        "minimum": 1,
+        "default": 364,
+        "description": "How many days to play."
+      },
+      "start_date": {
+        "type": "string",
+        "default": "2027-01-04",
+        "description": "The date of the first day. Weekends follow from it."
+      },
+      "seed": {
+        "type": "integer",
+        "default": 1,
+        "description": "Seed of the random generator; the same seed gives the same course of events."
+      },
+      "currency": {
+        "type": "string",
+        "default": "$",
+        "description": "Shown before amounts in the texts of the cards and the log."
+      },
+      "details": {
+        "type": "boolean",
+        "default": true,
+        "description": "Write the tables per day, card and case. Off: only the summary, which is faster for many runs."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "implementation": {
+    "language": "python",
+    "entry": "sim_cases_and_checks"
+  },
+  "aliases": [
+    "fraud simulation",
+    "simulate fraud",
+    "three lines of defence",
+    "three lines model",
+    "continuous fraud detection",
+    "insurance claims fraud",
+    "case handling simulation",
+    "checks and controls"
+  ]
+}

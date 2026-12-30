@@ -51,9 +51,9 @@ export function moments(tables, t) {
 }
 export const momentText = (v) => (typeof v === "string" && dayOf(v) !== null ? dateText(v) : String(v));
 export const findMoment = (list, v) => { const i = list.findIndex((x) => String(x) === String(v ?? "").trim() || momentText(x) === String(v ?? "").trim()); return i; };
-// What a bar can go over: the x axis of the charts over years or dates.
+// What a bar can go over: the x axis of the charts over years or dates, and the moments of a map or a kanban board.
 export function timeTargets(model, tables) {
-  return (model?.pipeline?.steps ?? []).filter((s) => s.module === "viz.chart").flatMap((s) => [...new Set([s.params?.moment, s.params?.x])].filter(Boolean).map((column) => ({ step: s.id, column, title: s.params?.title ?? s.id })))
+  return (model?.pipeline?.steps ?? []).filter((s) => ["viz.chart", "viz.map", "viz.kanban"].includes(s.module)).flatMap((s) => [...new Set([s.params?.moment, s.module === "viz.chart" ? s.params?.x : null])].filter(Boolean).map((column) => ({ step: s.id, column, title: s.params?.title ?? s.params?.heading ?? s.id })))
     .filter((t) => { const m = moments(tables, t); return m.length && m.every((v) => (typeof v === "number" ? Number.isInteger(v) : dayOf(v) !== null)); });
 }
 export function setTime(model, { step, column, label, start } = {}) {

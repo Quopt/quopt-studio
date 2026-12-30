@@ -74,7 +74,7 @@ def decisions_of(params, model):
 
 
 def combine(params, ctx, inputs=None):
-    model0 = model_step(ctx, "Optimise policy")
+    model0 = model_step(ctx, "Optimise policy", params.get("table"))
     ds = decisions_of(params, model0)
     names = [d[0] for d in ds]
     lo = np.array([d[1] for d in ds])

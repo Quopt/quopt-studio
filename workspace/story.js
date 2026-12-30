@@ -78,6 +78,8 @@ export function place(tables, { step, path }) {
   const key = keys.includes(`${step}.data`) ? `${step}.data` : keys[0];
   return key ? { table: tables[key], column: path, key } : null;
 }
+// Whether the time bar goes over this column; notebook.time.column can name the output too (output.column), as a reference can.
+export const timedBy = (t, column) => !!t && !!column && (t.column === column || String(t.column).endsWith(`.${column}`));
 const same = (a, b) => a === b || (a !== null && a !== undefined && (String(a) === String(b) || (b !== "" && typeof a === "number" && Number(b) === a)));
 
 // The number behind a reference. ctx.tables(scenario) gives the tables of the last run
@@ -171,14 +173,14 @@ const blockProblem = (b, model) => {
   if (b.type === "chart") {
     const s = (model.pipeline?.steps ?? []).find((x) => x.id === b.step);
     if (!s) return `shows step '${b.step ?? ""}', which is not in the pipeline`;
-    if (!PICTURES.includes(s.module)) return `shows step '${b.step}', which draws no chart or map`;
+    if (!PICTURES.includes(s.module)) return `shows step '${b.step}', which draws no chart, map or board`;
     if (b.hide_when_empty !== undefined && typeof b.hide_when_empty !== "boolean") return "is a chart whose hide_when_empty is not true or false";
   }
   if (b.type === "map") return mapBlockProblem(b, model);
   if (b.type === "calculation" && b.notes !== undefined && !isObj(b.notes)) return "is a calculation whose notes are not {step id: text}";
   return "";
 };
-export const PICTURES = ["viz.chart", "viz.map", "viz.distribution"];
+export const PICTURES = ["viz.chart", "viz.map", "viz.distribution", "viz.kanban"];
 const rawBlocks = (model) => (Array.isArray(model?.notebook?.story) ? model.notebook.story : []);
 // The blocks that can be shown, with their place in the file (n from 1); wrong ones are left out (checkStory names them).
 export const storyBlocks = (model) => rawBlocks(model).map((b, i) => ({ ...(isObj(b) ? b : {}), n: i + 1, bad: blockProblem(b, model) })).filter((b) => !b.bad).map(({ bad, ...b }) => b);
@@ -197,7 +199,8 @@ export function viewOf(model) {
 // list of functions, no eval, no attributes, no imports. A new type is added here only after
 // its code was read for this.
 export const CALC_ALONE = ["io.embedded_source", "data.compute", "data.filter", "data.select", "data.sort", "data.join", "data.pivot", "data.unpivot", "data.head", "data.top_n",
-  "data.distinct", "data.missing", "data.recode", "data.stack", "data.bin", "data.window", "stats.aggregate", "harm.reference_period", "viz.chart", "viz.table", "viz.dashboard"];
+  "data.distinct", "data.missing", "data.recode", "data.stack", "data.bin", "data.window", "stats.aggregate", "harm.reference_period", "viz.chart", "viz.table", "viz.dashboard",
+  "viz.map", "viz.kanban", "sim.cases_and_checks", "stats.scenario_compare"]; // 2026-12-30: read for this. A comparison only runs an earlier step of this list again. A map only fetches its boundaries from the app itself
 const ADDRESS = /^(path|paths|url|urls|href|file|files|source|code|sql|query|script)$/i;
 // Why this model may not calculate by itself, or null. Read from the pipeline, the data and the
 // variants themselves; nothing the file says about its own safety counts.
@@ -323,7 +326,7 @@ export function checkStory(model) {
   for (const { where, text } of storyTexts(model)) for (const x of refsIn(text)) {
     if (x.error) errs.push(`${where}: the figure ${x.raw} cannot be read: ${x.error}`);
     else if (!steps.has(x.ref.step)) errs.push(`${where}: the figure ${x.raw} names step '${x.ref.step}', which is not in the pipeline`);
-    else if (x.ref.rows.some(([c, v]) => v === "chosen" && c !== nb.time?.column)) errs.push(`${where}: the figure ${x.raw} asks for the chosen moment, but the notebook has no time bar over that column`);
+    else if (x.ref.rows.some(([c, v]) => v === "chosen" && !timedBy(nb.time, c))) errs.push(`${where}: the figure ${x.raw} asks for the chosen moment, but the notebook has no time bar over that column`);
     else if (x.ref.scenario && !model.scenarios?.[x.ref.scenario]) errs.push(`${where}: the figure ${x.raw} names scenario '${x.ref.scenario}', which is not in the model`);
   }
   return errs;

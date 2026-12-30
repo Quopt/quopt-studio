@@ -671,6 +671,22 @@
       "src": "python/modules/psy_score_interval.py"
     },
     {
+      "dest": "modules/viz_kanban.json",
+      "src": "python/modules/viz_kanban.json"
+    },
+    {
+      "dest": "modules/viz_kanban.py",
+      "src": "python/modules/viz_kanban.py"
+    },
+    {
+      "dest": "modules/sim_cases_and_checks.json",
+      "src": "python/modules/sim_cases_and_checks.json"
+    },
+    {
+      "dest": "modules/sim_cases_and_checks.py",
+      "src": "python/modules/sim_cases_and_checks.py"
+    },
+    {
       "dest": "modules/viz_map.json",
       "src": "python/modules/viz_map.json"
     },

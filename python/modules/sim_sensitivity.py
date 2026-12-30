@@ -106,7 +106,7 @@ def morris_trajectories(k, r, p, rng):
 
 
 def combine(params, ctx, inputs=None):
-    model = model_step(ctx, "Analyse sensitivity")
+    model = model_step(ctx, "Analyse sensitivity", params.get("table"))
     fs = factors_of(params, model)
     k = len(fs)
     method = params.get("method", "morris")

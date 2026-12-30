@@ -62,6 +62,8 @@ Licence text: [Apache-2.0.txt](licenses/Apache-2.0.txt). Models under a non-comm
 | Data | Licence | Source |
 |---|---|---|
 | CBS open data (dataset catalogue, example models) | CC BY 4.0 | Centraal Bureau voor de Statistiek, <https://www.cbs.nl>. Source: CBS |
+| RIVM map services (noise, air and nitrogen in models/advanced/noise-map-with-residents.qs) | Public domain | RIVM, Atlas Leefomgeving; RIVM, Grootschalige Depositiekaarten Nederland, <https://data.rivm.nl>. The heat stress layer: CBS, Natuurlijk Kapitaal, via RIVM, CC BY 4.0 |
+| CBS areas with figures, via PDOK (the same model) | CC BY 4.0 | Centraal Bureau voor de Statistiek, via PDOK, <https://api.pdok.nl> |
 | Eurostat (read over SDMX) | CC BY 4.0 | European Commission, Eurostat. Source: Eurostat |
 | OECD Data Explorer (read over SDMX) | CC BY 4.0 | OECD. Source: OECD |
 | ECB Data Portal (read over SDMX) | reuse with attribution, also commercial | European Central Bank. Source: ECB |
@@ -99,6 +101,7 @@ Licence text: [Apache-2.0.txt](licenses/Apache-2.0.txt). Models under a non-comm
 | Classic published tables in the teaching models (Bortkiewicz 1898, Student 1908, Darwin 1876, Mendel 1866, Snow 1855, Bickel et al. 1975, Ebbinghaus 1885 and textbook examples) | facts, no licence needed; the old works are public domain | The publication named in each data entry |
 | CBS Gebiedsindelingen (generalised boundaries): municipalities, provinces and COROP areas 2024–2026 (app/geo, for Map by region) | CC BY 4.0 | Statistics Netherlands (CBS), via PDOK. Boundaries: CBS |
 | Natural Earth Admin 0 countries: Europe and the world (app/geo/country_*.json, for Map by region) | public domain | Natural Earth, naturalearthdata.com |
+| Natural Earth Admin 1 states and provinces of 211 countries (app/geo/state_*.json, for Map by region) | public domain | Natural Earth, naturalearthdata.com |
 | Eurostat renewable energy share 2023 (nrg_ind_ren) and World Bank life expectancy 2022 (SP.DYN.LE00.IN) in models/showcase/chart-showcase.qs | CC BY 4.0 | Eurostat; World Bank, World Development Indicators |
 | World3 model data (in `models/world3.qs`) | facts, no licence needed | Meadows et al., *The Limits to Growth* (1972); *Dynamics of Growth in a Finite World* (1974) |
 

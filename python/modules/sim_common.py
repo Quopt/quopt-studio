@@ -25,10 +25,12 @@ import numpy as np
 from qstudio.table import NUMBER, STRING, Batch
 from stats_common import result
 
-DEFAULT_TABLE = {"sim.system_dynamics": "data", "sim.discrete_event": "summary", "sim.agent_based": "data", "sim.supply_chain": "data", "sim.world3_solve": "all", "sim.world3": "all"}
+DEFAULT_TABLE = {"sim.system_dynamics": "data", "sim.discrete_event": "summary", "sim.agent_based": "data", "sim.supply_chain": "data", "sim.world3_solve": "all", "sim.world3": "all", "sim.cases_and_checks": "summary"}
 
 
-def model_step(ctx, what):
+def model_step(ctx, what, table=None):
+    """table: the output the step will read. When that is the usual one, a model that can leave its other
+    tables out (setting details) does so in the runs of this step."""
     refs = getattr(ctx, "refs", None) or {}
     ref = refs.get("model")
     if not ref:
@@ -36,6 +38,8 @@ def model_step(ctx, what):
     sid = ref.split(".")[0]
     m = ctx.model_of(sid)
     m["step"] = sid
+    if m["params"].get("details") is True and (not table or table == DEFAULT_TABLE.get(m["module"])):
+        m["params"] = {**m["params"], "details": False}
     return m
 
 

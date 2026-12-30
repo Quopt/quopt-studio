@@ -1,11 +1,11 @@
 <!-- Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md. -->
 # Map by region
 
-*Module `viz.map`. A choropleth map of the Netherlands by municipality, province or COROP area.*
+*Module `viz.map`. A map by country, by state or province of any country, or by municipality, province or COROP area of the Netherlands: in colours or with circles.*
 
 ## What this step does
 
-It colours every region by the class its value falls in, on the CBS boundaries of the chosen *year*. Regions are found by code (GM0363, PV27, CR17), by number (363, 27) or by name (Utrecht). The classes are **quantiles**, **equal** intervals or **natural breaks**. Under the map: a legend with the number of regions per class, the regions of your data that are not on the map, and the credit for the boundaries. A text line describes the map for screen readers and for the assistant: the classes, the highest and lowest regions and what is missing.
+It colours every region by the class its value falls in, or draws a circle in it. *level* chooses the kind of region: countries (Europe or the world), the states or provinces of one *country*, or areas of the Netherlands on the CBS boundaries of the chosen *year*. Regions are found by code (NL, US-TX, TX, GM0363, PV27, CR17), by number (363, 27) or by name (Texas, Utrecht). The classes are **quantiles**, **equal** intervals or **natural breaks**. Under the map: a legend with the number of regions per class, the regions of your data that are not on the map, and the credit for the boundaries. A text line describes the map for screen readers and for the assistant: the classes, the highest and lowest regions and what is missing.
 
 ## The theory
 
@@ -17,6 +17,14 @@ A choropleth fills each area with a shade for its value. It shows regional patte
 
 Large municipalities have more of everything: inhabitants, crimes, cars. A map of counts mostly shows where many people live. Divide by the population (per 1,000 inhabitants) or show a share (%) to compare regions fairly.
 
+### Circles for counts
+
+With *show* = circles every region gets a circle whose area follows its value, so a value four times as large has a circle twice as wide. A circle does not depend on the size of the region, so counts and amounts are fine here. A *group* column puts circles of several kinds side by side in a region, each in its own colour; *group order* sets which kind gets which colour.
+
+### A map over time
+
+With a *moment* column the data has a row per region and moment, and the map follows the time bar of the story. The classes, or the size of the circles, are computed over all moments together, so a colour or size means the same on every day. With *hold* a region keeps its value until its next row: the data then only needs the changes, and an empty value clears the region. Without a time bar the map shows the last moment.
+
 ### Classing methods
 
 **Quantiles** put about the same number of regions in each class: every shade is used, but very different values can share a class. **Equal intervals** have classes of the same width: easy to read, but with skewed data most regions end up in one class. **Natural breaks** (Jenks) choose the bounds that make the classes as homogeneous as possible: the sum of squared deviations within the classes is smallest. The same data can look calm or alarming depending on the method; say which you used. Five classes is usual; the eye does not tell more than about seven shades apart.
@@ -27,7 +35,7 @@ Almost every year municipalities merge (herindeling). Data of 2023 does not fit 
 
 ### The boundaries
 
-The boundaries are the generalised CBS gebiedsindelingen, via PDOK, under CC BY 4.0, for 2024–2026. They are simplified for a small screen map, not for measuring areas.
+The boundaries are the generalised CBS gebiedsindelingen, via PDOK, under CC BY 4.0, for 2024–2026. The boundaries of countries, states and provinces are those of Natural Earth (public domain). All are simplified for a small screen map, not for measuring areas. A map of states has an equal-area projection of its own. Parts that lie far away, such as Alaska and Hawaii, stand in a frame at their own scale. What Natural Earth takes as states or provinces differs per country: departments in France, counties and districts in the United Kingdom.
 
 ### Size on the page
 
@@ -39,19 +47,21 @@ Twelve provinces with values from 49 to 72, plus one code that does not exist (P
 
 ## How to read the output
 
-The map with its legend. *map*: per region the code, value, class number and class label. *classes*: per class the lowest and highest value and the number of regions.
+The map with its legend. *map*: per region the code, value, class number and class label, with the moment and the group when you use them. *classes*: per class the lowest and highest value and the number of regions.
 
 ## Large files
 
-This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. The table is the picture itself: a row per region, times the kinds and the moments, and all of it goes to the page. Natural breaks take long with many moments; quantiles do not. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
 
 ## Pitfalls
 
 - An outlier or an unknown region with an extreme value takes a class of its own; remove it first or use quantiles.
+- Colours suit rates and shares, circles suit counts and amounts.
 - A municipality with no value is grey, not "low".
 
 ## References
 
 - Slocum, T. A., McMaster, R. B., Kessler, F. C., & Howard, H. H. (2022). *Thematic Cartography and Geovisualization* (4th ed.). CRC Press.
 - Jenks, G. F. (1967). The data model concept in statistical mapping. *International Yearbook of Cartography*, 7, 186–190.
+- Natural Earth. *Admin 1 – States, Provinces*. https://www.naturalearthdata.com
 - CBS. *CBS gebiedsindelingen*. https://www.cbs.nl/nl-nl/dossier/nederland-regionaal/geografische-data/cbs-gebiedsindelingen

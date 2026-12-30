@@ -94,7 +94,7 @@ def ranks(x):
 
 
 def combine(params, ctx, inputs=None):
-    model = model_step(ctx, "Run Monte Carlo")
+    model = model_step(ctx, "Run Monte Carlo", params.get("table"))
     draws = [check_draw(i + 1, d) + (d,) for i, d in enumerate(params.get("draws") or [])]
     if not draws:
         raise ValueError("draws: add at least one constant to vary, with its distribution")

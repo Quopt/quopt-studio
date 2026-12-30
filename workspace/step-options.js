@@ -119,7 +119,9 @@ export const STEP_NAMES = {
   "viz.chart": { x: "Along the bottom", primary: "Up the side", type: "Chart type", y2: "Read on the right side", bars: "Show as bars", low: "Range from", high: "Range to", size: "Size of the dots", total: "Total at the end", max_points: "Draw at most this many points", per: "One point per", calc: "Calculate", names: "Own names", colours: "Colours", legend: "List of colours (legend)", axis_start: "Value axis starts at" },
   "viz.dashboard": { items: "What goes in" },
   "viz.distribution": { column: "Look at", type: "Chart type", group_by: "One chart per" },
-  "viz.map": { region: "Region column", value: "Number to colour by" },
+  "viz.map": { region: "Region column", value: "Number to show", level: "Kind of region", show: "Show as", group: "Kinds of circles", moment: "Moment (for the time bar)", hold: "Keep a value until the next one" },
+  "viz.kanban": { card: "What identifies a card", column: "Status column", lane: "One board per", title: "Text on the card", note: "Second line", done: "How far (%)", moment: "Moment (for the time bar)", max_cards: "Cards drawn per column" },
+  "sim.cases_and_checks": { days: "How many days", start_date: "First day" },
   "viz.table": { columns: "Columns to show" },
 };
 // The settings a step cannot do without or that decide what it does: they come first.
@@ -139,7 +141,7 @@ export const MAIN = {
   "out.export": ["format", "filename"], "out.publish": ["title", "items"], "out.report": ["title", "items"], "out.xmile": ["filename"], "psy.cfa": ["factors"],
   "psy.continuous_norms": ["score", "age"], "psy.invariance": ["factors", "group"], "psy.irt": ["items", "model"], "psy.item_analysis": ["items"],
   "psy.norm_compare": ["raw_score", "score"], "psy.norm_table": ["score", "groups"], "psy.score": ["items", "method"], "psy.score_interval": ["score", "reliability", "sd"],
-  "psy.thurstonian_irt": ["id"], "sim.agent_based": ["space", "steps"], "sim.calibrate": ["constants", "pairs"], "sim.cohort": ["start_year", "horizon"],
+  "psy.thurstonian_irt": ["id"], "sim.agent_based": ["space", "steps"], "sim.cases_and_checks": ["days", "start_date", "seed"], "sim.calibrate": ["constants", "pairs"], "sim.cohort": ["start_year", "horizon"],
   "sim.des_explain": ["target"], "sim.discrete_event": ["stop", "entity"], "sim.experiment_design": ["factors", "responses"], "sim.explain_spread": ["output"],
   "sim.markov": ["periods"], "sim.monte_carlo": ["runs", "outputs"], "sim.optimise": ["decisions", "objective"], "sim.replications": ["replications", "outputs"],
   "sim.sd_explain": ["target", "year"], "sim.sd_structures": ["structure", "input", "time"], "sim.sensitivity": ["constants", "output"],
@@ -160,7 +162,7 @@ export const MAIN = {
   "stats.t_test": ["type", "value", "group"], "text.terms": ["text"], "ts.autocorrelation": ["time", "value"], "ts.backtest": ["time", "value", "horizon"],
   "ts.decompose": ["time", "value"], "ts.forecast": ["time", "value", "horizon"], "ts.granger": ["series", "time"], "ts.resample": ["time", "values", "to"],
   "ts.var": ["series", "time"], "viz.chart": ["x", "primary", "type"], "viz.dashboard": ["title", "items"], "viz.distribution": ["type", "column"],
-  "viz.map": ["region", "value"], "viz.table": ["columns"],
+  "viz.map": ["region", "value", "level", "show"], "viz.kanban": ["card", "column", "title", "lane"], "viz.table": ["columns"],
 };
 // The choices of a setting in plain words, where the technical word says little; the word itself
 // stays in the model and in the explanation.

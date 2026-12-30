@@ -556,6 +556,36 @@
    "notes": "Tables of StatLine and the CBS dataportal: the dataset catalogue (data/catalog.json, data/datasets.json), the example models rich_and_poor.qs and excel_in_out.qs, and the test data in test/data and test/fixtures/cbs.qs. Attribution: Source: CBS."
   },
   {
+   "name": "RIVM map services",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-PublicDomain",
+   "source": "Rijksinstituut voor Volksgezondheid en Milieu (RIVM), https://data.rivm.nl",
+   "terms": "https://creativecommons.org/publicdomain/mark/1.0/",
+   "providers": [
+    "RIVM"
+   ],
+   "hosts": [
+    "data.rivm.nl"
+   ],
+   "notes": "Noise, nitrogen dioxide and nitrogen deposition in the example model advanced/noise-map-with-residents.qs, with counts made beforehand. data.overheid.nl gives the noise maps per source and the concentration maps of RIVM as public domain (read 2026-12-30); the service itself states no fees and no access constraints. The heat stress layer there is of CBS, CC BY 4.0. Attribution: RIVM, Atlas Leefomgeving; RIVM, Grootschalige Depositiekaarten Nederland; CBS, Natuurlijk Kapitaal, via RIVM."
+  },
+  {
+   "name": "CBS areas with figures, via PDOK",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "Centraal Bureau voor de Statistiek, via PDOK, https://api.pdok.nl/cbs/postcode4/ogc/v1 and https://api.pdok.nl/cbs/wijken-en-buurten-2023/ogc/v1",
+   "terms": "https://creativecommons.org/licenses/by/4.0/",
+   "providers": [
+    "CBS"
+   ],
+   "hosts": [
+    "api.pdok.nl"
+   ],
+   "notes": "Postcode areas (2024) and neighbourhoods (2023) in the example model advanced/noise-map-with-residents.qs. Attribution: CBS, via PDOK."
+  },
+  {
    "name": "Eurostat",
    "kind": "data",
    "scope": "shipped",
@@ -1038,6 +1068,21 @@
     "app/geo/country_*.json"
    ],
    "notes": "Country boundaries of Europe (1:50m) and the world (1:50m), simplified by python/tools/make_geo.py countries for viz.map. Public domain; the maps still say: Boundaries: Natural Earth (public domain)."
+  },
+  {
+   "name": "Natural Earth Admin 1 states and provinces",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-PublicDomain",
+   "source": "Natural Earth, https://www.naturalearthdata.com (GeoJSON from github.com/nvkelso/natural-earth-vector)",
+   "terms": "https://www.naturalearthdata.com/about/terms-of-use/",
+   "providers": [
+    "Natural Earth"
+   ],
+   "files": [
+    "app/geo/state_*.json"
+   ],
+   "notes": "Boundaries of the states or provinces of 211 countries (1:10m), simplified by python/tools/make_geo.py states for viz.map. Public domain; the maps still say: Boundaries: Natural Earth (public domain)."
   },
   {
    "name": "palmerpenguins",

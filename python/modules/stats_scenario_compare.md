@@ -31,7 +31,7 @@ In the bathtub, scenario *more tap* sets the tap to 14 litres a minute: the wate
 
 ## How to read the output
 
-*comparison*: one row per scenario, indicator (and row of the model's result): base, value, difference, ratio, difference in %, rank (1 = highest of all runs, base included) and *crosses_base_at*. *series*: every indicator per scenario over time, for a chart.
+*comparison*: one row per scenario, indicator (and row of the model's result): base, value, difference, ratio, difference in %, rank (1 = highest of all runs, base included), *crosses_base_at*, and *runs_lower*: in how many of the replications the scenario was below the base with the same seed. 19 of 20 is a clear difference, 11 of 20 is not. *series*: every indicator per scenario over time, for a chart.
 
 ## Pitfalls
 

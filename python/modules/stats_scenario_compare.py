@@ -58,7 +58,7 @@ def crossing(t, d):
 
 
 def combine(params, ctx, inputs=None):
-    model = model_step(ctx, "Compare scenarios")
+    model = model_step(ctx, "Compare scenarios", params.get("table"))
     base = str(params.get("base") or "base")
     order, changes = scenarios_of(params.get("scenarios"), base)
     reps = int(params.get("replications", 1))
@@ -67,7 +67,8 @@ def combine(params, ctx, inputs=None):
     random_model = "seed" in model["params"]
     seed0 = int(model["params"].get("seed", 1))
     names = [base] + order
-    means, tname, keys, nums, kv, schema = {}, None, None, None, None, None
+    first = None
+    means, below, tname, keys, nums, kv, schema = {}, {}, None, None, None, None, None
     for s in names:
         tabs = []
         for r in range(reps if random_model else 1):
@@ -80,6 +81,8 @@ def combine(params, ctx, inputs=None):
         k, arr = stack(tabs, keys, nums)
         kv = kv or k
         means[s] = np.nanmean(arr, axis=0)  # rows x indicators
+        first = arr if s == base else first
+        below[s] = (arr < first).sum(axis=0)  # run for run with the same seed
     timed = "time" in keys
     other = [k for k in keys if k != "time"]
     ti = keys.index("time") if timed else None
@@ -113,7 +116,7 @@ def combine(params, ctx, inputs=None):
                     g = [j for j in range(len(kv)) if tuple(y for q, y in enumerate(kv[j]) if q != ti) == tuple(y for q, y in enumerate(kv[i]) if q != ti)]
                     cross = crossing(times[g], means[s][g, v] - means[base][g, v])
                 comp.append([s, name, label or None, float(times[i]) if timed else None, b, x, x - b,
-                             x / b if b else None, (x - b) / abs(b) * 100 if b else None, rank[s], cross])
+                             x / b if b else None, (x - b) / abs(b) * 100 if b else None, rank[s], cross, float(below[s][i, v]) if len(tabs) > 1 else None])
     series = []
     if timed and not other:
         for i in range(len(kv)):
@@ -122,5 +125,5 @@ def combine(params, ctx, inputs=None):
     if hasattr(ctx, "note"):
         ctx.note(scenarios=len(order), model=model["step"], table=tname, replications=reps if random_model else 1)
     return {"comparison": result([("scenario", STRING), ("indicator", STRING), ("row", STRING), ("at", NUMBER), ("base", NUMBER), ("value", NUMBER),
-                                  ("difference", NUMBER), ("ratio", NUMBER), ("difference_pct", NUMBER), ("rank", NUMBER), ("crosses_base_at", NUMBER)], comp),
+                                  ("difference", NUMBER), ("ratio", NUMBER), ("difference_pct", NUMBER), ("rank", NUMBER), ("crosses_base_at", NUMBER), ("runs_lower", NUMBER)], comp),
             "series": result(ser_cols, series)}

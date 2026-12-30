@@ -24,7 +24,7 @@ from stats_common import result
 
 
 def combine(params, ctx, inputs=None):
-    model = model_step(ctx, "Summarise replications")
+    model = model_step(ctx, "Summarise replications", params.get("table"))
     if "seed" not in model["params"]:
         raise ValueError(f"step '{model['step']}' has no random seed: one run of it is the answer, replications add nothing")
     n = int(params.get("replications", 20))

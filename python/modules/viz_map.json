@@ -4,8 +4,8 @@
   "id": "viz.map",
   "version": "1.0.0",
   "title": "Map by region",
-  "summary": "Colour countries, provinces or municipalities by a value.",
-  "description": "A choropleth map of a value per country (Europe or the world, Natural Earth boundaries, public domain) or per municipality, province or COROP area of the Netherlands (CBS boundaries of the chosen year), with classes by quantiles, equal intervals or natural breaks. Region codes such as NL, NLD, EL (Eurostat for Greece), GM0363, 0363 or the region's name are recognised.",
+  "summary": "Colour regions by a value, or draw circles on them.",
+  "description": "A choropleth map of a value per country (Europe or the world, Natural Earth boundaries, public domain) or per municipality, province or COROP area of the Netherlands (CBS boundaries of the chosen year), or per state or province of any country (Natural Earth, public domain), with classes by quantiles, equal intervals or natural breaks. Region codes such as NL, NLD, EL (Eurostat for Greece), GM0363, 0363 US-TX, TX or the region's name are recognised. As colours or as circles that grow with the value; with a moment column the map follows the time bar of a story.",
   "kind": "combine",
   "mergeable": false,
   "origin": "builtin",
@@ -19,7 +19,8 @@
     {
       "name": "map",
       "type": "dataset",
-      "description": "One row per region: its code, value, class number and class label."
+      "description": "One row per region: its code, value, class number and class label; with a moment or group column also those.",
+      "whole": true
     },
     {
       "name": "classes",
@@ -33,7 +34,7 @@
       "region": {
         "type": "string",
         "format": "column",
-        "description": "The column with the region code (NL, NLD or EL for a country; GM0363, PV27, CR17 or the number for the Netherlands) or its name."
+        "description": "The column with the region code (NL, NLD or EL for a country; US-TX or TX for a state; GM0363, PV27, CR17 or the number for the Netherlands) or its name."
       },
       "value": {
         "type": "string",
@@ -44,12 +45,13 @@
         "type": "string",
         "enum": [
           "country",
+          "state",
           "municipality",
           "province",
           "corop"
         ],
         "default": "municipality",
-        "description": "The kind of region: a country, or a municipality, province or COROP area of the Netherlands."
+        "description": "The kind of region: a country, a state or province of one country (any country of the world), or a municipality, province or COROP area of the Netherlands."
       },
       "area": {
         "type": "string",
@@ -59,6 +61,11 @@
         ],
         "default": "europe",
         "description": "country: the map of Europe or of the world."
+      },
+      "country": {
+        "type": "string",
+        "default": "US",
+        "description": "state: the country, as its two-letter ISO code (US, DE, BR, IN)."
       },
       "year": {
         "type": "string",
@@ -86,6 +93,38 @@
         "default": 5,
         "minimum": 2,
         "maximum": 9
+      },
+      "show": {
+        "type": "string",
+        "enum": [
+          "colours",
+          "circles"
+        ],
+        "default": "colours",
+        "description": "Colour the regions (for rates and shares), or draw a circle in each region whose area grows with the value (for counts and amounts)."
+      },
+      "group": {
+        "type": "string",
+        "format": "column",
+        "description": "circles: a column with kinds. Every kind gets a circle of its own colour, side by side in the region."
+      },
+      "group_order": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "circles: the kinds in the order of their colours. Empty: in the order of the data."
+      },
+      "moment": {
+        "type": "string",
+        "format": "column",
+        "description": "A column with the moment of each row (a day number or a date). The time bar of the story then moves the map; without a time bar it shows the last moment."
+      },
+      "hold": {
+        "type": "boolean",
+        "default": true,
+        "description": "With a moment: keep the last value of a region until its next row, so the data only needs the changes. Off: only the rows of the moment itself."
       },
       "title": {
         "type": "string",
@@ -124,6 +163,12 @@
     "country map",
     "world map",
     "map of europe",
-    "map by country"
+    "map by country",
+    "bubble map",
+    "map of states",
+    "state map",
+    "us map",
+    "map over time",
+    "circles on a map"
   ]
 }

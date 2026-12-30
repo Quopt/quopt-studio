@@ -106,7 +106,8 @@ export function createStoryUI(host) {
   // ------------------------------------------------------------ the time bar
   const timed = (text) => St.refsIn(text).some((x) => x.ref?.rows.some(([, v]) => v === "chosen"));
   const time = createTime({ ...host, shownRun, refresh: (now) => refresh(now),
-    follows: (column) => ({ texts: St.storyTexts(S.model).filter((x) => timed(x.text)).map((x) => x.where), charts: S.model.pipeline.steps.filter((s) => s.module === "viz.chart" && [s.params?.x, s.params?.moment].includes(column)).map((s) => s.id) }),
+    follows: (column) => ({ texts: St.storyTexts(S.model).filter((x) => timed(x.text)).map((x) => x.where), charts: S.model.pipeline.steps.filter((s) => s.module === "viz.chart" && [s.params?.x, s.params?.moment].some((c) => St.timedBy({ column }, c))).map((s) => s.id),
+      pictures: S.model.pipeline.steps.filter((s) => ["viz.map", "viz.kanban"].includes(s.module) && St.timedBy({ column }, s.params?.moment)).map((s) => s.id) }),
     told: () => { const b = St.storyBlocks(S.model).find((x) => x.type === "text" && timed(x.text)); return b ? fill(b.text.split(/\n\s*\n/).filter(timed).join(" ")).replace(/[*#_]/g, "").slice(0, 400) : ""; } });
   const moves = (text) => map.on() || mineIn(text) || timed(text);
   // Only what the choices or the moment change is drawn again, at most once per frame; the rest of the page stays as it is.
@@ -331,5 +332,7 @@ export function createStoryUI(host) {
   };
   // A question the maker answered, typed or clicked: its answer with the figures of now, or null.
   const answer = (q) => { const f = S.model && St.findQuestion(S.model, q); return f && { text: St.fillText(f.answer, figures()), notes: [`Written by the maker of this model.${St.missingIn(f.answer, figures()).length ? " … stands for a figure that appears when the model has run." : ""}`] }; };
-  return { answer, chosen: time.chosen, followMap: () => map.follow(), mapArea: () => (map.on() ? map.areaOfFigures() : null), calcAlone, hidesAssistant, ranHere, questions: () => (S.model ? St.questionsOf(S.model) : []), applyView, reader, opened, startPage, has: () => !!S.model && St.hasStory(S.model), draw, fill, figures, shownRun, cardHTML, wireCard, forExport, handlers, scenarioFigures: (name, tables) => St.scenarioFigures(S.model, name, tables) };
+  // The tables with the choices of the reader (sliders), for a map or a board next to them; null when there are none.
+  const choiceTables = () => (S.model && choices.active() ? choices.tables() : null);
+  return { answer, chosen: time.chosen, choiceTables, followMap: () => map.follow(), mapArea: () => (map.on() ? map.areaOfFigures() : null), calcAlone, hidesAssistant, ranHere, questions: () => (S.model ? St.questionsOf(S.model) : []), applyView, reader, opened, startPage, has: () => !!S.model && St.hasStory(S.model), draw, fill, figures, shownRun, cardHTML, wireCard, forExport, handlers, scenarioFigures: (name, tables) => St.scenarioFigures(S.model, name, tables) };
 }

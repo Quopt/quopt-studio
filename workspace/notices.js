@@ -58,6 +58,13 @@ export const NOTICES = [
   "source": "https://www.bankofcanada.ca/valet/docs"
  },
  {
+  "name": "CBS areas with figures, via PDOK",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://api.pdok.nl/cbs/postcode4/ogc/v1"
+ },
+ {
   "name": "CBS Gebiedsindelingen (generalised boundaries)",
   "version": "",
   "kind": "data",
@@ -163,6 +170,13 @@ export const NOTICES = [
   "source": "https://www.naturalearthdata.com"
  },
  {
+  "name": "Natural Earth Admin 1 states and provinces",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-PublicDomain",
+  "source": "https://www.naturalearthdata.com"
+ },
+ {
   "name": "New York Fed reference rates",
   "version": "",
   "kind": "data",
@@ -224,6 +238,13 @@ export const NOTICES = [
   "kind": "data",
   "license": "LicenseRef-Per-dataset-open",
   "source": "https://www.data.gov.qa"
+ },
+ {
+  "name": "RIVM map services",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-PublicDomain",
+  "source": "https://data.rivm.nl"
  },
  {
   "name": "Statistics Canada",

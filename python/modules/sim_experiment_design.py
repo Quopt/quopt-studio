@@ -167,7 +167,7 @@ def effects(C, Y, names, labels, k, replicated):
 
 
 def combine(params, ctx, inputs=None):
-    model = model_step(ctx, "Design simulation experiment")
+    model = model_step(ctx, "Design simulation experiment", params.get("table"))
     fs = factors_of(params)
     k = len(fs)
     design = params.get("design", "full_factorial")

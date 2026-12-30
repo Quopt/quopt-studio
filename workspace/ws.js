@@ -107,6 +107,7 @@ import { createRecipeUI } from "./recipe-ui.js";
 import { createExamplesUI, fieldId, filterExamples } from "./examples-ui.js";
 import { without as withoutMaps } from "./map-block.js";
 import { createStoryUI } from "./story-ui.js";
+import * as Moving from "./moving.js";
 import { createChat } from "./chat.js";
 import { createRefresh } from "./refresh-ui.js";
 import { createProposeUI } from "./propose-ui.js";
@@ -4355,11 +4356,12 @@ const AGENT_HANDLERS = {
     if (!c) throw new Error(`no cell ${n}; list_cells lists them`);
     return { n: c.n, kind: c.kind, at: c.at, question: c.question ?? null, title: c.title ?? null, text: cellForModel(c) || null, ...(c.cost ? { time_and_tokens: costDetail(c.cost) } : {}), chain: c.chain?.slice(0, 8).join("\n") ?? null,
       ...(c.charts?.length ? { charts: c.charts.map((ch) => ({ step: ch.step, type: drawnType(c, ch), title: ch.title || null, columns: ch.cols, ...((x) => (Object.keys(x).length ? { names: x } : {}))(chartNames(ch)), size: cellChartSize(c, ch.step, ch.size) ?? "auto" })) } : {}),
-      ...(c.maps?.length ? { maps: c.maps.map(mapFacts) } : {}),
+      ...Object.fromEntries(Object.entries(pictureFacts(c)).filter(([, l]) => l.length)),
       // The language model reads text, notes and tables: the pictures stand in the notes.
       ...(c.charts?.length || c.maps?.length ? { notes: [
         ...(c.charts?.length ? [`Charts (${c.charts.length}): ${c.charts.slice(0, 8).map((ch) => `${ch.step} (${drawnType(c, ch)})`).join(", ")}${c.charts.length > 8 ? ", …" : ""}`] : []),
-        ...(c.maps ?? []).map(mapFacts).map((m) => `Map ${m.step} “${m.title}”: ${m.regions} regions; highest ${m.highest.slice(0, 3).map((r) => `${r.region} ${compactVal(r.value)}`).join(", ")}; lowest ${m.lowest.slice(0, 3).map((r) => `${r.region} ${compactVal(r.value)}`).join(", ")}`)] } : {}),
+        ...(c.maps ?? []).filter((m) => m.board).map((m) => `Board ${m.step} “${m.title}”: ${Moving.boardText(boardOf(pictureNow(c, m)))}`),
+        ...pictureFacts(c).maps.map((m) => `Map ${m.step} “${m.title}”: ${m.regions} regions; highest ${m.highest.slice(0, 3).map((r) => `${r.region} ${compactVal(r.value)}`).join(", ")}; lowest ${m.lowest.slice(0, 3).map((r) => `${r.region} ${compactVal(r.value)}`).join(", ")}`)] } : {}),
       tables: Object.fromEntries(Object.entries(c.tables ?? {}).slice(0, 2)), errors: c.errors ?? null };
   },
   read_variants: () => {
@@ -6984,12 +6986,14 @@ function addCell(kind, wf, reply, secs, into = null) {
     // notebook draws it as the step panel does (release suite, 2026-12-20).
     dists: wf.steps.filter((st) => st.module === "viz.distribution" && reply.tables?.[`${st.id}.box`]).map((st) => ({ step: st.id, params: st.params ?? {}, origins: drawnOrigins(kind, st, st.params?.column),
       tables: Object.fromEntries(["histogram", "box", "density", "qq"].map((o) => [o, reply.tables[`${st.id}.${o}`]]).filter(([, t]) => t).map(([o, t]) => [o, { schema: t.schema, rows: t.rows.slice(0, 2000), num_rows: t.num_rows }])) })),
-    // A map step (viz.map) is a picture too (owner, 2026-12-22). after: how many of the charts above come before it in the pipeline.
-    maps: wf.steps.filter((st) => st.module === "viz.map" && reply.tables?.[`${st.id}.map`]).map((st) => ({ step: st.id, title: st.params?.title || stepLabel(st), origins: drawnOrigins(kind, st, st.params?.value),
+    // A map step (viz.map) is a picture too (owner, 2026-12-22), and so is a kanban board (viz.kanban, 2026-12-30: board and counts instead of map and classes).
+    // after: how many of the charts above come before it in the pipeline. With moments the cell keeps the last one only; the rest is in the result (pictureNow).
+    maps: wf.steps.filter((st) => reply.tables?.[`${st.id}.${{ "viz.map": "map", "viz.kanban": "board" }[st.module]}`]).map((st) => ({ step: st.id, title: (st.module === "viz.kanban" ? st.params?.heading : st.params?.title) || stepLabel(st), origins: drawnOrigins(kind, st, st.params?.value),
       after: wf.steps.slice(0, wf.steps.indexOf(st)).filter((x) => x.module === "viz.chart" && reply.tables?.[`${x.id}.series`]).length,
-      params: Object.fromEntries(["region", "value", "level", "area", "year", "chart_size"].filter((k) => st.params?.[k] !== undefined).map((k) => [k, st.params[k]])),
+      params: Object.fromEntries((st.module === "viz.kanban" ? ["columns", "lanes", "note", "amount", "amount_unit", "moment", "chart_size"] : ["region", "value", "level", "area", "country", "year", "show", "group", "group_order", "moment", "hold", "chart_size"]).filter((k) => st.params?.[k] !== undefined).map((k) => [k, st.params[k]])),
       sources: sourcesFor(wfOf(kind) ?? wf, S.model, st.id).filter((x) => x.licence || x.attribution),
-      map: reply.tables[`${st.id}.map`].rows, classes: reply.tables[`${st.id}.classes`]?.rows ?? [] })),
+      ...(st.module === "viz.kanban" ? Moving.boardLast(reply.tables[`${st.id}.board`], reply.tables[`${st.id}.counts`], st.params)
+        : { map: Moving.mapAt(reply.tables[`${st.id}.map`].rows, st.params), classes: reply.tables[`${st.id}.classes`]?.rows ?? [] }) })),
     dominance: domOf(reply),
     files: files.map(({ step, name, mime, bytes, rows }) => ({ step, name, mime, bytes, rows })), // the bytes stay in memory (FILES), not in the notebook
     runbook: wf.steps.filter((s) => s.show && s.show.what !== "off").map((s) => {
@@ -7886,7 +7890,7 @@ function drawInspector(kind) {
   const missing = probs.filter((m) => /^Parameter “.*” (is required|needs at least one entry)\.$/.test(m)), wrong = probs.filter((m) => !missing.includes(m));
   const todo = missing.map((m) => nameOf(def, m.match(/“(.*?)”/)[1]));
   const fields = def ? paramFields(def, s.params ?? {}, { datasets: Object.keys(S.model?.data ?? {}), columns: columnsFor(kind, s), usesData: "data" in (s.params ?? {}) }) : [];
-  const panel = `${s.module === "viz.chart" ? `<h3>Charts</h3>${chartPanel(kind, s, res)}` : s.module === "viz.distribution" ? `<h3>Chart</h3>${res?.tables?.[`${s.id}.box`] ? distPanelOf(s, res.tables, true, drawnOrigins(kind, s, s.params?.column)) : noChartYet(kind, s)}` : s.module === "viz.map" ? `<h3>Map</h3>${res?.tables?.[`${s.id}.map`] ? mapPanel(namedMap(s, drawnOrigins(kind, s, s.params?.value)), res.tables) : noChartYet(kind, s)}` : s.module === "out.report" ? `<h3>Report</h3>${reportPanel(kind, s, res)}` : s.module === "out.publish" ? `<h3>Page to publish</h3>${reportPanel(kind, s, res)}<p class="small"><button id="${pre}btn-publish">⇩ Download the page (HTML)</button> <span class="muted">Put the file on a website, or send it round.</span></p>` : s.module === "viz.dashboard" ? `<h3>Dashboard</h3><div class="dash" id="${pre}dash" aria-live="polite">${res?.tables ? "Building the dashboard…" : `<div class="msg-empty">Run the pipeline to build the dashboard.</div>`}</div>` : FILE_STEPS.has(s.module) ? `<h3>File</h3>${exportPanel(kind, s, res)}` : `<h3>Output · statistics + sample</h3>${outPick}${sm && sm.rows.length ? tableHTML(sm, 5) : `<div class="msg-empty">Run the pipeline to see a sample.</div>`}`}`;
+  const panel = `${s.module === "viz.chart" ? `<h3>Charts</h3>${chartPanel(kind, s, res)}` : s.module === "viz.distribution" ? `<h3>Chart</h3>${res?.tables?.[`${s.id}.box`] ? distPanelOf(s, res.tables, true, drawnOrigins(kind, s, s.params?.column)) : noChartYet(kind, s)}` : s.module === "viz.map" ? `<h3>Map</h3>${res?.tables?.[`${s.id}.map`] ? mapPanel(namedMap(s, drawnOrigins(kind, s, s.params?.value)), res.tables) : noChartYet(kind, s)}` : s.module === "viz.kanban" ? `<h3>Board</h3>${res?.tables?.[`${s.id}.board`] ? boardPanel(s, res.tables) : noChartYet(kind, s)}` : s.module === "out.report" ? `<h3>Report</h3>${reportPanel(kind, s, res)}` : s.module === "out.publish" ? `<h3>Page to publish</h3>${reportPanel(kind, s, res)}<p class="small"><button id="${pre}btn-publish">⇩ Download the page (HTML)</button> <span class="muted">Put the file on a website, or send it round.</span></p>` : s.module === "viz.dashboard" ? `<h3>Dashboard</h3><div class="dash" id="${pre}dash" aria-live="polite">${res?.tables ? "Building the dashboard…" : `<div class="msg-empty">Run the pipeline to build the dashboard.</div>`}</div>` : FILE_STEPS.has(s.module) ? `<h3>File</h3>${exportPanel(kind, s, res)}` : `<h3>Output · statistics + sample</h3>${outPick}${sm && sm.rows.length ? tableHTML(sm, 5) : `<div class="msg-empty">Run the pipeline to see a sample.</div>`}`}`;
   box.innerHTML = `<div class="tabs"><a class="on">Step</a></div><div class="pad">
     <h4>${wrong.length ? `<span class="errsign">!</span>` : ""}${esc(stepLabel(s))}</h4><div class="small">${esc(def?.title || (S.defs.failed?.some((f) => f.id === s.module) ? `${s.module}: not loaded` : "Unknown module"))}${S.pageFile?.[s.module] ? ` <button class="infobtn" data-explain="${esc(s.module)}" title="What this step does and the theory behind it" aria-label="Explanation of ${esc(def?.title || s.module)}">ⓘ</button>` : ""}</div>
     ${todo.length ? `<div class="todobox small" role="status"><b>Still to choose:</b> ${esc(todo.join(", "))}</div>` : ""}
@@ -9500,7 +9504,7 @@ async function runScenarios(base) {
 // multiples are small, one chart of several columns is full. Only the page reads it: a
 // change draws the charts again, without a run.
 const CHART_SIZES = ["small", "medium", "full"], SIZE_TEXT = { small: "small", medium: "medium", full: "full width" };
-const SIZED = ["viz.chart", "viz.distribution", "viz.map"];
+const SIZED = ["viz.chart", "viz.distribution", "viz.map", "viz.kanban"];
 const chartsClass = (size) => `charts${CHART_SIZES.includes(size) ? ` sz-${size}` : ""}`;
 // A narrow place (the step pane, the overview) draws a full chart as a medium one, so its text stays readable.
 const narrower = (size, narrow) => (narrow && size === "full" ? "medium" : size);
@@ -9566,7 +9570,7 @@ function setChartSize(size, step = null, pipeline = null) {
   if (!all.length) return no("This model has no chart step; add one with + in the pipeline.");
   const pick = (id) => all.find((x) => x.id === id);
   const steps = step === "all" ? all : [pick(step) ?? pick(ctx?.type === "chart" ? ctx.step : ctx?.type === "step" ? ctx.id : null) ?? pick(seen?.kind === kind ? seen.step : null) ?? pick(kind === "model" ? mainVariable()?.chart : null) ?? all[0]];
-  const now = (s) => s.params?.chart_size ?? (s.module === "viz.map" ? "medium" : s.module === "viz.chart" && isCombo(s.params?.type) ? "full" : "small");
+  const now = (s) => s.params?.chart_size ?? (s.module === "viz.map" ? "medium" : s.module === "viz.kanban" ? "full" : s.module === "viz.chart" && isCombo(s.params?.type) ? "full" : "small");
   const next = (s) => (size === "auto" ? undefined : size === "larger" || size === "smaller" ? CHART_SIZES[Math.min(2, Math.max(0, CHART_SIZES.indexOf(now(s)) + (size === "larger" ? 1 : -1)))] : size);
   const plan = steps.map((s) => ({ s, before: s.params?.chart_size, to: next(s), same: size === "auto" ? s.params?.chart_size === undefined : now(s) === next(s) }));
   const names = steps.length === 1 ? `The charts of “${stepLabel(steps[0])}”` : `The charts of ${steps.length} steps`;
@@ -10431,6 +10435,7 @@ function runResultHTML(st, s, reply) {
   }
   if (s.module === "viz.distribution" && reply.tables?.[`${s.id}.box`]) return distPanelOf(s, reply.tables, true, drawnOrigins("model", s, s.params?.column));
   if (s.module === "viz.map" && reply.tables?.[`${s.id}.map`]) return mapPanel(namedMap(s, drawnOrigins("model", s, s.params?.value)), reply.tables);
+  if (s.module === "viz.kanban" && reply.tables?.[`${s.id}.board`]) return boardPanel(s, reply.tables);
   if (s.module === "out.report" && reply.tables?.[`${s.id}.outline`]) return reportPanel(s.pipeline ?? "model", s, reply);
   if (FILE_STEPS.has(s.module)) return exportPanel("run", s, reply);
   if (sectorsOf(s)) {
@@ -10506,16 +10511,18 @@ async function reportParts(kind, s, res) {
     if (!st) { parts.push({ caption, error: `There is no step '${it.step}' in this pipeline.` }); continue; }
     const tables = res?.tables ?? {};
     const textOf = (html) => (/<div class="chtxt">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "").replace(/<table[\s\S]*?<\/table>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
-    const svgOf = (html) => [...html.matchAll(/<svg[\s\S]*?<\/svg>/g)].map((m) => m[0]).join("") + (/<div class="maplegend[\s\S]*?<\/div>/.exec(html)?.[0] ?? "") + (/Boundaries: CBS[^<]*/.exec(html) ? `<p class="m">${/Boundaries: CBS[^<]*/.exec(html)[0]}</p>` : "");
+    const svgOf = (html) => [...html.matchAll(/<svg[\s\S]*?<\/svg>/g)].map((m) => m[0]).join("") + (/<div class="maplegend[\s\S]*?<\/div>/.exec(html)?.[0] ?? "") + (/Boundaries: (?:CBS|Natural Earth)[^<]*/.exec(html) ? `<p class="m">${/Boundaries: (?:CBS|Natural Earth)[^<]*/.exec(html)[0]}</p>` : "");
     const legendOf = (html) => { const l = /<div class="chlegend[\s\S]*?<\/div>/.exec(html)?.[0] ?? ""; return l.split('class="lg"').length > 2 ? l : ""; }; // one series needs no legend
-    if (!it.output && ["viz.distribution", "viz.map", "viz.chart"].includes(st.module)) {
+    if (!it.output && ["viz.distribution", "viz.map", "viz.chart", "viz.kanban"].includes(st.module)) {
       let html = "", own = "";
       const drawn = st.params?.[st.module === "viz.map" ? "value" : "column"], drawnAs = st.module === "viz.chart" ? {} : originNames(drawnOrigins(kind, st, drawn), [drawn]);
       if (st.module !== "viz.chart") own = originalsText(drawnAs, [drawn]);
       if (st.module === "viz.distribution") html = distPanel(st, tables, true, drawnAs[drawn]);
       else if (st.module === "viz.map") {
         const t = tables[`${st.id}.map`];
-        if (t) { const geo = await loadGeo(...geoOf(st)); html = mapSvg({ ...st, valueName: drawnAs[drawn] }, geo, t.rows.map((r) => ({ region: r[0], value: r[1], cls: r[2], label: r[3] })), (tables[`${st.id}.classes`]?.rows ?? []).map((r) => ({ cls: r[0], lower: r[1], upper: r[2], n: r[3] }))); }
+        if (t) { const geo = await loadGeo(...geoOf(st)); html = mapSvg({ ...st, valueName: drawnAs[drawn] }, geo, mapRows(t.rows, st.params), mapClasses(tables[`${st.id}.classes`]?.rows), { at: st.params?.moment ? Moving.lastMoment(t.rows, 4) : null, groups: Moving.mapGroups(t.rows, st.params) }); }
+      } else if (st.module === "viz.kanban") {
+        if (tables[`${st.id}.board`]) { const m = boardPicture(st, tables), whole = boardHTML(m); parts.push({ caption, svg: whole.slice(whole.indexOf('<div class="kanban"')), legend: "", text: textOf(whole) }); continue; }
       } else {
         const ser = tables[`${st.id}.series`];
         if (ser) { const names = ser.schema.map((f) => f.name), cd = chartData({ columns: names, rows: ser.rows }, tables[`${st.id}.labels`], st.params?.names, seriesNames(kind, st.id, names)); own = originalsText(cd.readable, usedColumns({ x: cd.x, cols: st.params?.primary ?? cd.names.slice(0, 1), params: st.params })); html = isCombo(st.params?.type) ? comboChart(`report:${st.id}:${st.params.type}`, st.params?.title || Charts.autoTitle(st.params, cd), cd, st.params?.primary ?? [], st.params.type, comboParams(st.params)) : (st.params?.primary ?? cd.names.slice(0, 1)).filter((n) => cd.names.includes(n)).map((n) => lineChart(`report:${st.id}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: st.params?.type, look: st.params })).join(""); }
@@ -10674,15 +10681,15 @@ function distPanel(s, tables, narrow = true, title = "") {
 // A choropleth on the CBS boundaries in app/geo (CC BY 4.0), loaded once per
 // level and year. Regions are matched by code, else by name. The text line
 // names the classes, the highest and lowest regions and what is missing.
-const GEO = new Map();
-// countries: Natural Earth (public domain), app/geo/country_europe.json or country_world.json
-const geoOf = (s) => { const level = s.params?.level ?? "municipality"; return [level, level === "country" ? (s.params?.area ?? "europe") : (s.params?.year ?? "2025")]; };
+const GEO = new Map(), GEO_HERE = new Map(); // promises, and the boundaries that are here already: a map that follows the time bar draws at once
+// countries and states: Natural Earth (public domain), app/geo/country_europe.json, country_world.json or state_<ISO code>.json
+const geoOf = (s) => { const level = s.params?.level ?? "municipality"; return [level, level === "country" ? (s.params?.area ?? "europe") : level === "state" ? String(s.params?.country || "US").trim().toUpperCase() : (s.params?.year ?? "2025")]; };
 const loadGeo = (level, year) => {
   const k = `${level}_${year}`;
   const get = () => fetch(new URL(`../geo/${k}.json`, import.meta.url)).then((r) => {
-    if (!r.ok) throw Object.assign(new Error(`no boundaries for ${level} ${year}`), { gone: r.status === 404 });
+    if (!r.ok) throw Object.assign(new Error(level === "state" ? `There are no states or provinces for the country “${year}”. Use a two-letter ISO code, such as US, DE or BR.` : `no boundaries for ${level} ${year}`), { gone: r.status === 404 });
     return r.json();
-  });
+  }).then((geo) => { GEO_HERE.set(k, geo); return geo; });
   // A connection that drops for a moment: two more tries, after 1 and 3 seconds. A file that does not exist is not asked again.
   const again = (waits) => (e) => { if (e.gone || !waits.length) throw e; return new Promise((ok) => setTimeout(ok, waits[0])).then(get).catch(again(waits.slice(1))); };
   if (!GEO.has(k)) GEO.set(k, get().catch(again([1000, 3000])).catch((e) => { GEO.delete(k); throw e; }));
@@ -10692,46 +10699,72 @@ const loadGeo = (level, year) => {
 const mapColour = (i, n) => `mc${n < 2 ? 4 : Math.round((i * 8) / (n - 1))}`;
 // A map of a run as facts for the assistant (read_cell).
 function mapFacts(m) {
-  const rows = mapRows(m.map).filter((r) => Number.isFinite(r.value)).sort((x, y) => y.value - x.value), few = (l) => l.map((r) => ({ region: r.region, value: r.value }));
-  return { step: m.step, title: m.title, value: m.params?.value ?? null, level: m.params?.level ?? "municipality", area: m.params?.level === "country" ? m.params?.area ?? "europe" : "netherlands",
-    regions: rows.length, classes: mapClasses(m.classes).map((k) => ({ from: k.lower, to: k.upper, regions: k.n })), highest: few(rows.slice(0, 5)), lowest: few(rows.slice(-5).reverse()) };
+  const p = m.params ?? {}, rows = mapRows(m.map, p, m.at).filter((r) => Number.isFinite(r.value)).sort((x, y) => y.value - x.value), few = (l) => l.map((r) => ({ region: r.region, value: r.value, ...(p.group ? { kind: r.group } : {}) }));
+  const kinds = p.group ? Moving.mapGroups(m.map, p).map((k) => { const l = rows.filter((r) => r.group === k && r.value > 0); return { kind: k, regions: l.length, total: l.reduce((a, r) => a + r.value, 0) }; }) : null;
+  return { step: m.step, title: m.title, value: p.value ?? null, level: p.level ?? "municipality", area: p.level === "country" ? p.area ?? "europe" : p.level === "state" ? p.country ?? "US" : "netherlands", ...(p.show === "circles" ? { shown_as: "circles" } : {}), ...(p.moment ? { moment: m.at ?? Moving.lastMoment(m.map, 4) } : {}),
+    regions: new Set(rows.map((r) => r.region)).size, ...(kinds ? { kinds } : {}), classes: mapClasses(m.classes).map((k) => ({ from: k.lower, to: k.upper, [p.moment ? "values" : "regions"]: k.n })), highest: few(rows.slice(0, 5)), lowest: few(rows.slice(-5).reverse()) };
 }
-const mapRows = (rows) => rows.map((r) => ({ region: r[0], value: r[1], cls: Number(r[2]), label: r[3] }));
+// A picture of a cell as it stands now: with its whole table when that is here (the run on show, or the
+// one with the choices of the reader), at the moment of the time bar. A cell itself keeps only the last moment.
+function pictureNow(c, m) {
+  const at = m.params?.moment ? storyUI.chosen(m.params.moment) : null, res = S.results[c.pipeline ?? "model"], mine = c.pipeline === "analysis" ? null : storyUI.choiceTables();
+  const live = mine ?? (res?.tables && (res.fingerprint ?? res.report?.fingerprint ?? "") === c.fingerprint ? res.tables : null), t = (o) => live?.[`${m.step}.${o}`];
+  if (m.board) return t("board") ? { ...m, board: t("board"), counts: t("counts"), at, mine: !!mine } : m;
+  return t("map") ? { ...m, map: t("map").rows, classes: t("classes")?.rows ?? m.classes, at, mine: !!mine } : m;
+}
+const boardOf = (m) => Moving.boardAt(m.board, m.counts, m.params, m.at ?? null);
+const boardHTML = (m) => Moving.boardHTML(boardOf(m), m.params, { esc, money: (v) => compactVal(v) });
+const boardPicture = (s, tables, at = null) => ({ step: s.id, params: s.params ?? {}, board: tables[`${s.id}.board`], counts: tables[`${s.id}.counts`], at });
+const boardPanel = (s, tables) => (tables?.[`${s.id}.board`] ? `${s.params?.heading ? `<div class="small"><b>${esc(s.params.heading)}</b></div>` : ""}${boardHTML(boardPicture(s, tables, s.params?.moment ? storyUI.chosen(s.params.moment) : null))}` : `<div class="msg-empty">Run the pipeline to see the board.</div>`);
+const pictureFacts = (c) => { const now = (c.maps ?? []).map((m) => pictureNow(c, m)); return { maps: now.filter((m) => !m.board).map(mapFacts), boards: now.filter((m) => m.board).map((m) => ({ step: m.step, title: m.title, ...Moving.boardFacts(boardOf(m), m.params) })) }; };
+// The rows of the map table that hold at a moment (null: the last one), with their kind when the map has circles per kind.
+const mapRows = (rows, params = {}, at = null) => { const g = Moving.mapPlaces(params).group; return Moving.mapAt(rows, params, at).map((r) => ({ region: r[0], value: r[1], cls: Number(r[2]), label: r[3], group: g < 0 ? "" : String(r[g] ?? "") })); };
 const mapClasses = (rows) => (rows ?? []).map((r) => ({ cls: Number(r[0]), lower: r[1], upper: r[2], n: Number(r[3]) }));
 const namedMap = (s, origins) => { const v = s.params?.value, name = v ? originNames(origins, [v])[v] : null; return name ? { ...s, valueName: name } : s; };
-function mapPanel(s, tables, zoomKey = "") {
+function mapPanel(s, tables, zoomKey = "", at = s.params?.moment ? storyUI.chosen(s.params.moment) : null) {
   const t = tables?.[`${s.id}.map`], c = tables?.[`${s.id}.classes`];
   if (!t) return `<div class="msg-empty">Run the pipeline to see the map.</div>`;
   const [level, year] = geoOf(s);
   const id = `map-${s.id}-${Math.random().toString(36).slice(2, 8)}`;
-  const rows = mapRows(t.rows), classes = mapClasses(c?.rows);
+  const rows = mapRows(t.rows, s.params, at), classes = mapClasses(c?.rows), more = { at, groups: Moving.mapGroups(t.rows, s.params) };
+  const here = GEO_HERE.get(`${level}_${year}`);
+  if (here) return `<div class="mapbox">${mapSvg(s, here, rows, classes, { ...more, zoomKey })}</div>`;
   loadGeo(level, year).then((geo) => {
     const box = document.getElementById(id);
     if (!box) return;
-    box.innerHTML = mapSvg(s, geo, rows, classes);
-    if (zoomKey) box.querySelector(".mapsvg").dataset.zoomsrc = zoomKey; // ⤢ finds the map by this key
+    box.innerHTML = mapSvg(s, geo, rows, classes, { ...more, zoomKey });
   }, (e) => { const box = document.getElementById(id); if (box) box.innerHTML = `<div class="errs">${esc(e.message)}</div>`; });
-  return `<div class="mapbox" id="${id}"><div class="small muted">Loading the ${level === "country" ? `countries of ${esc(year === "world" ? "the world" : "Europe")}` : `${esc(level)} boundaries of ${esc(year)}`}…</div></div>`;
+  return `<div class="mapbox" id="${id}"><div class="small muted">Loading the ${level === "country" ? `countries of ${esc(year === "world" ? "the world" : "Europe")}` : level === "state" ? "states or provinces" : `${esc(level)} boundaries of ${esc(year)}`}…</div></div>`;
 }
-function mapSvg(s, geo, rows, classes) {
+// zoomKey: ⤢ finds the map by this key.
+function mapSvg(s, geo, rows, classes, { at = null, groups = [], zoomKey = "" } = {}) {
+  const round = s.params?.show === "circles", timed = !!s.params?.moment;
   // a country is found by its ISO code, its alpha-2 code, its Eurostat code (EL, UK) or a name
   const byCode = new Map(geo.regions.flatMap((g) => [[g.code, g], ...(g.alias ?? []).filter((a) => a.length <= 3).map((a) => [a.toUpperCase(), g])]));
   const byName = new Map(geo.regions.flatMap((g) => [[g.name.toLowerCase(), g], ...(g.alias ?? []).filter((a) => a.length > 3).map((a) => [a.toLowerCase(), g])]));
+  const find = (x) => byCode.get(x) ?? byCode.get(String(x).toUpperCase()) ?? byName.get(String(x).toLowerCase());
   const n = Math.max(1, classes.length), val = new Map(), unknown = [];
-  for (const r of rows) { const g = byCode.get(r.region) ?? byCode.get(String(r.region).toUpperCase()) ?? byName.get(String(r.region).toLowerCase()); if (g) val.set(g.code, r); else unknown.push(r.region); }
+  for (const r of rows) { const g = find(r.region); if (g) val.set(g.code, [...(val.get(g.code) ?? []), r]); else if (!unknown.includes(r.region)) unknown.push(r.region); }
+  const kind = (g) => (groups.length ? `mg${Math.max(0, groups.indexOf(g)) % 6}` : "mg1"), told = (r) => `${r.group ? `${r.group}: ` : ""}${compactVal(r.value)}`;
   const paths = geo.regions.map((g) => { const r = val.get(g.code);
-    return `<path d="${g.d}" class="reg ${r ? mapColour(r.cls - 1, n) : "none"}"><title>${esc(`${g.name}: ${r ? compactVal(r.value) : "no value"}`)}</title></path>`; }).join("");
-  const matched = [...val.values()].sort((a, b) => b.value - a.value), nameOf = (r) => (byCode.get(r.region) ?? byCode.get(String(r.region).toUpperCase()) ?? byName.get(String(r.region).toLowerCase())).name;
-  const what = s.valueName ?? s.params?.value ?? "value", lvl = { municipality: "municipality", province: "province", corop: "COROP area", country: "country" }[geo.level] ?? geo.level;
+    return `<path d="${g.d}" class="reg ${r && !round ? mapColour(r[0].cls - 1, n) : "none"}"><title>${esc(`${g.name}: ${r ? r.map(told).join(", ") : "no value"}`)}</title></path>`; }).join("")
+    + (geo.frames ?? []).map(([x, y, w, h]) => `<rect class="mapframe" x="${x}" y="${y}" width="${w}" height="${h}"/>`).join("")
+    + (round ? Moving.circles(geo.regions.filter((g) => val.has(g.code)).map((g) => ({ region: g, values: val.get(g.code) })), Math.max(...classes.map((k) => k.upper), 0) || 1, geo.width)
+      .map((o) => `<circle class="mapdot ${kind(o.group)}" cx="${o.x.toFixed(1)}" cy="${o.y.toFixed(1)}" r="${o.r.toFixed(1)}"><title>${esc(`${o.region.name}: ${told(o)}`)}</title></circle>`).join("") : "");
+  const matched = [...val.values()].flat().sort((a, b) => b.value - a.value), nameOf = (r) => `${find(r.region).name}${r.group ? ` (${r.group})` : ""}`;
+  const what = s.valueName ?? s.params?.value ?? "value", lvl = { municipality: "municipality", province: "province", corop: "COROP area", country: "country", state: "state or province" }[geo.level] ?? geo.level;
   const missing = geo.regions.length - val.size;
-  const text = `Map of ${what} by ${lvl}, ${geo.level === "country" ? `${geo.area === "world" ? "the world" : "Europe"} (Natural Earth)` : `boundaries of ${geo.year}`}: ${n} classes, ${classes.map((k) => `${compactVal(k.lower)} to ${compactVal(k.upper)} (${k.n})`).join(", ")}. `
-    + (matched.length ? `Highest: ${matched.slice(0, 3).map((r) => `${nameOf(r)} ${compactVal(r.value)}`).join(", ")}. Lowest: ${matched.slice(-3).reverse().map((r) => `${nameOf(r)} ${compactVal(r.value)}`).join(", ")}. ` : "")
-    + (missing ? `${missing} ${missing > 1 ? `${lvl.replace(/y$/, "ie")}s` : lvl} without a value. ` : "") + (unknown.length ? `${unknown.length} region${unknown.length > 1 ? "s" : ""} in the data not on this map: ${unknown.slice(0, 5).join(", ")}${unknown.length > 5 ? "…" : ""}.` : "");
-  const legend = classes.map((k, i) => `<span class="lg"><i class="${mapColour(i, n)}"></i>${esc(`${compactVal(k.lower)} – ${compactVal(k.upper)}`)} <span class="muted">(${k.n})</span></span>`).join("");
+  const text = `Map of ${what} by ${lvl}, ${geo.level === "country" ? `${geo.area === "world" ? "the world" : "Europe"} (Natural Earth)` : geo.level === "state" ? `${geo.country} (Natural Earth)` : `boundaries of ${geo.year}`}${timed && at !== null ? `, ${Moving.whenText(at)}` : ""}: ${round ? (groups.length ? groups.map((g) => { const l = matched.filter((r) => r.group === g && r.value > 0); return `${g}: ${l.length} circle${l.length === 1 ? "" : "s"}, together ${compactVal(l.reduce((t, r) => t + r.value, 0))}`; }).join("; ") : `${matched.filter((r) => r.value > 0).length} circles whose area follows the value`) : `${n} classes, ${classes.map((k) => `${compactVal(k.lower)} to ${compactVal(k.upper)}${timed ? "" : ` (${k.n})`}`).join(", ")}`}. `
+    + (matched.length ? `Highest: ${matched.slice(0, 3).map((r) => `${nameOf(r)} ${compactVal(r.value)}`).join(", ")}. ${round ? "" : `Lowest: ${matched.slice(-3).reverse().map((r) => `${nameOf(r)} ${compactVal(r.value)}`).join(", ")}. `}` : "")
+    + (missing && !round ? `${missing} ${missing > 1 ? geo.level === "state" ? "states or provinces" : `${lvl.replace(/y$/, "ie")}s` : lvl} without a value. ` : "") + (unknown.length ? `${unknown.length} region${unknown.length > 1 ? "s" : ""} in the data not on this map: ${unknown.slice(0, 5).join(", ")}${unknown.length > 5 ? "…" : ""}.` : "");
+  const top = Math.max(...classes.map((k) => k.upper), 0) || 1, R = geo.width * 0.055;
+  const legend = round ? (groups.length ? groups.map((g) => `<span class="lg"><i class="dot ${kind(g)}"></i>${esc(g)} <span class="muted">(${compactVal(matched.filter((r) => r.group === g).reduce((t, r) => t + r.value, 0))})</span></span>`).join("") : "")
+    + `<span class="lg"><svg class="mapsizes" viewBox="0 0 ${Math.ceil(4 * R)} ${Math.ceil(2 * R)}" aria-hidden="true"><circle cx="${(R / 2).toFixed(1)}" cy="${(1.5 * R).toFixed(1)}" r="${(R / 2 - 1).toFixed(1)}"/><circle cx="${(2.3 * R).toFixed(1)}" cy="${R.toFixed(1)}" r="${(R - 1).toFixed(1)}"/></svg>${esc(`${compactVal(top / 4)} and ${compactVal(top)}`)}</span>`
+    : classes.map((k, i) => `<span class="lg"><i class="${mapColour(i, n)}"></i>${esc(`${compactVal(k.lower)} – ${compactVal(k.upper)}`)} ${timed ? "" : `<span class="muted">(${k.n})</span>`}</span>`).join("");
   return `${s.params?.title ? `<div class="small"><b>${esc(s.params.title)}</b></div>` : ""}<div class="chtxt"><p>${esc(text)}</p></div>
-    <svg viewBox="0 0 ${geo.width} ${geo.height}" class="mapsvg" role="img" aria-label="${esc(text)}">${paths}</svg>
-    <div class="maplegend small">${legend}<span class="lg"><i class="none"></i>no value</span></div>
-    ${unknown.length ? `<div class="small warn">Not on the ${esc(geo.level === "country" ? (geo.area === "world" ? "world" : "Europe") : String(geo.year))} map: ${esc(unknown.slice(0, 8).join(", "))}${unknown.length > 8 ? "…" : ""}. ${geo.level === "country" ? "Use ISO codes (NL, NLD) or English names; EU, EA and other aggregates are not countries." : "Check the year of the boundaries."}</div>` : ""}
+    <svg viewBox="0 0 ${geo.width} ${geo.height}" class="mapsvg"${zoomKey ? ` data-zoomsrc="${esc(zoomKey)}"` : ""} role="img" aria-label="${esc(text)}">${paths}</svg>
+    <div class="maplegend small">${legend}${round ? "" : `<span class="lg"><i class="none"></i>no value</span>`}</div>
+    ${unknown.length ? `<div class="small warn">Not on the ${esc(geo.level === "country" ? (geo.area === "world" ? "world" : "Europe") : geo.level === "state" ? geo.country : String(geo.year))} map: ${esc(unknown.slice(0, 8).join(", "))}${unknown.length > 8 ? "…" : ""}. ${geo.level === "country" ? "Use ISO codes (NL, NLD) or English names; EU, EA and other aggregates are not countries." : geo.level === "state" ? "Use codes (US-TX or TX) or names." : "Check the year of the boundaries."}</div>` : ""}
     ${s.valueName ? originalsLine({ [s.params.value]: s.valueName }, [s.params.value]) : ""}<div class="small muted">${esc(geo.attribution)}</div>`;
 }
 // ------------------------------------------------------------ chart step (viz.chart)
@@ -11033,10 +11066,13 @@ function chartItem(c, ch, compactView) {
     foot: `${foot}${compactView && ch.cols.length > 6 ? `<div class="repline">${ch.cols.length - 6} more charts in the notebook</div>` : ""}` };
 }
 // inner: the drawn map, for the export; without it the map draws itself when its boundaries are there.
-function mapItem(c, m, inner = null) {
+function mapItem(c, was, inner = null) {
+  const m = pictureNow(c, was), mine = m.mine ? `<div class="small muted">With your choices.</div>` : "";
+  if (m.board) return { step: m.step, title: m.title, size: cellChartSize(c, m.step, m.params?.chart_size) ?? "full", own: true, foot: mine + sourceLine(m.sources),
+    cards: [`<div class="secchart wide boardcard" data-ckey="${esc(`cell${c.n}:${m.step}:board`)}"><div class="mt"><span>${esc(m.title)}</span></div>${boardHTML(m)}</div>`] };
   const key = `cell${c.n}:${m.step}:map`, s = namedMap({ id: m.step, params: { ...m.params, title: "" } }, m.origins);
-  return { step: m.step, title: m.title, size: cellChartSize(c, m.step, m.params?.chart_size), own: true, foot: sourceLine(m.sources),
-    cards: [`<div class="secchart wide mapcard" data-ckey="${esc(key)}"><div class="mt"><span>${esc(m.title)}</span>${ZOOM(key, m.title)}</div>${inner ?? mapPanel(s, { [`${m.step}.map`]: { rows: m.map }, [`${m.step}.classes`]: { rows: m.classes } }, key)}</div>`] };
+  return { step: m.step, title: m.title, size: cellChartSize(c, m.step, m.params?.chart_size), own: true, foot: mine + sourceLine(m.sources),
+    cards: [`<div class="secchart wide mapcard" data-ckey="${esc(key)}"><div class="mt"><span>${esc(m.title)}</span>${ZOOM(key, m.title)}</div>${inner ?? mapPanel(s, { [`${m.step}.map`]: { rows: m.map }, [`${m.step}.classes`]: { rows: m.classes } }, key, m.at ?? null)}</div>`] };
 }
 // Steps of size medium that follow each other share their rows, so two charts stand side by side
 // also when each step draws one (owner, 2026-12-22). Every other step has its own rows, as before.
@@ -11054,9 +11090,9 @@ async function notebookPictures(cells) {
   for (const c of cells) {
     if (c.errors) continue;
     const maps = {};
-    for (const m of c.maps ?? []) {
-      const s = namedMap({ id: m.step, params: { ...m.params, title: "" } }, m.origins);
-      maps[m.step] = await loadGeo(...geoOf(s)).then((geo) => mapSvg(s, geo, mapRows(m.map), mapClasses(m.classes)), (e) => `<div class="small muted">The map could not be drawn: ${esc(e.message)}</div>`);
+    for (const was of (c.maps ?? []).filter((x) => !x.board)) {
+      const m = pictureNow(c, was), s = namedMap({ id: m.step, params: { ...m.params, title: "" } }, m.origins);
+      maps[m.step] = await loadGeo(...geoOf(s)).then((geo) => mapSvg(s, geo, mapRows(m.map, m.params, m.at), mapClasses(m.classes), { at: m.at ?? null, groups: Moving.mapGroups(m.map, m.params) }), (e) => `<div class="small muted">The map could not be drawn: ${esc(e.message)}</div>`);
     }
     const sc = !!c.scenarios?.some((s) => s.charts?.length);
     const items = [
@@ -11073,11 +11109,11 @@ async function notebookPictures(cells) {
       f.innerHTML = x.foot;
       f.content.querySelectorAll("details").forEach((e) => e.remove());
       return [...t.content.querySelectorAll(".secchart")].map((el, i, all) => {
-        const svg = el.querySelector("svg:not(.chlegend svg)"), name = (el.querySelector(".mt span") ?? el.querySelector(".mt"))?.textContent.trim().replace(/^★ /, "") ?? "";
+        const svg = el.querySelector("svg:not(.chlegend svg, .maplegend svg)"), name = (el.querySelector(".mt span") ?? el.querySelector(".mt"))?.textContent.trim().replace(/^★ /, "") ?? "";
         svg?.querySelectorAll(".cross, .hov, .hit").forEach((e) => e.remove()); // parts for the mouse
         for (const k of ["data-chart", "data-zoomsrc"]) svg?.removeAttribute(k);
         return { title: x.own || !x.title ? name : `${x.title} · ${name}`, size: x.size ?? (el.matches(".mapcard") ? "medium" : el.matches(".wide") ? "full" : "small"),
-          legend: el.querySelector(".chlegend, .maplegend")?.outerHTML ?? (svg?.matches(".cmp") ? key : ""), svg: svg?.outerHTML ?? "",
+          legend: el.querySelector(".chlegend, .maplegend")?.outerHTML ?? (svg?.matches(".cmp") ? key : ""), svg: svg?.outerHTML ?? el.querySelector(".kanban")?.outerHTML ?? "",
           note: [...el.querySelectorAll(".small.muted, .small.warn")].filter((e) => !e.closest(".chlegend, .maplegend, .chtxt")).map((e) => e.textContent.trim()).join(" "),
           source: i === all.length - 1 ? f.content.textContent.trim() : "" };
       });

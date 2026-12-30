@@ -718,8 +718,10 @@ def run_to_json(workflow, registry, ctx, max_rows=TABLE_ROWS_OUT):
     """run() with every table converted for JSON (NaN -> null)."""
     ctx.table_rows = max_rows
     res = run(workflow, registry, ctx)
+    # "whole" on an output in a module's definition: the page draws a picture from it, so it gets every row
+    whole = {f"{s['id']}.{n}" for s in workflow["steps"] for n, o in registry.get(s["module"], s["version"]).outputs.items() if o.get("whole")}
     return {
-        "tables": {k: b.to_json(max_rows=max_rows) for k, b in res["tables"].items()},
+        "tables": {k: b.to_json(max_rows=None if k in whole else max_rows) for k, b in res["tables"].items()},
         "previews": res["previews"],
         "report": res["report"],
         "samples": res["samples"],
