@@ -147,8 +147,10 @@ export function readTiff(buffer) {
 
 // ------------------------------------------------------------ squares: adding up
 export const newSum = (ref) => ref.classes.map(() => ({ squares: 0, km2: 0, sum: 0, min: Infinity, max: -Infinity }));
-// Adds the squares of one block whose middle lies in the area.
-export function addBlock(sum, ref, tiff, area) {
+// Adds the squares of one block whose middle lies in the area. A service gives a strip more than was asked for,
+// which the next block has too: only squares with their middle in the block itself count, so none counts twice.
+export function addBlock(sum, ref, tiff, view, block = view) {
+  const area = { west: Math.max(view.west, block.west), south: Math.max(view.south, block.south), east: Math.min(view.east, block.east), north: Math.min(view.north, block.north) };
   const tops = ref.classes.map((c) => c.to ?? Infinity), last = tops.length - 1, none = tiff.nodata;
   const big = none !== null && Math.abs(none) > 1e30, least = ref.missing_below ?? -Infinity;
   for (let y = 0; y < tiff.height; y++) {
@@ -219,14 +221,14 @@ export const csvLine = (r) => r.map(cell).join(",");
 // some 100 metres along the edge, which counts as without figures.
 async function readBlock(r, b, io, take, depth = 0) {
   const bytes = await io.bytes(blockUrl(r, b));
-  if (bytes) return take(bytes);
+  if (bytes) return take(bytes, b);
   if (bytes === null || depth >= 6) return;
   const lat = round((b.south + b.north) / 2, 6), lon = round((b.west + b.east) / 2, 6);
   const ways = [[{ ...b, north: lat }, { ...b, south: lat }], [{ ...b, east: lon }, { ...b, west: lon }]];
   for (const halves of ways) {
     const got = await Promise.all(halves.map((h) => io.bytes(blockUrl(r, h))));
     if (got.every((x) => x === undefined) && halves !== ways[1]) continue; // the edge runs the other way
-    for (const [i, h] of halves.entries()) if (got[i]) take(got[i]); else if (got[i] === undefined) await readBlock(r, h, io, take, depth + 1);
+    for (const [i, h] of halves.entries()) if (got[i]) take(got[i], h); else if (got[i] === undefined) await readBlock(r, h, io, take, depth + 1);
     return;
   }
 }
@@ -239,7 +241,7 @@ export const blockKey = (ref, b) => `${overviewKey(ref)}|${b.west}|${b.south}`;
 // The tiles of one block, from the service. Also used to count beforehand.
 export async function tilesOfBlock(r, b, io, stop = () => {}) {
   const tiles = new Map(), K = r.classes.length;
-  await readBlock(r, b, io, (bytes) => { stop(); addTiles(tiles, r, readTiff(bytes), b); });
+  await readBlock(r, b, io, (bytes, part) => { stop(); addTiles(tiles, r, readTiff(bytes), part); });
   return [...tiles].map(([id, t]) => [id, t.map((v, k) => (k >= K && k < 2 * K ? round(v, 2) : v))]);
 }
 async function fromTiles(r, io, { onPart, stop, together, ready, kept }) {
@@ -319,7 +321,7 @@ export async function fetchCsv(url, io, { onPart, signal, together = 4, keepShap
     const sum = newSum(r), todo = blocksOf(r, r.area);
     let done = 0;
     await Promise.all(Array.from({ length: Math.min(together, of) }, async () => {
-      for (const b of todo) { stop(); await readBlock(r, b, io, (bytes) => { stop(); addBlock(sum, r, readTiff(bytes), r.area); }); stop(); onPart?.(++done, of); }
+      for (const b of todo) { stop(); await readBlock(r, b, io, (bytes, part) => { stop(); addBlock(sum, r, readTiff(bytes), r.area, part); }); stop(); onPart?.(++done, of); }
     }));
     return { csv: `${[GRID_COLUMNS, ...sumRows(r, sum)].map(csvLine).join("\n")}\n`, rows: r.classes.length, version: null };
   }
