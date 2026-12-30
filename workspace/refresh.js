@@ -22,11 +22,11 @@
 // is replaced after a yes. This module is pure (no DOM, no network); the page is refresh-ui.js.
 
 import { checkModel, findRow } from "./model-file.js";
+import { typesWith } from "./step-info.js";
 
-export const READERS = ["io.csv_source", "io.parquet_source", "io.json_source", "io.odata_source", "io.sdmx_source", "io.excel_source", "io.stat_file_source"];
+export const READERS = typesWith("reads_a_source");
 // What a recipe may hold: standard steps that read a source or work on tables. No Python, SQL or script.
-export const RECIPE_STEPS = [...READERS, "io.embedded_source", "data.compute", "data.filter", "data.select", "data.sort", "data.join", "data.pivot", "data.unpivot", "data.head", "data.top_n",
-  "data.distinct", "data.missing", "data.recode", "data.stack", "data.bin", "data.window", "stats.aggregate", "harm.reference_period"];
+export const RECIPE_STEPS = typesWith("refresh");
 const ADDRESS = /^(path|paths|url|urls|href|file|files|source|code|sql|query|script|table)$/i;
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));

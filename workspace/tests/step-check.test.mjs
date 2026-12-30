@@ -12,10 +12,10 @@
 // FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
 //
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { paramFields, readParams, stepProblems } from "../step-check.js";
+import { stepFile } from "./step-files.mjs";
 
-const def = (f) => JSON.parse(readFileSync(new URL(`../../python/modules/${f}.json`, import.meta.url), "utf8"));
+const def = (f) => stepFile(f);
 const defs = ["io_embedded_source", "io_sdmx_source", "data_join", "data_filter", "viz_chart", "sim_discrete_event", "stats_describe"].map(def);
 const model = { data: { a: { embedded: { columns: ["x"], rows: [] } }, b: { source: "https://x/y.csv" } } };
 const wf = { steps: [

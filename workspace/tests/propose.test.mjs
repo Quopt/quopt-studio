@@ -15,12 +15,11 @@
 // person's own words, by fixed rules, in English and Dutch, for every step type; and what a
 // language model gives, checked.
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
 import { stepProblems } from "../step-check.js";
 import { proposeSettings, clean, readProposal, proposeSchema, proposeMessages, withSettings, settingChanges, changesHTML, shownName, readWish, averaged } from "../propose.js";
+import { allSteps } from "./step-files.mjs";
 
-const dir = new URL("../../python/modules/", import.meta.url);
-const defs = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8"))).filter((d) => d.id && d.params);
+const defs = allSteps().filter((d) => d.id && d.params);
 const D = (id) => defs.find((d) => d.id === id);
 const columns = [{ name: "date", type: "date", ex: "2024-01-03" }, { name: "region", type: "text", values: ["North", "South", "East"] }, { name: "product", type: "text", values: ["Tea", "Green tea", "Coffee"] },
   { name: "sales", type: "number", ex: 12 }, { name: "unit_price", type: "number", ex: 3.5 }, { name: "costs", type: "number", ex: 4 }, { name: "customer_id", type: "number", ex: 1 }, { name: "year", type: "number", ex: 2024 }];

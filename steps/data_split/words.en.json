@@ -1,0 +1,11 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "add": ["splits?", "(?:k.?)?folds?", "train(?:ing)?(?: set)?,? and (?:a )?test"],
+  "choices": {
+    "method": {
+      "time": ["in time", "by time", "later rows"],
+      "stratified": ["same shares", "stratified"],
+      "kfold": ["folds", "cross.?validation"]
+    }
+  }
+}

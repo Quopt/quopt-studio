@@ -20,6 +20,7 @@
 //   3. an earlier run in which something above the step was different: a good guess.
 // Pure, no DOM; tested in Node: tests/step-columns.test.mjs.
 import { dayOf } from "./charts.js";
+import { columnsAfter } from "./step-info.js";
 
 const LOOKS = new Set(["title", "chart_size", "names", "colours", "legend", "axis_start"]);
 // What a result depends on: the step, its settings and everything above it. Every step above is
@@ -66,47 +67,15 @@ export function rememberColumns(mem, wf, reply, defs = []) {
 }
 
 const own = (name, type = "number") => ({ name, type, ex: null });
-const plus = (cols, ...more) => [...cols.filter((c) => !more.some((m) => m.name === c.name)), ...more];
-const SAME = new Set(["data.distinct", "data.sort", "data.missing", "data.head", "data.sample", "data.validate", "viz.table"]);
 // The columns that follow from the settings, or null when only a run can tell.
 function derive(s, cols, model) {
-  const p = s.params ?? {}, data = () => cols(s.inputs?.data ?? Object.values(s.inputs ?? {})[0]);
+  const p = s.params ?? {};
   if (s.module.startsWith("io.")) {
     const d = model?.data?.[p.data], c = d?.embedded?.columns ?? d?.columns ?? p.table?.columns, rows = d?.embedded?.rows ?? p.table?.rows ?? [];
     if (!c?.length) return null;
     return c.map((x, i) => { const name = typeof x === "string" ? x : x.name, vals = rows.slice(0, 20).map((r) => (Array.isArray(r) ? r[i] : r?.[name])); return { name, type: columnType(x?.type === "string" ? "text" : x?.type, vals), ex: vals.find((v) => v !== null && v !== undefined && v !== "") ?? null }; });
   }
-  if (s.module === "stats.aggregate") {
-    const c = data() ?? [];
-    return [...(p.group_by ?? []).map((g) => c.find((x) => x.name === g) ?? own(g, null)), ...(p.aggregates?.length ? p.aggregates : [{ fn: "count" }]).map((a) => own(a.name || (a.column ? `${a.fn}_${a.column}` : a.fn)))];
-  }
-  if (s.module === "data.join") {
-    const L = cols(s.inputs?.left), R = cols(s.inputs?.right);
-    if (!L || !R) return null;
-    if (["semi", "anti"].includes(p.how)) return L;
-    const on = p.on ?? [], same = new Set(on.length ? on : (p.left_on ?? []).filter((x, i) => x === p.right_on?.[i])), out = [...L];
-    for (const c of R) if (!same.has(c.name) || p.how === "cross") out.push({ ...c, name: out.some((x) => x.name === c.name) ? `${c.name}${p.suffix ?? "_right"}` : c.name });
-    return out;
-  }
-  const c = data();
-  if (!c) return null;
-  const find = (n) => c.find((x) => x.name === n);
-  if (SAME.has(s.module)) return c;
-  switch (s.module) {
-    case "data.filter": return p.columns?.length ? p.columns.map((n) => find(n) ?? own(n, null)) : c;
-    case "data.compute": return p.name ? plus(c, own(p.name, p.type === "text" ? "text" : p.type === "number" ? "number" : null)) : null;
-    case "data.cast": return c.map((x) => ((p.columns ?? []).includes(x.name) ? { ...x, type: p.to ?? "number" } : x));
-    case "data.dates": return p.column ? [...c, ...(p.parts ?? ["year", "month"]).map((x) => own(`${p.prefix || `${p.column}_`}${x}`, x === "date" ? "date" : x === "period_type" ? "text" : "number")), ...(p.difference_to ? [own(`days_${p.column}_to_${p.difference_to}`)] : [])] : null;
-    case "data.recode": return p.into ? plus(c, own(p.into, null)) : c;
-    case "data.text": return p.operation === "split" || (p.operation === "length" && !p.into) ? null : p.into ? plus(c, own(p.into, p.operation === "length" ? "number" : "text")) : c;
-    case "data.rank": return p.column ? plus(c, own(p.into || `${p.method ?? "rank"}_${p.column}`)) : null;
-    case "data.window": return p.function || p.column ? plus(c, own(p.into || (p.column ? `${p.function ?? "moving_average"}_${p.column}` : p.function))) : null;
-    case "data.bin": return p.column ? plus(c, own(p.into || `${p.column}_class`, "text")) : null;
-    case "data.top_n": return [...c, own("place")];
-    case "data.split": return plus(c, p.method === "kfold" ? own(p.into || "fold") : own(p.into || "split", "text"));
-    case "data.weight": return plus(c, own("case_weight"));
-    default: return null;
-  }
+  return columnsAfter(s, cols, own);
 }
 
 // {columns, how: "run" | "settings" | "earlier"} for one result ("read.data"), or null.

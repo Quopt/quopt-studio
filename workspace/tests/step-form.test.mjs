@@ -15,13 +15,12 @@
 // node app/workspace/tests/step-form.test.mjs — the form of a step as HTML (owner, 2026-12-23):
 // every setting has a control, and what nobody touched stays as it was in the model.
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
 import { paramFields } from "../step-check.js";
 import { layout } from "../step-options.js";
 import { formHTML, fieldHTML, firstLine, keepUntouched, valueText } from "../step-form.js";
+import { allSteps } from "./step-files.mjs";
 
-const dir = new URL("../../python/modules/", import.meta.url);
-const defs = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8"))).filter((d) => d.id && d.params);
+const defs = allSteps().filter((d) => d.id && d.params);
 for (const d of defs) for (const f of layout(d, paramFields(d, {}, { columns: ["a", "<b>"] })).main) {
   const h = fieldHTML(d, f, 0, { columns: [{ name: "a", type: "number" }, { name: "<b>", type: "text" }] });
   assert.ok(h.includes(`data-pf="${f.key}"`), `${d.id}.${f.key}: a control`);

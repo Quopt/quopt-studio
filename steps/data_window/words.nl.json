@@ -1,0 +1,16 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "add": ["(?:voortschrijdende?|lopende?) (?:gemiddelden?|totaal|totalen|som)", "cumulatieve?", "vorige (?:rij|waarde|jaar|maand)"],
+  "choices": {
+    "function": {
+      "running_total": ["lopend totaal", "cumulatief", "opgeteld"],
+      "moving_average": ["voortschrijdend gemiddelde", "lopend gemiddelde"],
+      "lag": ["vorige"],
+      "lead": ["volgende"],
+      "percent_change": ["procentuele verandering", "groei"],
+      "change": ["verandering", "verschil", "toename"],
+      "share_of_group": ["aandeel"],
+      "row_number": ["rijnummer", "nummer de rijen"]
+    }
+  }
+}

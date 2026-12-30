@@ -23,6 +23,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as R from "../recipe.js";
+import { stepFile } from "./step-files.mjs";
 
 const APP = new URL("../../", import.meta.url);
 const ROOT = new URL("../", APP);
@@ -32,7 +33,7 @@ const byId = (id) => recipes.find((r) => r.id === id);
 const versions = {};
 const moduleVersion = (id) => {
   if (versions[id]) return versions[id];
-  const j = JSON.parse(readFileSync(new URL(`python/modules/${id.replace(/\./g, "_")}.json`, APP), "utf8"));
+  const j = stepFile(id);
   return (versions[id] = j.version);
 };
 
@@ -41,7 +42,7 @@ assert.equal(recipes.length, 26, "the start recipe and 25 to choose from");
 assert.equal(byId("start").kind, "start");
 for (const r of recipes) {
   for (const s of r.steps) for (const p of s.pipeline ?? []) {
-    assert.ok(existsSync(new URL(`python/modules/${p.module.replace(/\./g, "_")}.json`, APP)), `${r.id}: module ${p.module} exists`);
+    assert.ok(existsSync(new URL(`steps/${p.module.replace(/\./g, "_")}/step.json`, APP)), `${r.id}: module ${p.module} exists`);
   }
   if (r.kind !== "start") assert.ok(r.steps.some((s) => s.type === "build"), `${r.id}: builds something`);
 }

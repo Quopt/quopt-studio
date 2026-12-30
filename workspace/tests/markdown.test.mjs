@@ -13,8 +13,8 @@
 //
 // node app/workspace/tests/markdown.test.mjs
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
 import { mdToHTML, mdToText, mdSections, inline } from "../markdown.js";
+import { stepFile, stepNames } from "./step-files.mjs";
 
 assert.equal(inline("a **b** *c* `d<e>`"), "a <strong>b</strong> <em>c</em> <code>d&lt;e&gt;</code>");
 assert.equal(inline("<script>alert(1)</script>"), "&lt;script&gt;alert(1)&lt;/script&gt;");
@@ -35,10 +35,9 @@ assert.equal(mdToText("## A\n**b** `c`"), "A\nb c");
 assert.deepEqual(mdSections("# T\nintro\n## One\nx\n## Two\ny").map((s) => s.title), ["T", "One", "Two"]);
 
 // Every module has an explanation page with the sections of STEP_CATALOGUE §7.4.
-const dir = new URL("../../python/modules/", import.meta.url);
-const jsons = readdirSync(dir).filter((f) => f.endsWith(".json"));
+const jsons = stepNames();
 for (const f of jsons) {
-  const md = readFileSync(new URL(f.replace(/\.json$/, ".md"), dir), "utf8");
+  const md = stepFile(f, "help.md");
   const titles = mdSections(md).map((s) => s.title);
   assert.ok(titles.some((t) => /theory|one step or sectors/i.test(t)), `${f}: no theory section`);
   assert.ok(titles.includes("References"), `${f}: no references`);

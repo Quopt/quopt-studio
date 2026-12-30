@@ -36,6 +36,7 @@ import { language } from "../locales/index.js";
 
 import { mapBlockProblem, checkMap, allLayers, asLayers, asMarkers } from "./map-block.js";
 import { waterBlockProblem, newWaterBlock, asPresets } from "./water.js";
+import { typesWith } from "./step-info.js";
 export const HIDEABLE = ["pipeline", "assistant", "run"];
 export const HIDE_TEXT = { pipeline: "the pipeline", assistant: "the assistant", run: "running the model" };
 export const BLOCK_TYPES = ["text", "chart", "questions", "calculation", "sliders", "map", "water"];
@@ -182,7 +183,7 @@ const blockProblem = (b, model) => {
   if (b.type === "calculation" && b.notes !== undefined && !isObj(b.notes)) return "is a calculation whose notes are not {step id: text}";
   return "";
 };
-export const PICTURES = ["viz.chart", "viz.map", "viz.distribution", "viz.kanban"];
+export const PICTURES = typesWith("picture");
 const rawBlocks = (model) => (Array.isArray(model?.notebook?.story) ? model.notebook.story : []);
 // The blocks that can be shown, with their place in the file (n from 1); wrong ones are left out (checkStory names them).
 export const storyBlocks = (model) => rawBlocks(model).map((b, i) => ({ ...(isObj(b) ? b : {}), n: i + 1, bad: blockProblem(b, model) })).filter((b) => !b.bad).map(({ bad, ...b }) => b);
@@ -200,9 +201,7 @@ export function viewOf(model) {
 // data.compute parses its expression and interprets it itself: columns, operators and a fixed
 // list of functions, no eval, no attributes, no imports. A new type is added here only after
 // its code was read for this.
-export const CALC_ALONE = ["io.embedded_source", "data.compute", "data.filter", "data.select", "data.sort", "data.join", "data.pivot", "data.unpivot", "data.head", "data.top_n",
-  "data.distinct", "data.missing", "data.recode", "data.stack", "data.bin", "data.window", "stats.aggregate", "harm.reference_period", "viz.chart", "viz.table", "viz.dashboard",
-  "viz.map", "viz.kanban", "sim.cases_and_checks", "stats.scenario_compare", "sim.water_over_land"]; // 2026-12-30: read for this. A comparison only runs an earlier step of this list again. A map only fetches its boundaries from the app itself
+export const CALC_ALONE = typesWith("calculates_by_itself"); // 2026-12-30: read for this. A comparison only runs an earlier step of this list again. A map only fetches its boundaries from the app itself
 const ADDRESS = /^(path|paths|url|urls|href|file|files|source|code|sql|query|script)$/i;
 // Why this model may not calculate by itself, or null. Read from the pipeline, the data and the
 // variants themselves; nothing the file says about its own safety counts.

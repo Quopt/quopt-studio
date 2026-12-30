@@ -1,0 +1,17 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "add": ["(?:hoofd|kleine) ?letters"],
+  "choices": {
+    "operation": {
+      "trim": ["spaties"],
+      "lower": ["kleine letters"],
+      "upper": ["hoofdletters"],
+      "remove_accents": ["accenten"],
+      "replace": ["vervang"],
+      "extract": ["haal eruit"],
+      "split": ["splits"],
+      "postcode": ["postcodes?"],
+      "length": ["lengte", "aantal letters"]
+    }
+  }
+}

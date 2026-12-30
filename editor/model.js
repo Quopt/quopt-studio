@@ -32,7 +32,7 @@ const TOP_FIELDS = ["schema_version", "id", "title", "description", "steps"];
 export const SOURCE_MODULES = ["io.csv_source", "io.parquet_source"];
 
 // ------------------------------------------------------------ module catalogue
-// defs: SPEC-001 definitions (python/modules/*.json). Newest version per id.
+// defs: SPEC-001 definitions (steps/*/step.json). Newest version per id.
 export function latestDefs(defs) {
   const by = new Map();
   for (const d of defs) {

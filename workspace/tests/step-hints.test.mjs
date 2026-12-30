@@ -20,7 +20,7 @@ import { addStep } from "../../editor/model.js";
 import { TokenCounter } from "../../llm/context-budget.js";
 
 const read = (p) => JSON.parse(readFileSync(new URL(`../../${p}`, import.meta.url), "utf8"));
-const defs = read("python/manifest.json").mounts.map((m) => m.src).filter((s) => /^python\/modules\/[^/]+\.json$/.test(s)).map(read);
+const defs = read("python/manifest.json").mounts.map((m) => m.src).filter((s) => /^steps\/[^/]+\/step\.json$/.test(s)).map(read);
 const def = (id) => defs.find((d) => d.id === id);
 const model = { data: { amounts: { embedded: { columns: ["region", { name: "year" }, "amount"], rows: [] } } } };
 const wf = { __defs: defs, steps: [{ id: "read", module: "io.embedded_source", version: "1.0.0", params: { data: "amounts" } }] };

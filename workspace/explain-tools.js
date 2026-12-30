@@ -17,6 +17,7 @@
 // sim.explain_spread) on a step result, in a small pipeline of that step and the
 // steps it reads. This file plans those steps; ws.js runs them in a Worker. The app
 // computes every number, the language model only tells them. Pure, no DOM.
+import { typesWith } from "./step-info.js";
 
 const ref = (v) => String(v ?? "").split(".")[0];
 
@@ -82,7 +83,7 @@ export function spreadStep(st, args = {}) {
   if (st.module === "sim.experiment_design") return { ...base, inputs: { runs: `${st.id}.results` }, params: clean({ output: out || (st.params?.responses ?? [])[0] }) };
   throw new Error(`explain_spread works on a sim.monte_carlo, sim.sensitivity or sim.experiment_design step, or on the scenarios; not on ${st.module}`);
 }
-export const SPREAD_MODULES = ["sim.sensitivity", "sim.monte_carlo", "sim.experiment_design"];
+export const SPREAD_MODULES = typesWith("spread");
 
 // The scenarios ranked by how far they move one variable from the base, with
 // what each changes: rows of scenarioTable() (variable, scenario, at, base, value,

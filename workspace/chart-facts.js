@@ -17,6 +17,7 @@
 // solver, such as a discrete event model): the answer then comes from the run,
 // the scenarios and the step results, never "no data source".
 // Pure functions; tests: tests/chart-facts.test.mjs.
+import { typesWith } from "./step-info.js";
 
 // Positions on the x axis (years, times) are written plainly: 2024, not 2,024; a date as it is.
 const xnum = (x) => (typeof x === "string" ? x : x === null || x === undefined || !Number.isFinite(x) ? "?" : Number.isInteger(x) ? String(x) : String(Math.round(x * 100) / 100));
@@ -240,10 +241,10 @@ export function peersOf({ columns, rows }, xName, variable, xs, ys) {
 
 // The steps that only read, reshape or select: figures behind them are still those of the
 // source. A computed column is one only when its expression passes a column on (no arithmetic).
-const RESHAPES = /^(io\..+|data\.(cast|dates|dedupe|distinct|filter|fuzzy_join|head|join|pivot|recode|sample|select|sort|split|stack|text|top_n|unpivot|validate))$/;
+const RESHAPES = new Set(typesWith("reshapes"));
 export const passesOn = (expr) => !/[-+*/%<>=]|\b(if|and|or|not|in)\b/.test(String(expr ?? "").replace(/"[^"]*"|'[^']*'|`[^`]*`/g, "x").replace(/^\s*-/, "")) && !/\b(round|min|max|abs|sqrt|exp|log|log10|pow|floor|ceil|sum|mean)\s*\(/.test(String(expr ?? ""));
 // chain: the steps behind a chart; made: the steps the variable was made by (its origin and what that reads).
 export function isSourceData(chain, made, variable) {
   if (!chain.some((s) => s.module.startsWith("io."))) return false;
-  return chain.every((s) => RESHAPES.test(s.module) || (s.module === "data.compute" && ((!made.includes(s) && s.params?.name !== variable) || passesOn(s.params?.expr))));
+  return chain.every((s) => RESHAPES.has(s.module) || (s.module === "data.compute" && ((!made.includes(s) && s.params?.name !== variable) || passesOn(s.params?.expr))));
 }

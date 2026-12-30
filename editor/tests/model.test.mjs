@@ -25,7 +25,7 @@ import {
 const ROOT = new URL("../../../", import.meta.url);
 const read = (p) => readFileSync(new URL(p, ROOT), "utf8");
 const manifest = JSON.parse(read("app/python/manifest.json"));
-const defs = manifest.mounts.map((m) => m.src).filter((s) => /^python\/modules\/[^/]+\.json$/.test(s)).map((f) => JSON.parse(read(`app/${f}`)));
+const defs = manifest.mounts.map((m) => m.src).filter((s) => /^steps\/[^/]+\/step\.json$/.test(s)).map((f) => JSON.parse(read(`app/${f}`)));
 const catalog = JSON.parse(read("data/catalog.json"));
 const def = (id) => latestDefs(defs).find((d) => d.id === id);
 const PARQUET = "data/parquet/cbs_vk100_2017_2025/data.parquet";

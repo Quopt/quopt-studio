@@ -16,7 +16,7 @@
 // One Pyodide per Worker. Since step 5 the worker pool (worker-pool.js,
 // ADR-0006) runs several of these; everything a pool needs to know is in the
 // message protocol below. Nothing in here is model-specific: modules are found
-// by the Python registry (python/modules/*.json). Since 2026-12-17 PyWorld3 and
+// by the Python registry (steps/*/step.json). Since 2026-12-17 PyWorld3 and
 // the step 1 task interface are gone (test/reference keeps PyWorld3 for tests).
 //
 // Messages in (from compute-client.js):

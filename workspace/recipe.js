@@ -24,6 +24,7 @@
 // words into a condition); without one every step is a form.
 //
 // Pure functions, no DOM; tested in Node: tests/recipe.test.mjs.
+import { columnsAfter, inRecipe } from "./step-info.js";
 
 export const FORMAT = "1.0";
 const ASKS = ["data", "roles", "options", "rule", "confirm", "pick"];
@@ -504,34 +505,9 @@ export function holds(cond, answers) {
 // for the few modules a recipe uses before it names a column; other modules
 // pass their input's columns on.
 function columnsOut(step, cols) {
-  const p = step.params ?? {};
-  const own = (name) => ({ name, from: null });
-  switch (step.module) {
-    case "data.join": {
-      const L = cols(step.inputs?.left) ?? [], R = cols(step.inputs?.right) ?? [];
-      const on = p.on ?? [], lo = p.left_on ?? [], ro = p.right_on ?? [];
-      const same = new Set(on.length ? on : lo.filter((x, i) => x === ro[i]));
-      const out = [...L];
-      const names = new Set(L.map((c) => c.name));
-      if (["semi", "anti"].includes(p.how)) return out;
-      for (const c of R) {
-        if (same.has(c.name)) continue;
-        const name = names.has(c.name) ? `${c.name}${p.suffix ?? "_right"}` : c.name;
-        out.push({ ...c, name }); names.add(name);
-      }
-      return out;
-    }
-    case "data.compute": return [...(cols(step.inputs?.data) ?? []).filter((c) => c.name !== p.name), own(p.name)];
-    case "data.window": return [...(cols(step.inputs?.data) ?? []), own(p.into || `${p.function}_${p.column}`)];
-    case "stats.aggregate": return [...(p.group_by ?? []).map((g) => (cols(step.inputs?.data) ?? []).find((c) => c.name === g) ?? own(g)),
-      ...(p.aggregates ?? [{ fn: "count" }]).map((a) => own(a.name || (a.column ? `${a.fn}_${a.column}` : a.fn)))];
-    case "data.rank": return [...(cols(step.inputs?.data) ?? []), own(p.into || `${p.method ?? "rank"}_${p.column}`)];
-    case "data.recode": case "data.text": return p.into ? [...(cols(step.inputs?.data) ?? []), own(p.into)] : cols(step.inputs?.data) ?? [];
-    case "data.dates": { const pre = p.prefix || `${p.column}_`; return [...(cols(step.inputs?.data) ?? []), ...(p.parts ?? []).map((x) => own(`${pre}${x}`)), ...(p.difference_to ? [own(`days_${p.column}_to_${p.difference_to}`)] : [])]; }
-    case "ml.anomaly": return [...(cols(step.inputs?.data) ?? []), own("anomaly_score"), own("anomaly")];
-    case "data.select": return (cols(step.inputs?.data) ?? []).filter((c) => !(p.columns ?? []).length || p.columns.includes(c.name));
-    default: return cols(step.inputs?.data) ?? cols(Object.values(step.inputs ?? {})[0]) ?? [];
-  }
+  const own = (name) => ({ name, from: null }), p = step.params ?? {}, c = cols(step.inputs?.data) ?? cols(Object.values(step.inputs ?? {})[0]) ?? [];
+  const special = inRecipe(step.module);
+  return special ? special({ p, c, own }) : columnsAfter(step, (r) => cols(r) ?? [], own) ?? c;
 }
 
 // Fill a template value: a text that is one placeholder becomes the value

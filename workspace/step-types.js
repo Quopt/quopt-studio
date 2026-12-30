@@ -11,7 +11,7 @@
 // ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
 // FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
 //
-// The step types the app knows: their definition files (python/modules/*.json), read at the
+// The step types the app knows: their definition files (steps/<name>/step.json), read at the
 // start. A busy or slow server can refuse one of the many requests, so every file is tried a
 // few times with a short pause; a file that still fails is named, never left out in silence.
 // Pure functions, tested in tests/step-types.test.mjs.
@@ -26,10 +26,11 @@ export async function retrying(fn, pauses = PAUSES) {
   }
 }
 
-// The id of the step type in a file, for a file that could not be read: viz_chart.json is
-// viz.chart; the explain and World3 files are named without their group.
+// The name of a step type: its folder, steps/viz_chart/step.json is viz_chart.
+export const nameOfFile = (file) => file.split("/").at(-2);
+// The id of the step type in a file, for a file that could not be read: viz_chart is viz.chart; the explain and World3 files are named without their group.
 export function typeOfFile(file) {
-  const name = file.split("/").pop().replace(/\.json$/, "");
+  const name = nameOfFile(file);
   if (name === "world3_model") return "sim.world3";
   return /^(des|sd|world3)_/.test(name) ? `sim.${name}` : name.replace("_", ".");
 }

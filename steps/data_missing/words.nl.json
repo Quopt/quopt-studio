@@ -1,0 +1,15 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "names": ["ontbrekende waarden", "lege (?:cellen|waarden)"],
+  "add": ["(?:lege|ontbrekende|missende) (?:\\S+ )?(?:cellen|waarden|rijen)", "vult? (?:\\S+ )?(?:lege|ontbrekende)"],
+  "choices": {
+    "action": {
+      "drop": ["verwijder", "wis", "laat weg", "weg"],
+      "constant": ["vaste waarde", "nul"],
+      "mean": ["gemiddelde"],
+      "median": ["mediaan", "middelste waarde"],
+      "previous": ["vorige", "waarde ervoor"],
+      "next": ["volgende", "waarde erna"]
+    }
+  }
+}

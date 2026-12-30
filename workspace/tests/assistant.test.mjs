@@ -29,7 +29,7 @@ const { modelDatasets } = await import("../model-file.js");
 const root = new URL("../../../", import.meta.url);
 const cbs = JSON.parse(readFileSync(new URL("test/fixtures/cbs.qs", root), "utf8"));
 const defs = JSON.parse(readFileSync(new URL("app/python/manifest.json", root), "utf8")).mounts
-  .map((m) => m.src).filter((s) => /^python\/modules\/[^/]+\.json$/.test(s))
+  .map((m) => m.src).filter((s) => /^steps\/[^/]+\/step\.json$/.test(s))
   .map((f) => JSON.parse(readFileSync(new URL(`app/${f}`, root), "utf8")));
 
 // sizes -> models

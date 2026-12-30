@@ -4,10 +4,10 @@
 // Whether a change comes from the request (workspace/change-check.js; owner, 2026-12-27).
 // node app/workspace/tests/change-check.test.mjs
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
 import { notAsked, notNew, numbersSaid, sameSetting, strangeColumns, changeOfStep, asksWhether } from "../change-check.js";
+import { allSteps } from "./step-files.mjs";
 
-const dir = new URL("../../python/modules/", import.meta.url), defs = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8")));
+const defs = allSteps();
 const S = (id, module, title, params = {}) => ({ id, module, title, params, inputs: {} });
 const steps = [
   S("src", "io.embedded_source", "Sales per shop", { data: "sales" }),

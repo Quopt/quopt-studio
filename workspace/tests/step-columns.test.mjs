@@ -15,10 +15,10 @@
 // node app/workspace/tests/step-columns.test.mjs — the columns a step can choose from, before,
 // after and between runs (owner, 2026-12-23).
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { rememberColumns, choicesFor, inputsOf, upstream, signature, columnsOfRef } from "../step-columns.js";
+import { stepFile } from "./step-files.mjs";
 
-const def = (f) => JSON.parse(readFileSync(new URL(`../../python/modules/${f}.json`, import.meta.url), "utf8"));
+const def = (f) => stepFile(f);
 const defs = ["io_embedded_source", "data_filter", "viz_chart"].map(def);
 const model = { data: { t: { embedded: { columns: ["day", "rain"], rows: [["2025-01-01", 1], ["2025-01-02", 2]] } } } };
 const wf = { steps: [

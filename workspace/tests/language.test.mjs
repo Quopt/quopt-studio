@@ -30,6 +30,7 @@ export const DUTCH = ["waarom", "rijen", "eerste", "bovenste", "voorbeeld", "bek
   "groep", "voor", "naar", "alle", "maak", "geef", "laat", "ook", "lus", "naam", "dus", "zijn", "wordt", "worden", "omdat", "maar"];
 const RE = new RegExp(`(?<![\\w-])(?:${DUTCH.join("|")})(?![\\w-])`, "i");
 const SKIP = new Set(["vendor", "node_modules", "locales", "tests", "_retired", "__pycache__"]);
+const PACK = new Set(["app/steps/words.js"]); // made from steps/*/words.<language>.json: part of the phrase packs
 const ALLOW = new Set(["app/llm/legacy-0.1.js"]);
 
 function* files(dir, exts) {
@@ -43,7 +44,7 @@ const hits = [];
 for (const [dir, exts] of [["app", [".js"]], ["app/python/qstudio", [".py"]]]) {
   for (const f of files(join(root, dir), exts)) {
     const rel = relative(root, f).split(sep).join("/");
-    if (ALLOW.has(rel)) continue;
+    if (ALLOW.has(rel) || PACK.has(rel)) continue;
     readFileSync(f, "utf8").split("\n").forEach((line, i) => {
       const m = RE.exec(line);
       if (m) hits.push(`${rel}:${i + 1}: "${m[0]}" in ${line.trim().slice(0, 110)}`);

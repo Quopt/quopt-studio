@@ -17,7 +17,7 @@
 // XMILE. This file finds such a minus and says how the step reads it; no calculation changes.
 // It works on the words and signs of the formula, not on its text: names, numbers, calls, brackets,
 // texts and comments are told apart, so "a - b ^ 2" and "2 ^ -1" are left alone.
-// python/modules/power_sign.py holds the same rule for the import and export of XMILE models.
+// steps/_shared/power_sign.py holds the same rule for the import and export of XMILE models.
 
 // How a formula language writes a power and reads a minus before it, and the words after which a minus is a sign.
 const words = (s) => new Set(s.split(" "));

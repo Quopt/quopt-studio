@@ -14,15 +14,13 @@
 // How long a run will take, before it starts (A56): from the number of rows and how fast
 // each step type went on this computer before. Shown only when it is more than a minute;
 // it never holds a run back. Pure; tested in tests/run-estimate.test.mjs.
+import { fieldOf } from "./step-info.js";
 
 export const TELL_FROM = 60; // seconds
 
 // Seconds per million rows for a step type this computer has not run yet, in the browser.
 const USUAL = 3;
-const HEAVY = {
-  "ml.train": 30, "ml.tune": 200, "ml.explain": 30, "ml.cluster": 20, "ml.anomaly": 25, "stats.survival": 10, "stats.ideal_points": 40, "psy.thurstonian_irt": 3000, "psy.irt": 10,
-  "stats.quantile_regression": 12, "io.excel_source": 90, "io.json_source": 20, "io.odata_source": 20, "io.stat_file_source": 40, "out.export": 40, "data.event_gaps": 12, "data.dedupe": 10,
-};
+const HEAVY = fieldOf("seconds_per_million_rows");
 const LEARN_FROM = 20000; // rows: below this a step's time says little about its speed
 
 // {seconds, steps: [{id, seconds}]}, or null when the number of rows of a source is not known.

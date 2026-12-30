@@ -13,9 +13,10 @@
 #
 """Module registry: definitions (SPEC-001 JSON) plus Python implementations.
 
-Each module is a pair of files with the same stem in python/modules/:
-`data_filter.json` (the definition) and `data_filter.py` (the code). The
-definition's `implementation.entry` names the Python module to import.
+Each module is a folder in app/steps/: `data_filter/step.json` (the definition) and
+`data_filter/step.py` (the code). The Worker mounts them side by side, as data_filter.json
+and data_filter.py; both layouts are read here. The definition's `implementation.entry`
+names the Python module to import.
 """
 import importlib
 import json
@@ -33,6 +34,14 @@ KIND_FUNCTIONS = {
     "blocks": ("run",),  # async run(params, ctx, inputs={name: Rows}): block by block, any number of passes (rows.py)
 }
 REQUIRED_FIELDS = ("schema_version", "id", "version", "title", "kind", "origin", "inputs", "outputs", "params", "implementation")
+
+
+def _definitions(folder):
+    if any(folder.glob("*/step.json")):
+        from . import stepfolders
+        stepfolders.install(folder)
+        return stepfolders.definition_files(folder).values()
+    return sorted(folder.glob("*.json"))
 
 
 class Module:
@@ -61,8 +70,9 @@ class Registry:
     def from_dir(cls, path, *more):
         """Modules of one or more folders (tests add test/reference/sim_world3)."""
         reg = cls()
-        for f in [f for p in (path, *more) for f in sorted(pathlib.Path(p).glob("*.json"))]:
+        for f in [f for p in (path, *more) for f in _definitions(pathlib.Path(p))]:
             d = json.loads(f.read_text(encoding="utf-8"))
+            d.pop("app", None)  # what the page knows about the step type; a run does not need it
             if d.get("kind") in KIND_FUNCTIONS:  # other kinds are ignored
                 reg.add(d)
         return reg

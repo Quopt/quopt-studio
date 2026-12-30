@@ -1,0 +1,7 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "names": ["group(?:s|ed)? by", "aggregates?", "add up", "sum per", "average per", "totals? per"],
+  "add": [
+    "(?:totals?|sums?|averages?|means?|counts?|medians?) (?:\\S+ ){0,4}(?:per|by|for each)"
+  ]
+}

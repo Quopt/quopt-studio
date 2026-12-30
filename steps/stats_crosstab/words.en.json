@@ -1,0 +1,11 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "add": ["cross.?tab(?:s|les?|ulation)?"],
+  "choices": {
+    "show": {
+      "row_percent": ["row percent(?:ages)?", "percent of the row"],
+      "column_percent": ["column percent(?:ages)?", "percent of the column"],
+      "total_percent": ["percent of the total"]
+    }
+  }
+}

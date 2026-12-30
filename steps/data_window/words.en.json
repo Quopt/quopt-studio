@@ -1,0 +1,16 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "add": ["(?:moving|rolling|running) (?:averages?|means?|totals?|sums?)", "cumulative (?:total|sum)", "previous (?:row|value|year|month)", "year.on.year"],
+  "choices": {
+    "function": {
+      "running_total": ["running total", "cumulative", "total so far", "adds? up"],
+      "moving_average": ["moving average", "rolling average", "smooth(?:ed)?"],
+      "lag": ["previous", "lag", "value before"],
+      "lead": ["next", "lead", "value after"],
+      "percent_change": ["percent(?:age)? change", "change in percent", "growth"],
+      "change": ["change", "difference", "increase"],
+      "share_of_group": ["share", "part of the total"],
+      "row_number": ["row number", "number the rows"]
+    }
+  }
+}

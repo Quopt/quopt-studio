@@ -22,6 +22,7 @@ import { latestDefs } from "../editor/model.js";
 import { editableTexts } from "./model-edit.js";
 import { stepLabel } from "./layout.js";
 import { changeOfStep, asksWhether } from "./change-check.js";
+import { columnsAfter } from "./step-info.js";
 
 const typeName = (p) => {
   if (p?.enum) return p.enum.map((e) => JSON.stringify(e)).join("|");
@@ -142,7 +143,9 @@ export function whetherHints(q, { wf, defs }) {
 export const asksChoices = (q, wf) => (rx("\\b{settings_q}\\b").test(q) && !rx("{why}").test(q) && !asksChange(q, wf) ? stepNamed(q, wf) : null);
 
 // The columns that come out of a step, without a run: null when only a run can tell.
-const SAME = new Set(["data.distinct", "data.sort", "data.missing", "data.head", "data.sample", "data.top_n", "viz.table", "viz.chart"]);
+// The language model is told the columns after these steps only. step-info.js knows them for more
+// steps (rank, window, bin, dates, join, …); telling those too is a change of the prompt.
+const TOLD = new Set(["data.distinct", "data.sort", "data.missing", "data.head", "data.sample", "data.top_n", "data.filter", "data.compute", "stats.aggregate", "viz.table"]);
 export function columnsOut(wf, model, id) {
   const s = wf.steps.find((x) => x.id === id), p = s?.params ?? {};
   if (!s) return null;
@@ -150,12 +153,11 @@ export function columnsOut(wf, model, id) {
     const d = model?.data?.[p.data], c = d?.embedded?.columns ?? d?.columns ?? p.table?.columns;
     return c?.length ? c.map((x) => (typeof x === "string" ? x : x.name)) : null;
   }
-  const from = Object.values(s.inputs ?? {})[0], before = from ? columnsOut(wf, model, String(from).split(".")[0]) : null;
-  if (SAME.has(s.module)) return before;
-  if (s.module === "data.filter") return p.columns?.length ? p.columns : before;
-  if (s.module === "data.compute") return before && p.name ? [...new Set([...before, p.name])] : null;
-  if (s.module === "stats.aggregate") return [...(p.group_by ?? []), ...(p.aggregates?.length ? p.aggregates.map((a) => a.name || (a.column ? `${a.fn}_${a.column}` : a.fn)) : ["count"])];
-  return null;
+  const before = (ref) => (ref ? columnsOut(wf, model, String(ref).split(".")[0]) : null), first = Object.values(s.inputs ?? {})[0];
+  if (s.module === "viz.chart") return before(first);
+  if (!TOLD.has(s.module)) return null;
+  if (s.module === "data.filter" && p.columns?.length) return p.columns;
+  return columnsAfter(s, () => before(first)?.map((name) => ({ name })) ?? null, (name) => ({ name }))?.map((c) => c.name) ?? null;
 }
 
 // For a request to change the name of a step ("Change the name of the step chart to Water level",

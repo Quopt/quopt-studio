@@ -15,13 +15,12 @@
 // node app/workspace/tests/next-steps.test.mjs — "What next?" (ROADMAP A47): three proposals from
 // the columns of any table, each a step that is filled in and ready to run.
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
 import { stepProblems } from "../step-check.js";
 import { clean } from "../propose.js";
 import { candidates, nextSteps, nextMessages, nextSchema, readIds } from "../next-steps.js";
+import { allSteps } from "./step-files.mjs";
 
-const dir = new URL("../../python/modules/", import.meta.url);
-const defs = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8"))).filter((d) => d.id);
+const defs = allSteps().filter((d) => d.id);
 const num = (name, more) => ({ name, type: "number", ...more }), txt = (name, more) => ({ name, type: "text", ...more }), day = (name, more) => ({ name, type: "date", ...more });
 const again = (list, n) => Array.from({ length: n }, (_, i) => list[i % list.length]);
 const days = (n) => Array.from({ length: n }, (_, i) => new Date(Date.UTC(2023, 0, 1 + i)).toISOString().slice(0, 10));

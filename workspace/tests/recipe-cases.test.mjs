@@ -24,10 +24,11 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as R from "../recipe.js";
 import { CASES, pipelineBefore } from "./recipe-cases.mjs";
+import { stepFile } from "./step-files.mjs";
 
 const APP = new URL("../../", import.meta.url), ROOT = new URL("../", APP);
 const recipes = JSON.parse(readFileSync(new URL("recipes/index.json", APP), "utf8")).recipes.map((f) => R.parseRecipe(readFileSync(new URL(`recipes/${f}`, APP), "utf8")));
-const meta = (id) => JSON.parse(readFileSync(new URL(`python/modules/${id.replace(/\./g, "_")}.json`, APP), "utf8"));
+const meta = (id) => stepFile(id);
 const only = process.argv.slice(2);
 const TODAY = "2025-12-31";
 if (!only.length) for (const r of recipes) assert.ok(r.kind === "start" || CASES.some((c) => c.recipe === r.id), `${r.id} has a case`);
@@ -85,7 +86,7 @@ async function test(c, k) {
     p.on("close", (code) => done({ code, o, e }));
   });
   const lacks = out.code !== 0 && out.e.match(/No module named '([\w.]+)'/)?.[1];
-  if (lacks && !/^(qstudio|numpy)/.test(lacks) && !existsSync(new URL(`python/modules/${lacks}.py`, APP))) return { name, top, lacks }; // the browser test runs these
+  if (lacks && !/^(qstudio|numpy)/.test(lacks) && ![`steps/${lacks}/step.py`, `steps/_shared/${lacks}.py`].some((f) => existsSync(new URL(f, APP)))) return { name, top, lacks }; // the browser test runs these
   assert.equal(out.code, 0, out.e.slice(-1500));
   const res = JSON.parse(out.o);
   const get = (key) => {

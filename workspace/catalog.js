@@ -19,33 +19,28 @@
 // of the catalogue through the phrase packs (locales, `steps`), so this file
 // stays language-neutral (ADR-0035).
 import { PACKS } from "../locales/index.js";
+import { infoOf } from "./step-info.js";
 
-// In display order. A module belongs to the first category whose rule fits.
+// In display order. steps/<name>/step.json says to which category a step type belongs.
 export const CATEGORIES = [
-  { id: "get", title: "Get data", text: "Read files, web APIs, statistical offices and the data in the model", fits: (id) => id.startsWith("io.") },
-  { id: "prepare", title: "Clean and prepare", text: "Types, new columns, filters, missing values, recoding, dates, text, weights",
-    fits: (id) => ["data.cast", "data.compute", "data.filter", "data.missing", "data.recode", "data.text", "data.dates", "data.validate", "data.select", "data.sort", "data.distinct", "data.sample", "data.head", "data.bin", "data.rank", "data.weight", "data.window", "data.split", "stats.outliers", "data.dedupe", "data.rules", "data.event_gaps"].includes(id) },
-  { id: "combine", title: "Combine and reshape", text: "Join, stack, pivot, group and summarise, SQL", fits: (id) => id.startsWith("data.") || id === "stats.aggregate" },
-  { id: "harmonise", title: "Compare and harmonise sources", text: "Units, frequency, reference period, age groups, seasonal adjustment", fits: (id) => id.startsWith("harm.") },
-  { id: "describe", title: "Describe and count", text: "Summary statistics, frequencies, crosstabs, survey estimates, indices",
-    fits: (id) => ["stats.describe", "stats.frequencies", "stats.crosstab", "stats.survey_estimate", "stats.index", "stats.composite_index", "stats.normality", "stats.small_area", "stats.basket", "stats.explain_contribution"].includes(id) },
-  { id: "test", title: "Test differences and relations", text: "t-tests, ANOVA, non-parametric tests, correlations, comparing scenarios",
-    fits: (id) => ["stats.t_test", "stats.anova", "stats.nonparametric", "stats.correlation", "stats.correlation_large", "stats.scenario_compare"].includes(id) },
-  { id: "regression", title: "Regression and causal effects", text: "Linear, logistic, count, panel, multilevel, quantile and IV regression; causal designs; survival",
-    fits: (id) => /regression|mixed_model|causal_effect|heckman|survival|event_history|stats\.pca|stats\.explain_prediction/.test(id) },
-  { id: "time", title: "Time series and forecasts", text: "Trends, seasons, forecasts, backtests, lead and lag, VAR", fits: (id) => id.startsWith("ts.") },
-  { id: "ml", title: "Machine learning", text: "Train, tune, evaluate and explain models; clusters and anomalies", fits: (id) => id.startsWith("ml.") || id === "text.terms" },
-  { id: "psy", title: "Tests and questionnaires", text: "Scoring, item analysis, reliability, norms, IRT, factor analysis", fits: (id) => id.startsWith("psy.") || id === "stats.reliability" },
-  { id: "politics", title: "Elections and politics", text: "Seat allocation, coalitions and power, conjoint experiments, ideal points",
-    fits: (id) => ["stats.seat_allocation", "stats.coalitions", "stats.conjoint", "stats.ideal_points"].includes(id) },
-  { id: "simulate", title: "Simulation and optimisation", text: "System dynamics, agents, queues, Monte Carlo, sensitivity, calibration, linear programming, World3",
-    fits: (id) => id.startsWith("sim.") || id.startsWith("opt.") || id.startsWith("world3.") },
-  { id: "places", title: "Places and networks", text: "Locations, distances, maps and network analysis", fits: (id) => id.startsWith("geo.") || id.startsWith("net.") || id === "viz.map" },
-  { id: "show", title: "Charts, reports and export", text: "Charts, tables, dashboards, reports, publishing and export", fits: (id) => id.startsWith("viz.") || id.startsWith("out.") },
-  { id: "code", title: "Your own code", text: "Python written by you or by the assistant", fits: (id) => id.startsWith("code.") },
+  { id: "get", title: "Get data", text: "Read files, web APIs, statistical offices and the data in the model" },
+  { id: "prepare", title: "Clean and prepare", text: "Types, new columns, filters, missing values, recoding, dates, text, weights" },
+  { id: "combine", title: "Combine and reshape", text: "Join, stack, pivot, group and summarise, SQL" },
+  { id: "harmonise", title: "Compare and harmonise sources", text: "Units, frequency, reference period, age groups, seasonal adjustment" },
+  { id: "describe", title: "Describe and count", text: "Summary statistics, frequencies, crosstabs, survey estimates, indices" },
+  { id: "test", title: "Test differences and relations", text: "t-tests, ANOVA, non-parametric tests, correlations, comparing scenarios" },
+  { id: "regression", title: "Regression and causal effects", text: "Linear, logistic, count, panel, multilevel, quantile and IV regression; causal designs; survival" },
+  { id: "time", title: "Time series and forecasts", text: "Trends, seasons, forecasts, backtests, lead and lag, VAR" },
+  { id: "ml", title: "Machine learning", text: "Train, tune, evaluate and explain models; clusters and anomalies" },
+  { id: "psy", title: "Tests and questionnaires", text: "Scoring, item analysis, reliability, norms, IRT, factor analysis" },
+  { id: "politics", title: "Elections and politics", text: "Seat allocation, coalitions and power, conjoint experiments, ideal points" },
+  { id: "simulate", title: "Simulation and optimisation", text: "System dynamics, agents, queues, Monte Carlo, sensitivity, calibration, linear programming, World3" },
+  { id: "places", title: "Places and networks", text: "Locations, distances, maps and network analysis" },
+  { id: "show", title: "Charts, reports and export", text: "Charts, tables, dashboards, reports, publishing and export" },
+  { id: "code", title: "Your own code", text: "Python written by you or by the assistant" },
   { id: "other", title: "Other", text: "", fits: () => true },
 ];
-export const categoryOf = (id) => CATEGORIES.find((c) => c.fits(String(id))) ?? CATEGORIES.at(-1);
+export const categoryOf = (id) => CATEGORIES.find((c) => c.id === infoOf(String(id)).category) ?? CATEGORIES.at(-1);
 
 const norm = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const fragRe = (f) => new RegExp(`^(?:${norm(f).replace(/\*/g, "\\w*")})$`); // pack fragments are patterns; * ends a prefix

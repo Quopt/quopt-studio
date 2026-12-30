@@ -1,0 +1,15 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "names": ["missing values?", "empty (?:cells|values)"],
+  "add": ["fill(?:s|ed)? (?:in )?(?:the )?(?:empty|missing|blank)", "(?:empty|missing|blank) (?:cells|values|rows)"],
+  "choices": {
+    "action": {
+      "drop": ["remove", "delete", "drop", "leave out"],
+      "constant": ["fixed value", "zero"],
+      "mean": ["average", "mean"],
+      "median": ["median", "middle value"],
+      "previous": ["previous", "value before", "last known"],
+      "next": ["next", "value after"]
+    }
+  }
+}

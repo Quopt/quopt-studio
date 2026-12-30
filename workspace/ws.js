@@ -59,7 +59,7 @@ import { traceHTML, traceFacts, startAt } from "./code-steps.js";
 import { formHTML, readForm, valueText, firstLine, keepUntouched } from "./step-form.js";
 import { readableNames, datasetNames, originsOf, nameOfOrigins, tellApart, nameIn, setName, keepSourceNames, columnNamed, mayPropose, toPropose, proposalMessages, readProposals, PROPOSAL_SCHEMA, MAX_NAME } from "./column-names.js";
 import { rememberColumns, columnsOfRef, inputsOf, choicesFor, upstream, columnType, signature as stepSignature } from "./step-columns.js";
-import { loadStepTypes, retrying, notLoadedText, ALL_TYPES } from "./step-types.js";
+import { loadStepTypes, nameOfFile, retrying, notLoadedText, ALL_TYPES } from "./step-types.js";
 import { mdToHTML, mdSections } from "./markdown.js";
 import { datasetOfStep, pipelineRows, groupedRows, rowIds, groupState, dataReads, workerCount, compact, stepLabel, readsFrom, MB_PER_WORKER, MAX_PER_ROW } from "./layout.js";
 import { planStops, stopWorkflow, maxGap } from "./run-plan.js";
@@ -289,13 +289,13 @@ async function loadDefs() {
   // The Python core is in the app folder: python/manifest.json lists it relative to app/.
   // The definitions come in one file (tools/bundle_step_types.py, owner, 2026-12-24); one that is not in it, or all without it, one by one.
   const [man, bundle] = await Promise.all([retrying(() => fetchJSON("app/python/manifest.json")), fetchJSON("app/python/step-types.json").catch(() => null)]);
-  const files = man.mounts.map((m) => m.src).filter((s) => /^python\/modules\/[^/]+\.json$/.test(s)).map((s) => `app/${s}`);
+  const files = man.mounts.map((m) => m.src).filter((s) => /^steps\/[^/]+\/step\.json$/.test(s)).map((s) => `app/${s}`);
   let read = 0;
   if (!S.started) start.stage("steps", 0, files.length);
-  const { byFile, failed } = await loadStepTypes(files, async (f) => bundle?.files?.[f.split("/").pop()] ?? fetchJSON(f).then((d) => { if (!S.started) start.stage("steps", ++read, files.length); return d; }), S.defFiles);
+  const { byFile, failed } = await loadStepTypes(files, async (f) => bundle?.files?.[`${nameOfFile(f)}.json`] ?? fetchJSON(f).then((d) => { if (!S.started) start.stage("steps", ++read, files.length); return d; }), S.defFiles);
   S.defFiles = byFile;
-  // Each module's explanation page (ⓘ, ROADMAP 7r) is the .md next to its .json.
-  S.pageFile = Object.fromEntries([...byFile].filter(([, d]) => d.id).map(([f, d]) => [d.id, f.replace(/\.json$/, ".md")]));
+  // Each module's explanation page (ⓘ, ROADMAP 7r) is the help.md next to its step.json.
+  S.pageFile = Object.fromEntries([...byFile].filter(([, d]) => d.id).map(([f, d]) => [d.id, f.replace(/step\.json$/, "help.md")]));
   // The same list object stays: every pipeline of the model points to it (__defs).
   S.defs = Object.assign(S.defs ?? [], { failed });
   S.defs.splice(0, S.defs.length, ...byFile.values());
@@ -2809,7 +2809,7 @@ async function askDataset(c, q, d, obj) {
 }
 
 // ------------------------------------------------------------ explanation pages (ⓘ)
-// One Markdown page per module (python/modules/<name>.md): what the step does,
+// One Markdown page per module (steps/<name>/help.md): what the step does,
 // the theory from the ground up, a worked example, pitfalls and references.
 // The assistant reads them too (stepFacts, explainTerm).
 // They load after the start, so the page is there sooner (owner, 2026-12-24); a question or a tool

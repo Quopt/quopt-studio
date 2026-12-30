@@ -33,9 +33,14 @@ def dumps(x):
 def bundle():
     """The text of the file and the number of step types in it."""
     man = json.loads((APP / "python" / "manifest.json").read_text(encoding="utf-8"))
-    files = [m["src"] for m in man["mounts"] if re.match(r"^python/modules/[^/]+\.json$", m["src"])]
-    lines = [f'{dumps(Path(f).name)}:{dumps(json.loads((APP / f).read_text(encoding="utf-8")))}' for f in files]
-    comment = "Written by app/tools/bundle_step_types.py from python/modules/*.json; do not edit."
+    files = [m["src"] for m in man["mounts"] if re.match(r"^steps/[^/]+/step\.json$", m["src"])]
+
+    def definition(f):
+        d = json.loads((APP / f).read_text(encoding="utf-8"))
+        d.pop("app", None)  # what the page knows about the step type is in steps/info.js
+        return d
+    lines = [f'{dumps(Path(f).parent.name + ".json")}:{dumps(definition(f))}' for f in files]
+    comment = "Written by app/tools/bundle_step_types.py from steps/*/step.json; do not edit."
     return f'{{"_copyright":{dumps(man["_copyright"])},\n"comment":{dumps(comment)},\n"files":{{\n' + ",\n".join(lines) + "\n}}\n", len(files)
 
 

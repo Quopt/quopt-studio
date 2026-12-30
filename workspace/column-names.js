@@ -26,6 +26,7 @@
 // renamed has no readable name here, for the name would no longer be true.
 // Pure, no DOM; tested in Node: tests/column-names.test.mjs.
 import { columnsOfRef } from "./step-columns.js";
+import { columnsMade, originRule } from "./step-info.js";
 
 export const MAX_NAME = 120;
 const FROM = ["source", "user", "model"];
@@ -85,17 +86,6 @@ export function checkColumnNames(data) {
 
 // ---- from a step's result back to the dataset
 const CALC = { mean: "average", sum: "total", min: "lowest", max: "highest", median: "median" };
-// Steps that hand on every column as it is, apart from the columns they make or change (own).
-const PASS = {
-  "data.distinct": () => [], "data.sort": () => [], "data.missing": () => [], "data.head": () => [], "data.sample": () => [], "data.validate": () => [],
-  "data.filter": () => [], "data.cast": () => [], "data.dedupe": () => [], "viz.table": () => [],
-  "data.compute": (p) => [p.name], "data.recode": (p) => [p.into || p.column], "data.text": (p) => [p.into || p.column],
-  "data.rank": (p) => [p.into || `${p.method ?? "rank"}_${p.column}`],
-  "data.window": (p) => [p.into || (p.column ? `${p.function ?? "moving_average"}_${p.column}` : p.function)],
-  "data.bin": (p) => [p.into || `${p.column}_class`], "data.top_n": () => ["place"],
-  "data.split": (p) => [p.into || (p.method === "kfold" ? "fold" : "split")], "data.weight": () => ["case_weight"],
-  "harm.unit": (p) => (p.replace ? p.columns ?? [] : []),
-};
 // The columns of datasets that a column of a result comes from: [{data, column, calc?, veto?}], or
 // null when it was made on the way. More than one: tables put together. veto: it counts only when it
 // has another name. ctx: as for columnsOfRef, {wf, model, mem, defs}. memo: kept over calls for one question.
@@ -109,14 +99,8 @@ function trace(ref, column, ctx, memo) {
   if (!s) return null;
   const p = s.params ?? {}, back = (r, c = column) => (r ? originsOf(r, c, ctx, memo) : null);
   const has = (r, c) => { const k = columnsOfRef(r, ctx, memo.cols)?.columns; return k ? k.some((x) => x.name === c) : null; };
-  if (s.module === "viz.chart") { // its series: the columns of the table, also when several rows make one point
-    if (out !== "series") return null;
-    if (p.per && p.calc === "count" && column !== p.x) return null;
-    const from = back(s.inputs?.data);
-    if (from || !p.per) return from;
-    const m = /^(.+)_(min|max)$/.exec(column);
-    return m ? back(s.inputs?.data, m[1])?.map((o) => (o.calc ? null : { ...o, calc: m[2] })).filter(Boolean) ?? null : null;
-  }
+  const own = originRule(s.module), given = { p, s, out, column, back, has, input: s.inputs?.data ?? Object.values(s.inputs ?? {})[0] };
+  if (own?.anyOutput) return own.from(given);
   const first = ctx.defs?.find((d) => d.id === s.module && d.version === s.version)?.outputs?.[0]?.name ?? "data";
   if (out !== first) return null;
   if (s.module.startsWith("io.")) {
@@ -125,40 +109,9 @@ function trace(ref, column, ctx, memo) {
     const known = e.embedded?.columns ?? e.columns;
     return nameIn(e, column) || !known?.length || known.some((c) => (c?.name ?? c) === column) ? [{ data: p.data, column }] : null;
   }
-  const input = s.inputs?.data ?? Object.values(s.inputs ?? {})[0];
-  if (Object.hasOwn(PASS, s.module)) return PASS[s.module](p).includes(column) ? null : back(input);
-  switch (s.module) {
-    case "data.select": {
-      const e = (p.columns ?? []).find((x) => x.keep !== false && (String(x.rename ?? "").trim() || x.column) === column);
-      return e ? (e.column === column ? back(input) : null) : (p.columns ?? []).some((x) => x.column === column) ? null : back(input);
-    }
-    case "data.dates": return (p.parts ?? ["year", "month"]).some((x) => `${p.prefix || `${p.column}_`}${x}` === column) ? null : back(input);
-    case "data.unpivot": return (p.keep ?? []).includes(column) ? back(input) : null;
-    case "data.pivot": return (p.rows ?? []).includes(column) ? back(input) : null;
-    case "stats.aggregate": {
-      if ((p.group_by ?? []).includes(column)) return back(input);
-      const a = (p.aggregates ?? []).find((x) => !x.name && x.column && `${x.fn}_${x.column}` === column);
-      if (!a || !CALC[a.fn]) return null;
-      const from = back(input, a.column);
-      return from?.some((o) => o.calc) ? null : from?.map((o) => ({ ...o, calc: a.fn })) ?? null;
-    }
-    case "data.join": {
-      const L = s.inputs?.left, R = s.inputs?.right;
-      if (["semi", "anti"].includes(p.how)) return back(L);
-      const on = p.on?.length ? p.on : (p.left_on ?? []).filter((x, i) => x === p.right_on?.[i]);
-      if (on.includes(column)) { const l = back(L); return l ? [...l, ...(back(R) ?? []).map((o) => ({ ...o, veto: true }))] : null; }
-      if (has(L, column) !== false) return back(L);
-      if (has(R, column)) return back(R);
-      const sfx = p.suffix ?? "_right", base = sfx && column.endsWith(sfx) ? column.slice(0, -sfx.length) : null;
-      return base && has(L, base) && has(R, base) ? back(R, base) : null;
-    }
-    case "data.stack": { // one column under one name: every table that has it must mean the same
-      if (p.match === "position" || column === p.source_column) return null;
-      const from = Object.values(s.inputs ?? {}).filter((r) => has(r, column) !== false).map((r) => back(r));
-      return from.length && from.every(Boolean) ? from.flat() : null;
-    }
-    default: return null;
-  }
+  if (own) return own.from(given);
+  const made = columnsMade(s);
+  return !made || made.includes(column) ? null : back(given.input);
 }
 // The readable name that goes with origins, or null: none, or tables that do not agree.
 export function nameOfOrigins(model, origins) {

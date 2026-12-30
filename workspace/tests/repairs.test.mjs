@@ -17,9 +17,9 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { clearMatch, distance, formulaNames, replaceInFormula, replaceInQuery, replaceInCode, readError, repairsOf, applyRepair, ownCodeRepair, withLines, codeMessages, diffLines, columnPlaces } from "../repairs.js";
+import { allSteps } from "./step-files.mjs";
 
-const dir = new URL("../../python/modules/", import.meta.url);
-const defs = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8"))).filter((d) => d.id && d.params);
+const defs = allSteps().filter((d) => d.id && d.params);
 const V = (id) => defs.find((d) => d.id === id).version;
 
 // ---- one name that was clearly meant

@@ -13,10 +13,10 @@
 //
 // Tests of terms.js (A11): terms found in English and Dutch, linked once, explained from the pages.
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
 import { PACKS } from "../../locales/index.js";
 import { TERM_PAGES, termMatcher, linkTerms, termExplanation } from "../terms.js";
 import { mdSections } from "../markdown.js";
+import { stepFile, stepNames } from "./step-files.mjs";
 
 const m = termMatcher(PACKS);
 const used = new Set();
@@ -30,8 +30,7 @@ assert.match(linkTerms("De balancerende lus remt de groei, met een vertraging.",
 assert.equal(linkTerms("", m), "");
 
 // Every term points at a page and a section that exist, and both packs name every term.
-const dir = new URL("../../python/modules/", import.meta.url);
-const pages = Object.fromEntries(readdirSync(dir).filter((f) => f.endsWith(".md")).map((f) => [f.replace(/\.md$/, "").replace("_", "."), readFileSync(new URL(f, dir), "utf8")]));
+const pages = Object.fromEntries(stepNames().map((n) => [n.replace("_", "."), stepFile(n, "help.md")]));
 for (const id of Object.keys(TERM_PAGES)) {
   const e = termExplanation(id, pages, mdSections);
   assert.ok(e?.section && e.text.length > 80, `term ${id}: no section found on ${TERM_PAGES[id][0]}`);

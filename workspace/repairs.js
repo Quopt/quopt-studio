@@ -21,6 +21,7 @@ import { findDef } from "../editor/model.js";
 import { holds, nameOf } from "./step-options.js";
 import { columnsOfRef, choicesFor } from "./step-columns.js";
 import { readableNames, columnNamed } from "./column-names.js";
+import { typesWith } from "./step-info.js";
 
 // ------------------------------------------------------------ which name was meant
 const plain = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -144,7 +145,7 @@ function columnsAt(s, def, key, ctx) {
 }
 
 // ------------------------------------------------------------ the values of a column, when all are known
-const KEEPS = new Set(["data.filter", "data.distinct", "data.sort", "data.head", "data.sample", "data.validate", "data.top_n", "data.split", "data.weight", "data.compute", "data.dates", "data.rank", "data.window", "data.bin"]);
+const KEEPS = new Set(typesWith("keeps_texts"));
 const MAX_VALUES = 2000;
 // Every text in a column of a table stored in the model, also after steps that change no text; else null.
 export function textsOf(ref, column, { wf, model }) {

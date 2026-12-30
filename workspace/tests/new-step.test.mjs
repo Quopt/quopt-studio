@@ -4,12 +4,12 @@
 // A request for a new step: its kind, the step it reads, and whether its settings hold what was asked
 // (workspace/new-step.js; owner, 2026-12-27). node app/workspace/tests/new-step.test.mjs
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
 import { newStep, sourceFor, kindsLike, strangeKind, strangeChoices, strangeSettings, lost, fitted, howMany, newStepHints, partsOf } from "../new-step.js";
 import { latestDefs } from "../../editor/model.js";
 import { permissionFacts } from "../permission.js";
+import { allSteps } from "./step-files.mjs";
 
-const dir = new URL("../../python/modules/", import.meta.url), defs = latestDefs(readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8"))));
+const defs = latestDefs(allSteps());
 const steps = [{ id: "src", module: "io.dataset", title: "Penguins" }, { id: "clean", module: "data.missing" }, { id: "totals", module: "stats.aggregate", title: "Body mass per species" }, { id: "chart", module: "viz.chart", title: "Mass chart" }];
 const columns = ["species", "island", "year", "body_mass_g", "flipper_length_mm", "sex"];
 const def = (id) => defs.find((d) => d.id === id), words = (q, id, params, more = {}) => lost({ q, def: def(id), params, columns, steps, defs, ...more }).missing.map((m) => m.word);

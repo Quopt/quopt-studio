@@ -17,6 +17,8 @@
 // patterns from the packs (locales/index.js), so a language is a pack.
 // Every entry is a list of regular-expression fragments, matched without
 // case, with only non-capturing groups.
+import { STEP_WORDS } from "../steps/words.js";
+
 export default {
   id: "en",
   name: "English",
@@ -385,22 +387,7 @@ export default {
   // Words of a request that name a kind of step (workspace/step-hints.js): module -> patterns.
   // The choices of a setting in other words (propose.js): "step type.setting" -> choice -> words. "*": of every step type.
   step_options: {
-    "data.missing.action": { drop: ["remove", "delete", "drop", "leave out"], constant: ["fixed value", "zero"], mean: ["average", "mean"], median: ["median", "middle value"], previous: ["previous", "value before", "last known"], next: ["next", "value after"] },
-    "data.text.operation": { trim: ["spaces", "extra spaces", "trim"], lower: ["lower ?case", "small letters"], upper: ["upper ?case", "capitals", "capital letters"], title: ["title case", "capital per word"], remove_accents: ["accents"], replace: ["replace"], extract: ["extract", "take out"], split: ["split"], postcode: ["postcodes?", "postal codes?"], length: ["length", "number of characters", "count the letters"] },
-    "data.window.function": { running_total: ["running total", "cumulative", "total so far", "adds? up"], moving_average: ["moving average", "rolling average", "smooth(?:ed)?"], lag: ["previous", "lag", "value before"], lead: ["next", "lead", "value after"], percent_change: ["percent(?:age)? change", "change in percent", "growth"], change: ["change", "difference", "increase"], share_of_group: ["share", "part of the total"], row_number: ["row number", "number the rows"] },
-    "data.join.how": { inner: ["in both", "found in both", "only matching"], left: ["all rows of the first", "keep the first"], right: ["all rows of the second", "keep the second"], full: ["all rows of both", "everything of both"], anti: ["not in the second", "missing in the second"], semi: ["also in the second"], cross: ["every row with every row"] },
-    "data.cast.to": { number: ["numbers?", "numeric"], text: ["text", "words"], date: ["dates?"] },
-    "data.sample.method": { random: ["random(?:ly)?"], share: ["part", "share"], first: ["first"] },
-    "data.bin.method": { equal_width: ["equally wide", "equal width"], quantile: ["equally many", "equal size", "quantiles?", "quartiles?"], custom: ["own limits"] },
-    "data.rank.method": { percentile: ["percentiles?"], percent_rank: ["percent rank"], dense: ["dense", "without gaps"] },
-    "data.pivot.percent": { row: ["percent of the row"], column: ["percent of the column"], total: ["percent of (?:the total|everything)"] },
-    "data.dedupe.match": { similar: ["similar", "almost the same", "alike"], exact: ["exact(?:ly)?"] },
-    "data.split.method": { time: ["in time", "by time", "later rows"], stratified: ["same shares", "stratified"], kfold: ["folds", "cross.?validation"] },
-    "stats.crosstab.show": { row_percent: ["row percent(?:ages)?", "percent of the row"], column_percent: ["column percent(?:ages)?", "percent of the column"], total_percent: ["percent of the total"] },
-    "stats.t_test.type": { paired: ["paired", "before and after", "same people"], one_sample: ["one sample", "one number", "fixed number"], independent: ["two groups"] },
-    "stats.outliers.action": { flag: ["mark", "flag"], drop: ["remove", "drop", "delete"], cap: ["cap", "limit"] },
-    "out.export.format": { xlsx: ["excel", "xlsx"], csv: ["csv"] },
-    "viz.distribution.type": { histogram: ["histogram", "bars"], box: ["box ?plot", "box"], density: ["density", "smooth line"], qq: ["qq", "normal check"] },
+    ...STEP_WORDS.en.step_options,
     "*.algorithm": { linear: ["linear"], tree: ["decision tree", "tree"], forest: ["random forest", "forest"], boosting: ["boosting"] },
   },
   small_words: ["per", "all", "and", "for", "from", "with", "data", "step", "steps"], ten: "ten", // words that say nothing about which step or setting is meant
@@ -411,30 +398,9 @@ export default {
     where: ["filter(?:s|ed)?", "only", "keep"], group_by: ["group(?:s|ed)?", "per", "each"], format: ["file", "export"], filename: ["file", "called"], type: ["chart", "as an?", "into an?"], primary: ["show", "columns?", "lines?"], on: ["match(?:ed)?", "joins?"], how: ["joins?", "keep"], expr: ["formula", "calculat\\w+"], method: ["use"], posthoc: ["post.?hoc"], title: ["headings?", "header", "caption"], legend: ["key"],
   },
   choice_words: { mean: ["average", "mean"], sum: ["total", "sum"], median: ["median", "middle"], min: ["lowest", "smallest", "minimum"], max: ["highest", "largest", "maximum"], count: ["how many", "number of", "count"], bar: ["bars?", "horizontal"], column: ["bars?", "columns?"], line: ["lines?"], pie: ["pie"], doughnut: ["donut", "ring"], scatter: ["dots?", "points?"], box: ["box ?plot"], show: ["show"], hide: ["hide", "without", "no"], zero: ["zero"], small: ["smaller"], full: ["wider", "full width", "bigger", "larger"], xlsx: ["excel"], tukey: ["tukey"] },
-  step_words: {
-    "data.filter": ["filters?", "filtering", "keep only", "only keep"],
-    "stats.aggregate": ["group(?:s|ed)? by", "aggregates?", "add up", "sum per", "average per", "totals? per"],
-    "data.sort": ["sort(?:s|ed)?", "order(?:s|ed)? by"],
-    "viz.chart": ["charts?", "graphs?", "plots?"],
-    "data.distinct": ["(?:remove|without) duplicates?", "duplicate rows"],
-    "data.missing": ["missing values?", "empty (?:cells|values)"],
-    "data.compute": ["comput(?:e|es|ed)", "calculat(?:e|es|ed)", "new column"],
-    "data.top_n": ["top \\d+"],
-    "data.join": ["joins?"],
-  },
+  step_words: STEP_WORDS.en.step_words,
   // What a person calls a new step of a kind (workspace/new-step.js), next to its title, its aliases and step_words.
-  add_words: {
-    "data.head": ["first (?:\\S+ )?(?:rows?|records?|lines?)", "top rows"], "data.sample": ["sampl(?:e|es|ing)", "(?:random|arbitrary) (?:rows|records|selection|\\d+)", "\\d+ random (?:rows|records)"],
-    "data.top_n": ["(?:top|best|largest|highest|biggest|smallest|lowest) \\d+", "\\d+ (?:\\S+ )?(?:with the )?(?:best|largest|highest|biggest|smallest|lowest)"],
-    "data.window": ["(?:moving|rolling|running) (?:averages?|means?|totals?|sums?)", "cumulative (?:total|sum)", "previous (?:row|value|year|month)", "year.on.year"],
-    "data.bin": ["bin(?:s|ned|ning)", "(?:into|in) (?:\\S+ )?(?:classes|bins|intervals)"], "data.rank": ["rank(?:s|ed|ing)?"], "data.missing": ["fill(?:s|ed)? (?:in )?(?:the )?(?:empty|missing|blank)", "(?:empty|missing|blank) (?:cells|values|rows)"],
-    "data.select": ["renames? (?:the )?columns?", "(?:select|choose)s? (?:the )?columns?"], "data.compute": ["(?:new|extra|calculated|computed|derived) column", "divided by", "multiplied by"], "data.cast": ["(?:to|into) (?:numbers|text|dates)", "types? of (?:the )?columns?"], "data.recode": ["recod(?:e|es|ing)"],
-    "data.split": ["splits?", "(?:k.?)?folds?", "train(?:ing)?(?: set)?,? and (?:a )?test"], "data.pivot": ["pivot(?:s|ed)?", "pivot table"], "data.unpivot": ["unpivot(?:s|ed)?", "to long format"], "data.stack": ["stack(?:s|ed)?", "one under the other"], "data.distinct": ["(?:removes?|without|drops?|deletes?) (?:the )?(?:duplicates?|double)", "(?:unique|distinct) rows", "duplicate rows"],
-    "stats.describe": ["describ(?:e|es|ing)", "descriptives?(?: statistics)?", "summary (?:statistics|table)", "summari[sz]es?"], "stats.frequencies": ["frequenc(?:y|ies)(?: table)?", "counts? how often"], "stats.outliers": ["outliers?"], "stats.correlation": ["correlat(?:e|es|ion|ions)"],
-    "stats.normality": ["normality(?: test)?", "tests? (?:for )?normality", "normally distributed"], "stats.aggregate": ["(?:totals?|sums?|averages?|means?|counts?|medians?) (?:\\S+ ){0,4}(?:per|by|for each)"], "stats.crosstab": ["cross.?tab(?:s|les?|ulation)?"], "data.dedupe": ["(?:near|fuzzy|almost).?(?:identical|duplicates?)"], "data.text": ["(?:upper|lower).?case", "capitals", "capital letters", "trims?"], "stats.quantile_regression": ["(?:quantile|median) regression"], "ml.anomaly": ["anomal(?:y|ies)", "unusual (?:rows|values)"], "stats.index": ["index(?:ed)? (?:series|numbers?)", "base year", "growth rates?"], "ts.autocorrelation": ["autocorrelations?"], "stats.reliability": ["reliability", "(?:cronbach.?s? )?alpha"], "data.join": ["joins?", "merges?"], "data.dates": ["(?:year|month|quarter|week|day) (?:from|of) (?:the |a )?dates?"], "ml.train": ["decision trees?", "random forests?", "gradient boosting", "classifiers?", "predictive models?", "trains? (?:a )?(?:model|classifier)"], "stats.anova": ["anova"], "stats.t_test": ["t.?tests?"], "stats.logistic_regression": ["logistic regression", "logit"], "stats.nonparametric": ["kruskal.?wallis", "mann.?whitney", "wilcoxon", "(?:rank|sign) test"], "stats.pca": ["pca", "principal components?"], "ml.features": ["standardi[sz]es?", "normali[sz]es?", "dummy variables", "one.?hot"], "data.sql": ["sql(?: query)?"], "stats.survival": ["survival(?: analysis| curves?)?", "kaplan.?meier"], "data.validate": ["(?:data )?quality checks?"], "viz.dashboard": ["dashboards?"], "text.terms": ["word (?:counts?|frequenc(?:y|ies))", "key.?words?"], "stats.linear_regression": ["(?:linear )?regressions?"],
-    "ts.forecast": ["forecast(?:s|ing)?"], "ts.decompose": ["decompos(?:e|es|ition)"], "ts.resample": ["(?:to|per) (?:year|quarter|month|week)s?"], "ml.cluster": ["cluster(?:s|ing)?", "k.?means"], 
-    "viz.table": ["tables?"], "viz.chart": ["(?:(?:line|bar|column|area|pie|scatter|radar|bubble|stacked)s? )?(?:charts?|graphs?|plots?)"], "viz.distribution": ["histograms?", "box.?(?:and.?whisker.?)?(?:plots?|charts?)", "density (?:plots?|charts?|curves?)", "distributions?"], "viz.map": ["maps?"], "viz.kanban": ["kanban(?: boards?)?", "(?:task|scrum|ticket) boards?"], "sim.water_over_land": ["(?:simulat(?:e|es|ing|ion) (?:of )?)?(?:a |the )?(?:flood(?:ing|s)?|dike breach(?:es)?|levee breach(?:es)?|flash floods?|storm surges?)", "water over land"], "sim.cases_and_checks": ["simulat(?:e|es|ing|ion) (?:of )?(?:fraud|cases)(?: and checks)?", "three lines of defen[cs]e"], "out.export": ["exports?", "(?:csv|excel|xlsx) file"], "out.report": ["reports?"],
-  },
+  add_words: STEP_WORDS.en.add_words,
   // The settings of a new step in other words than their name; only for new steps, next to setting_words.
   add_setting_words: { size: ["window", "rows", "periods?", "length", "wide"], k: ["groups?", "clusters?"], bins: ["classes", "groups?", "intervals?"], components: ["dimensions?", "factors?"], threshold: ["limit", "cut.?off"], horizon: ["ahead", "periods?", "steps", "years?", "months?"], test_share: ["test"], folds: ["folds?"], max_rows: ["rows"], n: ["random", "records", "lines", "groups?", "best", "highest", "largest", "lowest", "smallest"], filename: ["called", "named"], format: ["file type"], method: ["algorithm"] },
   // Words that point to a tool of the assistant's tool loop (owner, 2026-12-20):

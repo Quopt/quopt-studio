@@ -16,14 +16,14 @@
 // Needs data/catalog.json (python python/tools/build_catalog.py).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { systemPrompt, workflowSchema, complete, lint, parseModelOutput, promptColumns, repairMessages, checkExpectation, formToWorkflow } from "../workflow-prompt.js";
+import { allSteps } from "../../workspace/tests/step-files.mjs";
 const checkExpectationOf = (wf, q) => checkExpectation(wf, q, null);
 
 const root = new URL("../../../", import.meta.url);
 const read = (p) => JSON.parse(readFileSync(new URL(p, root), "utf-8"));
-const modules = readdirSync(new URL("app/python/modules/", root))
-  .filter((f) => f.endsWith(".json")).map((f) => read(`app/python/modules/${f}`))
+const modules = allSteps()
   .filter((m) => ["source", "transform", "streaming"].includes(m.kind));
 const catalog = read("data/catalog.json");
 const income = catalog.datasets.find((d) => d.id === "cbs_86161NED");

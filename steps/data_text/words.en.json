@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "add": ["(?:upper|lower).?case", "capitals", "capital letters", "trims?"],
+  "choices": {
+    "operation": {
+      "trim": ["spaces", "extra spaces", "trim"],
+      "lower": ["lower ?case", "small letters"],
+      "upper": ["upper ?case", "capitals", "capital letters"],
+      "title": ["title case", "capital per word"],
+      "remove_accents": ["accents"],
+      "replace": ["replace"],
+      "extract": ["extract", "take out"],
+      "split": ["split"],
+      "postcode": ["postcodes?", "postal codes?"],
+      "length": ["length", "number of characters", "count the letters"]
+    }
+  }
+}

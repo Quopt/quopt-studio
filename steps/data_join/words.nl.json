@@ -1,0 +1,14 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "names": ["koppel", "koppelt", "samenvoegen"],
+  "add": ["koppel(?:t|ing)?", "samenvoegt?"],
+  "choices": {
+    "how": {
+      "inner": ["in beide"],
+      "left": ["alle rijen van de eerste"],
+      "right": ["alle rijen van de tweede"],
+      "full": ["alle rijen van beide"],
+      "anti": ["niet in de tweede"]
+    }
+  }
+}

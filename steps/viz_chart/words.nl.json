@@ -1,0 +1,5 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "names": ["grafiek", "grafieken", "\\w+(?:grafiek|diagram)"],
+  "add": ["puntenwolk(?:en)?", "(?:lijn|staaf|taart|cirkel|punten|spreidings|vlak|ring|kolom|radar)?(?:grafiek(?:en)?|diagram(?:men)?)"]
+}

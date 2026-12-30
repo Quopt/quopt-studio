@@ -15,12 +15,11 @@
 // node app/workspace/tests/step-options.test.mjs — the names and the order of the settings of
 // a step (owner, 2026-12-23): no setting of any step may be missing from its page.
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
 import { paramFields } from "../step-check.js";
 import { layout, GOALS, goalOf, chartSlots, chartStart, MAIN, CHOICES } from "../step-options.js";
+import { allSteps } from "./step-files.mjs";
 
-const dir = new URL("../../python/modules/", import.meta.url);
-const defs = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8"))).filter((d) => d.id && d.params);
+const defs = allSteps().filter((d) => d.id && d.params);
 let n = 0;
 for (const d of defs) {
   const fields = paramFields(d, {}), l = layout(d, fields), placed = [...l.main, ...l.groups.flatMap((g) => g.fields)];
