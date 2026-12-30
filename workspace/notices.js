@@ -240,6 +240,13 @@ export const NOTICES = [
   "source": "https://openstat.psa.gov.ph"
  },
  {
+  "name": "Published tables and equations in the teaching models",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-Facts",
+  "source": ""
+ },
+ {
   "name": "Qatar Open Data",
   "version": "",
   "kind": "data",

@@ -100,12 +100,13 @@ Licence text: [Apache-2.0.txt](licenses/Apache-2.0.txt). Models under a non-comm
 | UCI Machine Learning Repository data sets: Iris, Wine, Breast Cancer Wisconsin (Diagnostic) and Challenger USA Space Shuttle O-Ring (teaching models in models/datascience and models/engineering) | CC BY 4.0 | UCI Machine Learning Repository; Fisher (1936); Aeberhard & Forina (1992); Wolberg, Mangasarian, Street & Street (1995); Draper (1993) |
 | NOAA GML Mauna Loa CO2 annual means (models/earth/mauna-loa-co2.qs) | CC BY 4.0 (Scripps); public domain (NOAA) | NOAA Global Monitoring Laboratory (Lan, Tans & Thoning); Scripps CO2 Program (C. D. Keeling) |
 | NASA GISS GISTEMP v4 global temperature anomalies (models/earth/global-temperature.qs) | public domain (US government work) | GISTEMP Team, NASA Goddard Institute for Space Studies |
-| Classic published tables in the teaching models (Bortkiewicz 1898, Student 1908, Darwin 1876, Mendel 1866, Snow 1855, Bickel et al. 1975, Ebbinghaus 1885 and textbook examples) | facts, no licence needed; the old works are public domain | The publication named in each data entry |
+| Published tables and equations in the teaching models: classic tables (Bortkiewicz 1898, Student 1908, Darwin 1876, Mendel 1866, Snow 1855, Bickel et al. 1975, Ebbinghaus 1885, Fisher 1935, the beer game and textbook examples) | facts, no licence needed; the old works are public domain | The publication named in each data entry |
 | CBS Gebiedsindelingen (generalised boundaries): municipalities, provinces and COROP areas 2024–2026 (app/geo, for Map by region) | CC BY 4.0 | Statistics Netherlands (CBS), via PDOK. Boundaries: CBS |
 | Natural Earth Admin 0 countries: Europe and the world (app/geo/country_*.json, for Map by region) | public domain | Natural Earth, naturalearthdata.com |
 | Natural Earth Admin 1 states and provinces of 211 countries (app/geo/state_*.json, for Map by region) | public domain | Natural Earth, naturalearthdata.com |
 | Eurostat renewable energy share 2023 (nrg_ind_ren) and World Bank life expectancy 2022 (SP.DYN.LE00.IN) in models/showcase/chart-showcase.qs | CC BY 4.0 | Eurostat; World Bank, World Development Indicators |
-| World3 model data (in `models/world3.qs`) | facts, no licence needed | Meadows et al., *The Limits to Growth* (1972); *Dynamics of Growth in a Finite World* (1974) |
+| Published equations in the teaching models (such as Lotka, Kermack and McKendrick, Bass, Solow and Newton), written out for Quopt Studio | facts, no licence needed | The publication named in each data entry |
+| World3 model data (in `models/world3.qs` and `models/world3_sd.qs`) | facts, no licence needed | Meadows et al., *The Limits to Growth* (1972); *Dynamics of Growth in a Finite World* (1974) |
 
 Quopt Studio rebuilds World3 itself. The model's parameters, tables and initial values are facts. No code of any other World3 implementation is used. The lookup-table points were read from the data file of PyWorld3 1.1 (`functions_table_world3.json`); they are the numbers of the published model, not code.
 

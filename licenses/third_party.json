@@ -462,12 +462,20 @@
    ]
   },
   {
+   "name": "Published tables and equations in the teaching models",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-Facts",
+   "source": "The publication named in each data entry of the example models",
+   "notes": "Small classic tables (such as Anscombe 1973, Student 1908, Snow 1855 and the beer game) and the equations of well-known models (such as Lotka, Kermack and McKendrick, Bass, Solow and Newton), written out for Quopt Studio. Facts, not text or code of others. Made-up tables in the examples are CC0 1.0."
+  },
+  {
    "name": "World3 model data",
    "kind": "data",
    "scope": "shipped",
    "license": "LicenseRef-Facts",
    "source": "Meadows et al., The Limits to Growth (1972) and Dynamics of Growth in a Finite World (1974)",
-   "notes": "Parameters, tables and initial values of World3, embedded in models/world3.qs. Facts and numbers, not code: Quopt Studio rebuilds the model itself (inspiration, no code taken)."
+   "notes": "Parameters, tables and initial values of World3, embedded in models/world3.qs and models/world3_sd.qs. Facts and numbers, not code: Quopt Studio rebuilds the model itself (inspiration, no code taken)."
   },
   {
    "name": "pytest",

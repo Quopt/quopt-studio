@@ -6,6 +6,7 @@ Each release: its version, its date and what changed for the person using Quopt 
 ## Unreleased
 
 - **Advanced examples:** a new group in *Open an example* with larger models: fraud at a fictional phone company, six kinds of Dutch municipality, and a noise map of the Netherlands with the people who live there. They were made with AI and are for educational purposes only; the group and each example say so.
+- **Licence and source in every example:** each table in the examples now names its licence and where it comes from, also when the numbers are made up. *Help* lists them for the open model.
 - **Kanban board:** a new step that shows tasks or cases as cards in columns, with how far they are, who works on it and when it is due. One board per team when you want. The assistant reads the board too.
 - **Simulate cases and checks:** a new step that plays, day by day, how cases such as fraud or errors arise and grow, which checks see them and how three lines of defence handle them. Tricks change when a check works. Everything is in tables you can change.
 - **States and provinces on the map:** *Map by region* now has the states or provinces of 211 countries. It can also draw circles that grow with the value, in a colour per kind.
