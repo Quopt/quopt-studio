@@ -110,7 +110,7 @@ def preload(page, files):
 
 BANNER = "/*! Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Put together for publishing; the source: https://github.com/Quopt/quopt-studio */"
 PAGES = {"workspace.html": "workspace/ws.js", "embed.html": "workspace/embed-page.js"}
-ALONE = ("config.js", "workspace/start-progress.js")  # people change config.js; start-progress.js runs before the rest
+ALONE = ("config.js", "workspace/start-progress.js")  # people change config.js; start-progress.js runs before the rest (bench.js: only in the repository, with the tests)
 
 
 def one_script(esbuild):
@@ -124,7 +124,7 @@ def one_script(esbuild):
             subprocess.run([esbuild, *files, "--minify", "--charset=utf8", "--log-level=warning", f"--outdir={out}", "--outbase=.", f"--banner:js={BANNER}", f"--banner:css={BANNER}", *more], cwd=APP, check=True)
         apart, together = Path(tmp, "apart"), Path(tmp, "together")
         run([f for f in old if f not in ALONE[:1]], apart)
-        run(PAGES.values(), together, "--bundle", "--splitting", "--format=esm", "--chunk-names=workspace/part-[hash]", f"--metafile={tmp}/meta.json", *(f"--external:*/{Path(f).name}" for f in ALONE))
+        run(PAGES.values(), together, "--bundle", "--splitting", "--format=esm", "--chunk-names=workspace/part-[hash]", f"--metafile={tmp}/meta.json", *(f"--external:*/{Path(f).name}" for f in (*ALONE, "workspace/bench.js")))
         meta = json.loads(Path(tmp, "meta.json").read_text(encoding="utf-8"))["outputs"]
         parts = {}
         for name, x in meta.items():
@@ -168,7 +168,7 @@ def smaller(esbuild):
         before, count, size = one_script(esbuild)
         print(f"  the scripts of the page in {count} files: {size // 1024} KB; it was {before // 1024} KB")
     except (OSError, subprocess.CalledProcessError, KeyError, ValueError) as e:
-        print(f"  the scripts stay as they are: {type(e).__name__}: {e}")
+        print(f"  the scripts stay as they are: {type(e).__name__}: {str(e)[:200]}")
 
 
 if __name__ == "__main__":
