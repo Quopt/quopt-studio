@@ -327,7 +327,7 @@ export function createWater(host) {
   function read() {
     if (!on()) return { text: "This notebook has no water film; add_story_block with type water makes one from a step of the type Water over land and a landscape in the data." };
     const b = block();
-    if (!box || !film) return { landscape: b.landscape, text: "Open the notebook (go_output) to see the film." };
+    if (!box || !film) return { landscape: b.landscape, text: "Open the notebook (go_notebook) to see the film." };
     if (!film.series.length) return { landscape: film.title, text: el(".wtstate").textContent || "The film starts." };
     return { ...W.waterFacts({ ...film, at: Math.floor(now()), close: film.close?.land ?? null, mode, playing }), speed, ...(b.presets?.length ? { presets: b.presets } : {}), ...(film.land.close_up ? { close_up_available: film.land.close_up.title } : {}), ...(trouble ? { trouble } : {}) };
   }
