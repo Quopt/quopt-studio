@@ -20,6 +20,7 @@ const near = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} is not ${b}`
 
 // ---- tiles of about 1 km that fit in a block
 for (const [cell, d] of [[10, 0.01], [25, 0.01], [100, 0.05], [1000, 0.5]]) assert.equal(O.tileDeg(cell), d, `${cell} m`);
+assert.deepEqual([10, 25, 100, 250, 1000].map(O.tileKm), [1, 1, 6, 11, 56]);
 for (const cell of [1, 5, 10, 25, 30, 50, 100, 250, 500, 1000, 5000, 25000]) { const n = M.blockDeg(cell) / O.tileDeg(cell); near(n, Math.round(n), 1e-9); }
 
 // ---- a layer: 40 dB in the west, 60 in the east, nothing south of 52.0

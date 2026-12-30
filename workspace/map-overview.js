@@ -13,7 +13,7 @@
 //
 // The same figures of a map service for a view of a large area, counted beforehand (owner, 2026-12-29).
 // Reading a country at 10 metres takes thousands of blocks, while only the counts per class are used.
-//   squares  every tile of about 1 km keeps, per class, its number of squares and their mean;
+//   squares  every tile (about 1 km for squares of 10 or 25 m, larger for coarser ones) keeps, per class, its number of squares and their mean;
 //   areas    keep their figures and a simpler outline (about 25 m), enough to see how much is in view.
 // In the model:  data.<name>.overview = {made: "2026-12-29", key, area, gz}; gz is packed text (base64).
 // What is counted while a person looks at a large area is remembered in the browser, per block of
@@ -35,6 +35,7 @@ export function tileDeg(cell_m) {
   const block = blockDeg(cell_m);
   return STEPS.find((d) => d <= block && (d * KM * 1000) / cell_m >= 40 && Math.abs(block / d - Math.round(block / d)) < 1e-9) ?? block;
 }
+export const tileKm = (cell_m) => Math.round(tileDeg(cell_m) * KM); // as the line under the map names it
 const ROW = 100000;
 const idOf = (lon, lat, d) => Math.floor((lat + 90) / d + 1e-9) * ROW + Math.floor((lon + 180) / d + 1e-9);
 const middle = (id, d) => ({ lat: (Math.floor(id / ROW) + 0.5) * d - 90, lon: ((id % ROW) + 0.5) * d - 180 });

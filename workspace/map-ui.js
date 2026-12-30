@@ -18,6 +18,7 @@
 
 import * as Mb from "./map-block.js";
 import { sameArea, cleanArea, sizeOf, withArea, mapData, pictureUrl, pageUrl, areaProblem } from "./map-service.js";
+import { tileKm } from "./map-overview.js";
 import { PLACE_KINDS, tilesOf, tileUrl, placesIn, onlyOnce, inArea } from "./map-places.js";
 import { MAPLIBRE_URL } from "../config.js";
 
@@ -273,12 +274,12 @@ export function createMap(host) {
     const el = box.querySelector(".mpleg");
     setText(el, `${t ? `<h3>${esc(t.label)}</h3>${t.note ? `<p>${esc(t.note)}</p>` : ""}${rows.length ? `<div class="mphead"><span>${esc(t.unit)}</span>${shares ? "<span>part of the view</span>" : ""}</div><ul class="mpclasses">${rows.map((r, i) => `<li><span class="mpsw" data-sw="${i}"></span><span>${esc(r.label)}</span><span class="mpn">${esc(Mb.percent(r.share))}</span></li>`).join("")}</ul>` : ""}${sum?.mean != null ? `<p>Average in view: <b>${esc(sum.mean.toLocaleString("en", { maximumFractionDigits: Math.abs(sum.mean) < 100 ? 1 : 0 }))}</b> ${esc(t.unit)}</p>` : ""}${sum && sum.covered < 0.97 ? `<p class="muted">No figures for ${esc(Mb.percent(1 - sum.covered))} of the view.</p>` : ""}` : `<h3>Map</h3><p>No layer is shown.</p>`}
       ${ks.length ? `<h4>Places</h4>${seen.length ? `<ul class="mpkinds">${seen.map((k) => `<li><label><input type="checkbox" data-mpkind="${k.kind}"${off.has(k.kind) ? "" : " checked"}><span class="mpic" data-ic="${k.kind}"></span><span>${esc(k.label)}</span><span class="mpn">${placesText ? "" : count(k.kind)}</span></label></li>`).join("")}</ul>${placesText ? `<p class="muted">${esc(placesText)}</p>` : ""}${names.length ? `<details class="mplist"${listOpen ? " open" : ""}><summary>List of places</summary><ul>${names.map((p) => `<li><button class="lnk" data-mpplace="${places.indexOf(p)}">${esc(p.name || by[p.kind].label)}</button>${p.name ? ` <span class="muted">${esc(by[p.kind].label)}</span>` : ""}</li>`).join("")}</ul></details>` : ""}` : `<p class="muted">Zoom in to a view of ${Math.max(...ks.map((k) => k.below_km))} km or less to see ${esc(ks.map((k) => k.label.toLowerCase()).join(", "))}.</p>`}` : ""}
-      <div class="mpfoot">${view ? `<p>In view: ${esc(wide())}</p>` : ""}${beforehand(t) ? `<p>Counted per square of about 1 km, on ${esc(beforehand(t))}. Zoom in to read the service itself.</p>` : ""}${block()?.outline ? `<p>${width() <= OUTLINE_KM ? `Thin lines: ${esc(S.model.data[block().outline]?.title ?? block().outline)}` : `Borders show from ${OUTLINE_KM} km`}</p>` : ""}${t?.attribution || t?.licence ? `<p>${esc([t.attribution, t.licence].filter(Boolean).join(" · "))}</p>` : ""}${host.reader() ? "" : `<p><button data-mpkeep title="The map opens with what is in view now">Open the map here</button></p>`}</div>`);
+      <div class="mpfoot">${view ? `<p>In view: ${esc(wide())}</p>` : ""}${beforehand(t) ? `<p>Counted per square of about ${tileKm(beforehand(t).cell_m)} km, on ${esc(beforehand(t).made)}. Zoom in to read the service itself.</p>` : ""}${block()?.outline ? `<p>${width() <= OUTLINE_KM ? `Thin lines: ${esc(S.model.data[block().outline]?.title ?? block().outline)}` : `Borders show from ${OUTLINE_KM} km`}</p>` : ""}${t?.attribution || t?.licence ? `<p>${esc([t.attribution, t.licence].filter(Boolean).join(" · "))}</p>` : ""}${host.reader() ? "" : `<p><button data-mpkeep title="The map opens with what is in view now">Open the map here</button></p>`}</div>`);
     // Colours and pictures are set here: the page allows no style in its HTML.
     el.querySelectorAll("[data-sw]").forEach((x) => { x.style.background = rows[Number(x.dataset.sw)]?.color; });
     el.querySelectorAll("[data-ic]").forEach((x) => { if (!x.firstChild) x.appendChild(icon(by[x.dataset.ic])); });
   }
-  const beforehand = (t) => { const d = t && view && mapData(S.model).find((x) => x.name === t.data); return d?.map_service.kind === "wcs" ? host.counted(d, view) : null; };
+  const beforehand = (t) => { const d = t && view && mapData(S.model).find((x) => x.name === t.data); const made = d?.map_service.kind === "wcs" ? host.counted(d, view) : null; return made ? { made, cell_m: d.map_service.cell_m } : null; };
   function refresh() { legend(); state(); }
 
   // ------------------------------------------------------------ choices, also for the tools
