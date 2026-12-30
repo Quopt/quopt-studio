@@ -1,0 +1,31 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 35,
+  "id": "unhcr",
+  "name": "UNHCR Refugee Data",
+  "maintainer": "UNHCR",
+  "provider_type": "International organisation",
+  "themes": ["Humanitarian and development", "Population and society"],
+  "protocol": "REST/JSON",
+  "licence": "CC BY 4.0",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "World, since 1951",
+  "frequency": "yearly",
+  "home": "https://www.unhcr.org/refugee-statistics",
+  "api": "https://api.unhcr.org/population/v1",
+  "adapter": "opendata:UNHCR",
+  "connector": {
+    "type": "opendata",
+    "code": "UNHCR",
+    "order": 8,
+    "name": "UNHCR Refugee Data",
+    "kind": "unhcr",
+    "search": "list",
+    "base": "https://api.unhcr.org/population/v1",
+    "licence": "CC BY 4.0",
+    "attribution": "Source: UNHCR Refugee Population Statistics Database",
+    "example": "asylum"
+  },
+  "terms": { "page": "https://www.unhcr.org/terms-use-datasets" }
+}

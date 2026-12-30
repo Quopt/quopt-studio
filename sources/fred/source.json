@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 71,
+  "id": "fred",
+  "name": "FRED",
+  "maintainer": "Federal Reserve Bank of St. Louis",
+  "provider_type": "Central bank",
+  "themes": ["Economy and finance"],
+  "protocol": "REST/JSON",
+  "licence": "Per series; many third-party series with copyright",
+  "licence_class": "C",
+  "access": "key",
+  "coverage": "United States, world",
+  "frequency": "daily to yearly",
+  "home": "https://fred.stlouisfed.org",
+  "api": "https://api.stlouisfed.org/fred",
+  "flag": "The licence differs per series: many series of third parties are copyrighted. Key needed, no CORS."
+}

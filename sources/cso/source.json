@@ -1,0 +1,39 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 4,
+  "id": "cso",
+  "name": "CSO Ireland (PxStat)",
+  "maintainer": "Central Statistics Office",
+  "provider_type": "Statistical office",
+  "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Climate, weather and environment",
+    "Energy"
+  ],
+  "protocol": "PxStat (JSON-stat)",
+  "licence": "CC BY 4.0",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Ireland, down to counties",
+  "frequency": "monthly to yearly",
+  "home": "https://data.cso.ie",
+  "api": "https://ws.cso.ie/public/api.restful",
+  "adapter": "jsonstat:CSO",
+  "notes": "A table is read whole.",
+  "connector": {
+    "type": "jsonstat",
+    "code": "CSO",
+    "order": 3,
+    "name": "CSO Ireland",
+    "kind": "pxstat",
+    "base": "https://ws.cso.ie/public/api.restful",
+    "licence": "CC BY 4.0",
+    "attribution": "Source: CSO Ireland",
+    "notes": ["A table is read whole."]
+  }
+}

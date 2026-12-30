@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 50,
+  "id": "ecmwf_open",
+  "name": "ECMWF Open Data",
+  "maintainer": "ECMWF",
+  "provider_type": "Government agency",
+  "themes": ["Climate, weather and environment"],
+  "protocol": "Files (GRIB)",
+  "licence": "CC BY 4.0",
+  "licence_class": "B",
+  "access": "relay",
+  "coverage": "World",
+  "frequency": "4 times a day",
+  "home": "https://www.ecmwf.int/en/forecasts/datasets/open-data",
+  "api": "https://data.ecmwf.int/forecasts",
+  "notes": "No CORS; a heavy format."
+}

@@ -1,0 +1,41 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 18,
+  "id": "ilcbs",
+  "name": "Israel Central Bureau of Statistics",
+  "maintainer": "Israel CBS",
+  "provider_type": "Statistical office",
+  "themes": ["Population and society", "Economy and finance", "Labour and income", "Health and care", "Education and science", "Trade, business and markets"],
+  "protocol": "REST/JSON",
+  "licence": "Open licence with attribution",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Israel",
+  "frequency": "monthly to yearly",
+  "home": "https://www.cbs.gov.il/en",
+  "api": "https://apis.cbs.gov.il/series",
+  "adapter": "opendata:ILCBS",
+  "connector": {
+    "type": "opendata",
+    "code": "ILCBS",
+    "order": 7,
+    "name": "Israel Central Bureau of Statistics",
+    "kind": "ilcbs",
+    "search": "index",
+    "base": "https://apis.cbs.gov.il/series",
+    "licence": "Open licence of the Israel CBS",
+    "attribution": "Source: Israel Central Bureau of Statistics, under its licence (https://www.cbs.gov.il/en/Pages/Enduser-license.aspx)",
+    "example": "population"
+  },
+  "terms": {
+    "own": {
+      "url": "https://www.cbs.gov.il/en/Pages/Enduser-license.aspx",
+      "must": ["Name the Israel Central Bureau of Statistics, the series, the date you read it and the licence, with a link"],
+      "not": [
+        "Do not present the figures in a misleading way",
+        "Do not suggest that the publisher supports you or your work",
+        "Do not combine the data with other data to identify people or companies"
+      ]
+    }
+  }
+}

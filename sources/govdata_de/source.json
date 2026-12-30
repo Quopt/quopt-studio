@@ -1,0 +1,31 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 43,
+  "id": "govdata_de",
+  "name": "GovData.de",
+  "maintainer": "German government",
+  "provider_type": "Catalogue or portal",
+  "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Climate, weather and environment",
+    "Energy",
+    "Agriculture, food and nature",
+    "Geo, addresses and infrastructure",
+    "Government, politics and law",
+    "Trade, business and markets",
+    "Humanitarian and development"
+  ],
+  "protocol": "CKAN",
+  "licence": "Per dataset",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Germany",
+  "frequency": "continuous",
+  "home": "https://www.govdata.de",
+  "api": "https://www.govdata.de/ckan/api/3",
+  "notes": "174,765 datasets."
+}

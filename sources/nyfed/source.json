@@ -1,0 +1,41 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 20,
+  "id": "nyfed",
+  "name": "New York Fed reference rates",
+  "maintainer": "Federal Reserve Bank of New York",
+  "provider_type": "Central bank",
+  "themes": ["Economy and finance"],
+  "protocol": "REST/JSON",
+  "licence": "Free use with attribution",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "United States: SOFR, EFFR, OBFR, BGCR, TGCR",
+  "frequency": "daily",
+  "home": "https://www.newyorkfed.org/markets/reference-rates",
+  "api": "https://markets.newyorkfed.org/api/rates",
+  "adapter": "opendata:NYFED",
+  "connector": {
+    "type": "opendata",
+    "code": "NYFED",
+    "order": 13,
+    "licence": "Free use with the source named",
+    "group": "us",
+    "name": "New York Fed reference rates",
+    "kind": "nyfed",
+    "search": "list",
+    "base": "https://markets.newyorkfed.org/api/rates",
+    "attribution": "Source: Federal Reserve Bank of New York, subject to the Terms of Use at newyorkfed.org. The New York Fed is not responsible for this publication and does not endorse it. SOFR and BGCR are calculated with data of DTCC Solutions, which has no liability for them",
+    "example": "SOFR"
+  },
+  "terms": {
+    "own": {
+      "url": "https://www.newyorkfed.org/privacy/termsofuse",
+      "must": ["Show the notice of the New York Fed with the figures (it is in the source line)", "Say so when you changed or recalculated the figures"],
+      "not": [
+        "Do not suggest that the publisher supports you or your work",
+        "A product named after a rate, such as SOFR, needs a disclaimer that it is not affiliated with the New York Fed"
+      ]
+    }
+  }
+}

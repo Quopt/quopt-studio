@@ -1,0 +1,31 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 28,
+  "id": "noaa_ncei",
+  "name": "NOAA NCEI",
+  "maintainer": "NOAA",
+  "provider_type": "Government agency",
+  "themes": ["Climate, weather and environment"],
+  "protocol": "REST/JSON",
+  "licence": "Public domain",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Weather stations worldwide",
+  "frequency": "daily to yearly",
+  "home": "https://www.ncei.noaa.gov",
+  "api": "https://www.ncei.noaa.gov/access/services",
+  "adapter": "opendata:NOAA",
+  "connector": {
+    "type": "opendata",
+    "code": "NOAA",
+    "order": 10,
+    "licence": "Public domain (US government)",
+    "group": "us",
+    "name": "NOAA weather stations",
+    "kind": "noaa",
+    "search": "live",
+    "base": "https://www.ncei.noaa.gov/access/services",
+    "attribution": "Source: NOAA National Centers for Environmental Information",
+    "example": "latitude, longitude: 52.1, 5.2"
+  }
+}

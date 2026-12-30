@@ -23,14 +23,11 @@
 
 import { dimensionTitles, withUnit } from "./column-names.js";
 import { byTitle } from "./table-list.js";
+import { CONNECTED } from "../sources/info.js";
 
 export const JSONSTAT_HINT = "#json-stat";
 export const isJsonStat = (url) => String(url).endsWith(JSONSTAT_HINT);
-export const JSONSTAT_OFFICES = {
-  SSB: { name: "Statistics Norway", kind: "pxweb2", own: "no", base: "https://data.ssb.no/api/pxwebapi/v2", licence: "CC BY 4.0", attribution: "Source: Statistics Norway", notes: ["At most 30 queries a minute; at most 800,000 figures per query."] },
-  SCB: { name: "Statistics Sweden", kind: "pxweb2", own: "sv", base: "https://statistikdatabasen.scb.se/api/v2", licence: "CC0", attribution: "Source: Statistics Sweden", notes: ["At most 30 queries per 10 seconds and 150,000 figures per query. Tables of other agencies name that agency as the source."] },
-  CSO: { name: "CSO Ireland", kind: "pxstat", base: "https://ws.cso.ie/public/api.restful", licence: "CC BY 4.0", attribution: "Source: CSO Ireland", notes: ["A table is read whole."] },
-};
+export const JSONSTAT_OFFICES = CONNECTED.jsonstat; // from sources/<id>/source.json
 const TABLE_RE = /^[A-Za-z0-9_]{2,20}$/;
 const CODE_RE = /^[A-Za-z0-9_.+*-]{1,40}$/;
 const DIM_RE = /^[\p{L}\p{N}_][\p{L}\p{N}_ -]{0,60}$/u; // Statistics Denmark names variables such as OMRÅDE

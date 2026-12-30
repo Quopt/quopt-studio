@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 49,
+  "id": "copernicus_cds",
+  "name": "Copernicus Climate Data Store",
+  "maintainer": "ECMWF for the European Commission",
+  "provider_type": "Government agency",
+  "themes": ["Climate, weather and environment"],
+  "protocol": "STAC + asynchronous API",
+  "licence": "Copernicus licence (commercial use allowed)",
+  "licence_class": "B",
+  "access": "account",
+  "coverage": "World (ERA5 and more)",
+  "frequency": "hourly to monthly",
+  "home": "https://cds.climate.copernicus.eu",
+  "api": "https://cds.climate.copernicus.eu/api",
+  "notes": "The catalogue works; data needs an account and a queue."
+}

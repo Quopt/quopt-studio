@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 56,
+  "id": "waterinfo",
+  "name": "Rijkswaterstaat Waterinfo",
+  "maintainer": "Rijkswaterstaat",
+  "provider_type": "Government agency",
+  "themes": ["Climate, weather and environment", "Geo, addresses and infrastructure"],
+  "protocol": "REST",
+  "licence": "Open (terms to read)",
+  "licence_class": "B",
+  "access": "relay",
+  "coverage": "Netherlands",
+  "frequency": "10 minutes",
+  "home": "https://waterinfo.rws.nl",
+  "api": "https://waterwebservices.rijkswaterstaat.nl",
+  "notes": "No CORS."
+}

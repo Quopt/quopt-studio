@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 55,
+  "id": "pdok_ogc",
+  "name": "PDOK OGC APIs (BGT, BAG and more)",
+  "maintainer": "Kadaster / PDOK",
+  "provider_type": "Government agency",
+  "themes": ["Geo, addresses and infrastructure"],
+  "protocol": "OGC API Features",
+  "licence": "CC0 / CC BY",
+  "licence_class": "B",
+  "access": "relay",
+  "coverage": "Netherlands",
+  "frequency": "continuous",
+  "home": "https://www.pdok.nl",
+  "api": "https://api.pdok.nl",
+  "notes": "No CORS on these endpoints."
+}

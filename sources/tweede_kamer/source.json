@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 39,
+  "id": "tweede_kamer",
+  "name": "Tweede Kamer Gegevensmagazijn",
+  "maintainer": "Tweede Kamer der Staten-Generaal",
+  "provider_type": "Government agency",
+  "themes": ["Government, politics and law"],
+  "protocol": "OData v4",
+  "licence": "CC0",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Netherlands",
+  "frequency": "daily",
+  "home": "https://opendata.tweedekamer.nl",
+  "api": "https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0",
+  "notes": "Votes, motions, members of parliament."
+}

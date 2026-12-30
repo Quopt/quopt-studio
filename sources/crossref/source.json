@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 38,
+  "id": "crossref",
+  "name": "Crossref",
+  "maintainer": "Crossref",
+  "provider_type": "Scientific infrastructure",
+  "themes": ["Education and science"],
+  "protocol": "REST/JSON",
+  "licence": "CC0",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Scholarly publications",
+  "frequency": "daily",
+  "home": "https://www.crossref.org",
+  "api": "https://api.crossref.org",
+  "notes": "Publication metadata."
+}

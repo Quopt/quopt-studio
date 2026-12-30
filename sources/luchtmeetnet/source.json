@@ -1,0 +1,17 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 41,
+  "id": "luchtmeetnet",
+  "name": "Luchtmeetnet",
+  "maintainer": "RIVM and partners",
+  "provider_type": "Government agency",
+  "themes": ["Climate, weather and environment", "Health and care"],
+  "protocol": "REST/JSON",
+  "licence": "Open (terms to read)",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Netherlands, measuring stations",
+  "frequency": "hourly",
+  "home": "https://www.luchtmeetnet.nl",
+  "api": "https://api.luchtmeetnet.nl/open_api"
+}

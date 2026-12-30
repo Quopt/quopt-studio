@@ -1,0 +1,31 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 42,
+  "id": "data_europa",
+  "name": "data.europa.eu",
+  "maintainer": "European Commission",
+  "provider_type": "Catalogue or portal",
+  "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Climate, weather and environment",
+    "Energy",
+    "Agriculture, food and nature",
+    "Geo, addresses and infrastructure",
+    "Government, politics and law",
+    "Trade, business and markets",
+    "Humanitarian and development"
+  ],
+  "protocol": "DCAT-AP search API",
+  "licence": "Per dataset",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "EU",
+  "frequency": "continuous",
+  "home": "https://data.europa.eu",
+  "api": "https://data.europa.eu/api/hub/search",
+  "notes": "1.9 million datasets from all EU portals. The licence differs per dataset."
+}

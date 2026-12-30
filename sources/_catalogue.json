@@ -1,0 +1,47 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "comment": "The catalogue of public data sources for the Add data wizard (ROADMAP A9c, ADR-0037). From the research of 2026-12-18 into freely usable public sources. Class A: open licence, trusted maintainer, works from the browser without a key. B: licence fine, but a key, no CORS, or a licence per dataset. C: usable with a restriction (flag shown, the assistant warns). Class D (licence forbids commercial use, or no trustworthy origin) is left out on purpose: WHO GHO, Kaggle, Hugging Face Datasets, commercial market APIs, hobby projects. Checked by python/tools/check_licenses.py (check 11).",
+  "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Climate, weather and environment",
+    "Energy",
+    "Agriculture, food and nature",
+    "Geo, addresses and infrastructure",
+    "Government, politics and law",
+    "Trade, business and markets",
+    "Humanitarian and development"
+  ],
+  "provider_types": [
+    "Statistical office",
+    "International organisation",
+    "Central bank",
+    "Government agency",
+    "Scientific infrastructure",
+    "Research institute or non-profit",
+    "Catalogue or portal"
+  ],
+  "excluded": [
+    {
+      "name": "WHO Global Health Observatory",
+      "why": "Use for public-health purposes only; no promotion of a company, no resale; no CORS. WHO series are available through the World Bank, OWID or ECDC under their own licence."
+    },
+    { "name": "Kaggle, Hugging Face Datasets", "why": "Anyone can upload; licence and origin uncertain per dataset." },
+    {
+      "name": "Commercial market APIs (prices, crypto)",
+      "why": "Free tiers are non-commercial or forbid redistribution. Open alternatives: ECB exchange rates, FRED (flagged), SEC EDGAR."
+    },
+    { "name": "Hobby projects (such as REST Countries)", "why": "No guarantee of maintenance; the same data is in Wikidata or the World Bank." },
+    {
+      "name": "BIS (Bank for International Settlements)",
+      "why": "Statistics may go into a commercial product only when they add no charge for its users; that is a restriction on a commercial product."
+    },
+    {
+      "name": "Hong Kong Monetary Authority",
+      "why": "Commercial use only with unchanged figures, and the permission can be withdrawn (owner, 2026-12-22)."
+    }
+  ]
+}

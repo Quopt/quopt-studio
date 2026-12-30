@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 70,
+  "id": "undp_hdr",
+  "name": "UNDP Human Development",
+  "maintainer": "UNDP",
+  "provider_type": "International organisation",
+  "themes": ["Humanitarian and development"],
+  "protocol": "REST/JSON",
+  "licence": "CC BY 3.0 IGO (to be read)",
+  "licence_class": "C",
+  "access": "key",
+  "coverage": "World",
+  "frequency": "yearly",
+  "home": "https://hdr.undp.org/data-center",
+  "api": "https://hdrdata.org/api",
+  "flag": "An API key is needed; check the licence before use."
+}

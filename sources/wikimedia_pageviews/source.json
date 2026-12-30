@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 33,
+  "id": "wikimedia_pageviews",
+  "name": "Wikimedia pageviews",
+  "maintainer": "Wikimedia Foundation",
+  "provider_type": "Scientific infrastructure",
+  "themes": ["Population and society"],
+  "protocol": "REST/JSON",
+  "licence": "CC0",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Every Wikipedia article",
+  "frequency": "daily",
+  "home": "https://wikimedia.org/api/rest_v1/",
+  "api": "https://wikimedia.org/api/rest_v1/metrics/pageviews",
+  "notes": "Views per article per day."
+}

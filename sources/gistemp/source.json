@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 51,
+  "id": "gistemp",
+  "name": "NASA GISTEMP",
+  "maintainer": "NASA",
+  "provider_type": "Government agency",
+  "themes": ["Climate, weather and environment"],
+  "protocol": "CSV",
+  "licence": "Public domain",
+  "licence_class": "B",
+  "access": "relay",
+  "coverage": "World",
+  "frequency": "monthly",
+  "home": "https://data.giss.nasa.gov/gistemp/",
+  "api": "https://data.giss.nasa.gov/gistemp/tabledata_v4/",
+  "notes": "No CORS: download it and use the downloaded file."
+}

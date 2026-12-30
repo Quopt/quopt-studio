@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 63,
+  "id": "research_repos",
+  "name": "Zenodo, Harvard Dataverse",
+  "maintainer": "CERN; Harvard University",
+  "provider_type": "Catalogue or portal",
+  "themes": ["Education and science"],
+  "protocol": "REST/JSON",
+  "licence": "Per record",
+  "licence_class": "B",
+  "access": "direct",
+  "coverage": "Research data",
+  "frequency": "continuous",
+  "home": "https://zenodo.org",
+  "api": "https://zenodo.org/api",
+  "notes": "Quality differs per upload; only through search."
+}

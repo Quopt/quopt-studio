@@ -11,7 +11,7 @@
 # ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
 # FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
 #
-"""Make the lists that follow from the folders of the step types and the recipes.
+"""Make the lists that follow from the folders of the step types, the recipes and the data sources.
 
     python3 app/tools/catalogue.py            # write them
     python3 app/tools/catalogue.py --check    # only say what is out of date (exit code 1)
@@ -21,6 +21,9 @@ Nobody edits these files by hand; after a merge conflict in one of them, run thi
   python/manifest.json   what the compute Worker mounts
   steps/info.js          the part "app" of every step.json, for the page (workspace/step-info.js)
   steps/words.js         the words of every step type, for the phrase packs (locales/)
+  data/sources.json      the catalogue of data sources, from sources/*/source.json
+  sources/info.js        what the connected sources need, and the terms of their publishers
+  connectors/index.js    the kinds of interface a source can have
   recipes/index.json     the build recipes, in the order of "order"
   steps/README.md        the catalogue for people and for a language model that writes code
 Standard library only.
@@ -139,7 +142,44 @@ def recipe_index():
     return json.dumps({"_copyright": COPYRIGHT, "comment": "Written by app/tools/catalogue.py; do not edit.", "recipes": [f"{n}/recipe.qbuild" for _, n in files]}, ensure_ascii=False, indent=2) + "\n"
 
 
-FILES = {"python/manifest.json": manifest, "recipes/index.json": recipe_index, "steps/info.js": info, "steps/words.js": words, "steps/README.md": readme}
+def sources():
+    return sorted((read(p) for p in (APP / "sources").glob("*/source.json")), key=lambda s: (s.get("order", 10 ** 6), s["id"]))
+
+
+def source_list():
+    """The catalogue of the Add data wizard, as one file."""
+    top = read(APP / "sources" / "_catalogue.json")
+    lines = [dumps({k: v for k, v in s.items() if k not in ("_copyright", "order", "connector", "terms")}) for s in sources()]
+    comment = "Written by app/tools/catalogue.py from sources/*/source.json; do not edit. " + top["comment"]
+    head = ",\n".join(f"{dumps(k)}:{dumps(v)}" for k, v in {**top, "comment": comment}.items())
+    return "{" + head + ',\n"sources":[\n' + ",\n".join(lines) + "\n]}\n"
+
+
+def source_info():
+    kinds, rules, terms = {}, [], {}
+    for s in sorted((s for s in sources() if "connector" in s), key=lambda s: s["connector"].get("order", 10 ** 6)):
+        c = {k: v for k, v in s["connector"].items() if k not in ("type", "code", "order", "why")}
+        kinds.setdefault(s["connector"]["type"], []).append((s["connector"]["code"], c))
+        if (APP / "sources" / s["id"] / "rules.js").is_file():
+            rules.append((s["id"], s["connector"]["code"]))
+    for s in sources():
+        if "terms" in s:
+            terms[s["adapter"]] = s["terms"]
+    out = [f'import * as {i} from "./{i}/rules.js";' for i, _ in rules] + ["// {type of connector: {code: what it needs}}", "export const CONNECTED = {"]
+    for t, items in sorted(kinds.items()):
+        out += [f"  {t}: {{", *(f"    {code}: {dumps(c)}," for code, c in items), "  },"]
+    out += ["};", "// What a source does in its own way, as code.", f"export const RULES = {{ {', '.join(f'{c}: {i}' for i, c in rules)} }};",
+            "// Terms of the publisher, by adapter.", "export const TERMS = {", *(f"  {dumps(a)}: {dumps(t)}," for a, t in terms.items()), "};"]
+    return js(["Written by app/tools/catalogue.py from sources/*/source.json; do not edit."], out)
+
+
+def connectors():
+    names = [p.stem for p in sorted((APP / "connectors").glob("*.js")) if p.stem not in ("index", "common")]
+    return js(["Written by app/tools/catalogue.py; do not edit. One connector per kind of interface."],
+              [f'import {{ {n} }} from "./{n}.js";' for n in names] + [f"export const KINDS = {{ {', '.join(names)} }};"])
+
+
+FILES = {"python/manifest.json": manifest, "data/sources.json": source_list, "sources/info.js": source_info, "connectors/index.js": connectors, "recipes/index.json": recipe_index, "steps/info.js": info, "steps/words.js": words, "steps/README.md": readme}
 
 
 def new(step, title):

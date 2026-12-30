@@ -1,0 +1,32 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 27,
+  "id": "nasa_power",
+  "name": "NASA POWER",
+  "maintainer": "NASA",
+  "provider_type": "Government agency",
+  "themes": ["Climate, weather and environment", "Energy"],
+  "protocol": "REST/JSON",
+  "licence": "Public domain",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Any coordinate, since 1981",
+  "frequency": "daily",
+  "home": "https://power.larc.nasa.gov",
+  "api": "https://power.larc.nasa.gov/api/temporal",
+  "notes": "Weather and solar radiation per coordinate.",
+  "adapter": "opendata:NASA",
+  "connector": {
+    "type": "opendata",
+    "code": "NASA",
+    "order": 9,
+    "licence": "Public domain (US government)",
+    "group": "us",
+    "name": "NASA POWER (weather and sunshine for any place)",
+    "kind": "nasa",
+    "search": "list",
+    "base": "https://power.larc.nasa.gov/api/temporal",
+    "attribution": "Source: NASA Langley Research Center (LaRC) POWER Project",
+    "example": "monthly"
+  }
+}

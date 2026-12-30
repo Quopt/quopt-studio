@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 48,
+  "id": "knmi",
+  "name": "KNMI Data Platform",
+  "maintainer": "KNMI",
+  "provider_type": "Government agency",
+  "themes": ["Climate, weather and environment"],
+  "protocol": "REST + files",
+  "licence": "CC BY 4.0",
+  "licence_class": "B",
+  "access": "key",
+  "coverage": "Netherlands",
+  "frequency": "hourly to daily",
+  "home": "https://dataplatform.knmi.nl",
+  "api": "https://api.dataplatform.knmi.nl/open-data/v1",
+  "notes": "An API key is needed; no CORS."
+}

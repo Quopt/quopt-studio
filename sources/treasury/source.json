@@ -1,0 +1,31 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 19,
+  "id": "treasury",
+  "name": "US Treasury Fiscal Data",
+  "maintainer": "US Treasury",
+  "provider_type": "Government agency",
+  "themes": ["Economy and finance", "Government, politics and law"],
+  "protocol": "REST/JSON",
+  "licence": "Public domain",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "United States: debt, spending, interest rates",
+  "frequency": "daily to yearly",
+  "home": "https://fiscaldata.treasury.gov",
+  "api": "https://api.fiscaldata.treasury.gov/services/api/fiscal_service",
+  "adapter": "opendata:TREASURY",
+  "connector": {
+    "type": "opendata",
+    "code": "TREASURY",
+    "order": 12,
+    "licence": "Public domain (US government)",
+    "group": "us",
+    "name": "US Treasury Fiscal Data",
+    "kind": "treasury",
+    "search": "live",
+    "base": "https://api.fiscaldata.treasury.gov/services",
+    "attribution": "Source: U.S. Treasury, Fiscal Data",
+    "example": "debt, interest rates"
+  }
+}

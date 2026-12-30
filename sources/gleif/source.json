@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 34,
+  "id": "gleif",
+  "name": "GLEIF (Legal Entity Identifiers)",
+  "maintainer": "Global Legal Entity Identifier Foundation",
+  "provider_type": "International organisation",
+  "themes": ["Trade, business and markets", "Economy and finance"],
+  "protocol": "REST (JSON:API)",
+  "licence": "CC0",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "World",
+  "frequency": "daily",
+  "home": "https://www.gleif.org",
+  "api": "https://api.gleif.org/api/v1",
+  "notes": "Every LEI registration."
+}

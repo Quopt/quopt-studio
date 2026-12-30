@@ -1,0 +1,41 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 15,
+  "id": "boc",
+  "name": "Bank of Canada",
+  "maintainer": "Bank of Canada",
+  "provider_type": "Central bank",
+  "themes": ["Economy and finance"],
+  "protocol": "REST/JSON",
+  "licence": "Free use with attribution",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Canada: exchange rates, interest rates, lending",
+  "frequency": "daily to yearly",
+  "home": "https://www.bankofcanada.ca/valet/docs",
+  "api": "https://www.bankofcanada.ca/valet",
+  "adapter": "opendata:BOC",
+  "connector": {
+    "type": "opendata",
+    "code": "BOC",
+    "order": 4,
+    "name": "Bank of Canada",
+    "kind": "boc",
+    "search": "live",
+    "base": "https://www.bankofcanada.ca/valet",
+    "licence": "Free use with the source named",
+    "attribution": "Source: Bank of Canada",
+    "example": "exchange rates, mortgage"
+  },
+  "terms": {
+    "own": {
+      "url": "https://www.bankofcanada.ca/terms/",
+      "must": [
+        "Name the Bank of Canada as the source",
+        "Say so when you changed or recalculated the figures",
+        "If you sell something with these figures in it, tell buyers that the figures are free at the Bank of Canada"
+      ],
+      "not": ["Do not suggest that the publisher supports you or your work", "Exchange rates are indicative: they are not meant as a benchmark for trades"]
+    }
+  }
+}

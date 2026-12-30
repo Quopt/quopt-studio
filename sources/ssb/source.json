@@ -1,0 +1,40 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 6,
+  "id": "ssb",
+  "name": "Statistics Norway (StatBank)",
+  "maintainer": "Statistisk sentralbyrå",
+  "provider_type": "Statistical office",
+  "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Climate, weather and environment",
+    "Energy"
+  ],
+  "protocol": "PxWebApi 2 (JSON-stat)",
+  "licence": "CC BY 4.0",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Norway, down to municipalities",
+  "frequency": "monthly to yearly",
+  "home": "https://www.ssb.no/en/statbank",
+  "api": "https://data.ssb.no/api/pxwebapi/v2",
+  "adapter": "jsonstat:SSB",
+  "notes": "At most 30 queries a minute.",
+  "connector": {
+    "type": "jsonstat",
+    "code": "SSB",
+    "order": 1,
+    "name": "Statistics Norway",
+    "kind": "pxweb2",
+    "own": "no",
+    "base": "https://data.ssb.no/api/pxwebapi/v2",
+    "licence": "CC BY 4.0",
+    "attribution": "Source: Statistics Norway",
+    "notes": ["At most 30 queries a minute; at most 800,000 figures per query."]
+  }
+}

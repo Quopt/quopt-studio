@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 29,
+  "id": "noaa_gml",
+  "name": "NOAA GML (CO2 at Mauna Loa)",
+  "maintainer": "NOAA",
+  "provider_type": "Government agency",
+  "themes": ["Climate, weather and environment"],
+  "protocol": "CSV",
+  "licence": "Public domain",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Mauna Loa and global",
+  "frequency": "monthly",
+  "home": "https://gml.noaa.gov/ccgg/trends/",
+  "api": "https://gml.noaa.gov/webdata/ccgg/trends/co2/",
+  "notes": "The classic CO2 series."
+}

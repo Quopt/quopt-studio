@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 61,
+  "id": "arxiv",
+  "name": "arXiv",
+  "maintainer": "Cornell University",
+  "provider_type": "Scientific infrastructure",
+  "themes": ["Education and science"],
+  "protocol": "Atom feed",
+  "licence": "Metadata CC0",
+  "licence_class": "B",
+  "access": "relay",
+  "coverage": "Preprints",
+  "frequency": "daily",
+  "home": "https://arxiv.org",
+  "api": "https://export.arxiv.org/api",
+  "notes": "No CORS."
+}

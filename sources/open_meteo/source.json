@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 66,
+  "id": "open_meteo",
+  "name": "Open-Meteo",
+  "maintainer": "Open-Meteo",
+  "provider_type": "Research institute or non-profit",
+  "themes": ["Climate, weather and environment"],
+  "protocol": "REST/JSON",
+  "licence": "Data CC BY 4.0; free API non-commercial",
+  "licence_class": "C",
+  "access": "direct",
+  "coverage": "Any coordinate",
+  "frequency": "hourly",
+  "home": "https://open-meteo.com",
+  "api": "https://api.open-meteo.com/v1",
+  "flag": "The free API may only be used non-commercially (at most 10,000 calls a day); commercial use is paid or self-hosted."
+}

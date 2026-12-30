@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 72,
+  "id": "comtrade",
+  "name": "UN Comtrade",
+  "maintainer": "United Nations Statistics Division",
+  "provider_type": "International organisation",
+  "themes": ["Trade, business and markets"],
+  "protocol": "REST/JSON",
+  "licence": "Own terms",
+  "licence_class": "C",
+  "access": "key",
+  "coverage": "World",
+  "frequency": "monthly to yearly",
+  "home": "https://comtradeplus.un.org",
+  "api": "https://comtradeapi.un.org",
+  "flag": "Own terms that limit redistribution; key needed, no CORS."
+}

@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 47,
+  "id": "hdx",
+  "name": "Humanitarian Data Exchange (HDX)",
+  "maintainer": "UN OCHA",
+  "provider_type": "Catalogue or portal",
+  "themes": ["Humanitarian and development", "Health and care", "Population and society"],
+  "protocol": "CKAN",
+  "licence": "Per dataset (often CC BY-IGO)",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "World",
+  "frequency": "continuous",
+  "home": "https://data.humdata.org",
+  "api": "https://data.humdata.org/api/3",
+  "notes": "27,979 datasets."
+}

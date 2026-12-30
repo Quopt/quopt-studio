@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 60,
+  "id": "openalex",
+  "name": "OpenAlex",
+  "maintainer": "OurResearch",
+  "provider_type": "Scientific infrastructure",
+  "themes": ["Education and science"],
+  "protocol": "REST/JSON",
+  "licence": "CC0",
+  "licence_class": "B",
+  "access": "direct",
+  "coverage": "Scholarly publications",
+  "frequency": "daily",
+  "home": "https://openalex.org",
+  "api": "https://api.openalex.org",
+  "notes": "Without a key a shared daily budget."
+}

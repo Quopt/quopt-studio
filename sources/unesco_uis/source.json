@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 69,
+  "id": "unesco_uis",
+  "name": "UNESCO Institute for Statistics",
+  "maintainer": "UNESCO",
+  "provider_type": "International organisation",
+  "themes": ["Education and science"],
+  "protocol": "REST/JSON",
+  "licence": "To be read (probably share-alike)",
+  "licence_class": "C",
+  "access": "direct",
+  "coverage": "World",
+  "frequency": "yearly",
+  "home": "https://uis.unesco.org",
+  "api": "https://api.uis.unesco.org",
+  "flag": "No licence found on the UIS site; check it before use."
+}

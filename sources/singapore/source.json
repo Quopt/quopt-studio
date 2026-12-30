@@ -1,0 +1,48 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 17,
+  "id": "singapore",
+  "name": "Singapore (data.gov.sg)",
+  "maintainer": "Government of Singapore",
+  "provider_type": "Catalogue or portal",
+  "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Climate, weather and environment",
+    "Geo, addresses and infrastructure",
+    "Government, politics and law"
+  ],
+  "protocol": "REST/JSON",
+  "licence": "Singapore Open Data Licence",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Singapore",
+  "frequency": "monthly to yearly",
+  "home": "https://data.gov.sg",
+  "api": "https://data.gov.sg/api/action/datastore_search",
+  "adapter": "opendata:SINGAPORE",
+  "connector": {
+    "type": "opendata",
+    "code": "SINGAPORE",
+    "order": 6,
+    "name": "Singapore (data.gov.sg)",
+    "kind": "singapore",
+    "search": "index",
+    "base": "https://data.gov.sg/api/action/datastore_search",
+    "hosts": ["data.gov.sg", "api-production.data.gov.sg"],
+    "licence": "Singapore Open Data Licence",
+    "attribution": "Contains information from data.gov.sg, made available under the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence)",
+    "example": "household income"
+  },
+  "terms": {
+    "own": {
+      "url": "https://data.gov.sg/open-data-licence",
+      "must": ["Name the dataset, the date you read it and data.gov.sg, with a link to the licence, where people can see it"],
+      "not": ["Do not suggest that your work is official or supported by the agency"]
+    }
+  }
+}

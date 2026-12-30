@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 32,
+  "id": "wikidata",
+  "name": "Wikidata",
+  "maintainer": "Wikimedia Foundation",
+  "provider_type": "Scientific infrastructure",
+  "themes": ["Population and society", "Geo, addresses and infrastructure", "Trade, business and markets"],
+  "protocol": "SPARQL",
+  "licence": "CC0",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "World",
+  "frequency": "continuous",
+  "home": "https://www.wikidata.org",
+  "api": "https://query.wikidata.org/sparql",
+  "notes": "A link table for codes: countries, municipalities, companies."
+}

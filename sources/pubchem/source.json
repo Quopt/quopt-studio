@@ -1,0 +1,17 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 37,
+  "id": "pubchem",
+  "name": "PubChem",
+  "maintainer": "National Institutes of Health (US)",
+  "provider_type": "Scientific infrastructure",
+  "themes": ["Education and science"],
+  "protocol": "REST/JSON",
+  "licence": "Public domain (mostly)",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Chemical substances",
+  "frequency": "continuous",
+  "home": "https://pubchem.ncbi.nlm.nih.gov",
+  "api": "https://pubchem.ncbi.nlm.nih.gov/rest/pug"
+}

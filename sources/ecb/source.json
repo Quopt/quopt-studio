@@ -1,0 +1,64 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 9,
+  "id": "ecb",
+  "name": "ECB Data Portal",
+  "maintainer": "European Central Bank",
+  "provider_type": "Central bank",
+  "themes": ["Economy and finance"],
+  "protocol": "SDMX",
+  "licence": "Reuse with attribution",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Euro area, EU",
+  "frequency": "daily to yearly",
+  "home": "https://data.ecb.europa.eu",
+  "api": "https://data-api.ecb.europa.eu/service",
+  "notes": "Exchange rates, interest rates, mortgages, inflation, money supply. Data of third parties (most of FM, all of DCM) needs the permission of its originator.",
+  "adapter": "sdmx:ECB",
+  "connector": {
+    "type": "sdmx",
+    "code": "ECB",
+    "order": 3,
+    "name": "European Central Bank",
+    "base": "https://data-api.ecb.europa.eu/service",
+    "agency": "ECB",
+    "query": { "format": "csvdata" },
+    "catalogue": "dataflow/ECB",
+    "area": "varies per dataflow (currency, country)",
+    "licence": "ECB reuse with attribution",
+    "attribution": "Source: ECB",
+    "terms": "https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html",
+    "notes": [
+      "Quote the ECB as the source; say so when you changed the figures.",
+      "Data of third parties needs the permission of its originator (usage policy, checked 2026-12-22)."
+    ],
+    "example": "exchange rate, mortgage, or a dataflow id such as EXR",
+    "main": {
+      "EXR": [
+        ["D.USD.EUR.SP00.A", "US dollars per euro, daily"],
+        ["M.USD.EUR.SP00.A", "US dollars per euro, monthly average"],
+        ["D.GBP.EUR.SP00.A", "Pounds sterling per euro, daily"]
+      ],
+      "FM": [[ "D.U2.EUR.4F.KR.DFR.LEV", "ECB deposit facility rate, daily" ], [ "D.U2.EUR.4F.KR.MRR_FR.LEV", "ECB main refinancing rate (fixed), daily" ]],
+      "EST": [[ "B.EU000A2X2A25.WT", "Euro short-term rate (€STR), business days" ]],
+      "YC": [[ "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y", "Euro area AAA government bonds, 10-year spot rate, business days" ]],
+      "HICP": [[ "M.U2.N.000000.4D0.ANR", "Inflation (HICP) of the euro area, annual rate, monthly" ]],
+      "ICP": [[ "M.U2.N.000000.4.ANR", "Inflation (HICP) of the euro area, annual rate, monthly, up to December 2025 (dataflow HICP continues)" ]],
+      "BSI": [[ "M.U2.Y.V.M30.X.I.U2.2300.Z01.A", "Money supply M3 of the euro area, annual growth, monthly" ]],
+      "MIR": [[ "M.U2.B.A2C.A.R.A.2250.EUR.N", "Mortgage rate for households in the euro area, new loans, monthly" ]],
+      "IRS": [[ "M.NL.L.L40.CI.0000.EUR.N.Z", "10-year government bond yield, Netherlands, monthly" ]]
+    }
+  },
+  "terms": {
+    "own": {
+      "summary": "You may use and share these data, also commercially, under the ECB's own terms",
+      "must": [
+        "Name the ECB as the source",
+        "Leave the original figures and their descriptions as they are, and say so when you calculate something from them, such as a growth rate",
+        "If you sell something with these figures in it, tell buyers that the figures are free at the ECB"
+      ],
+      "not": ["Data that the ECB has from third parties needs the permission of its maker"]
+    }
+  }
+}

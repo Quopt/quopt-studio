@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 59,
+  "id": "sec_edgar",
+  "name": "SEC EDGAR",
+  "maintainer": "US Securities and Exchange Commission",
+  "provider_type": "Government agency",
+  "themes": ["Trade, business and markets", "Economy and finance"],
+  "protocol": "REST/JSON",
+  "licence": "Public domain",
+  "licence_class": "B",
+  "access": "relay",
+  "coverage": "US listed companies",
+  "frequency": "daily",
+  "home": "https://www.sec.gov/edgar",
+  "api": "https://data.sec.gov",
+  "notes": "No CORS; asks for a User-Agent; at most 10 requests a second."
+}

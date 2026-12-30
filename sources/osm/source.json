@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 73,
+  "id": "osm",
+  "name": "OpenStreetMap (Overpass, Nominatim)",
+  "maintainer": "OpenStreetMap Foundation",
+  "provider_type": "Scientific infrastructure",
+  "themes": ["Geo, addresses and infrastructure"],
+  "protocol": "Overpass QL / REST",
+  "licence": "ODbL (share-alike)",
+  "licence_class": "C",
+  "access": "direct",
+  "coverage": "World",
+  "frequency": "continuous",
+  "home": "https://www.openstreetmap.org",
+  "api": "https://overpass-api.de/api",
+  "flag": "ODbL: a database derived from it must be ODbL too. Nominatim allows 1 request a second."
+}

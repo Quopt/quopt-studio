@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 68,
+  "id": "imf",
+  "name": "IMF",
+  "maintainer": "International Monetary Fund",
+  "provider_type": "International organisation",
+  "themes": ["Economy and finance"],
+  "protocol": "SDMX",
+  "licence": "Own terms",
+  "licence_class": "C",
+  "access": "direct",
+  "coverage": "World",
+  "frequency": "monthly to yearly",
+  "home": "https://data.imf.org",
+  "api": "https://api.imf.org/external/sdmx/2.1",
+  "flag": "Commercial use on request; no bulk download."
+}

@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 36,
+  "id": "ecdc",
+  "name": "ECDC Open Data",
+  "maintainer": "European Centre for Disease Prevention and Control",
+  "provider_type": "International organisation",
+  "themes": ["Health and care"],
+  "protocol": "JSON/CSV",
+  "licence": "Reuse with attribution",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Europe",
+  "frequency": "weekly",
+  "home": "https://www.ecdc.europa.eu/en/data",
+  "api": "https://opendata.ecdc.europa.eu",
+  "notes": "Infectious diseases in Europe."
+}

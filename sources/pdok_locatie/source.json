@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 40,
+  "id": "pdok_locatie",
+  "name": "PDOK Locatieserver",
+  "maintainer": "Kadaster / PDOK",
+  "provider_type": "Government agency",
+  "themes": ["Geo, addresses and infrastructure"],
+  "protocol": "REST/JSON",
+  "licence": "CC0",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Netherlands",
+  "frequency": "continuous",
+  "home": "https://www.pdok.nl",
+  "api": "https://api.pdok.nl/bzk/locatieserver/search/v3_1",
+  "notes": "Geocoding of addresses and areas."
+}

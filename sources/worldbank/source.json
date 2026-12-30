@@ -1,0 +1,20 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 7,
+  "id": "worldbank",
+  "name": "World Bank Open Data (WDI and more)",
+  "maintainer": "World Bank",
+  "provider_type": "International organisation",
+  "themes": ["Economy and finance", "Humanitarian and development", "Population and society", "Health and care", "Education and science"],
+  "protocol": "REST/JSON",
+  "licence": "CC BY 4.0",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "World, by country",
+  "frequency": "yearly",
+  "home": "https://data.worldbank.org",
+  "api": "https://api.worldbank.org/v2",
+  "notes": "The guided form searches 10,982 indicators under CC BY from 24 databases, among them World Development Indicators, Global Findex, Education, Gender, Health, Jobs and Disability. Any other of the 29,544 indicators can be added by its id; check its licence.",
+  "adapter": "worldbank",
+  "terms": { "some": "Some indicators have a stricter licence; it shows when you choose one" }
+}

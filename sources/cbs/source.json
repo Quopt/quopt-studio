@@ -1,0 +1,29 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 1,
+  "id": "cbs",
+  "name": "CBS StatLine (Statistics Netherlands)",
+  "maintainer": "Centraal Bureau voor de Statistiek",
+  "provider_type": "Statistical office",
+  "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Climate, weather and environment",
+    "Energy",
+    "Geo, addresses and infrastructure"
+  ],
+  "protocol": "OData v4",
+  "licence": "CC BY 4.0",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Netherlands, down to neighbourhoods",
+  "frequency": "monthly to yearly",
+  "home": "https://www.cbs.nl/en-gb/our-services/open-data",
+  "api": "https://datasets.cbs.nl/odata/v1/CBS",
+  "adapter": "cbs",
+  "notes": "About 1,300 current tables, titles in Dutch. A search leaves out the 3,600 or so that CBS has discontinued."
+}

@@ -9,7 +9,7 @@ Every step type is one folder here, and everything about it is in that folder. N
 | `step.py` | The calculation |
 | `help.md` | The page behind the ⓘ button |
 | `words.en.json`, `words.nl.json` | What people call it: `names` for a step that is there, `add` for a new one, `choices` per setting, and `try`: sentences the app must understand |
-| `example.json` | A small input with the result it must give, for a step type that gives the same result every time |
+| `tests/example.json` | A small input with the result it must give, for a step type that gives the same result every time |
 | `columns.js` | Only when needed: the columns that come out, where `step.json` cannot say it |
 
 `_shared/` holds Python that several step types use.
@@ -19,7 +19,7 @@ Every step type is one folder here, and everything about it is in that folder. N
 1. First see whether a setting of an existing step type, a recipe or a formula does it. A new step type is for what those cannot do.
 2. `python3 app/tools/catalogue.py --new data.my_step "My step"` makes the folder. Fill in every `TODO`.
 3. `python3 app/tools/catalogue.py` writes the lists that follow from the folders: this page, `info.js`, `words.js` and `python/manifest.json`. Never edit those by hand. After a merge conflict in one of them, run the command again.
-4. Run the tests. `app/workspace/tests/step-info.test.mjs` names what is missing. `python/tests/test_step_examples.py` calculates every `example.json`.
+4. Run the tests. `app/workspace/tests/step-info.test.mjs` names what is missing. `python/tests/test_step_examples.py` calculates every `tests/example.json`.
 
 When the results of a step type change, raise its `version` and keep existing models working (SPEC-001).
 

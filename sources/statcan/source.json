@@ -1,0 +1,51 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 14,
+  "id": "statcan",
+  "name": "Statistics Canada",
+  "maintainer": "Statistics Canada",
+  "provider_type": "Statistical office",
+  "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Climate, weather and environment",
+    "Energy",
+    "Agriculture, food and nature"
+  ],
+  "protocol": "REST/JSON",
+  "licence": "Statistics Canada Open Licence",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Canada, down to provinces and cities",
+  "frequency": "monthly to yearly",
+  "home": "https://www.statcan.gc.ca/en/start",
+  "api": "https://www150.statcan.gc.ca/t1/wds",
+  "adapter": "opendata:STATCAN",
+  "connector": {
+    "type": "opendata",
+    "code": "STATCAN",
+    "order": 3,
+    "name": "Statistics Canada",
+    "kind": "statcan",
+    "search": "index",
+    "base": "https://www150.statcan.gc.ca/t1/wds",
+    "licence": "Statistics Canada Open Licence",
+    "attribution": "Source: Statistics Canada. Reproduced on an “as is” basis with permission",
+    "example": "unemployment rate",
+    "notes": ["scalar_factor is a power of ten: 3 means that the value is in thousands."]
+  },
+  "terms": {
+    "own": {
+      "url": "https://statcan.gc.ca/reference/licence",
+      "must": [
+        "Name the source: “Statistics Canada”, the name of the table and its date, and that it is reproduced “as is” with permission",
+        "For your own calculations write “Adapted from Statistics Canada”, the name of the table and its date, and that this is no endorsement"
+      ],
+      "not": ["Do not suggest that the publisher supports you or your work", "Do not combine the data with other data to identify people or companies"]
+    }
+  }
+}

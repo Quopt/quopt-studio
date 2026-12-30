@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 62,
+  "id": "gbif",
+  "name": "GBIF",
+  "maintainer": "Global Biodiversity Information Facility",
+  "provider_type": "Scientific infrastructure",
+  "themes": ["Agriculture, food and nature"],
+  "protocol": "REST/JSON",
+  "licence": "Per dataset: CC0, CC BY or CC BY-NC",
+  "licence_class": "B",
+  "access": "direct",
+  "coverage": "World",
+  "frequency": "continuous",
+  "home": "https://www.gbif.org",
+  "api": "https://api.gbif.org/v1",
+  "notes": "Filter on licence: CC BY-NC records may not be used."
+}

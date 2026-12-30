@@ -1,0 +1,40 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 13,
+  "id": "geostat",
+  "name": "National Statistics Office of Georgia",
+  "maintainer": "Geostat",
+  "provider_type": "Statistical office",
+  "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Agriculture, food and nature"
+  ],
+  "protocol": "PxWeb",
+  "licence": "Free use with attribution",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Georgia",
+  "frequency": "monthly to yearly",
+  "home": "https://www.geostat.ge/en",
+  "api": "https://pc-axis.geostat.ge/PXWeb/api/v1/en/Database",
+  "adapter": "opendata:GEOSTAT",
+  "connector": {
+    "type": "opendata",
+    "code": "GEOSTAT",
+    "order": 2,
+    "name": "National Statistics Office of Georgia",
+    "kind": "pxweb1",
+    "search": "live",
+    "base": "https://pc-axis.geostat.ge/PXWeb/api/v1/en/Database",
+    "format": "json-stat",
+    "licence": "Free use with the source named",
+    "attribution": "Source: National Statistics Office of Georgia (Geostat)",
+    "example": "population regions"
+  },
+  "terms": { "own": { "url": "https://geostat.ge/en/page/monacemta-gamoyenebis-pirobebi", "must": [ "Name Geostat as the source" ], "not": [] } }
+}

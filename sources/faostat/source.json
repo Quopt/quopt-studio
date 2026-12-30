@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 67,
+  "id": "faostat",
+  "name": "FAOSTAT",
+  "maintainer": "Food and Agriculture Organization",
+  "provider_type": "International organisation",
+  "themes": ["Agriculture, food and nature"],
+  "protocol": "REST",
+  "licence": "CC BY 4.0 with own terms",
+  "licence_class": "C",
+  "access": "relay",
+  "coverage": "World",
+  "frequency": "yearly",
+  "home": "https://www.fao.org/faostat",
+  "api": "https://faostatservices.fao.org/api/v1",
+  "flag": "The terms forbid use to promote a company; no CORS."
+}

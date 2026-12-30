@@ -1,0 +1,40 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 5,
+  "id": "scb",
+  "name": "Statistics Sweden (Statistical Database)",
+  "maintainer": "Statistiska centralbyrån",
+  "provider_type": "Statistical office",
+  "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Climate, weather and environment",
+    "Energy"
+  ],
+  "protocol": "PxWebApi 2 (JSON-stat)",
+  "licence": "CC0",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Sweden, down to municipalities",
+  "frequency": "monthly to yearly",
+  "home": "https://www.scb.se/en/services/open-data-api",
+  "api": "https://statistikdatabasen.scb.se/api/v2",
+  "adapter": "jsonstat:SCB",
+  "notes": "At most 30 queries per 10 seconds.",
+  "connector": {
+    "type": "jsonstat",
+    "code": "SCB",
+    "order": 2,
+    "name": "Statistics Sweden",
+    "kind": "pxweb2",
+    "own": "sv",
+    "base": "https://statistikdatabasen.scb.se/api/v2",
+    "licence": "CC0",
+    "attribution": "Source: Statistics Sweden",
+    "notes": ["At most 30 queries per 10 seconds and 150,000 figures per query. Tables of other agencies name that agency as the source."]
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 45,
+  "id": "data_gouv_fr",
+  "name": "data.gouv.fr",
+  "maintainer": "French government",
+  "provider_type": "Catalogue or portal",
+  "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Climate, weather and environment",
+    "Energy",
+    "Agriculture, food and nature",
+    "Geo, addresses and infrastructure",
+    "Government, politics and law",
+    "Trade, business and markets",
+    "Humanitarian and development"
+  ],
+  "protocol": "REST/JSON",
+  "licence": "Per dataset (Licence Ouverte)",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "France",
+  "frequency": "continuous",
+  "home": "https://www.data.gouv.fr",
+  "api": "https://www.data.gouv.fr/api/1",
+  "notes": "78,181 datasets."
+}

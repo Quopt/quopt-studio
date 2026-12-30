@@ -1,0 +1,43 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 23,
+  "id": "qatar",
+  "name": "Qatar Open Data",
+  "maintainer": "National Planning Council",
+  "provider_type": "Catalogue or portal",
+  "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Climate, weather and environment",
+    "Energy",
+    "Agriculture, food and nature",
+    "Geo, addresses and infrastructure"
+  ],
+  "protocol": "Opendatasoft",
+  "licence": "Per dataset (mostly CC BY)",
+  "licence_class": "B",
+  "access": "direct",
+  "coverage": "Qatar",
+  "frequency": "monthly to yearly",
+  "home": "https://www.data.gov.qa",
+  "api": "https://www.data.gov.qa/api/explore/v2.1",
+  "notes": "Only datasets that state an open licence are found.",
+  "adapter": "opendata:QATAR",
+  "connector": {
+    "type": "opendata",
+    "code": "QATAR",
+    "order": 16,
+    "name": "Qatar Open Data",
+    "kind": "ods",
+    "search": "live",
+    "base": "https://www.data.gov.qa/api/explore/v2.1/catalog/datasets",
+    "licence": "Per dataset",
+    "attribution": "Source: Qatar Open Data Portal (National Planning Council)",
+    "example": "population",
+    "portal": true
+  }
+}

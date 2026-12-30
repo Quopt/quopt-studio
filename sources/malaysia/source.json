@@ -1,0 +1,40 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 16,
+  "id": "malaysia",
+  "name": "Malaysia (data.gov.my)",
+  "maintainer": "Department of Statistics Malaysia and ministries",
+  "provider_type": "Statistical office",
+  "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Geo, addresses and infrastructure"
+  ],
+  "protocol": "REST/JSON",
+  "licence": "CC BY 4.0",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Malaysia, down to districts",
+  "frequency": "daily to yearly",
+  "home": "https://data.gov.my",
+  "api": "https://api.data.gov.my/data-catalogue",
+  "notes": "A dataset is read whole.",
+  "adapter": "opendata:MALAYSIA",
+  "connector": {
+    "type": "opendata",
+    "code": "MALAYSIA",
+    "order": 5,
+    "name": "Malaysia (data.gov.my)",
+    "kind": "malaysia",
+    "search": "index",
+    "base": "https://api.data.gov.my/data-catalogue",
+    "licence": "CC BY 4.0",
+    "attribution": "Source: data.gov.my",
+    "example": "consumer price",
+    "whole": true
+  }
+}

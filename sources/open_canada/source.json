@@ -1,0 +1,31 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 46,
+  "id": "open_canada",
+  "name": "open.canada.ca",
+  "maintainer": "Government of Canada",
+  "provider_type": "Catalogue or portal",
+  "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Climate, weather and environment",
+    "Energy",
+    "Agriculture, food and nature",
+    "Geo, addresses and infrastructure",
+    "Government, politics and law",
+    "Trade, business and markets",
+    "Humanitarian and development"
+  ],
+  "protocol": "CKAN",
+  "licence": "Open Government Licence",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Canada",
+  "frequency": "continuous",
+  "home": "https://open.canada.ca",
+  "api": "https://open.canada.ca/data/api/3",
+  "notes": "48,594 datasets."
+}

@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 52,
+  "id": "eia",
+  "name": "EIA (US energy)",
+  "maintainer": "US Energy Information Administration",
+  "provider_type": "Government agency",
+  "themes": ["Energy"],
+  "protocol": "REST/JSON",
+  "licence": "Public domain",
+  "licence_class": "B",
+  "access": "key",
+  "coverage": "United States, world",
+  "frequency": "monthly to yearly",
+  "home": "https://www.eia.gov/opendata/",
+  "api": "https://api.eia.gov/v2",
+  "notes": "An API key is needed."
+}

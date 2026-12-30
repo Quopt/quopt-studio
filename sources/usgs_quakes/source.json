@@ -1,0 +1,31 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 30,
+  "id": "usgs_quakes",
+  "name": "USGS Earthquakes",
+  "maintainer": "US Geological Survey",
+  "provider_type": "Government agency",
+  "themes": ["Climate, weather and environment", "Geo, addresses and infrastructure"],
+  "protocol": "REST/CSV",
+  "licence": "Public domain",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "World",
+  "frequency": "real time",
+  "home": "https://earthquake.usgs.gov",
+  "api": "https://earthquake.usgs.gov/fdsnws/event/1",
+  "adapter": "opendata:USGS",
+  "connector": {
+    "type": "opendata",
+    "code": "USGS",
+    "order": 11,
+    "licence": "Public domain (US government)",
+    "group": "us",
+    "name": "USGS earthquakes",
+    "kind": "usgs",
+    "search": "list",
+    "base": "https://earthquake.usgs.gov/fdsnws/event/1",
+    "attribution": "Source: U.S. Geological Survey",
+    "example": "earthquakes"
+  }
+}

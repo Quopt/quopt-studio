@@ -1,0 +1,20 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 8,
+  "id": "owid",
+  "name": "Our World in Data",
+  "maintainer": "Global Change Data Lab (University of Oxford)",
+  "provider_type": "Research institute or non-profit",
+  "themes": ["Population and society", "Health and care", "Climate, weather and environment", "Energy", "Humanitarian and development"],
+  "protocol": "CSV + JSON metadata",
+  "licence": "CC BY 4.0",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "World",
+  "frequency": "yearly",
+  "home": "https://ourworldindata.org",
+  "api": "https://ourworldindata.org/grapher",
+  "adapter": "owid",
+  "notes": "Over 12,000 charts. The figures of each chart keep the licence of their makers; the app reads it before you add a chart, and says so when it is not open.",
+  "terms": { "some": "Some charts hold figures of others with a stricter licence; it shows when you preview or add one" }
+}

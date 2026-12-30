@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 53,
+  "id": "ember",
+  "name": "Ember",
+  "maintainer": "Ember",
+  "provider_type": "Research institute or non-profit",
+  "themes": ["Energy", "Climate, weather and environment"],
+  "protocol": "REST/JSON",
+  "licence": "CC BY 4.0",
+  "licence_class": "B",
+  "access": "key",
+  "coverage": "World",
+  "frequency": "monthly to yearly",
+  "home": "https://ember-energy.org/data/",
+  "api": "https://api.ember-energy.org",
+  "notes": "An API key is needed."
+}

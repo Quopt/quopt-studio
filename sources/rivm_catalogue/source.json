@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 57,
+  "id": "rivm_catalogue",
+  "name": "RIVM data catalogue",
+  "maintainer": "RIVM",
+  "provider_type": "Catalogue or portal",
+  "themes": ["Health and care", "Climate, weather and environment"],
+  "protocol": "DCAT (RDF)",
+  "licence": "Per dataset",
+  "licence_class": "B",
+  "access": "relay",
+  "coverage": "Netherlands",
+  "frequency": "continuous",
+  "home": "https://data.rivm.nl",
+  "api": "https://data.rivm.nl/meta/srv",
+  "notes": "Metadata only, as RDF."
+}

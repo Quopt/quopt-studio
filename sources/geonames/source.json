@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 65,
+  "id": "geonames",
+  "name": "GeoNames",
+  "maintainer": "GeoNames",
+  "provider_type": "Scientific infrastructure",
+  "themes": ["Geo, addresses and infrastructure"],
+  "protocol": "REST/JSON",
+  "licence": "CC BY 4.0",
+  "licence_class": "B",
+  "access": "key",
+  "coverage": "World",
+  "frequency": "continuous",
+  "home": "https://www.geonames.org",
+  "api": "https://secure.geonames.org",
+  "notes": "A user name of your own is needed."
+}

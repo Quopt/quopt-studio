@@ -1,0 +1,41 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 12,
+  "id": "psa",
+  "name": "Philippine Statistics Authority (OpenSTAT)",
+  "maintainer": "Philippine Statistics Authority",
+  "provider_type": "Statistical office",
+  "themes": [
+    "Population and society",
+    "Economy and finance",
+    "Labour and income",
+    "Health and care",
+    "Education and science",
+    "Trade, business and markets",
+    "Agriculture, food and nature"
+  ],
+  "protocol": "PxWeb",
+  "licence": "CC BY 4.0",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "Philippines",
+  "frequency": "monthly to yearly",
+  "home": "https://openstat.psa.gov.ph",
+  "api": "https://openstat.psa.gov.ph/PXWeb/api/v1/en/DB",
+  "adapter": "opendata:PSA",
+  "connector": {
+    "type": "opendata",
+    "code": "PSA",
+    "order": 1,
+    "name": "Philippine Statistics Authority",
+    "kind": "pxweb1",
+    "search": "live",
+    "base": "https://openstat.psa.gov.ph/PXWeb/api/v1/en/DB",
+    "format": "json-stat",
+    "licence": "CC BY 4.0",
+    "attribution": "Source: Philippine Statistics Authority",
+    "example": "population age",
+    "why": ["its json-stat2 holds one figure, 1, whatever is asked (2026-12-27)"]
+  },
+  "terms": { "page": "https://openstat.psa.gov.ph/Terms" }
+}

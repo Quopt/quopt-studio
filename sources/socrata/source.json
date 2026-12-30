@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 64,
+  "id": "socrata",
+  "name": "Socrata portals (such as NYC and CDC)",
+  "maintainer": "Per portal",
+  "provider_type": "Catalogue or portal",
+  "themes": ["Government, politics and law", "Health and care"],
+  "protocol": "SODA (REST)",
+  "licence": "Per portal",
+  "licence_class": "B",
+  "access": "direct",
+  "coverage": "Mostly United States",
+  "frequency": "continuous",
+  "home": "https://dev.socrata.com",
+  "api": "https://api.us.socrata.com/api/catalog/v1",
+  "notes": "One adapter for hundreds of portals."
+}

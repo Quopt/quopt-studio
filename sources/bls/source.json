@@ -1,0 +1,33 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "order": 21,
+  "id": "bls",
+  "name": "US Bureau of Labor Statistics",
+  "maintainer": "BLS",
+  "provider_type": "Statistical office",
+  "themes": ["Economy and finance", "Labour and income"],
+  "protocol": "REST/JSON",
+  "licence": "Public domain",
+  "licence_class": "A",
+  "access": "direct",
+  "coverage": "United States: work, wages, prices",
+  "frequency": "monthly to yearly",
+  "home": "https://www.bls.gov",
+  "api": "https://api.bls.gov/publicAPI/v2/timeseries/data",
+  "notes": "At most 25 questions a day from one network address.",
+  "adapter": "opendata:BLS",
+  "connector": {
+    "type": "opendata",
+    "code": "BLS",
+    "order": 14,
+    "licence": "Public domain (US government)",
+    "group": "us",
+    "name": "US Bureau of Labor Statistics",
+    "kind": "bls",
+    "search": "list",
+    "base": "https://api.bls.gov/publicAPI/v2/timeseries/data",
+    "attribution": "Source: U.S. Bureau of Labor Statistics",
+    "example": "unemployment, or a series id such as LNS14000000",
+    "notes": ["At most 25 questions a day from one network address; ten years take one question."]
+  }
+}

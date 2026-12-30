@@ -17,6 +17,8 @@
 // of the definitions of several sources, which the assistant reports.
 // Tests: app/workspace/tests/sdmx.test.mjs.
 
+import { CONNECTED, RULES } from "../sources/info.js";
+
 // The address ends in #sdmx-csv: serve.py asks for SDMX-CSV, reads the answer
 // once and serves it with Range support (the fragment never leaves serve.py).
 export const SDMX_HINT = "#sdmx-csv";
@@ -25,73 +27,15 @@ export const SDMX_HINT = "#sdmx-csv";
 // codes (sdmx_table). references=all brings the constraint that lists the codes in use.
 const withCodes = (p, flow, refs = "all") => { const [agency, id, version] = flowParts(p, flow); return `dataflow/${agency}/${id}/${version}?references=${refs}&detail=referencepartial`; };
 
-// One profile per institute. Licences checked 2026-12-17 (exploration, ADR-0032);
-// a source with a restriction on use is not given a profile (owner, 2026-12-17).
-export const PROFILES = {
-  ESTAT: {
-    name: "Eurostat", base: "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1", agency: "ESTAT",
-    query: { format: "SDMX-CSV" }, catalogue: "dataflow/ESTAT/all/latest",
-    flowRef: (flow) => flow, area: "two-letter codes (EL = Greece); io.sdmx_source makes them ISO alpha-3",
-    // Eurostat answers 400 to dataflow?references=datastructure (seen 2026-12-18); its structure has the flow's id.
-    structure: (flow) => `datastructure/ESTAT/${flow.toUpperCase()}`,
-    // Not datastructure?references=children: that answer is 4 MB (seen 2026-12-22).
-    codes(flow) { return withCodes(this, flow, "descendants"); }, example: "unemployment, or a dataflow id such as une_rt_m",
-    licence: "CC BY 4.0", attribution: "Source: Eurostat", terms: "https://ec.europa.eu/eurostat/about-us/policies/copyright",
-    notes: ["Large answers can be delivered later (asynchronously); always ask with a filter."],
-  },
-  OECD: {
-    name: "OECD", base: "https://sdmx.oecd.org/public/rest", agency: null,
-    query: {}, catalogue: "dataflow/all",
-    flowRef: (flow) => flow, area: "ISO alpha-3",
-    codes(flow) { return withCodes(this, flow); }, example: "unemployment, house prices, tax",
-    licence: "CC BY 4.0", attribution: "Source: OECD", terms: "https://www.oecd.org/en/about/terms-conditions.html",
-    limit: { per_hour: 60 },
-    notes: ["At most 60 data downloads per hour; requests over a VPN are refused.", "The key must have exactly as many parts as the dataflow has dimensions."],
-  },
-  ECB: {
-    name: "European Central Bank", base: "https://data-api.ecb.europa.eu/service", agency: "ECB",
-    query: { format: "csvdata" }, catalogue: "dataflow/ECB",
-    flowRef: (flow) => flow, area: "varies per dataflow (currency, country)",
-    licence: "ECB reuse with attribution", attribution: "Source: ECB", terms: "https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html",
-    notes: ["Quote the ECB as the source; say so when you changed the figures.", "Data of third parties needs the permission of its originator (usage policy, checked 2026-12-22)."],
-    example: "exchange rate, mortgage, or a dataflow id such as EXR",
-    // The whole structure with its code lists, for choosing codes (sdmx_table). An
-    // unknown key is answered with 404 without a CORS header, so the page sees "blocked".
-    codes: (flow) => `dataflow/ECB/${flow}/latest?references=descendants`,
-    // Free reuse leaves out third-party data. In FM (financial market data) only the key
-    // interest rates (instrument KR) are the ECB's own; the rest comes from Bloomberg,
-    // Refinitiv and others. DCM is Dealogic.
-    thirdParty: (flow, key) => flow === "DCM" || (flow === "FM" && String(key ?? "").split(".")[4] !== "KR"),
-    // Series to start with, per dataflow: [key, what it is].
-    main: {
-      EXR: [["D.USD.EUR.SP00.A", "US dollars per euro, daily"], ["M.USD.EUR.SP00.A", "US dollars per euro, monthly average"], ["D.GBP.EUR.SP00.A", "Pounds sterling per euro, daily"]],
-      FM: [["D.U2.EUR.4F.KR.DFR.LEV", "ECB deposit facility rate, daily"], ["D.U2.EUR.4F.KR.MRR_FR.LEV", "ECB main refinancing rate (fixed), daily"]],
-      EST: [["B.EU000A2X2A25.WT", "Euro short-term rate (€STR), business days"]],
-      YC: [["B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y", "Euro area AAA government bonds, 10-year spot rate, business days"]],
-      HICP: [["M.U2.N.000000.4D0.ANR", "Inflation (HICP) of the euro area, annual rate, monthly"]],
-      ICP: [["M.U2.N.000000.4.ANR", "Inflation (HICP) of the euro area, annual rate, monthly, up to December 2025 (dataflow HICP continues)"]],
-      BSI: [["M.U2.Y.V.M30.X.I.U2.2300.Z01.A", "Money supply M3 of the euro area, annual growth, monthly"]],
-      MIR: [["M.U2.B.A2C.A.R.A.2250.EUR.N", "Mortgage rate for households in the euro area, new loans, monthly"]],
-      IRS: [["M.NL.L.L40.CI.0000.EUR.N.Z", "10-year government bond yield, Netherlands, monthly"]],
-    },
-  },
-  UNICEF: {
-    name: "UNICEF", base: "https://sdmx.data.unicef.org/ws/public/sdmxapi/rest", agency: "UNICEF",
-    query: { format: "csv" }, catalogue: "dataflow/UNICEF/all/latest", // no version in a data query: it answers 400 to "latest"
-    flowRef: (flow) => (flow.includes(",") ? flow : `UNICEF,${flow}`), area: "ISO alpha-3",
-    codes(flow) { return withCodes(this, flow); }, example: "child mortality, immunization, or a dataflow id such as CME",
-    licence: "CC BY 3.0 IGO", attribution: "Source: UNICEF", terms: "https://data.unicef.org/legal/",
-    notes: [],
-  },
-  UAE: {
-    name: "United Arab Emirates (FCSC)", base: "https://releaseeuaestat.fcsc.gov.ae/rest", agency: "FCSA",
-    query: {}, catalogue: "dataflow/FCSA/all/latest",
-    flowRef: (flow) => (flow.includes(",") ? flow : `FCSA,${flow}`), area: "AE and the codes of the emirates",
-    codes(flow) { return withCodes(this, flow); }, example: "population, tourism, or a dataflow id such as DF_POP",
-    licence: "CC BY 4.0", attribution: "Source: Federal Competitiveness and Statistics Centre, UAE", terms: "https://opendata.fcsc.gov.ae/p/terms-of-use",
-    notes: [],
-  },
-};
+// One profile per institute, from sources/<id>/source.json. Licences checked 2026-12-17 (exploration,
+// ADR-0032); a source with a restriction on use is not given a profile (owner, 2026-12-17).
+// flow_prefix: put before a dataflow id without an agency; codes: which references bring the code
+// lists. What an institute does in its own way is in sources/<id>/rules.js.
+export const PROFILES = Object.fromEntries(Object.entries(CONNECTED.sdmx).map(([k, { flow_prefix, codes, ...facts }]) => {
+  const p = { ...facts, flowRef: (flow) => (!flow_prefix || flow.includes(",") ? flow : `${flow_prefix},${flow}`) };
+  if (codes) p.codes = (flow) => withCodes(p, flow, codes);
+  return [k, Object.assign(p, RULES[k])];
+}));
 
 export function profileOf(provider) {
   const p = PROFILES[String(provider ?? "").toUpperCase()];
