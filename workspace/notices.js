@@ -51,6 +51,13 @@ export const NOTICES = [
   "source": "https://github.com/mlc-ai/web-llm"
  },
  {
+  "name": "ACFE Report to the Nations: three figures",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-Facts",
+  "source": "https://www.acfe.com"
+ },
+ {
   "name": "Bank of Canada Valet",
   "version": "",
   "kind": "data",
@@ -308,6 +315,13 @@ export const NOTICES = [
   "kind": "data",
   "license": "LicenseRef-Per-dataset-open",
   "source": "https://data.cdc.gov"
+ },
+ {
+  "name": "US Census Bureau, inhabitants per state 2020",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-PublicDomain",
+  "source": "https://www.census.gov/data/tables/2020/dec/2020-apportionment-data.html"
  },
  {
   "name": "US Treasury Fiscal Data",

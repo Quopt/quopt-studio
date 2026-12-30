@@ -553,7 +553,7 @@
     "odata4.cbs.nl",
     "datasets.cbs.nl"
    ],
-   "notes": "Tables of StatLine and the CBS dataportal: the dataset catalogue (data/catalog.json, data/datasets.json), the example models rich_and_poor.qs and excel_in_out.qs, and the test data in test/data and test/fixtures/cbs.qs. Attribution: Source: CBS."
+   "notes": "Tables of StatLine and the CBS dataportal: the dataset catalogue (data/catalog.json, data/datasets.json), the example models rich_and_poor.qs, excel_in_out.qs, advanced/six-kinds-of-municipality.qs and advanced/noise-map-with-residents.qs, and the test data in test/data and test/fixtures/cbs.qs. Attribution: Source: CBS."
   },
   {
    "name": "RIVM map services",
@@ -599,7 +599,7 @@
     "ec.europa.eu"
    ],
    "sdmx_profile": "ESTAT",
-   "notes": "Read over SDMX by io.sdmx_source (app/workspace/sdmx.js); Commission Decision 2011/833/EU, reuse under CC BY 4.0. Attribution: Source: Eurostat."
+   "notes": "Read over SDMX by io.sdmx_source (app/workspace/sdmx.js); Commission Decision 2011/833/EU, reuse under CC BY 4.0. Also read by the example model advanced/six-kinds-of-municipality.qs. Attribution: Source: Eurostat."
   },
   {
    "name": "OECD Data Explorer",
@@ -964,7 +964,29 @@
    "hosts": [
     "api.bls.gov"
    ],
-   "notes": "Read over its own interface by open-data.js. Work of the US government."
+   "notes": "Read over its own interface by open-data.js. Work of the US government. Two wages and the share of benefits, read through O*NET OnLine, are in the example model advanced/telecom-fraud.qs."
+  },
+  {
+   "name": "US Census Bureau, inhabitants per state 2020",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-PublicDomain",
+   "source": "US Census Bureau, https://www.census.gov/data/tables/2020/dec/2020-apportionment-data.html",
+   "providers": [
+    "US Census Bureau"
+   ],
+   "notes": "Inhabitants per state in millions, embedded in the example model advanced/telecom-fraud.qs. Work of the US government. Attribution: US Census Bureau, 2020."
+  },
+  {
+   "name": "ACFE Report to the Nations: three figures",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-Facts",
+   "source": "Association of Certified Fraud Examiners, Report to the Nations, https://www.acfe.com",
+   "providers": [
+    "ACFE"
+   ],
+   "notes": "How often a loss from fraud comes back (nothing, a part, everything), used in the example model advanced/telecom-fraud.qs. Three facts with the source named; no text, table or figure of the report is in the app."
   },
   {
    "name": "US CDC data portal",

@@ -88,7 +88,9 @@ Licence text: [Apache-2.0.txt](licenses/Apache-2.0.txt). Models under a non-comm
 | USGS earthquake catalogue | Public domain (US government) | U.S. Geological Survey, <https://earthquake.usgs.gov> |
 | US Treasury Fiscal Data | Public domain (US government) | U.S. Treasury, <https://fiscaldata.treasury.gov> |
 | New York Fed reference rates | Free use with the source named | Federal Reserve Bank of New York, <https://www.newyorkfed.org/markets/reference-rates> Terms: <https://www.newyorkfed.org/privacy/termsofuse> |
-| US Bureau of Labor Statistics | Public domain (US government) | U.S. Bureau of Labor Statistics, <https://www.bls.gov> |
+| US Bureau of Labor Statistics (also wages in models/advanced/telecom-fraud.qs) | Public domain (US government) | U.S. Bureau of Labor Statistics, <https://www.bls.gov> |
+| US Census Bureau, inhabitants per state 2020 (models/advanced/telecom-fraud.qs) | Public domain (US government) | US Census Bureau, <https://www.census.gov> |
+| ACFE Report to the Nations: three figures on losses that come back (models/advanced/telecom-fraud.qs) | facts, no licence needed | Association of Certified Fraud Examiners, <https://www.acfe.com> |
 | US CDC data portal | Per dataset: only CC BY, CC0, ODC-BY, PDDL and public domain are added | Centers for Disease Control and Prevention, <https://data.cdc.gov> |
 | Qatar Open Data | Per dataset: only CC BY, CC0, ODC-BY, PDDL and public domain are added | National Planning Council, <https://www.data.gov.qa> |
 | data.gov.il (Israel) | Per dataset: only CC BY, CC0, ODC-BY, PDDL and public domain are added | Government of Israel, <https://data.gov.il> |
