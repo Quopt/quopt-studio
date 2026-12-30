@@ -21,6 +21,7 @@ Nobody edits these files by hand; after a merge conflict in one of them, run thi
   python/manifest.json   what the compute Worker mounts
   steps/info.js          the part "app" of every step.json, for the page (workspace/step-info.js)
   steps/words.js         the words of every step type, for the phrase packs (locales/)
+  recipes/index.json     the build recipes, in the order of "order"
   steps/README.md        the catalogue for people and for a language model that writes code
 Standard library only.
 """
@@ -110,7 +111,7 @@ def words():
 def used_by():
     """{step type: [recipe]}"""
     out = {}
-    for p in sorted((APP / "recipes").glob("**/*.qbuild")):
+    for p in sorted((APP / "recipes").glob("*/recipe.qbuild")):
         r = read(p)
         for m in dict.fromkeys(re.findall(r'"module": ?"([a-z0-9_.]+)"', json.dumps(r))):
             out.setdefault(m, []).append(r["id"])
@@ -133,7 +134,12 @@ def readme():
     return "\n".join(out)
 
 
-FILES = {"python/manifest.json": manifest, "steps/info.js": info, "steps/words.js": words, "steps/README.md": readme}
+def recipe_index():
+    files = sorted((read(p).get("order", 10 ** 6), p.parent.name) for p in (APP / "recipes").glob("*/recipe.qbuild"))
+    return json.dumps({"_copyright": COPYRIGHT, "comment": "Written by app/tools/catalogue.py; do not edit.", "recipes": [f"{n}/recipe.qbuild" for _, n in files]}, ensure_ascii=False, indent=2) + "\n"
+
+
+FILES = {"python/manifest.json": manifest, "recipes/index.json": recipe_index, "steps/info.js": info, "steps/words.js": words, "steps/README.md": readme}
 
 
 def new(step, title):

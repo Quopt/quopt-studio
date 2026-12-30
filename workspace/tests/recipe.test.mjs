@@ -352,7 +352,7 @@ if (py.status !== 0) {
 
 // The assistant's columns: a text column is a date only when its values look like one.
 {
-  const r = R.parseRecipe(readFileSync(new URL("../../recipes/forecast_series.qbuild", import.meta.url), "utf8"));
+  const r = R.parseRecipe(readFileSync(new URL("../../recipes/forecast_series/recipe.qbuild", import.meta.url), "utf8"));
   const one = (values) => { const p = R.profileData({ t: { columns: ["when", "revenue"], rows: values.map((v, i) => [v, 10 + i]) } }), run = { answers: { tables: { data: "t" }, roles: {} } }; return R.applyMapping(r, run, p, { roles: { "data.date": "when" } }).roles["data.date"]; };
   assert.equal(one(["tea", "bread", "milk"]), undefined);
   assert.equal(one(["Jan", "Feb", "Mar"]), "when");
