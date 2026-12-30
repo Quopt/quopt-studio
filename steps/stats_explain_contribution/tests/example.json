@@ -1,0 +1,27 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/extra_explain.qs",
+  "step": {"module": "stats.explain_contribution", "version": "1.0.0", "params": {"value": "deaths", "parts": "region", "by": "year"}},
+  "inputs": {
+    "data": { "columns": ["year", "region", "deaths", "pop", "rate"], "rows": [
+        [2020, "North", 10, 100, 0.1],
+        [2020, "South", 20, 400, 0.05],
+        [2021, "North", 15, 120, 0.125],
+        [2021, "South", 22, 380, 0.05789473684210526],
+        [2022, "North", 14, 125, 0.112],
+        [2022, "South", 25, 390, 0.0641025641025641]
+      ] }
+  },
+  "outputs": {
+    "text": { "columns": ["line"], "num_rows": 4, "rows": [
+        ["Total of deaths: 30.0 at year = 2020, 39.0 at year = 2022: a change of 9.00 (+30.0%)."],
+        ["The change per part of region, largest first (the parts add up to the change):"],
+        ["- South: 20.0 → 25.0, 5.00 (56% of the change)"],
+        ["- North: 10.0 → 14.0, 4.00 (44% of the change)"]
+      ] },
+    "contributions": { "columns": ["part", "from_value", "to_value", "change", "share_pct"], "num_rows": 2, "rows": [
+        ["South", 20, 25, 5, 55.55555555555556],
+        ["North", 10, 14, 4, 44.44444444444444]
+      ] }
+  }
+}

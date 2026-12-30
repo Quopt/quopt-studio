@@ -1,0 +1,51 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/extra_explain.qs",
+  "step": {"module": "sim.des_explain", "version": "1.0.0", "params": {"stop": 120, "seed": 3, "replications": 1, "target": "doctor_queue", "time_unit": "minute"}},
+  "inputs": {
+    "sources": { "columns": ["process", "interarrival", "first", "limit", "doc"], "rows": [
+        ["patient", "exp(4)", 0, null, "Walk-in patients, on average one every 4 minutes"]
+      ] },
+    "resources": { "columns": ["name", "capacity", "doc"], "rows": [
+        ["desk", 1, "Reception desk"],
+        ["doctor", 3, "Doctors on duty"],
+        ["nurse", 1, "Nurse for minor complaints"]
+      ] },
+    "processes": { "columns": ["process", "step", "action", "resource", "amount", "duration", "next", "probability", "doc"], "rows": [
+        ["patient", "check_in", "seize", "desk", 1, null, null, null, "Wait for the reception desk"],
+        ["patient", "register", "hold", null, null, "uniform(1, 3)", null, null, "Registration takes 1 to 3 minutes"],
+        ["patient", "leave_desk", "release", "desk", 1, null, null, null, "Free the desk"],
+        ["patient", "triage", "branch", null, null, null, "see_nurse", 0.3, "3 in 10 patients only need the nurse"],
+        ["patient", "wait_doctor", "seize", "doctor", 1, null, null, null, "Wait for a doctor"],
+        ["patient", "consult", "hold", null, null, "tri(6, 10, 20)", null, null, "A consultation takes 6 to 20 minutes, mostly about 10"],
+        ["patient", "leave_doctor", "release", "doctor", 1, null, null, null, "Free the doctor"],
+        ["patient", "done", "leave", null, null, null, null, null, "Go home"],
+        ["patient", "see_nurse", "seize", "nurse", 1, null, null, null, "Wait for the nurse"],
+        ["patient", "treat", "hold", null, null, "exp(8)", null, null, "Treatment by the nurse, on average 8 minutes"],
+        ["patient", "leave_nurse", "release", "nurse", 1, null, null, null, "Free the nurse"]
+      ] }
+  },
+  "outputs": {
+    "text": { "columns": ["line"], "num_rows": 20, "rows": [
+        ["Why: Waiting for doctor [doctor_queue] is 0.14 (mean of 1 run(s), seed 3, 0–120 minutes)."],
+        ["In short: the strongest lever is one more doctor (4 instead of 3) (-90%); the busiest resource is doctor (64% busy)."],
+        ["Bottleneck for Waiting for doctor: doctor (one more unit: -90%)."],
+        ["Resources, busiest first:"],
+        ["- doctor: 64% busy (capacity 3), mean queue 0.14, mean wait 0.83 minutes"],
+        ["- nurse: 58% busy (capacity 1), mean queue 0.18, mean wait 2.13 minutes"]
+      ] },
+    "effects": { "columns": ["change", "input", "base", "value", "effect", "effect_pct", "share_pct"], "num_rows": 11, "rows": [
+        ["one more doctor (4 instead of 3)", "capacity of doctor", 0.1384376962332348, 0.013284736347740871, -0.1251529598854939, -90.40381578919138, 32.421730804588115],
+        ["service time consult (patient) 10% longer", "service time consult", 0.1384376962332348, 0.21385834512940172, 0.07542064889616693, 54.47984974345496, 19.538235275107574],
+        ["service time consult (patient) 10% shorter", "service time consult", 0.1384376962332348, 0.08116609352599712, -0.057271602707237676, -41.36994782891256, 14.83660064788129],
+        ["one more desk (2 instead of 1)", "capacity of desk", 0.1384376962332348, 0.1749670982762846, 0.0365294020430498, 26.386889580643118, 9.4631916063026],
+        ["service time register (patient) 10% longer", "service time register", 0.1384376962332348, 0.10211970752309488, -0.036317988710139915, -26.23417587717777, 9.408423535500468],
+        ["arrivals of patient 10% less often", "arrival rate of patient", 0.1384376962332348, 0.11897909176835751, -0.01945860446487728, -14.055856890376253, 5.040884661221114]
+      ] },
+    "resources": { "columns": ["resource", "capacity", "utilisation", "mean_queue", "mean_wait", "served"], "num_rows": 3, "rows": [
+        ["doctor", 3, 0.638547252280518, 0.1384376962332348, 0.8306261773994088, 20],
+        ["nurse", 1, 0.5768599392048208, 0.17747613808020452, 2.129713656962454, 10],
+        ["desk", 1, 0.5156821837186125, 0.3688949792358202, 1.4755799169432808, 30]
+      ] }
+  }
+}

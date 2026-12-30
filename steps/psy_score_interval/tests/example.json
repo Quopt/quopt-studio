@@ -1,0 +1,39 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase1.qs",
+  "step": {"module": "psy.score_interval", "version": "1.0.0", "params": {"score": "hours", "reliability": 0.8, "retest": "age"}},
+  "inputs": {
+    "data": { "columns": ["region", "sex", "age", "hours", "income", "passed", "visits", "satisfaction"], "rows": [
+        ["east", "m", 28, 43.2, 2932, 1, 0, 4],
+        ["south", "f", 66, 24.6, 2377, 0, 1, 3],
+        ["east", "m", 47, 21.6, 2217, 0, 3, 2],
+        ["east", "m", 27, 32.7, 2746, 1, 2, 3],
+        ["south", "f", 64, 41.3, 3287, 1, 5, 2],
+        ["east", "m", 51, 18.4, 2272, 0, 1, 1],
+        ["east", "m", 48, 28.3, 2502, 1, 2, 3],
+        ["north", "m", 38, 24.9, 2664, 1, 1, 3],
+        ["north", "m", 39, 15.9, 2063, 0, 2, 3],
+        ["north", "m", 30, 35.9, 2146, 1, 1, 2],
+        ["north", "f", 20, 29.8, 2230, 0, 1, 3],
+        ["east", "m", 64, 30.6, 2291, 1, 3, 2]
+      ] }
+  },
+  "outputs": {
+    "data": { "columns": ["region", "sex", "age", "hours", "income", "passed", "visits", "satisfaction", "sem", "lower", "upper", "change", "rci", "reliable_change"], "num_rows": 12, "rows": [
+        ["east", "m", 28, 43.2, 2932, 1, 0, 4, 3.796569424353964, 35.75886066346027, 50.64113933653974, -15.200000000000003, -2.8309828881542027, "down"],
+        ["south", "f", 66, 24.6, 2377, 0, 1, 3, 3.796569424353964, 17.158860663460267, 32.041139336539736, 41.4, 7.7107033927357875, "up"],
+        ["east", "m", 47, 21.6, 2217, 0, 3, 2, 3.796569424353964, 14.158860663460269, 29.041139336539736, 25.4, 4.730721405205048, "up"],
+        ["east", "m", 27, 32.7, 2746, 1, 2, 3, 3.796569424353964, 25.25886066346027, 40.14113933653974, -5.700000000000003, -1.0616185830578264, "no"],
+        ["south", "f", 64, 41.3, 3287, 1, 5, 2, 3.796569424353964, 33.85886066346026, 48.74113933653973, 22.700000000000003, 4.2278494448092365, "up"],
+        ["east", "m", 51, 18.4, 2272, 0, 1, 1, 3.796569424353964, 10.958860663460266, 25.841139336539733, 32.6, 6.071713299593881, "up"]
+      ] },
+    "summary": { "columns": ["statistic", "value"], "num_rows": 8, "rows": [
+        ["reliability", 0.8],
+        ["sd", 8.48938731415271],
+        ["mean", 28.93333333333333],
+        ["SEM", 3.796569424353964],
+        ["standard error of the difference", 5.36915997041239],
+        ["z", 1.9599639845400536]
+      ] }
+  }
+}

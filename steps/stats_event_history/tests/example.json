@@ -1,0 +1,43 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/politics.qs",
+  "step": {"module": "stats.event_history", "version": "1.0.0", "params": {"time": "time", "event": "event", "predictors": ["x"], "baseline": "linear"}},
+  "inputs": {
+    "data": { "columns": ["time", "event", "x"], "rows": [
+        [8, 1, 1.35075],
+        [1, 1, 0.34309],
+        [8, 0, -1.16299],
+        [1, 1, -0.18709],
+        [1, 1, -0.33946],
+        [8, 0, -0.22768],
+        [2, 1, 0.59686],
+        [8, 0, -1.27902],
+        [2, 1, 0.96666],
+        [8, 0, -1.12796],
+        [8, 1, -0.18846],
+        [2, 1, 0.88699]
+      ] }
+  },
+  "outputs": {
+    "coefficients": { "columns": ["event_type", "term", "B", "se", "t", "p", "ci_low", "ci_high", "odds_ratio"], "num_rows": 3, "rows": [
+        ["1", "(constant)", -1.3008859014981955, 0.7264363323357794, -1.7907775858557817, 0.07332899349371966, -2.7246749499376923, 0.12290314694130156, 0.27229046362308457],
+        ["1", "time", -0.14510698960853222, 0.17892423579124536, -0.8109968387839397, 0.41736748615161334, -0.4957920477207256, 0.2055780685036612, 0.8649297496649115],
+        ["1", "x", 0.9112717178786416, 0.4391314055824466, 2.0751686312892303, 0.037970908777568785, 0.050589978456594964, 1.7719534573006883, 2.487483900524326]
+      ] },
+    "life_table": { "columns": ["period", "event_type", "at_risk", "events", "hazard"], "num_rows": 8, "rows": [
+        [1, "1", 12, 3, 0.25],
+        [2, "1", 9, 3, 0.3333333333333333],
+        [3, "1", 6, 0, 0],
+        [4, "1", 6, 0, 0],
+        [5, "1", 6, 0, 0],
+        [6, "1", 6, 0, 0]
+      ] },
+    "summary": { "columns": ["statistic", "value"], "num_rows": 5, "rows": [
+        ["units", 12],
+        ["person_periods", 57],
+        ["events", 8],
+        ["event_types", 1],
+        ["log_likelihood", -20.12458130020133]
+      ] }
+  }
+}

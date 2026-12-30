@@ -1,0 +1,55 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/extra_explain.qs",
+  "step": {"module": "sim.sd_explain", "version": "1.0.0", "params": {"start": 0, "stop": 12, "dt": 0.0005, "target": "angle", "loop_dominance": false}},
+  "inputs": {
+    "equations": { "columns": ["name", "kind", "equation", "inflows", "outflows", "table", "group", "units", "doc"], "rows": [
+        ["angle", "stock", "start_angle", "swing", null, null, "Exact", "rad", "Angle of the real pendulum"],
+        ["angular_velocity", "stock", "0", "angular_acceleration", null, null, "Exact", "rad/s", "Angular velocity of the real pendulum"],
+        ["swing", "flow", "angular_velocity", "", null, null, "Exact", "rad/s", "The angle changes by the angular velocity"],
+        ["angular_acceleration", "flow", "- g / length * sine(angle)", "", null, null, "Exact", "rad/s²", "Restoring force: g/L · sin θ"],
+        ["angle_small", "stock", "start_angle", "swing_small", null, null, "Approximation", "rad", "Angle with the small-angle approximation"],
+        ["angular_velocity_small", "stock", "0", "angular_acceleration_small", null, null, "Approximation", "rad/s", "Angular velocity, approximation"],
+        ["swing_small", "flow", "angular_velocity_small", "", null, null, "Approximation", "rad/s", "The angle changes by the angular velocity"],
+        ["angular_acceleration_small", "flow", "- g / length * angle_small", "", null, null, "Approximation", "rad/s²", "Restoring force with sin θ ≈ θ"],
+        ["angle_degrees", "aux", "angle * 180 / 3.14159265", "", null, null, "Exact", "°", "Angle of the real pendulum in degrees"],
+        ["small_angle_period", "aux", "2 * 3.14159265 * SQRT(length / g)", "", null, null, "Approximation", "s", "Period by the textbook formula"]
+      ] },
+    "constants": { "columns": ["name", "value", "doc"], "rows": [
+        ["g", 9.81, "Acceleration of gravity (m/s²)"],
+        ["length", 1, "Length of the pendulum (m)"],
+        ["start_angle", 1.0472, "Starting angle (rad); 1.0472 rad = 60°"]
+      ] },
+    "tables": { "columns": ["table", "x", "y"], "rows": [
+        ["sine", -3.141593, 0],
+        ["sine", -3.063053, -0.078459],
+        ["sine", -2.984513, -0.156434],
+        ["sine", -2.905973, -0.233445],
+        ["sine", -2.827433, -0.309017],
+        ["sine", -2.748894, -0.382683],
+        ["sine", -2.670354, -0.45399],
+        ["sine", -2.591814, -0.522499],
+        ["sine", -2.513274, -0.587785],
+        ["sine", -2.434734, -0.649448],
+        ["sine", -2.356194, -0.707107],
+        ["sine", -2.277655, -0.760406]
+      ] }
+  },
+  "outputs": {
+    "text": { "columns": ["line"], "num_rows": 4, "rows": [
+        ["Angle of the real pendulum [rad] in 11.71: 512 (no peak or low point near that year). Compared: 11.11 with 11.71."],
+        ["Net change (The angle changes by the angular velocity): 82.9 -> 87.3 per time unit."],
+        ["- The angle changes by the angular velocity [rad/s] (adds to Angle of the real pendulum [rad]): 82.9 -> 87.3 (+5%)"],
+        ["  - Restoring force: g/L · sin θ [rad/s²]: 7.46 -> 7.46 (+0%, explains 100% of the change)"]
+      ] },
+    "chain": { "columns": ["depth", "name", "title", "effect_on", "role", "kind", "before", "after", "change_pct", "share_pct", "polarity"], "num_rows": 4, "rows": [
+        [0, "angle", "Angle of the real pendulum [rad]", "", "target", "level", 461.15388104152436, 512.2076391145073, 9.967394895016303, null, 0],
+        [1, "swing", "The angle changes by the angular velocity [rad/s]", "angle", "inflow", "aux", 82.85358682601752, 87.3293365420224, 5.125138805848111, null, 1],
+        [2, "angular_velocity", "Angular velocity of the real pendulum [rad/s]", "swing", "cause", "level", 82.85358682601752, 87.3293365420224, 5.125138805848111, 100, 1],
+        [3, "angular_acceleration", "Restoring force: g/L · sin θ [rad/s²]", "angular_velocity", "cause", "aux", 7.45958286, 7.45958286, 0, 100, 1]
+      ] },
+    "loops": { "columns": ["loop", "polarity"], "num_rows": 0, "rows": [
+
+      ] }
+  }
+}

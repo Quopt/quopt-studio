@@ -1,0 +1,26 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/extra_steps.qs",
+  "step": {"module": "stats.index", "version": "1.0.0", "params": {"value": "price", "time": "year", "base": 2019, "deflator": "cpi"}},
+  "inputs": {
+    "data": { "columns": ["year", "price", "cpi"], "rows": [
+        [2019, 10, 100],
+        [2020, 10.4, 101.3],
+        [2021, 11, 104],
+        [2022, 12.1, 114.3],
+        [2023, 12.6, 119.1]
+      ] }
+  },
+  "outputs": {
+    "data": { "columns": ["year", "price", "cpi", "index", "growth_pct", "chain_index", "price_real"], "num_rows": 5, "rows": [
+        [2019, 10, 100, 100, null, 100, 10],
+        [2020, 10.4, 101.3, 102.66535044422508, 2.6653504442250764, 102.66535044422507, 10.266535044422508],
+        [2021, 11, 104, 105.76923076923076, 3.023298816568042, 105.76923076923075, 10.576923076923077],
+        [2022, 12.1, 114.3, 105.86176727909012, 0.0874890638670187, 105.86176727909009, 10.586176727909011],
+        [2023, 12.6, 119.1, 105.79345088161207, -0.06453358869205841, 105.79345088161205, 10.579345088161208]
+      ] },
+    "summary": { "columns": ["group", "first_period", "last_period", "first_value", "last_value", "total_growth_pct", "cagr_pct"], "num_rows": 1, "rows": [
+        ["", "2019", "2023", 10, 10.579345088161208, 5.793450881612072, 1.4179192144646136]
+      ] }
+  }
+}

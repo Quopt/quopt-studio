@@ -1,0 +1,68 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/extra_explain.qs",
+  "step": {"module": "sim.discrete_event", "version": "1.0.0", "params": {"stop": 120, "seed": 3, "save_every": 5, "entity": "patients", "time_unit": "minute"}},
+  "inputs": {
+    "sources": { "columns": ["process", "interarrival", "first", "limit", "doc"], "rows": [
+        ["patient", "exp(4)", 0, null, "Walk-in patients, on average one every 4 minutes"]
+      ] },
+    "resources": { "columns": ["name", "capacity", "doc"], "rows": [
+        ["desk", 1, "Reception desk"],
+        ["doctor", 3, "Doctors on duty"],
+        ["nurse", 1, "Nurse for minor complaints"]
+      ] },
+    "processes": { "columns": ["process", "step", "action", "resource", "amount", "duration", "next", "probability", "doc"], "rows": [
+        ["patient", "check_in", "seize", "desk", 1, null, null, null, "Wait for the reception desk"],
+        ["patient", "register", "hold", null, null, "uniform(1, 3)", null, null, "Registration takes 1 to 3 minutes"],
+        ["patient", "leave_desk", "release", "desk", 1, null, null, null, "Free the desk"],
+        ["patient", "triage", "branch", null, null, null, "see_nurse", 0.3, "3 in 10 patients only need the nurse"],
+        ["patient", "wait_doctor", "seize", "doctor", 1, null, null, null, "Wait for a doctor"],
+        ["patient", "consult", "hold", null, null, "tri(6, 10, 20)", null, null, "A consultation takes 6 to 20 minutes, mostly about 10"],
+        ["patient", "leave_doctor", "release", "doctor", 1, null, null, null, "Free the doctor"],
+        ["patient", "done", "leave", null, null, null, null, null, "Go home"],
+        ["patient", "see_nurse", "seize", "nurse", 1, null, null, null, "Wait for the nurse"],
+        ["patient", "treat", "hold", null, null, "exp(8)", null, null, "Treatment by the nurse, on average 8 minutes"],
+        ["patient", "leave_nurse", "release", "nurse", 1, null, null, null, "Free the nurse"]
+      ] }
+  },
+  "outputs": {
+    "timeline": { "columns": ["time", "in_system", "desk_queue", "desk_busy", "doctor_queue", "doctor_busy", "nurse_queue", "nurse_busy"], "num_rows": 25, "rows": [
+        [0, 1, 0, 1, 0, 0, 0, 0],
+        [5, 2, 0, 0, 0, 2, 0, 0],
+        [10, 2, 0, 0, 0, 2, 0, 0],
+        [15, 5, 1, 1, 0, 2, 0, 1],
+        [20, 6, 0, 1, 1, 3, 0, 1],
+        [25, 5, 0, 0, 2, 3, 0, 0]
+      ] },
+    "entities": { "columns": ["id", "process", "arrival", "departure", "wait", "time_in_system"], "num_rows": 25, "rows": [
+        [1, "patient", 0, 9.76953128266319, 0, 9.76953128266319],
+        [2, "patient", 0.44005925071215934, 12.330757576031074, 1.0335617624800402, 11.890698325318914],
+        [3, "patient", 6.038223083189113, 19.040217620852143, 0, 13.00199453766303],
+        [4, "patient", 10.042069351023859, 22.205060579464053, 0, 12.162991228440195],
+        [5, "patient", 11.108194866329265, 23.832960418141255, 1.1074716275708756, 12.72476555181199],
+        [6, "patient", 13.172259128618723, 28.48872426543192, 1.3405017794410679, 15.316465136813196]
+      ] },
+    "summary": { "columns": ["kind", "name", "capacity", "count", "utilisation", "mean_queue", "max_queue", "mean_wait", "p90_wait", "mean_time_in_system", "p90_time_in_system"], "num_rows": 4, "rows": [
+        ["resource", "desk", 1, 25, 0.37994316595375194, 0.13784724641363688, 2, 0.661666782785457, 1.7669166878845723, null, null],
+        ["resource", "doctor", 3, 19, 0.5815824715597399, 0.15109771047699003, 2, 0.954301329328358, 3.7262706927633507, null, null],
+        ["resource", "nurse", 1, 5, 0.3827746321672217, 0, 0, 0, 0, null, null],
+        ["process", "patient", null, 25, null, null, null, 1.6095211340757152, 6.104050092803705, 14.472441746062062, 21.555242575705194]
+      ] },
+    "structure": { "columns": ["kind", "process", "step", "action", "resource", "amount", "duration", "next", "probability", "order", "doc"], "num_rows": 15, "rows": [
+        ["source", "patient", "", "arrive", "", "", "exp(4)", "", "", "first at 0", "Walk-in patients, on average one every 4 minutes"],
+        ["resource", "desk", "", "", "", "1", "", "", "", "", "Reception desk"],
+        ["resource", "doctor", "", "", "", "3", "", "", "", "", "Doctors on duty"],
+        ["resource", "nurse", "", "", "", "1", "", "", "", "", "Nurse for minor complaints"],
+        ["step", "patient", "check_in", "seize", "desk", "1", "", "", "", "1", "Wait for the reception desk"],
+        ["step", "patient", "register", "hold", "", "", "uniform(1, 3)", "", "", "2", "Registration takes 1 to 3 minutes"]
+      ] },
+    "labels": { "columns": ["name", "title"], "num_rows": 8, "rows": [
+        ["time", "Time"],
+        ["in_system", "Patients in the system [patients]"],
+        ["desk_queue", "Waiting for desk [patients]"],
+        ["desk_busy", "Desk in use [units]"],
+        ["doctor_queue", "Waiting for doctor [patients]"],
+        ["doctor_busy", "Doctor in use [units]"]
+      ] }
+  }
+}

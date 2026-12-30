@@ -1,0 +1,40 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase2.qs",
+  "step": {"module": "ml.cluster", "version": "1.0.0", "params": {"features": ["x1", "x2"], "k": 3}},
+  "inputs": {
+    "data": { "columns": ["x1", "x2", "region", "y", "cls"], "rows": [
+        [-0.178, -0.025, "South", 1.484, "yes"],
+        [0.632, 1.092, "South", 1.889, "yes"],
+        [1.26, -0.264, "West", 4.422, "yes"],
+        [1.791, -1.912, "West", 9.165, "yes"],
+        [-1.574, 0.15, "West", -4.628, "no"],
+        [0.883, 0.446, "West", 0.987, "yes"],
+        [0.465, -0.429, "West", 2.3, "yes"],
+        [-0.094, 0.302, "West", -0.359, "no"],
+        [-1.007, 0.573, "South", -3.288, "no"],
+        [1.257, -0.863, "South", 7.493, "yes"],
+        [-1.262, -1.477, "South", 0.459, "yes"],
+        [0.567, -0.221, "South", 2.603, "yes"]
+      ] }
+  },
+  "outputs": {
+    "data": { "columns": ["x1", "x2", "region", "y", "cls", "cluster"], "num_rows": 12, "rows": [
+        [-0.178, -0.025, "South", 1.484, "yes", 1],
+        [0.632, 1.092, "South", 1.889, "yes", 1],
+        [1.26, -0.264, "West", 4.422, "yes", 1],
+        [1.791, -1.912, "West", 9.165, "yes", 3],
+        [-1.574, 0.15, "West", -4.628, "no", 2],
+        [0.883, 0.446, "West", 0.987, "yes", 1]
+      ] },
+    "profiles": { "columns": ["cluster", "n", "x1", "x2"], "num_rows": 4, "rows": [
+        ["1", 7, 0.5050000000000001, 0.12871428571428573],
+        ["2", 3, -1.2809999999999997, -0.2513333333333333],
+        ["3", 2, 1.524, -1.3875000000000002],
+        ["all", 12, 0.2283333333333334, -0.21899999999999997]
+      ] },
+    "choice": { "columns": ["k", "within_ss", "silhouette"], "num_rows": 1, "rows": [
+        [3, 7.791790882549522, 0.5052444321501128]
+      ] }
+  }
+}

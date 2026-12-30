@@ -1,0 +1,32 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase2.qs",
+  "step": {"module": "text.terms", "version": "1.0.0", "params": {"text": "comment", "group_by": "mode", "ngrams": [1, 2], "min_count": 1}},
+  "inputs": {
+    "data": { "columns": ["mode", "comment"], "rows": [
+        ["bus", "The bus was late again."],
+        ["bus", "Late bus, late train!"],
+        ["train", "The train was clean."],
+        ["train", "Clean station; friendly staff."],
+        ["train", "Friendly staff at the station."]
+      ] }
+  },
+  "outputs": {
+    "terms": { "columns": ["mode", "term", "words", "count", "share", "texts"], "num_rows": 14, "rows": [
+        ["bus", "late", 1, 3, 0.5, 2],
+        ["bus", "bus", 1, 2, 0.3333333333333333, 2],
+        ["bus", "train", 1, 1, 0.16666666666666666, 1],
+        ["bus", "late bus", 2, 1, 0.16666666666666666, 1],
+        ["bus", "bus late", 2, 1, 0.16666666666666666, 1],
+        ["bus", "late train", 2, 1, 0.16666666666666666, 1]
+      ] },
+    "keywords": { "columns": ["mode", "rank", "term", "tf_idf", "count"], "num_rows": 14, "rows": [
+        ["bus", 1, "late", 0.4684883693693881, 3],
+        ["bus", 2, "bus", 0.31232557957959206, 2],
+        ["bus", 3, "bus late", 0.15616278978979603, 1],
+        ["bus", 4, "late bus", 0.15616278978979603, 1],
+        ["bus", 5, "late train", 0.15616278978979603, 1],
+        ["bus", 6, "train", 0.1111111111111111, 1]
+      ] }
+  }
+}

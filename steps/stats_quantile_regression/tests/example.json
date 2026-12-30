@@ -1,0 +1,43 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/econometrics.qs",
+  "step": {"module": "stats.quantile_regression", "version": "1.0.0", "params": {"dependent": "y", "predictors": ["x"], "quantiles": [0.1, 0.5, 0.9]}},
+  "inputs": {
+    "data": { "columns": ["x", "y"], "rows": [
+        [6.93933, 2.76059],
+        [6.41458, 6.69077],
+        [1.28644, 3.23791],
+        [1.13708, 2.59312],
+        [6.53346, 3.65964],
+        [8.53457, 2.08568],
+        [2.01779, 3.07547],
+        [2.18019, 1.07136],
+        [7.16585, 2.09986],
+        [4.707, 6.01531],
+        [4.15222, 4.92872],
+        [3.49148, 5.22954]
+      ] }
+  },
+  "outputs": {
+    "coefficients": { "columns": ["quantile", "term", "B", "se", "t", "p", "ci_low", "ci_high"], "num_rows": 6, "rows": [
+        [0.1, "(constant)", 0.7233464533125185, null, null, null, null, null],
+        [0.1, "x", 0.15962532930041953, null, null, null, null, null],
+        [0.5, "(constant)", 3.3465347106878074, 2.260624398218536, 1.48035857408467, 0.1695803460546524, -1.6904503407310028, 8.383519762106618],
+        [0.5, "x", -0.08443822540328924, 0.43808622273859305, -0.19274339392698434, 0.8510181061659328, -1.060555158807061, 0.8916787080004825],
+        [0.9, "(constant)", 3.4841822221614045, null, null, null, null, null],
+        [0.9, "x", 0.49989052718004845, null, null, null, null, null]
+      ] },
+    "ols": { "columns": ["term", "B", "se", "t", "p", "ci_low", "ci_high"], "num_rows": 2, "rows": [
+        ["(constant)", 3.3672831269338563, 1.102872981158166, 3.0531921485625237, 0.012185169153871692, 0.9099289888094209, 5.824637265058292],
+        ["x", 0.05572897789742508, 0.2137256674999958, 0.26075004724187456, 0.7995761951595384, -0.42048148552601566, 0.5319394413208658]
+      ] },
+    "slopes_differ": { "columns": ["term", "quantile_low", "quantile_high", "difference", "z", "p"], "num_rows": 1, "rows": [
+        ["x", 0.1, 0.9, 0.34026519787962894, null, null]
+      ] },
+    "summary": { "columns": ["quantile", "pseudo_r2", "n"], "num_rows": 3, "rows": [
+        [0.1, 0.0880404088970067, 12],
+        [0.5, 0.0072990344602960056, 12],
+        [0.9, 0.24090657816737882, 12]
+      ] }
+  }
+}

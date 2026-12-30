@@ -1,0 +1,35 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase1.qs",
+  "step": {"module": "stats.count_regression", "version": "1.0.0", "params": {"outcome": "visits", "predictors": ["age"]}},
+  "inputs": {
+    "data": { "columns": ["region", "sex", "age", "hours", "income", "passed", "visits", "satisfaction"], "rows": [
+        ["east", "m", 28, 43.2, 2932, 1, 0, 4],
+        ["south", "f", 66, 24.6, 2377, 0, 1, 3],
+        ["east", "m", 47, 21.6, 2217, 0, 3, 2],
+        ["east", "m", 27, 32.7, 2746, 1, 2, 3],
+        ["south", "f", 64, 41.3, 3287, 1, 5, 2],
+        ["east", "m", 51, 18.4, 2272, 0, 1, 1],
+        ["east", "m", 48, 28.3, 2502, 1, 2, 3],
+        ["north", "m", 38, 24.9, 2664, 1, 1, 3],
+        ["north", "m", 39, 15.9, 2063, 0, 2, 3],
+        ["north", "m", 30, 35.9, 2146, 1, 1, 2],
+        ["north", "f", 20, 29.8, 2230, 0, 1, 3],
+        ["east", "m", 64, 30.6, 2291, 1, 3, 2]
+      ] }
+  },
+  "outputs": {
+    "coefficients": { "columns": ["term", "coefficient", "se", "z", "p", "ci_low", "ci_high", "rate_ratio", "rr_ci_low", "rr_ci_high"], "num_rows": 2, "rows": [
+        ["(constant)", -0.5995384726097635, 0.7459579097461441, -0.8037162214873378, 0.4215608835783655, -2.061589109694986, 0.8625121644754592, 0.5490649861556636, 0.12725159239820552, 2.36910480521712],
+        ["age", 0.025953106666018144, 0.014481135901911444, 1.7922010291052135, 0.07310076988154611, -0.002429398156958241, 0.05433561148899453, 1.0262928210530025, 0.997573550442487, 1.0558388943629624]
+      ] },
+    "fit": { "columns": ["statistic", "value"], "num_rows": 12, "rows": [
+        ["n", 12],
+        ["converged (1 = yes)", 1],
+        ["log likelihood", -17.45522478108906],
+        ["deviance", 7.605037871419805],
+        ["Pearson chi-square", 6.373717812318362],
+        ["df residual", 10]
+      ] }
+  }
+}

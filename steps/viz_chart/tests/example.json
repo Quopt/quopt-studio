@@ -1,0 +1,35 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/charts.qs",
+  "step": {"module": "viz.chart", "version": "1.0.0", "params": {"x": "year", "primary": ["a", "b"], "type": "line", "title": "Chart type line"}},
+  "inputs": {
+    "data": { "columns": ["group", "year", "a", "b", "c", "low", "high", "size", "men", "women", "change"], "rows": [
+        ["0-9", 2015, 10, 20, 5, 8, 13, 1, 50, 49, 3],
+        ["10-19", 2016, 14, 21, 6.5, 12, 17, 2, 54, 52, -4],
+        ["20-29", 2017, 18, 18, 8, 16, 21, 3, 56, 53, 5],
+        ["30-39", 2018, 19, 19, 9.5, 17, 22, 4, 56, 52, -6],
+        ["40-49", 2019, 23, 16, 11, 21, 26, 5, 54, 49, 7],
+        ["50-59", 2020, 27, 17, 12.5, 25, 30, 6, 50, 44, -8],
+        ["60-69", 2021, 28, 14, 14, 26, 31, 7, 44, 37, 9],
+        ["70+", 2022, 32, 15, 15.5, 30, 35, 8, 36, 28, -10]
+      ] }
+  },
+  "outputs": {
+    "series": { "columns": ["year", "a", "b", "c", "low", "high", "size", "men", "women", "change"], "num_rows": 8, "rows": [
+        [2015, 10, 20, 5, 8, 13, 1, 50, 49, 3],
+        [2016, 14, 21, 6.5, 12, 17, 2, 54, 52, -4],
+        [2017, 18, 18, 8, 16, 21, 3, 56, 53, 5],
+        [2018, 19, 19, 9.5, 17, 22, 4, 56, 52, -6],
+        [2019, 23, 16, 11, 21, 26, 5, 54, 49, 7],
+        [2020, 27, 17, 12.5, 25, 30, 6, 50, 44, -8]
+      ] },
+    "labels": { "columns": ["name", "title", "group"], "num_rows": 9, "rows": [
+        ["a", "a", ""],
+        ["b", "b", ""],
+        ["c", "c", ""],
+        ["low", "low", ""],
+        ["high", "high", ""],
+        ["size", "size", ""]
+      ] }
+  }
+}

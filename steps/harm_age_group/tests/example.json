@@ -1,0 +1,34 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/harmonise.qs",
+  "step": {"module": "harm.age_group", "version": "1.0.0", "params": {"age": "age", "count": "ths", "rate": "rate", "keep": ["year"], "targets": {"Y15-74": ["Y15-24", "Y25-74"]}}},
+  "inputs": {
+    "data": { "columns": ["year", "age", "ths", "rate"], "rows": [
+        ["2015", "Y15-24", 201, 12.5],
+        ["2016", "Y15-24", 195, 12.1],
+        ["2017", "Y15-24", 169, 10.4],
+        ["2018", "Y15-24", 147, 8.9],
+        ["2019", "Y15-24", 143, 8.5],
+        ["2020", "Y15-24", 176, 10.6],
+        ["2021", "Y15-24", 156, 9.3],
+        ["2022", "Y15-24", 134, 7.6],
+        ["2023", "Y15-24", 149, 8.2],
+        ["2024", "Y15-24", 157, 8.7],
+        ["2025", "Y15-24", 160, 8.8],
+        ["2015", "Y25-74", 522, 6.9]
+      ] }
+  },
+  "outputs": {
+    "data": { "columns": ["year", "age", "ths", "denominator", "rate", "from_classes"], "num_rows": 1, "rows": [
+        ["2015", "Y15-74", 723, 9173.217391304348, 7.8816403139574565, "Y15-24 + Y25-74"]
+      ] },
+    "issues": { "columns": ["year", "target", "issue"], "num_rows": 10, "rows": [
+        ["2016", "Y15-74", "missing class Y25-74"],
+        ["2017", "Y15-74", "missing class Y25-74"],
+        ["2018", "Y15-74", "missing class Y25-74"],
+        ["2019", "Y15-74", "missing class Y25-74"],
+        ["2020", "Y15-74", "missing class Y25-74"],
+        ["2021", "Y15-74", "missing class Y25-74"]
+      ] }
+  }
+}

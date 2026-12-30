@@ -1,0 +1,31 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase1.qs",
+  "step": {"module": "sim.sd_structures", "version": "1.0.0", "params": {"structure": "information_delay", "input": "water", "time": "5", "order": 3, "name": "seen"}},
+  "inputs": {
+    "equations": { "columns": ["name", "kind", "equation", "inflows", "outflows", "table", "group", "units", "doc"], "rows": [
+        ["water", "stock", "0", "tap", "drain", null, "Bath", "litre", "Water in the bath"],
+        ["tap", "flow", "tap_flow", "", "", null, "Bath", "litre/minute", "Water from the tap"],
+        ["drain", "flow", "drain_rate * water", "", "", null, "Bath", "litre/minute", "Water down the drain: more pressure when the bath is fuller"],
+        ["room_left", "aux", "capacity - water", "", "", null, "Bath", "litre", "How much still fits before the bath overflows"]
+      ] }
+  },
+  "outputs": {
+    "equations": { "columns": ["name", "kind", "equation", "inflows", "outflows", "table", "group", "units", "doc"], "num_rows": 10, "rows": [
+        ["water", "stock", "0", "tap", "drain", null, "Bath", "litre", "Water in the bath"],
+        ["tap", "flow", "tap_flow", null, null, null, "Bath", "litre/minute", "Water from the tap"],
+        ["drain", "flow", "drain_rate * water", null, null, null, "Bath", "litre/minute", "Water down the drain: more pressure when the bath is fuller"],
+        ["room_left", "aux", "capacity - water", null, null, null, "Bath", "litre", "How much still fits before the bath overflows"],
+        ["seen_stage1", "stock", "water", "seen_adjust1", "", "", "Information delay", "", "Stage 1 of 3 of the smoothing"],
+        ["seen_adjust1", "flow", "(water - seen_stage1) / ((5) / 3)", "", "", "", "Information delay", "", "Adjusts stage 1 towards the input"]
+      ] },
+    "added": { "columns": ["name", "kind", "equation", "inflows", "outflows", "doc"], "num_rows": 6, "rows": [
+        ["seen_stage1", "stock", "water", "seen_adjust1", "", "Stage 1 of 3 of the smoothing"],
+        ["seen_adjust1", "flow", "(water - seen_stage1) / ((5) / 3)", "", "", "Adjusts stage 1 towards the input"],
+        ["seen_stage2", "stock", "water", "seen_adjust2", "", "Stage 2 of 3 of the smoothing"],
+        ["seen_adjust2", "flow", "(seen_stage1 - seen_stage2) / ((5) / 3)", "", "", "Adjusts stage 2 towards stage 1"],
+        ["seen", "stock", "water", "seen_adjust3", "", "The perceived value"],
+        ["seen_adjust3", "flow", "(seen_stage2 - seen) / ((5) / 3)", "", "", "Adjusts stage 3 towards stage 2"]
+      ] }
+  }
+}

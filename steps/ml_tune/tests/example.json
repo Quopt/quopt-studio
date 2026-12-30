@@ -1,0 +1,35 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase2.qs",
+  "step": {"module": "ml.tune", "version": "1.0.0", "params": {"target": "y", "features": ["x1", "x2"], "algorithm": "tree", "max_depth_values": [2, 4], "folds": 3}},
+  "inputs": {
+    "data": { "columns": ["x1", "x2", "region", "y", "cls"], "rows": [
+        [-0.178, -0.025, "South", 1.484, "yes"],
+        [0.632, 1.092, "South", 1.889, "yes"],
+        [1.26, -0.264, "West", 4.422, "yes"],
+        [1.791, -1.912, "West", 9.165, "yes"],
+        [-1.574, 0.15, "West", -4.628, "no"],
+        [0.883, 0.446, "West", 0.987, "yes"],
+        [0.465, -0.429, "West", 2.3, "yes"],
+        [-0.094, 0.302, "West", -0.359, "no"],
+        [-1.007, 0.573, "South", -3.288, "no"],
+        [1.257, -0.863, "South", 7.493, "yes"],
+        [-1.262, -1.477, "South", 0.459, "yes"],
+        [0.567, -0.221, "South", 2.603, "yes"]
+      ] }
+  },
+  "outputs": {
+    "results": { "columns": ["max_depth", "trees", "learning_rate", "mean_r_squared", "sd", "folds", "rank"], "num_rows": 2, "rows": [
+        [2, null, null, 0.3303249467661316, 0.485435133640037, 3, 1],
+        [4, null, null, -0.11042652805167759, 1.2713533616999058, 3, 2]
+      ] },
+    "best": { "columns": ["setting", "value"], "num_rows": 6, "rows": [
+        ["algorithm", "tree"],
+        ["max_depth", "2"],
+        ["trees", ""],
+        ["learning_rate", ""],
+        ["mean_r_squared", "0.3303"],
+        ["combinations tried", "2"]
+      ] }
+  }
+}

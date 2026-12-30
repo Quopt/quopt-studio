@@ -1,0 +1,41 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase2.qs",
+  "step": {"module": "stats.pca", "version": "1.0.0", "params": {"columns": ["x1", "x2", "y"]}},
+  "inputs": {
+    "data": { "columns": ["x1", "x2", "region", "y", "cls"], "rows": [
+        [-0.178, -0.025, "South", 1.484, "yes"],
+        [0.632, 1.092, "South", 1.889, "yes"],
+        [1.26, -0.264, "West", 4.422, "yes"],
+        [1.791, -1.912, "West", 9.165, "yes"],
+        [-1.574, 0.15, "West", -4.628, "no"],
+        [0.883, 0.446, "West", 0.987, "yes"],
+        [0.465, -0.429, "West", 2.3, "yes"],
+        [-0.094, 0.302, "West", -0.359, "no"],
+        [-1.007, 0.573, "South", -3.288, "no"],
+        [1.257, -0.863, "South", 7.493, "yes"],
+        [-1.262, -1.477, "South", 0.459, "yes"],
+        [0.567, -0.221, "South", 2.603, "yes"]
+      ] }
+  },
+  "outputs": {
+    "variance": { "columns": ["component", "eigenvalue", "share", "cumulative", "kept"], "num_rows": 3, "rows": [
+        ["PC1", 2.195795049057572, 0.7319316830191903, 0.7319316830191903, 1],
+        ["PC2", 0.7743843540489866, 0.25812811801632873, 0.990059801035519, 0],
+        ["PC3", 0.029820596893442894, 0.00994019896448096, 1, 0]
+      ] },
+    "loadings": { "columns": ["column", "PC1", "communality"], "num_rows": 3, "rows": [
+        ["x1", 0.867649848471265, 0.7528162595522092],
+        ["x2", -0.6819712770694567, 0.4650848227477457],
+        ["y", 0.9888852141465252, 0.977893966757619]
+      ] },
+    "scores": { "columns": ["x1", "x2", "region", "y", "cls", "PC1"], "num_rows": 12, "rows": [
+        [-0.178, -0.025, "South", 1.484, "yes", -0.3931446514332753],
+        [0.632, 1.092, "South", 1.889, "yes", -0.47832996535263494],
+        [1.26, -0.264, "West", 4.422, "yes", 1.0222160533161806],
+        [1.791, -1.912, "West", 9.165, "yes", 3.0023697300276817],
+        [-1.574, 0.15, "West", -4.628, "no", -2.292020465933397],
+        [0.883, 0.446, "West", 0.987, "yes", -0.14908616689037188]
+      ] }
+  }
+}

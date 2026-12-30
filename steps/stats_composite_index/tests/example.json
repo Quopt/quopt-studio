@@ -1,0 +1,42 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase3.qs",
+  "step": {"module": "stats.composite_index", "version": "1.0.0", "params": {"indicators": ["income", "crime", "green"], "lower_is_better": ["crime"], "label": "region"}},
+  "inputs": {
+    "data": { "columns": ["region", "income", "crime", "green"], "rows": [
+        ["R0", 30.73, 4.49, 11.57],
+        ["R1", 32.9, 5.83, 17.46],
+        ["R2", 19.48, 1.62, 11.95],
+        ["R3", 31.81, 5.97, 20.4],
+        ["R4", 30.32, 1.29, 22.08],
+        ["R5", 26.62, 4.59, 14.32],
+        ["R6", 20.23, 6.09, 22.12],
+        ["R7", 24.75, 2.72, 16.24],
+        ["R8", 34.15, 5.77, 20.21],
+        ["R9", 34.36, 5.47, 14.36],
+        ["R10", 33.07, 4.88, 15.05],
+        ["R11", 35.44, 5.6, 11.49]
+      ] }
+  },
+  "outputs": {
+    "index": { "columns": ["unit", "index", "rank", "part_income", "part_crime", "part_green"], "num_rows": 12, "rows": [
+        ["R4", 89.18116866326996, 1, 22.63993316624896, 33.33333333333333, 33.20790216368766],
+        ["R8", 60.20531494933633, 2, 30.6390977443609, 2.222222222222224, 27.34399498275321],
+        ["R3", 54.52500607115153, 3, 25.75187969924812, 0.833333333333334, 27.939793038570077],
+        ["R7", 49.30441254830396, 4, 11.00668337510443, 23.402777777777775, 14.894951395421757],
+        ["R1", 48.55456196936367, 5, 28.028404344193817, 1.805555555555554, 18.7206020696143],
+        ["R10", 47.949610522857796, 6, 28.383458646616546, 8.402777777777777, 11.163374098463468]
+      ] },
+    "weights": { "columns": ["indicator", "weight", "direction", "correlation_with_index"], "num_rows": 3, "rows": [
+        ["income", 0.3333333333333333, "higher is better", 0.3300941839682976],
+        ["crime", 0.3333333333333333, "lower is better", 0.33888792337614526],
+        ["green", 0.3333333333333333, "higher is better", 0.6535017071583642]
+      ] },
+    "sensitivity": { "columns": ["variant", "mean_rank_shift", "largest_rank_shift", "first_place"], "num_rows": 4, "rows": [
+        ["weights pca", 0.5, 2, "R4"],
+        ["without income", 3, 8, "R4"],
+        ["without crime", 1.1666666666666667, 5, "R8"],
+        ["without green", 3.5, 7, "R4"]
+      ] }
+  }
+}

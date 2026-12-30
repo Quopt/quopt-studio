@@ -1,0 +1,127 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "models/advanced/telecom-fraud.qs",
+  "step": {"module": "sim.cases_and_checks", "version": "1.0.0", "params": {"days": 364, "start_date": "2027-01-04", "seed": 7, "currency": "$"}},
+  "inputs": {
+    "threats": { "columns": ["threat", "how", "sign", "weight", "opens", "tries_min", "tries_max", "gap", "size_min", "size_max", "value", "found_after", "inside", "tip_days", "feeds", "report", "cap", "cap_customers"], "rows": [
+        ["Many phones to one address", "stolen identities are used to order phones, all to one address", "Unpaid bills of customers who say they never ordered", 1, 0, 6, 12, 1, 1, 1, 900, 50, 0, null, null, 0, null, null],
+        ["Recruited account holders", "people are pressured to sign contracts, all paid from one bank account", "Unpaid bills, and a customer who was forced to sign", 1, 0, 6, 12, 1, 1, 1, 900, 50, 0, null, null, 0, null, null],
+        ["Hacked office phones", "hacked office exchanges call expensive numbers at night", "A company disputes its phone bill", 1, 0, 3, 12, 1, 150, 235, 5, 30, 0, null, null, 0, null, null],
+        ["Misled help desk", "a caller who poses as the IT desk gets access to customer records and copies them", "Customer records turn up for sale", 0.3, null, 2, 6, 1, 500, 1100, 1, 25, 0, null, "Account takeover", 1, null, null],
+        ["Account takeover", "with stolen records they pose as a customer, change the address and order a phone", "A customer gets a bill for a phone they never ordered", 1, null, 4, 9, 2, 1, 1, 900, 14, 0, null, null, 0, null, null],
+        ["Call shops on false names", "a line on a false name sells cheap calls to passers-by, and the bill is never paid", "A very high first bill that nobody pays", 1, null, 15, 40, 1, 280, 450, 1, 45, 0, null, null, 0, null, null],
+        ["SIM swap", "a customer's number moves to their SIM card, with the codes of the bank", "Customers lose their signal, then money", 1, null, 4, 9, 1, 12, 30, 100, 4, 0, null, null, 0, null, null],
+        ["SIM cards from smart devices", "SIM cards from chargers and lifts are used for huge amounts of data", "A charger company disputes its data bill", 1, null, 20, 60, 1, 36, 58, 5, 35, 0, null, null, 0, null, null],
+        ["Empty companies", "a brand-new company orders phones for staff it does not have", "A new business customer cannot be reached", 1, null, 3, 5, 3, 3, 6, 900, 50, 0, null, null, 0, 3, 0.31],
+        ["Stealing technicians", "technicians book out more equipment than they install and sell the rest", "A colleague reports equipment offered for sale", 5, null, 25, 40, 7, 250, 700, 1, null, 1, 365, null, 0, null, null],
+        ["Staff discount for family", "colleagues approve each other's orders with a large staff discount, for resale", "A colleague reports that discounts are traded", 3, null, 40, 90, 2, 1, 1, 400, null, 1, 365, null, 0, null, null]
+      ] },
+    "checks": { "columns": ["threat", "check", "department", "text", "look_back", "limit", "live", "holds", "split", "honest_per_day", "honest_mean", "lines"], "rows": [
+        ["Many phones to one address", "Delivery address check", "Supply chain", "{n} orders to one address in two weeks", 14, 4, 1, 1, 0, 6, 0.75, 3],
+        ["Recruited account holders", "Shared bank account check", "Finance", "{n} contracts from one bank account in two weeks", 14, 4, 0, 1, 0, 6, 0.75, 3],
+        ["Hacked office phones", "Night calls check", "Network", "{n} minutes to premium numbers in one night", 1, 120, 1, 1, 1, 12, 30, 10],
+        ["Misled help desk", "Customer record access check", "IT and data", "one employee opened {n} records without a call", 1, 400, 0, 0, 0, 1, 250, 3],
+        ["Account takeover", "Upgrade after address change check", "Customer service", "new phone within a week after an address change", 7, 1, 0, 1, 0, 0.25, 1, 3],
+        ["Call shops on false names", "New line with very many calls check", "Network", "new line called {n} minutes in three days", 3, 700, 0, 0, 1, 6, 150, 3],
+        ["SIM swap", "SIM change after failed questions check", "Customer service", "SIM change after failed security questions", 30, 30, 0, 1, 0, 2, 9, 3],
+        ["SIM cards from smart devices", "Device data use check", "Network", "one smart device used {n} GB in a day", 1, 30, 0, 1, 1, 3, 10, 3],
+        ["Empty companies", "New company with many lines check", "Business sales", "new company ordered {n} lines", 14, 6, 0, 1, 0, 1.2, 2.2, 5],
+        ["Stealing technicians", "Stock against jobs check", "Field service", "${n} of equipment missing in four weeks", 28, 900, 0, 0, 0, 4, 150, 3],
+        ["Staff discount for family", "Discount orders per employee check", "Staff and HR", "{n} discount orders by one employee in two months", 60, 4, 0, 0, 0, 1, 0.9, 3]
+      ] },
+    "resources": { "columns": ["name", "line", "capacity", "hours", "at_once", "wage", "weekend", "people"], "rows": [
+        ["Fraud team", 1, 3, 6, 3, 74.27, 5, "Ana, Ben, Cleo, Dev, Eli, Fay, Gus, Hana"],
+        ["Risk and integrity desk", 2, 1, 8, 5, 74.27, 0, "Iris"],
+        ["Internal audit", 3, 1, 4, 3, 74.27, 0, "Lee"]
+      ] },
+    "constants": { "columns": ["name", "value", "explanation"], "rows": [
+        ["strict", 0, "1: every limit is a quarter lower; -1: a quarter higher"],
+        ["build_days", 20, "Working days to build a new check"],
+        ["build_cost", 29804, "Price in dollars of a check that is built in 20 working days: two developers"],
+        ["use_caps", 0, "1: a new company gets at most three phones in its first month"],
+        ["adapt_days", 21, "Days until fraudsters notice that a trick pays less"],
+        ["leave_pct", 20, "Of 100 honest customers who wait a week, this many leave"],
+        ["customer_value", 611, "Margin in dollars on one contract over two years"],
+        ["loss_limit", 110000, "Limit of the second line: confirmed loss in four weeks, in dollars"],
+        ["honest_limit", 14, "Limit of the second line: honest customers hit in four weeks"],
+        ["joined", 1, "1: the records of the Ericsson and Nokia networks are together; 0: each network apart"],
+        ["improve", 1, "1: new checks are built; 0: never"]
+      ] },
+    "tasks": { "columns": ["line", "title", "why", "first", "every", "hours", "kind"], "rows": [
+        [2, "Reread ten closed cases", "was the decision fair and well explained?", 9, 14, 9, null],
+        [2, "Fraud report for the board", "every month", 2, 28, 10, null],
+        [3, "Audit: who can open customer records?", "from the yearly plan", 42, 182, 36, null],
+        [3, "Audit: are the records of both networks complete?", "from the yearly plan", 95, 178, 36, null],
+        [3, "Read 300 contracts nobody flagged", "the sample of this quarter", 21, 91, 40, "sample"],
+        [3, "Count the stock of 30 vans", "a surprise count", 63, 91, 24, "count"],
+        [3, "Audit: does the second line test its checks?", "every year", 185, 364, 30, null]
+      ] },
+    "places": { "columns": ["region", "weight"], "rows": [
+        ["US-CA", 39.5],
+        ["US-TX", 29.1],
+        ["US-FL", 21.5],
+        ["US-NY", 20.2],
+        ["US-PA", 13],
+        ["US-IL", 12.8],
+        ["US-OH", 11.8],
+        ["US-GA", 10.7],
+        ["US-NC", 10.4],
+        ["US-MI", 10.1],
+        ["US-NJ", 9.3],
+        ["US-VA", 8.6]
+      ] }
+  },
+  "outputs": {
+    "days": { "columns": ["day", "date", "lost", "stopped", "recovered", "wages", "building", "customers", "total_cost", "lost_so_far", "known_so_far", "stopped_so_far", "open_cases", "running", "loss_4_weeks", "honest_4_weeks", "loss_limit", "honest_limit", "live_checks"], "num_rows": 364, "rows": [
+        [1, "2027-01-04", 0, 0, 0, 2228.1, 0, 0, 2228.1, 0, 0, 0, 0, 0, 0, 0, 110000, 14, 2],
+        [2, "2027-01-05", 0, 0, 0, 2228.1, 0, 0, 4456.2, 0, 0, 0, 0, 0, 0, 0, 110000, 14, 2],
+        [3, "2027-01-06", 900, 0, 0, 2228.1, 0, 0, 7584.299999999999, 900, 0, 0, 0, 1, 0, 0, 110000, 14, 2],
+        [4, "2027-01-07", 900, 0, 0, 2228.1, 0, 0, 10712.4, 1800, 0, 0, 0, 1, 0, 0, 110000, 14, 2],
+        [5, "2027-01-08", 1800, 0, 0, 2228.1, 0, 0, 14740.5, 3600, 0, 0, 1, 2, 0, 0, 110000, 14, 2],
+        [6, "2027-01-09", 1800, 0, 0, 371.34999999999997, 0, 0, 16911.85, 5400, 0, 0, 3, 2, 0, 0, 110000, 14, 2]
+      ] },
+    "cards": { "columns": ["day", "date", "card", "line", "column", "title", "note", "done", "badge", "owner", "due", "amount", "kind", "mark"], "num_rows": 3103, "rows": [
+        [3, "2027-01-06", "1", "Second line", "Working on it", "Fraud report for the board", "Every month", 20, "", "Iris", "2027-02-03", null, "Task", ""],
+        [4, "2027-01-07", "1", "Second line", "Working on it", "Fraud report for the board", "Every month", 40, "", "Iris", "2027-02-03", null, "Task", ""],
+        [5, "2027-01-08", "1", "Second line", "Working on it", "Fraud report for the board", "Every month", 60, "", "Iris", "2027-02-03", null, "Task", ""],
+        [5, "2027-01-08", "2", "First line", "Waiting for an answer", "Hacked office phones?", "185 minutes to premium numbers in one night", 61, "", "Ana", "2027-01-15", 1400, "Case", ""],
+        [6, "2027-01-09", "3", "First line", "Working on it", "Many phones to one address?", "4 orders to one address in two weeks", 36, "", "Ben", "2027-01-23", 5500, "Case", ""],
+        [6, "2027-01-09", "4", "First line", "To do", "Empty companies?", "A first bill that nobody pays", 0, "", "", "2027-02-08", 2300, "Case", ""]
+      ] },
+    "places": { "columns": ["day", "date", "region", "status", "loss", "cases"], "num_rows": 1644, "rows": [
+        [3, "2027-01-06", "US-CA", "Nobody has seen it", 900, 1],
+        [4, "2027-01-07", "US-CA", "Nobody has seen it", 1800, 1],
+        [5, "2027-01-08", "US-CA", "Nobody has seen it", 3600, 2],
+        [6, "2027-01-09", "US-CA", "Nobody has seen it", 5400, 2],
+        [7, "2027-01-10", "US-CA", "Nobody has seen it", 7200, 2],
+        [7, "2027-01-10", "US-NC", "Nobody has seen it", 900, 1]
+      ] },
+    "cases": { "columns": ["case", "threat", "region", "start_day", "seen_day", "closed_day", "lost", "stopped", "recovered"], "num_rows": 213, "rows": [
+        [1, "Recruited account holders", "US-CA", 3, 53, 58, 5400, 0, 1717],
+        [2, "Recruited account holders", "US-CA", 5, 55, 58, 7200, 0, 0],
+        [3, "Many phones to one address", "US-NC", 7, 10, 18, 2700, 8100, 0],
+        [4, "Many phones to one address", "US-TX", 9, 12, 17, 2700, 8100, 0],
+        [5, "Hacked office phones", "US-NC", 10, 10, 16, 0, 10487.162184869048, 0],
+        [6, "Many phones to one address", "US-CA", 12, 15, 18, 2700, 4500, 960]
+      ] },
+    "checks": { "columns": ["threat", "what_happens", "by", "check", "department", "state", "live_since_day", "pattern_seen_by", "cases", "lost", "stopped", "real_cases_flagged", "honest_cases_flagged"], "num_rows": 11, "rows": [
+        ["Many phones to one address", "stolen identities are used to order phones, all to one address", "Outsiders", "Delivery address check", "Supply chain", "live", 1, "from the start", 29, 78300, 168300, 26, 14],
+        ["Recruited account holders", "people are pressured to sign contracts, all paid from one bank account", "Outsiders", "Shared bank account check", "Finance", "live", 74, "Audit", 41, 216900, 114300, 21, 8],
+        ["Hacked office phones", "hacked office exchanges call expensive numbers at night", "Outsiders", "Night calls check", "Network", "live", 1, "from the start", 11, 796.1918061581707, 76816.45648978541, 11, 41],
+        ["Misled help desk", "a caller who poses as the IT desk gets access to customer records and copies them", "Outsiders", "Customer record access check", "IT and data", "live", 108, "The first line", 10, 22989.94369942998, 6033.228557618824, 3, 47],
+        ["Account takeover", "with stolen records they pose as a customer, change the address and order a phone", "Outsiders", "Upgrade after address change check", "Customer service", "live", 129, "The first line", 29, 82800, 77400, 14, 17],
+        ["Call shops on false names", "a line on a false name sells cheap calls to passers-by, and the bill is never paid", "Outsiders", "New line with very many calls check", "Network", "live", 200, "The first line", 28, 210318.93943802014, 81626.64843246195, 13, 9]
+      ] },
+    "log": { "columns": ["day", "date", "line", "text"], "num_rows": 63, "rows": [
+        [39, "2027-02-11", "Outside", "A new trick starts: a caller who poses as the IT desk gets access to customer records and copies them."],
+        [39, "2027-02-11", "Third line", "Audit read 300 files that nobody flagged and found something in 6. That points to about 119 missed ones."],
+        [39, "2027-02-11", "Third line", "Finding (high): no check for recruited account holders. Head of the first line has 60 days."],
+        [67, "2027-03-11", "First line", "The shared bank account check is built and goes to the second line for approval."],
+        [73, "2027-03-17", "Second line", "The shared bank account check is approved and live."],
+        [77, "2027-03-21", "Outside", "A new trick starts: with stolen records they pose as a customer, change the address and order a phone."]
+      ] },
+    "summary": { "columns": ["lost", "recovered", "wages", "building", "customers", "total_cost", "stopped", "cases", "honest_cases", "customers_left", "checks_live", "not_seen"], "num_rows": 1, "rows": [
+        [1198516.970275509, 331905, 644663.5999999953, 268236, 61100, 1840611.5702755041, 905503.7092349259, 213, 157, 21, 11, 20000]
+      ] }
+  }
+}

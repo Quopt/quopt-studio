@@ -1,0 +1,12 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/extra_steps.qs",
+  "step": {"module": "io.odata_source", "version": "1.0.0", "params": {"path": "test/fixtures/extra/odata.json"}},
+  "outputs": {
+    "data": { "columns": ["Id", "Region", "Value"], "num_rows": 3, "rows": [
+        [1, "North", 10],
+        [2, "South", 20],
+        [3, "East", 30]
+      ] }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/extra_steps.qs",
+  "step": {"module": "data.unpivot", "version": "1.0.0", "params": {"keep": ["region"], "key_name": "year", "value_name": "index"}},
+  "inputs": {
+    "data": { "columns": ["region", "y2021", "y2022", "y2023"], "rows": [
+        ["North", 100, 104, 110],
+        ["South", 90, 95, 97],
+        ["East", 80, 86, 91]
+      ] }
+  },
+  "outputs": {
+    "data": { "columns": ["region", "year", "index"], "num_rows": 9, "rows": [
+        ["North", "y2021", 100],
+        ["North", "y2022", 104],
+        ["North", "y2023", 110],
+        ["South", "y2021", 90],
+        ["South", "y2022", 95],
+        ["South", "y2023", 97]
+      ] }
+  }
+}

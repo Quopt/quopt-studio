@@ -1,0 +1,27 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/compare.qs",
+  "step": {"module": "data.join", "version": "1.0.0", "params": {"how": "full", "on": ["year"], "suffix": "_o"}},
+  "inputs": {
+    "left": { "columns": ["year", "u_eu"], "rows": [
+        [2020, 4.9],
+        [2021, 4.2],
+        [2022, 3.5],
+        [2023, 3.6]
+      ] },
+    "right": { "columns": ["year", "u_oecd"], "rows": [
+        [2020, 4.9],
+        [2021, 4.2],
+        [2022, 3.5],
+        [2023, 3.6]
+      ] }
+  },
+  "outputs": {
+    "data": { "columns": ["year", "u_eu", "u_oecd"], "num_rows": 4, "rows": [
+        [2020, 4.9, 4.9],
+        [2021, 4.2, 4.2],
+        [2022, 3.5, 3.5],
+        [2023, 3.6, 3.6]
+      ] }
+  }
+}

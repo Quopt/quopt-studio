@@ -1,0 +1,30 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/step_reference.qs",
+  "step": {"module": "data.select", "version": "1.0.0", "params": {"columns": [{"column": "name", "rename": "Who"}, {"column": "income"}], "others": "drop"}},
+  "inputs": {
+    "data": { "columns": ["id", "name", "age", "income", "region", "date", "code", "when"], "rows": [
+        [1, " anna  de Vries", 34, 2800, "North", "2023-01-15", "1234 AB", "15-01-2023"],
+        [2, "Bram", null, 3100, "South", "2023-02-20", "5678CD", "20-02-2023"],
+        [3, "Chloé", 52, null, "North", "2023-03-05", "9012 EF", "05-03-2023"],
+        [4, "Daan", 23, 2100, "East", "2023-04-11", "3456 GH", "11-04-2023"],
+        [5, "Eva", 61, 4200, "South", "2023-05-30", "7890 IJ", "30-05-2023"],
+        [6, "Femke", 45, 3600, "East", "2023-06-18", "2345 KL", "18-06-2023"],
+        [7, "Gijs", 38, 2950, "North", "2023-07-02", "6789 MN", "02-07-2023"],
+        [7, "Gijs", 38, 2950, "North", "2023-07-02", "6789 MN", "02-07-2023"],
+        [8, "Hanna", 29, 2500, "West", "2023-08-21", "1357 OP", "21-08-2023"],
+        [9, "Ivo", 70, 1900, "West", "2023-09-09", "2468 QR", "09-09-2023"],
+        [10, "Jet", 19, 1200, "South", "2023-10-27", "8642 ST", "27-10-2023"]
+      ] }
+  },
+  "outputs": {
+    "data": { "columns": ["Who", "income"], "num_rows": 11, "rows": [
+        [" anna  de Vries", 2800],
+        ["Bram", 3100],
+        ["Chloé", null],
+        ["Daan", 2100],
+        ["Eva", 4200],
+        ["Femke", 3600]
+      ] }
+  }
+}

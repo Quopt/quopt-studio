@@ -1,0 +1,35 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/extra_steps.qs",
+  "step": {"module": "stats.basket", "version": "1.0.0", "params": {"basket": "order", "item": "product", "min_baskets": 2}},
+  "inputs": {
+    "data": { "columns": ["order", "product"], "rows": [
+        [1, "bread"],
+        [1, "butter"],
+        [2, "bread"],
+        [2, "butter"],
+        [2, "milk"],
+        [3, "bread"],
+        [3, "milk"],
+        [4, "butter"],
+        [5, "milk"]
+      ] }
+  },
+  "outputs": {
+    "rules": { "columns": ["if_item", "then_item", "baskets", "support", "confidence", "lift"], "num_rows": 4, "rows": [
+        ["bread", "butter", 2, 0.4, 0.6666666666666666, 1.1111111111111112],
+        ["bread", "milk", 2, 0.4, 0.6666666666666666, 1.1111111111111112],
+        ["butter", "bread", 2, 0.4, 0.6666666666666666, 1.1111111111111112],
+        ["milk", "bread", 2, 0.4, 0.6666666666666666, 1.1111111111111112]
+      ] },
+    "pairs": { "columns": ["pair", "item_a", "item_b", "baskets", "support", "expected", "lift"], "num_rows": 2, "rows": [
+        ["bread + butter", "bread", "butter", 2, 0.4, 1.7999999999999998, 1.1111111111111112],
+        ["bread + milk", "bread", "milk", 2, 0.4, 1.7999999999999998, 1.1111111111111112]
+      ] },
+    "items": { "columns": ["item", "baskets", "support"], "num_rows": 3, "rows": [
+        ["bread", 3, 0.6],
+        ["butter", 3, 0.6],
+        ["milk", 3, 0.6]
+      ] }
+  }
+}

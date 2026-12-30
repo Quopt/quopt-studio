@@ -1,0 +1,28 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/step_reference.qs",
+  "step": {"module": "stats.describe", "version": "1.0.0", "params": {"columns": ["x", "y", "z"]}},
+  "inputs": {
+    "data": { "columns": ["x", "y", "z"], "rows": [
+        [1, 4.524, 4.124],
+        [2, 6.728, 1.45],
+        [3, 6.423, -1.624],
+        [4, 5.73, -3.511],
+        [5, 7.123, -3.182],
+        [6, 11.162, -0.651],
+        [7, 15.971, 3.033],
+        [8, 18.968, 6.278],
+        [9, 19.236, 7.699],
+        [10, 18.368, 6.77],
+        [11, 19, 4.067],
+        [12, 22.39, 1.004]
+      ] }
+  },
+  "outputs": {
+    "table": { "columns": ["column", "count", "missing", "mean", "std", "min", "max", "sum"], "num_rows": 3, "rows": [
+        ["x", 12, 0, 6.5, 3.605551275463989, 1, 12, 78],
+        ["y", 12, 0, 12.968583333333333, 6.616199148623205, 4.524, 22.39, 155.623],
+        ["z", 12, 0, 2.1214166666666667, 3.8362715435772534, -3.511, 7.699, 25.457]
+      ] }
+  }
+}

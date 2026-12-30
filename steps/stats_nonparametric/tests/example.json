@@ -1,0 +1,27 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/step_reference.qs",
+  "step": {"module": "stats.nonparametric", "version": "1.0.0", "params": {"type": "mann_whitney", "value": "q1", "group": "group"}},
+  "inputs": {
+    "data": { "columns": ["resp", "group", "q1", "q2", "q3", "q4"], "rows": [
+        [1, "A", 4, 5, 2, 4],
+        [2, "A", 3, 4, 2, 3],
+        [3, "A", 5, 5, 1, 5],
+        [4, "A", 2, 3, 4, 2],
+        [5, "B", 4, 4, 2, 4],
+        [6, "B", 1, 2, 5, 1],
+        [7, "B", 3, 3, 3, 4],
+        [8, "B", 5, 4, 1, 5]
+      ] }
+  },
+  "outputs": {
+    "result": { "columns": ["test", "statistic_name", "statistic", "z", "df", "p", "n", "effect_r"], "num_rows": 2, "rows": [
+        ["q1 by group", "U", 7.5, -0.1469861839480328, null, 0.8831429254825505, 8, 0.051967463705193624],
+        ["q1 by group", "Wilcoxon W (rank sum of the smaller group)", 18.5, -0.1469861839480328, null, 0.8831429254825505, 8, 0.051967463705193624]
+      ] },
+    "ranks": { "columns": ["group", "n", "mean_rank", "sum_of_ranks", "median"], "num_rows": 2, "rows": [
+        ["A", 4, 4.625, 18.5, 3.5],
+        ["B", 4, 4.375, 17.5, 3.5]
+      ] }
+  }
+}

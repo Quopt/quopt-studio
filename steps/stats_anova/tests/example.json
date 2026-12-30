@@ -1,0 +1,38 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase1.qs",
+  "step": {"module": "stats.anova", "version": "1.0.0", "params": {"value": "income", "factors": ["region"]}},
+  "inputs": {
+    "data": { "columns": ["region", "sex", "age", "hours", "income", "passed", "visits", "satisfaction"], "rows": [
+        ["east", "m", 28, 43.2, 2932, 1, 0, 4],
+        ["south", "f", 66, 24.6, 2377, 0, 1, 3],
+        ["east", "m", 47, 21.6, 2217, 0, 3, 2],
+        ["east", "m", 27, 32.7, 2746, 1, 2, 3],
+        ["south", "f", 64, 41.3, 3287, 1, 5, 2],
+        ["east", "m", 51, 18.4, 2272, 0, 1, 1],
+        ["east", "m", 48, 28.3, 2502, 1, 2, 3],
+        ["north", "m", 38, 24.9, 2664, 1, 1, 3],
+        ["north", "m", 39, 15.9, 2063, 0, 2, 3],
+        ["north", "m", 30, 35.9, 2146, 1, 1, 2],
+        ["north", "f", 20, 29.8, 2230, 0, 1, 3],
+        ["east", "m", 64, 30.6, 2291, 1, 3, 2]
+      ] }
+  },
+  "outputs": {
+    "anova": { "columns": ["source", "sum_sq", "df", "mean_sq", "F", "p", "partial_eta_sq"], "num_rows": 3, "rows": [
+        ["region", 415656.1666666668, 2, 207828.0833333334, 1.7786561574905657, 0.22338610790015032, 0.28328612251979945],
+        ["Error", 1051610.0833333335, 9, 116845.56481481483, null, null, null],
+        ["Total (corrected)", 1467266.2500000002, 11, null, null, null, null]
+      ] },
+    "means": { "columns": ["factor", "group", "n", "mean", "sd"], "num_rows": 3, "rows": [
+        ["region", "east", 6, 2493.3333333333335, 290.73401360464635],
+        ["region", "north", 4, 2275.75, 267.6619447487197],
+        ["region", "south", 2, 2832, 643.4671708797582]
+      ] },
+    "posthoc": { "columns": ["factor", "method", "group_a", "group_b", "difference", "se", "p", "ci_low", "ci_high"], "num_rows": 3, "rows": [
+        ["region", "tukey", "east", "north", 217.58333333333348, 220.6482540292872, 0.6032318897043718, -398.46783031072266, 833.6344969773896],
+        ["region", "tukey", "east", "south", -338.6666666666665, 279.10041778878895, 0.47513816441158874, -1117.9165995915996, 440.5832662582667],
+        ["region", "tukey", "north", "south", -556.25, 296.0306970756768, 0.20001722275833222, -1382.769367715574, 270.26936771557394]
+      ] }
+  }
+}

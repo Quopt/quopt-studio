@@ -1,0 +1,40 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase3.qs",
+  "step": {"module": "net.analyse", "version": "1.0.0", "params": {"directed": true, "measures": ["degree", "betweenness", "pagerank", "cycles"]}},
+  "inputs": {
+    "edges": { "columns": ["from", "to"], "rows": [
+        ["a", "b"],
+        ["b", "c"],
+        ["c", "a"],
+        ["c", "d"],
+        ["d", "e"],
+        ["e", "f"],
+        ["f", "d"]
+      ] }
+  },
+  "outputs": {
+    "nodes": { "columns": ["node", "in_degree", "out_degree", "degree", "strength", "betweenness", "pagerank"], "num_rows": 6, "rows": [
+        ["a", 1, 1, 2, 1, 0.05, 0.06444484531607515],
+        ["b", 1, 1, 2, 1, 0.2, 0.07977811851866388],
+        ["c", 1, 2, 3, 2, 0.35000000000000003, 0.0928114007408643],
+        ["d", 2, 1, 3, 1, 0.35000000000000003, 0.2688884880172582],
+        ["e", 1, 1, 2, 1, 0.2, 0.25355521481466947],
+        ["f", 1, 1, 2, 1, 0.05, 0.24052193259246904]
+      ] },
+    "paths": { "columns": ["from", "to", "distance", "steps", "path"], "num_rows": 0, "rows": [
+
+      ] },
+    "cycles": { "columns": ["cycle", "length", "loop"], "num_rows": 2, "rows": [
+        [1, 3, "a → b → c → a"],
+        [2, 3, "d → e → f → d"]
+      ] },
+    "summary": { "columns": ["statistic", "value"], "num_rows": 5, "rows": [
+        ["nodes", 6],
+        ["edges", 7],
+        ["density", 0.23333333333333334],
+        ["components", 1],
+        ["cycles", 2]
+      ] }
+  }
+}

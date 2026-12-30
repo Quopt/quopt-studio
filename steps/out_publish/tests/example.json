@@ -1,0 +1,15 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/charts.qs",
+  "step": {"module": "out.publish", "version": "1.0.0", "params": {"title": "Every chart type", "items": [{"step": "c_line", "caption": "line"}, {"step": "c_step", "caption": "step"}, {"step": "c_area", "caption": "area"}, {"step": "c_bar", "caption": "bar"}, {"step": "c_scatter", "caption": "scatter"}, {"step": "c_lines", "caption": "lines"}, {"step": "c_column", "caption": "column"}, {"step": "c_stacked_bar", "caption": "stacked_bar"}, {"step": "c_stacked_area", "caption": "stacked_area"}, {"step": "c_floating_bar", "caption": "floating_bar"}, {"step": "c_band", "caption": "band"}, {"step": "c_bubble", "caption": "bubble"}, {"step": "c_combo", "caption": "combo"}, {"step": "c_radar", "caption": "radar"}, {"step": "c_pie", "caption": "pie"}, {"step": "c_doughnut", "caption": "doughnut"}, {"step": "c_polar", "caption": "polar"}, {"step": "c_heatmap", "caption": "heatmap"}, {"step": "c_pyramid", "caption": "pyramid"}, {"step": "c_waterfall", "caption": "waterfall"}, {"step": "c_pictogram", "caption": "pictogram"}, {"step": "c_long", "caption": "long"}]}},
+  "outputs": {
+    "outline": { "columns": ["part", "step", "content"], "num_rows": 28, "rows": [
+        ["title", "", "Every chart type"],
+        ["audience", "", "public"],
+        ["summary", "", ""],
+        ["item", "c_line", "line"],
+        ["item", "c_step", "step"],
+        ["item", "c_area", "area"]
+      ] }
+  }
+}

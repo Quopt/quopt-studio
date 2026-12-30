@@ -1,0 +1,25 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase3.qs",
+  "step": {"module": "geo.locate", "version": "1.0.0", "params": {"x": "lon", "y": "lat", "level": "municipality", "year": "2025"}},
+  "inputs": {
+    "data": { "columns": ["place", "lat", "lon"], "rows": [
+        ["Dom", 52.0907, 5.1214],
+        ["Dam", 52.3731, 4.8932],
+        ["Martinitoren", 53.2192, 6.5681]
+      ] }
+  },
+  "outputs": {
+    "data": { "columns": ["place", "lat", "lon", "municipality_code", "municipality_name"], "num_rows": 3, "rows": [
+        ["Dom", 52.0907, 5.1214, "GM0344", "Utrecht"],
+        ["Dam", 52.3731, 4.8932, "GM0363", "Amsterdam"],
+        ["Martinitoren", 53.2192, 6.5681, "GM0014", "Groningen"]
+      ] },
+    "summary": { "columns": ["statistic", "value"], "num_rows": 4, "rows": [
+        ["rows", "3"],
+        ["located", "3"],
+        ["not located", "0"],
+        ["boundaries", "CBS municipality 2025, CC BY 4.0"]
+      ] }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase2.qs",
+  "step": {"module": "ml.features", "version": "1.0.0", "params": {"columns": ["x1", "x2"], "transform": "standardise", "split_column": "split"}},
+  "inputs": {
+    "data": { "columns": ["x1", "x2", "region", "y", "cls", "split"], "rows": [
+        [-0.178, -0.025, "South", 1.484, "yes", "test"],
+        [0.632, 1.092, "South", 1.889, "yes", "train"],
+        [1.26, -0.264, "West", 4.422, "yes", "test"],
+        [1.791, -1.912, "West", 9.165, "yes", "train"],
+        [-1.574, 0.15, "West", -4.628, "no", "test"],
+        [0.883, 0.446, "West", 0.987, "yes", "test"],
+        [0.465, -0.429, "West", 2.3, "yes", "train"],
+        [-0.094, 0.302, "West", -0.359, "no", "train"],
+        [-1.007, 0.573, "South", -3.288, "no", "train"],
+        [1.257, -0.863, "South", 7.493, "yes", "train"],
+        [-1.262, -1.477, "South", 0.459, "yes", "train"],
+        [0.567, -0.221, "South", 2.603, "yes", "train"]
+      ] }
+  },
+  "outputs": {
+    "data": { "columns": ["x1", "x2", "region", "y", "cls", "split", "x1_standardise", "x2_standardise"], "num_rows": 12, "rows": [
+        [-0.178, -0.025, "South", 1.484, "yes", "test", -0.4511241223189125, 0.3336325947504819],
+        [0.632, 1.092, "South", 1.889, "yes", "train", 0.32366631304460536, 1.4237023814745433],
+        [1.26, -0.264, "West", 4.422, "yes", "test", 0.9243680333017525, 0.10039474423387433],
+        [1.791, -1.912, "West", 9.165, "yes", "train", 1.4322862075956142, -1.5078729446839887],
+        [-1.574, 0.15, "West", -4.628, "no", "test", -1.7864419590688767, 0.5044134476392114],
+        [0.883, 0.446, "West", 0.987, "yes", "test", 0.5637556948671276, 0.7932770616681478]
+      ] }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase3.qs",
+  "step": {"module": "stats.causal_effect", "version": "1.0.0", "params": {"method": "did", "outcome": "y", "treated": "treated", "time": "year", "after": 2021, "unit": "unit"}},
+  "inputs": {
+    "data": { "columns": ["unit", "year", "treated", "y"], "rows": [
+        ["u0", 2018, 1, 5.065],
+        ["u0", 2019, 1, 5.782],
+        ["u0", 2020, 1, 7.147],
+        ["u0", 2021, 1, 8.344],
+        ["u0", 2022, 1, 11],
+        ["u0", 2023, 1, 10.616],
+        ["u1", 2018, 1, 7.348],
+        ["u1", 2019, 1, 8.499],
+        ["u1", 2020, 1, 9.135],
+        ["u1", 2021, 1, 10],
+        ["u1", 2022, 1, 12.821],
+        ["u1", 2023, 1, 12.048]
+      ] }
+  },
+  "outputs": {
+    "effect": { "columns": ["term", "estimate", "se", "t", "p", "ci_low", "ci_high"], "num_rows": 4, "rows": [
+        ["(constant)", 3.581333333333336, 0.682846361034295, 5.244713214710195, 0.11994348182360574, -5.095052333320278, 12.257718999986949],
+        ["treated", 3.581333333333336, 0.6828463610342951, 5.2447132147101945, 0.11994348182360576, -5.09505233332028, 12.257718999986952],
+        ["after", 1.8210833333333345, 0.2031536325973517, 8.96406975376464, 0.07072662941229337, -0.7602283153462293, 4.402394982012899],
+        ["treated × after (effect)", 1.8210833333333345, 0.2031536325973517, 8.96406975376464, 0.07072662941229337, -0.7602283153462293, 4.402394982012899]
+      ] },
+    "groups": { "columns": ["group", "period", "mean", "n"], "num_rows": 4, "rows": [
+        ["treated", "before", 7.1626666666666665, 6],
+        ["treated", "after", 10.804833333333333, 6],
+        ["control", "before", null, 0],
+        ["control", "after", null, 0]
+      ] },
+    "checks": { "columns": ["check", "estimate", "se", "p"], "num_rows": 1, "rows": [
+        ["pre-period slope difference (treated − control)", 0.48362499990869506, 0.5085099273918607, 0.44195136175504157]
+      ] }
+  }
+}

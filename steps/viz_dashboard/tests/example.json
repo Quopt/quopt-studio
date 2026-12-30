@@ -1,0 +1,18 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/charts.qs",
+  "step": {"module": "viz.dashboard", "version": "1.0.0", "params": {"title": "Chart types, 1", "items": [{"step": "c_line", "caption": "line"}, {"step": "c_step", "caption": "step"}, {"step": "c_area", "caption": "area"}, {"step": "c_bar", "caption": "bar"}, {"step": "c_scatter", "caption": "scatter"}, {"step": "c_lines", "caption": "lines"}, {"step": "c_column", "caption": "column"}, {"step": "c_stacked_bar", "caption": "stacked_bar"}, {"step": "c_stacked_area", "caption": "stacked_area"}, {"step": "c_floating_bar", "caption": "floating_bar"}]}},
+  "outputs": {
+    "layout": { "columns": ["item", "step", "output", "caption", "row", "column", "width"], "num_rows": 10, "rows": [
+        [1, "c_line", "", "line", 1, 1, 1],
+        [2, "c_step", "", "step", 1, 2, 1],
+        [3, "c_area", "", "area", 2, 1, 1],
+        [4, "c_bar", "", "bar", 2, 2, 1],
+        [5, "c_scatter", "", "scatter", 3, 1, 1],
+        [6, "c_lines", "", "lines", 3, 2, 1]
+      ] },
+    "filters": { "columns": ["column"], "num_rows": 0, "rows": [
+
+      ] }
+  }
+}

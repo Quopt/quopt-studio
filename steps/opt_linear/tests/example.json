@@ -1,0 +1,36 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase3_sim.qs",
+  "step": {"module": "opt.linear", "version": "1.0.0", "params": {"direction": "maximise"}},
+  "inputs": {
+    "variables": { "columns": ["name", "objective"], "rows": [
+        ["x1", 3],
+        ["x2", 5]
+      ] },
+    "constraints": { "columns": ["name", "expression"], "rows": [
+        ["plant 1", "x1 <= 4"],
+        ["plant 2", "2 x2 <= 12"],
+        ["plant 3", "3 x1 + 2 x2 <= 18"]
+      ] }
+  },
+  "outputs": {
+    "solution": { "columns": ["variable", "value", "objective_coefficient", "contribution", "reduced_cost", "lower", "upper", "type"], "num_rows": 2, "rows": [
+        ["x1", 2, 3, 6, 0, 0, null, "continuous"],
+        ["x2", 6, 5, 30, 0, 0, null, "continuous"]
+      ] },
+    "constraints": { "columns": ["constraint", "activity", "op", "rhs", "slack", "shadow_price", "binding"], "num_rows": 3, "rows": [
+        ["plant 1", 2, "<=", 4, 2, 0, "no"],
+        ["plant 2", 12, "<=", 12, 0, 1.5, "yes"],
+        ["plant 3", 18, "<=", 18, 0, 1, "yes"]
+      ] },
+    "summary": { "columns": ["statistic", "value"], "num_rows": 4, "rows": [
+        ["objective", 36],
+        ["variables", 2],
+        ["constraints", 3],
+        ["integer_variables", 0]
+      ] },
+    "status": { "columns": ["status", "direction", "advice"], "num_rows": 1, "rows": [
+        ["optimal", "maximise", ""]
+      ] }
+  }
+}

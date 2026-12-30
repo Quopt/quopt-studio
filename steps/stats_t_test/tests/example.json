@@ -1,0 +1,31 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase1.qs",
+  "step": {"module": "stats.t_test", "version": "1.0.0", "params": {"type": "independent", "value": "income", "group": "sex"}},
+  "inputs": {
+    "data": { "columns": ["region", "sex", "age", "hours", "income", "passed", "visits", "satisfaction"], "rows": [
+        ["east", "m", 28, 43.2, 2932, 1, 0, 4],
+        ["south", "f", 66, 24.6, 2377, 0, 1, 3],
+        ["east", "m", 47, 21.6, 2217, 0, 3, 2],
+        ["east", "m", 27, 32.7, 2746, 1, 2, 3],
+        ["south", "f", 64, 41.3, 3287, 1, 5, 2],
+        ["east", "m", 51, 18.4, 2272, 0, 1, 1],
+        ["east", "m", 48, 28.3, 2502, 1, 2, 3],
+        ["north", "m", 38, 24.9, 2664, 1, 1, 3],
+        ["north", "m", 39, 15.9, 2063, 0, 2, 3],
+        ["north", "m", 30, 35.9, 2146, 1, 1, 2],
+        ["north", "f", 20, 29.8, 2230, 0, 1, 3],
+        ["east", "m", 64, 30.6, 2291, 1, 3, 2]
+      ] }
+  },
+  "outputs": {
+    "result": { "columns": ["test", "assumption", "mean_difference", "t", "df", "p", "ci_low", "ci_high", "cohens_d", "levene_F", "levene_p"], "num_rows": 2, "rows": [
+        ["income: f - m", "equal variances assumed", 205.4444444444448, 0.831880988934388, 10, 0.4248954161657955, -344.82507088343505, 755.7139597723246, 0.5545873259562587, 3.4340739371841655, 0.09356438741149309],
+        ["income: f - m", "equal variances not assumed", 205.4444444444448, 0.5949818003312309, 2.376007758078178, 0.6036533227008914, -1076.1946389506354, 1487.083527839525, 0.5545873259562587, null, null]
+      ] },
+    "groups": { "columns": ["group", "n", "mean", "sd", "se"], "num_rows": 2, "rows": [
+        ["f", 3, 2631.3333333333335, 572.5612048797345, 330.5683657648512],
+        ["m", 9, 2425.8888888888887, 299.30061996446165, 99.76687332148721]
+      ] }
+  }
+}

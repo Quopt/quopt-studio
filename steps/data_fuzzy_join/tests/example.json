@@ -1,0 +1,50 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase2.qs",
+  "step": {"module": "data.fuzzy_join", "version": "1.0.0", "params": {"left_key": "region", "right_key": "name", "method": "token_set", "threshold": 0.6, "ignore_words": ["region"]}},
+  "inputs": {
+    "left": { "columns": ["x1", "x2", "region", "y", "cls"], "rows": [
+        [-0.178, -0.025, "South", 1.484, "yes"],
+        [0.632, 1.092, "South", 1.889, "yes"],
+        [1.26, -0.264, "West", 4.422, "yes"],
+        [1.791, -1.912, "West", 9.165, "yes"],
+        [-1.574, 0.15, "West", -4.628, "no"],
+        [0.883, 0.446, "West", 0.987, "yes"],
+        [0.465, -0.429, "West", 2.3, "yes"],
+        [-0.094, 0.302, "West", -0.359, "no"],
+        [-1.007, 0.573, "South", -3.288, "no"],
+        [1.257, -0.863, "South", 7.493, "yes"],
+        [-1.262, -1.477, "South", 0.459, "yes"],
+        [0.567, -0.221, "South", 2.603, "yes"]
+      ] },
+    "right": { "columns": ["name", "code"], "rows": [
+        ["Nort", "R1"],
+        ["Southh", "R2"],
+        ["West region", "R3"]
+      ] }
+  },
+  "outputs": {
+    "data": { "columns": ["x1", "x2", "region", "y", "cls", "name", "code", "similarity"], "num_rows": 12, "rows": [
+        [-0.178, -0.025, "South", 1.484, "yes", "Southh", "R2", 0.8333333333333334],
+        [0.632, 1.092, "South", 1.889, "yes", "Southh", "R2", 0.8333333333333334],
+        [1.26, -0.264, "West", 4.422, "yes", "West region", "R3", 1],
+        [1.791, -1.912, "West", 9.165, "yes", "West region", "R3", 1],
+        [-1.574, 0.15, "West", -4.628, "no", "West region", "R3", 1],
+        [0.883, 0.446, "West", 0.987, "yes", "West region", "R3", 1]
+      ] },
+    "matches": { "columns": ["left", "right", "similarity"], "num_rows": 6, "rows": [
+        ["South", "Southh", 0.8333333333333334],
+        ["South", "Southh", 0.8333333333333334],
+        ["South", "Southh", 0.8333333333333334],
+        ["South", "Southh", 0.8333333333333334],
+        ["South", "Southh", 0.8333333333333334],
+        ["South", "Southh", 0.8333333333333334]
+      ] },
+    "summary": { "columns": ["statistic", "value"], "num_rows": 4, "rows": [
+        ["left rows", 12],
+        ["matched exactly", 6],
+        ["matched approximately", 6],
+        ["not matched", 0]
+      ] }
+  }
+}

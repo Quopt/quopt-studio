@@ -1,0 +1,45 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase1.qs",
+  "step": {"module": "sim.system_dynamics", "version": "1.1.0", "params": {"start": 0, "stop": 60, "dt": 0.0625, "save_every": 16}},
+  "inputs": {
+    "equations": { "columns": ["name", "kind", "equation", "inflows", "outflows", "table", "group", "units", "doc"], "rows": [
+        ["water", "stock", "0", "tap", "drain", null, "Bath", "litre", "Water in the bath"],
+        ["tap", "flow", "tap_flow", null, null, null, "Bath", "litre/minute", "Water from the tap"],
+        ["drain", "flow", "drain_rate * water", null, null, null, "Bath", "litre/minute", "Water down the drain: more pressure when the bath is fuller"],
+        ["room_left", "aux", "capacity - water", null, null, null, "Bath", "litre", "How much still fits before the bath overflows"],
+        ["seen_stage1", "stock", "water", "seen_adjust1", "", "", "Information delay", "", "Stage 1 of 3 of the smoothing"],
+        ["seen_adjust1", "flow", "(water - seen_stage1) / ((5) / 3)", "", "", "", "Information delay", "", "Adjusts stage 1 towards the input"],
+        ["seen_stage2", "stock", "water", "seen_adjust2", "", "", "Information delay", "", "Stage 2 of 3 of the smoothing"],
+        ["seen_adjust2", "flow", "(seen_stage1 - seen_stage2) / ((5) / 3)", "", "", "", "Information delay", "", "Adjusts stage 2 towards stage 1"],
+        ["seen", "stock", "water", "seen_adjust3", "", "", "Information delay", "", "The perceived value"],
+        ["seen_adjust3", "flow", "(seen_stage2 - seen) / ((5) / 3)", "", "", "", "Information delay", "", "Adjusts stage 3 towards stage 2"]
+      ] },
+    "constants": { "columns": ["name", "value", "doc"], "rows": [
+        ["tap_flow", 12, "Litres per minute from the tap"],
+        ["drain_rate", 0.05, "Share of the water that drains away per minute"],
+        ["capacity", 150, "Litres the bath holds"]
+      ] },
+    "tables": { "columns": ["table", "x", "y"], "rows": [
+
+      ] }
+  },
+  "outputs": {
+    "data": { "columns": ["time", "water", "tap", "drain", "room_left", "seen_stage1", "seen_adjust1", "seen_stage2", "seen_adjust2", "seen", "seen_adjust3"], "num_rows": 61, "rows": [
+        [0, 0, 12, 0, 150, 0, 0, 0, 0, 0, 0],
+        [1, 11.7228102166476, 12, 0.5861405108323801, 138.2771897833524, 2.8070309732270164, 5.34946754605235, 0.45944378096518285, 1.4085523153571, 0.05455830279377741, 0.24293128690284324],
+        [2, 22.87301926923046, 12, 1.143650963461523, 127.12698073076953, 9.555786993638431, 7.990339365355218, 3.0340281323416893, 3.9130553167780455, 0.754253355941308, 1.3678648658402286],
+        [3, 33.4785958859826, 12, 1.67392979429913, 116.5214041140174, 18.18772899672256, 9.174520133556024, 8.021953358179859, 6.09946538312562, 2.897204468700137, 3.0748493336878333],
+        [4, 43.56614266141681, 12, 2.178307133070841, 106.43385733858318, 27.59853665693125, 9.580563602691338, 14.892100741216732, 7.623861549428709, 6.814389157487316, 4.846626950237649],
+        [5, 53.160962785184495, 12, 2.658048139259225, 96.8390372148155, 37.200958692538165, 9.576002455587798, 22.985981532401517, 8.528986296081989, 12.397155316980845, 6.3532957292524035]
+      ] },
+    "structure": { "columns": ["name", "kind", "group", "units", "reads", "equation", "doc", "title"], "num_rows": 10, "rows": [
+        ["water", "stock", "Bath", "litre", "drain, tap", "0", "Water in the bath", "Water in the bath [litre]"],
+        ["tap", "flow", "Bath", "litre/minute", "tap_flow", "tap_flow", "Water from the tap", "Water from the tap [litre/minute]"],
+        ["drain", "flow", "Bath", "litre/minute", "drain_rate, water", "drain_rate * water", "Water down the drain: more pressure when the bath is fuller", "Water down the drain: more pressure when the bath is fuller [litre/minute]"],
+        ["room_left", "aux", "Bath", "litre", "capacity, water", "capacity - water", "How much still fits before the bath overflows", "How much still fits before the bath overflows [litre]"],
+        ["seen_stage1", "stock", "Information delay", "", "seen_adjust1, water", "water", "Stage 1 of 3 of the smoothing", "Stage 1 of 3 of the smoothing"],
+        ["seen_adjust1", "flow", "Information delay", "", "seen_stage1, water", "(water - seen_stage1) / ((5) / 3)", "Adjusts stage 1 towards the input", "Adjusts stage 1 towards the input"]
+      ] }
+  }
+}

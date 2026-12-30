@@ -1,0 +1,31 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/extra_steps.qs",
+  "step": {"module": "code.generated", "version": "1.0.0", "params": {"description": "Adds the column x2, the square of x.", "code": "result = dict(data)\nresult['x2'] = [v * v for v in data['x']]", "approved": true}},
+  "inputs": {
+    "data": { "columns": ["x", "y", "z"], "rows": [
+        [1, 4.524, 4.124],
+        [2, 6.728, 1.45],
+        [3, 6.423, -1.624],
+        [4, 5.73, -3.511],
+        [5, 7.123, -3.182],
+        [6, 11.162, -0.651],
+        [7, 15.971, 3.033],
+        [8, 18.968, 6.278],
+        [9, 19.236, 7.699],
+        [10, 18.368, 6.77],
+        [11, 19, 4.067],
+        [12, 22.39, 1.004]
+      ] }
+  },
+  "outputs": {
+    "data": { "columns": ["x", "y", "z", "x2"], "num_rows": 12, "rows": [
+        [1, 4.524, 4.124, 1],
+        [2, 6.728, 1.45, 4],
+        [3, 6.423, -1.624, 9],
+        [4, 5.73, -3.511, 16],
+        [5, 7.123, -3.182, 25],
+        [6, 11.162, -0.651, 36]
+      ] }
+  }
+}

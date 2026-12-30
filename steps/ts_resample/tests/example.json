@@ -1,0 +1,29 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase2.qs",
+  "step": {"module": "ts.resample", "version": "1.0.0", "params": {"time": "month", "values": ["sales"], "to": "quarter", "function": "sum"}},
+  "inputs": {
+    "data": { "columns": ["month", "sales"], "rows": [
+        ["2018-01", 100.07],
+        ["2018-02", 109.32],
+        ["2018-03", 114.04],
+        ["2018-04", 112.78],
+        ["2018-05", 112.2],
+        ["2018-06", 107.95],
+        ["2018-07", 104.74],
+        ["2018-08", 98.09],
+        ["2018-09", 95.9],
+        ["2018-10", 89.71],
+        ["2018-11", 98.74],
+        ["2018-12", 100.41]
+      ] }
+  },
+  "outputs": {
+    "data": { "columns": ["month", "sales", "rows"], "num_rows": 4, "rows": [
+        ["2018Q1", 323.43, 3],
+        ["2018Q2", 332.93, 3],
+        ["2018Q3", 298.73, 3],
+        ["2018Q4", 288.86, 3]
+      ] }
+  }
+}

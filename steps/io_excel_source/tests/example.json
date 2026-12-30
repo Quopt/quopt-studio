@@ -1,0 +1,15 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "models/excel_in_out.qs",
+  "step": {"module": "io.excel_source", "version": "1.0.0", "params": {"header_row": 4, "path": "models/cbs_income_provinces_2023.xlsx"}},
+  "outputs": {
+    "data": { "columns": ["Region", "Code", "Households (x 1 000)", "Mean income (x 1 000 euro)", "Median income (x 1 000 euro)"], "num_rows": 12, "rows": [
+        ["Groningen", "PV20", 294.8, 46.2, 37.5],
+        ["Fryslân", "PV21", 300, 51.5, 42.3],
+        ["Drenthe", "PV22", 223.9, 54.4, 45.3],
+        ["Overijssel", "PV23", 519.1, 56.1, 45.2],
+        ["Flevoland", "PV24", 186.8, 57.1, 49.2],
+        ["Gelderland", "PV25", 952.4, 57.3, 46]
+      ] }
+  }
+}

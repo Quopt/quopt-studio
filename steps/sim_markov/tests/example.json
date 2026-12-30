@@ -1,0 +1,51 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase1.qs",
+  "step": {"module": "sim.markov", "version": "1.0.0", "params": {"periods": 24}},
+  "inputs": {
+    "transitions": { "columns": ["from", "to", "probability"], "rows": [
+        ["E", "U", 0.02],
+        ["U", "E", 0.25],
+        ["E", "I", 0.01],
+        ["I", "E", 0.03],
+        ["U", "I", 0.05],
+        ["I", "U", 0.02]
+      ] },
+    "start": { "columns": ["state", "value"], "rows": [
+        ["E", 700],
+        ["U", 50],
+        ["I", 250]
+      ] }
+  },
+  "outputs": {
+    "states": { "columns": ["period", "state", "value", "share"], "num_rows": 75, "rows": [
+        [0, "E", 700, 0.7],
+        [0, "U", 50, 0.05],
+        [0, "I", 250, 0.25],
+        [1, "E", 699, 0.699],
+        [1, "U", 54, 0.054],
+        [1, "I", 247, 0.247]
+      ] },
+    "series": { "columns": ["period", "E", "U", "I"], "num_rows": 25, "rows": [
+        [0, 700, 50, 250],
+        [1, 699, 54, 247],
+        [2, 698.9399999999999, 56.72, 244.33999999999997],
+        [3, 699.4819999999999, 58.569599999999994, 241.94839999999996],
+        [4, 700.3983919999998, 59.827327999999994, 239.77427999999995],
+        [5, 701.5365006399998, 60.68258303999999, 237.78091631999993]
+      ] },
+    "steady_state": { "columns": ["state", "share", "stay_probability", "mean_periods_in_state", "type"], "num_rows": 3, "rows": [
+        ["E", 0.7291666666666682, 0.97, 33.33333333333331, "recurrent"],
+        ["U", 0.06249999999999982, 0.7, 3.333333333333333, "recurrent"],
+        ["I", 0.20833333333333207, 0.95, 19.999999999999982, "recurrent"]
+      ] },
+    "absorption": { "columns": ["from", "expected_periods"], "num_rows": 0, "rows": [
+
+      ] },
+    "matrix": { "columns": ["from", "E", "U", "I"], "num_rows": 3, "rows": [
+        ["E", 0.97, 0.02, 0.01],
+        ["U", 0.25, 0.7, 0.05],
+        ["I", 0.03, 0.02, 0.95]
+      ] }
+  }
+}

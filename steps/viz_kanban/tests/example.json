@@ -1,0 +1,39 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "models/advanced/telecom-fraud.qs",
+  "step": {"module": "viz.kanban", "version": "1.0.0", "params": {"card": "card", "column": "column", "lane": "line", "lanes": ["First line", "Second line", "Third line"], "columns": ["Plan", "Fieldwork", "To do", "Working on it", "Waiting for an answer", "Report", "Follow-up of findings", "Done", "Closed"], "title": "title", "note": "note", "done": "done", "owner": "owner", "due": "due", "amount": "amount", "amount_unit": "$", "badge": "badge", "mark": "mark", "moment": "date", "max_cards": 3, "heading": "Three boards, one per line", "chart_size": "full"}},
+  "inputs": {
+    "data": { "columns": ["day", "date", "card", "line", "column", "title", "note", "done", "badge", "owner", "due", "amount", "kind", "mark"], "rows": [
+        [3, "2027-01-06", "1", "Second line", "Working on it", "Fraud report for the board", "Every month", 20, "", "Iris", "2027-02-03", null, "Task", ""],
+        [4, "2027-01-07", "1", "Second line", "Working on it", "Fraud report for the board", "Every month", 40, "", "Iris", "2027-02-03", null, "Task", ""],
+        [5, "2027-01-08", "1", "Second line", "Working on it", "Fraud report for the board", "Every month", 60, "", "Iris", "2027-02-03", null, "Task", ""],
+        [5, "2027-01-08", "2", "First line", "Waiting for an answer", "Hacked office phones?", "185 minutes to premium numbers in one night", 61, "", "Ana", "2027-01-15", 1400, "Case", ""],
+        [6, "2027-01-09", "3", "First line", "Working on it", "Many phones to one address?", "4 orders to one address in two weeks", 36, "", "Ben", "2027-01-23", 5500, "Case", ""],
+        [6, "2027-01-09", "4", "First line", "To do", "Empty companies?", "A first bill that nobody pays", 0, "", "", "2027-02-08", 2300, "Case", ""],
+        [7, "2027-01-10", "5", "First line", "Waiting for an answer", "Hacked office phones?", "137 minutes to premium numbers in one night", 65, "", "Cleo", "2027-01-17", 1000, "Case", ""],
+        [8, "2027-01-11", "1", "Second line", "Working on it", "Fraud report for the board", "Every month", 80, "", "Iris", "2027-02-03", null, "Task", ""],
+        [8, "2027-01-11", "3", "First line", "Waiting for an answer", "Many phones to one address?", "4 orders to one address in two weeks", 72, "", "Ben", "2027-01-23", 5500, "Case", ""],
+        [8, "2027-01-11", "4", "First line", "Waiting for an answer", "Empty companies?", "A first bill that nobody pays", 53, "", "Ana", "2027-02-08", 2300, "Case", ""],
+        [9, "2027-01-12", "6", "First line", "Waiting for an answer", "Misled help desk?", "A first bill that nobody pays", 57, "", "Ben", "2027-02-11", 1800, "Case", ""],
+        [9, "2027-01-12", "1", "Second line", "Done", "Fraud report for the board", "Every month", 100, "Done", "Iris", "2027-02-03", null, "Task", ""]
+      ] }
+  },
+  "outputs": {
+    "board": { "columns": ["date", "lane", "column", "place", "card", "title", "note", "done", "owner", "due", "amount", "badge", "mark"], "num_rows": 16, "rows": [
+        ["2027-01-06", "Second line", "Working on it", 1, "1", "Fraud report for the board", "Every month", 20, "Iris", "2027-02-03", null, null, null],
+        ["2027-01-07", "Second line", "Working on it", 1, "1", "Fraud report for the board", "Every month", 40, "Iris", "2027-02-03", null, null, null],
+        ["2027-01-08", "First line", "Waiting for an answer", 1, "2", "Hacked office phones?", "185 minutes to premium numbers in one night", 61, "Ana", "2027-01-15", 1400, null, null],
+        ["2027-01-08", "Second line", "Working on it", 1, "1", "Fraud report for the board", "Every month", 60, "Iris", "2027-02-03", null, null, null],
+        ["2027-01-09", "First line", "To do", 1, "4", "Empty companies?", "A first bill that nobody pays", 0, null, "2027-02-08", 2300, null, null],
+        ["2027-01-09", "First line", "Working on it", 1, "3", "Many phones to one address?", "4 orders to one address in two weeks", 36, "Ben", "2027-01-23", 5500, null, null]
+      ] },
+    "counts": { "columns": ["date", "lane", "column", "cards", "mean_done", "amount"], "num_rows": 14, "rows": [
+        ["2027-01-06", "Second line", "Working on it", 1, 20, 0],
+        ["2027-01-07", "Second line", "Working on it", 1, 40, 0],
+        ["2027-01-08", "First line", "Waiting for an answer", 1, 61, 1400],
+        ["2027-01-08", "Second line", "Working on it", 1, 60, 0],
+        ["2027-01-09", "First line", "To do", 1, 0, 2300],
+        ["2027-01-09", "First line", "Working on it", 1, 36, 5500]
+      ] }
+  }
+}

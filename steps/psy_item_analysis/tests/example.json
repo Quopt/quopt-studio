@@ -1,0 +1,37 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/step_reference.qs",
+  "step": {"module": "psy.item_analysis", "version": "1.0.0", "params": {"items": ["q1", "q2", "q3", "q4"], "reversed": ["q3"], "scale_min": 1, "scale_max": 5}},
+  "inputs": {
+    "data": { "columns": ["resp", "group", "q1", "q2", "q3", "q4"], "rows": [
+        [1, "A", 4, 5, 2, 4],
+        [2, "A", 3, 4, 2, 3],
+        [3, "A", 5, 5, 1, 5],
+        [4, "A", 2, 3, 4, 2],
+        [5, "B", 4, 4, 2, 4],
+        [6, "B", 1, 2, 5, 1],
+        [7, "B", 3, 3, 3, 4],
+        [8, "B", 5, 4, 1, 5],
+        [9, "C", 2, 2, 4, 3],
+        [10, "C", 4, 5, 2, 4],
+        [11, "C", 3, 4, 3, 3],
+        [12, "C", 1, 1, 5, 2]
+      ] }
+  },
+  "outputs": {
+    "items": { "columns": ["item", "n", "mean", "p", "sd", "item_rest_r", "alpha_if_deleted", "loading", "answers"], "num_rows": 4, "rows": [
+        ["q1", 12, 3.0833333333333335, 0.5208333333333334, 1.378954368902449, 0.9866915953009814, 0.9415584415584415, 1.0066873957694762, "1: 17%, 2: 17%, 3: 25%, 4: 25%, 5: 17%"],
+        ["q2", 12, 3.5, 0.625, 1.3142574813455419, 0.8510845975420221, 0.9800097513408095, 0.8582692673455438, "1: 8%, 2: 17%, 3: 17%, 4: 33%, 5: 25%"],
+        ["q3 (reversed)", 12, 3.1666666666666665, 0.5416666666666666, 1.403458930534474, 0.975787360310864, 0.9449591280653951, 1.0002487415919157, "1: 17%, 2: 33%, 3: 17%, 4: 17%, 5: 17%"],
+        ["q4", 12, 3.3333333333333335, 0.5833333333333334, 1.2309149097933274, 0.8906979836818221, 0.9698708751793399, 0.9059645264489804, "1: 8%, 2: 17%, 3: 25%, 4: 33%, 5: 17%"]
+      ] },
+    "summary": { "columns": ["statistic", "value"], "num_rows": 9, "rows": [
+        ["items", 4],
+        ["persons used", 12],
+        ["persons left out (a missing item)", 0],
+        ["Cronbach's alpha", 0.9696969696969697],
+        ["standardised alpha", 0.9696556200430916],
+        ["McDonald's omega", 0.9707390339237305]
+      ] }
+  }
+}

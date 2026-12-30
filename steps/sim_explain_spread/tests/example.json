@@ -1,0 +1,30 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/extra_explain.qs",
+  "step": {"module": "sim.explain_spread", "version": "1.0.0", "params": {"output": "y"}},
+  "inputs": {
+    "runs": { "columns": ["run", "a", "b", "y"], "rows": [
+        [1, 1, 5, 8.1],
+        [2, 2, 3, 9.9],
+        [3, 3, 6, 15.2],
+        [4, 4, 2, 13.8],
+        [5, 5, 4, 18.9],
+        [6, 6, 1, 19.1],
+        [7, 7, 7, 27.8],
+        [8, 8, 3, 26.2]
+      ] }
+  },
+  "outputs": {
+    "text": { "columns": ["line"], "num_rows": 5, "rows": [
+        ["Spread of y over 8 runs: mean 17.4, standard deviation 7.08, 5th–95th percentile 8.73–27.2."],
+        ["A straight line in the 2 varied inputs explains 100% of the variance (R²)."],
+        ["Inputs, most influential first (SRC: change of the outcome in standard deviations per standard deviation of the input; SRC² is its share of the variance):"],
+        ["- a: SRC +0.99, 97% of the variance, Spearman ρ +0.95; from 1.35 to 7.65 (5th–95th percentile) moves y from 8.38 to 26.4"],
+        ["- b: SRC +0.28, 8% of the variance, Spearman ρ +0.11; from 1.35 to 6.65 (5th–95th percentile) moves y from 14.9 to 20.1"]
+      ] },
+    "influence": { "columns": ["input", "src", "variance_share_pct", "spearman_r", "input_p5", "input_p95", "output_at_p5", "output_at_p95", "swing"], "num_rows": 2, "rows": [
+        ["a", 0.9873406177280767, 97.484149541566, 0.9523809523809524, 1.35, 7.6499999999999995, 8.380510204081633, 26.36948979591837, 17.98897959183674],
+        ["b", 0.2806880652452552, 7.878578997112464, 0.1077863635721933, 1.35, 6.6499999999999995, 14.903002915451898, 20.091749271137022, 5.188746355685124]
+      ] }
+  }
+}

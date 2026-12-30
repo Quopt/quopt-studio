@@ -1,0 +1,31 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "models/advanced/dike-breach-rotterdam.qs",
+  "step": {"module": "sim.water_over_land", "version": "1.0.0", "params": {"kind": "breach", "hours": 36, "every": 0.5}},
+  "inputs": {
+    "settings": { "columns": ["name", "value"], "rows": [
+        ["tide", 0.95],
+        ["wind", 28],
+        ["sea_level_rise", 0],
+        ["gap_width", 100],
+        ["closed_after", 24]
+      ] }
+  },
+  "outputs": {
+    "drive": { "columns": ["hour", "water_level", "gap_width", "wind"], "num_rows": 73, "rows": [
+        [0, 1.6765936453051777, 0, 27.441864179554766],
+        [0.5, 1.7805070117569097, 0, 27.53076095994718],
+        [1, 1.9373892361526364, 0, 27.6120104837619],
+        [1.5, 2.139961436143063, 0, 27.685590182209182],
+        [2, 2.377809077026395, 0, 27.751479616957024],
+        [2.5, 2.638035999195076, 0, 27.80966048580832]
+      ] },
+    "settings": { "columns": ["name", "value", "unit"], "num_rows": 5, "rows": [
+        ["tide", 0.95, "m"],
+        ["wind", 28, "m/s"],
+        ["sea_level_rise", 0, "m"],
+        ["gap_width", 100, "m"],
+        ["closed_after", 24, "h"]
+      ] }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase2.qs",
+  "step": {"module": "stats.panel_regression", "version": "1.0.0", "params": {"dependent": "y", "predictors": ["x"], "entity": "municipality", "time": "year", "effects": "entity"}},
+  "inputs": {
+    "data": { "columns": ["municipality", "year", "x", "y"], "rows": [
+        ["M00", 2019, 1.789, 5.786],
+        ["M00", 2020, 1.406, 5.403],
+        ["M00", 2021, -0.195, 2.517],
+        ["M00", 2022, 0.779, 5.104],
+        ["M00", 2023, 1.83, 7.05],
+        ["M00", 2024, 0.185, 3.967],
+        ["M01", 2019, -0.432, 0.104],
+        ["M01", 2020, -1.228, -3.46],
+        ["M01", 2021, -0.788, -0.123],
+        ["M01", 2022, 0.158, 0.596],
+        ["M01", 2023, 0.572, 1.773],
+        ["M01", 2024, 0.15, 0.421]
+      ] }
+  },
+  "outputs": {
+    "coefficients": { "columns": ["term", "B", "se", "t", "p", "ci_low", "ci_high"], "num_rows": 1, "rows": [
+        ["x", 1.962026670946101, 0.3070478693246357, 6.389969991524965, 0.09882639964241882, -1.9393864204989335, 5.863439762391136]
+      ] },
+    "summary": { "columns": ["statistic", "value"], "num_rows": 5, "rows": [
+        ["observations", 12],
+        ["entities", 2],
+        ["periods", 6],
+        ["r_squared_within", 0.8152540715893796],
+        ["residual_df", 9]
+      ] }
+  }
+}

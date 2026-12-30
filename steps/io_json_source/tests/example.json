@@ -1,0 +1,12 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/extra_steps.qs",
+  "step": {"module": "io.json_source", "version": "1.0.0", "params": {"record_path": "items", "path": "test/fixtures/extra/people.json"}},
+  "outputs": {
+    "data": { "columns": ["id", "name", "address.city"], "num_rows": 3, "rows": [
+        [1, "Anna", "Utrecht"],
+        [2, "Bram", "Delft"],
+        [3, "Chloé", "Assen"]
+      ] }
+  }
+}

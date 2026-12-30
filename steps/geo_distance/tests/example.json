@@ -1,0 +1,29 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase3.qs",
+  "step": {"module": "geo.distance", "version": "1.0.0", "params": {"mode": "nearest", "x": "lon", "y": "lat", "to_label": "station"}},
+  "inputs": {
+    "from": { "columns": ["place", "lat", "lon"], "rows": [
+        ["Dom", 52.0907, 5.1214],
+        ["Dam", 52.3731, 4.8932],
+        ["Martinitoren", 53.2192, 6.5681]
+      ] },
+    "to": { "columns": ["station", "lat", "lon"], "rows": [
+        ["Utrecht Centraal", 52.0894, 5.1101],
+        ["Amsterdam Centraal", 52.3789, 4.9003],
+        ["Groningen", 53.2105, 6.5641]
+      ] }
+  },
+  "outputs": {
+    "data": { "columns": ["place", "lat", "lon", "nearest", "nearest_km"], "num_rows": 3, "rows": [
+        ["Dom", 52.0907, 5.1214, "Utrecht Centraal", 0.7854407404446482],
+        ["Dam", 52.3731, 4.8932, "Amsterdam Centraal", 0.8051238478991081],
+        ["Martinitoren", 53.2192, 6.5681, "Groningen", 1.0033918384959193]
+      ] },
+    "summary": { "columns": ["statistic", "value"], "num_rows": 3, "rows": [
+        ["mean_nearest_km", 0.8646521422798918],
+        ["max_nearest_km", 1.0033918384959193],
+        ["share_within_1_km", 0.6666666666666666]
+      ] }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/extra_world3.qs",
+  "step": {"module": "out.xmile", "version": "1.0.0", "params": {"stop": 30, "title": "Bathtub"}},
+  "inputs": {
+    "equations": { "columns": ["name", "kind", "equation", "inflows", "outflows", "table", "group", "units", "doc"], "rows": [
+        ["water", "stock", "0", "tap", "drain", null, "Bath", "litre", "Water in the bath"],
+        ["tap", "flow", "tap_flow", "", "", null, "Bath", "litre/minute", "Water from the tap"],
+        ["drain", "flow", "drain_rate * water", "", "", null, "Bath", "litre/minute", "Water down the drain: more pressure when the bath is fuller"],
+        ["room_left", "aux", "capacity - water", "", "", null, "Bath", "litre", "How much still fits before the bath overflows"]
+      ] },
+    "constants": { "columns": ["name", "value", "doc"], "rows": [
+        ["tap_flow", 12, "Litres per minute from the tap"],
+        ["drain_rate", 0.05, "Share of the water that drains away per minute"],
+        ["capacity", 150, "Litres the bath holds"]
+      ] },
+    "tables": { "columns": ["table", "x", "y"], "rows": [
+
+      ] }
+  },
+  "outputs": {
+    "file": { "columns": ["name", "mime", "bytes", "rows", "base64"], "num_rows": 1, "rows": [
+        ["Bathtub.xmile", "application/xml", 1324, 7, "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPHhtaWxlIHZlcnNpb249IjEuMCIgeG1sbnM9Imh0dHA6Ly9kb2NzLm9hc2lzLW9wZW4ub3JnL3htaWxlL25zL1hNSUxFL3YxLjAiPgoJPGhlYWRlcj4KCQk8bmFtZT5CYXRodHViPC9uYW1lPgoJCTx2ZW5kb3I+UXVvcHQgSVQgU2VydmljZXMgQi5WLjwvdmVuZG9yPgoJCTxwcm9kdWN0IHZlcnNpb249IjEuMCI+UXVvcHQgU3R1ZGlvPC9wcm9kdWN0PgoJPC9oZWFkZXI+Cgk8c2ltX3NwZWNzIG1ldGhvZD0iRXVsZXIiPgoJCTxzdGFydD4wPC9zdGFydD4KCQk8c3RvcD4zMDwvc3RvcD4KCQk8ZHQ+MTwvZHQ+Cgk8L3NpbV9zcGVjcz4KCTxtb2RlbD4KCQk8dmFyaWFibGVzPgoJCQk8c3RvY2sgbmFtZT0id2F0ZXIiPgoJCQkJPGVxbj4wPC9lcW4+CgkJCQk8aW5mbG93PnRhcDwvaW5mbG93PgoJCQkJPG91dGZsb3c+ZHJhaW48L291dGZsb3c+CgkJCQk8dW5pdHM+bGl0cmU8L3VuaXRzPgoJCQkJPGRvYz5XYXRlciBpbiB0aGUgYmF0aDwvZG9jPgoJCQk8L3N0b2NrPgoJCQk8ZmxvdyBuYW1lPSJ0YXAiPgoJCQkJPGVxbj50YXBfZmxvdzwvZXFuPgoJCQkJPHVuaXRzPmxpdHJlL21pbnV0ZTwvdW5pdHM+CgkJCQk8ZG9jPldhdGVyIGZyb20gdGhlIHRhcDwvZG9jPgoJCQk8L2Zsb3c+CgkJCTxmbG93IG5hbWU9ImRyYWluIj4KCQkJCTxlcW4+ZHJhaW5fcmF0ZSAqIHdhdGVyPC9lcW4+CgkJCQk8dW5pdHM+bGl0cmUvbWludXRlPC91bml0cz4KCQkJCTxkb2M+V2F0ZXIgZG93biB0aGUgZHJhaW46IG1vcmUgcHJlc3N1cmUgd2hlbiB0aGUgYmF0aCBpcyBmdWxsZXI8L2RvYz4KCQkJPC9mbG93PgoJCQk8YXV4IG5hbWU9InJvb21fbGVmdCI+CgkJCQk8ZXFuPmNhcGFjaXR5IC0gd2F0ZXI8L2Vxbj4KCQkJCTx1bml0cz5saXRyZTwvdW5pdHM+CgkJCQk8ZG9jPkhvdyBtdWNoIHN0aWxsIGZpdHMgYmVmb3JlIHRoZSBiYXRoIG92ZXJmbG93czwvZG9jPgoJCQk8L2F1eD4KCQkJPGF1eCBuYW1lPSJ0YXBfZmxvdyI+CgkJCQk8ZXFuPjEyPC9lcW4+CgkJCQk8ZG9jPkxpdHJlcyBwZXIgbWludXRlIGZyb20gdGhlIHRhcDwvZG9jPgoJCQk8L2F1eD4KCQkJPGF1eCBuYW1lPSJkcmFpbl9yYXRlIj4KCQkJCTxlcW4+MC4wNTwvZXFuPgoJCQkJPGRvYz5TaGFyZSBvZiB0aGUgd2F0ZXIgdGhhdCBkcmFpbnMgYXdheSBwZXIgbWludXRlPC9kb2M+CgkJCTwvYXV4PgoJCQk8YXV4IG5hbWU9ImNhcGFjaXR5Ij4KCQkJCTxlcW4+MTUwPC9lcW4+CgkJCQk8ZG9jPkxpdHJlcyB0aGUgYmF0aCBob2xkczwvZG9jPgoJCQk8L2F1eD4KCQk8L3ZhcmlhYmxlcz4KCTwvbW9kZWw+CjwveG1pbGU+Cg=="]
+      ] },
+    "report": { "columns": ["variable", "what", "detail"], "num_rows": 5, "rows": [
+        ["water", "not exported", "the group Bath: XMILE has no groups"],
+        ["tap", "not exported", "the group Bath: XMILE has no groups"],
+        ["drain", "not exported", "the group Bath: XMILE has no groups"],
+        ["room_left", "not exported", "the group Bath: XMILE has no groups"],
+        ["model", "not exported", "the diagram: the file has no <views>, so Stella or Vensim lays the variables out"]
+      ] }
+  }
+}

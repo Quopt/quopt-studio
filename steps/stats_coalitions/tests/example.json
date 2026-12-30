@@ -1,0 +1,39 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/politics.qs",
+  "step": {"module": "stats.coalitions", "version": "1.0.0", "params": {"party": "party", "seats": "seats", "position": "lr"}},
+  "inputs": {
+    "seats": { "columns": ["party", "seats", "lr"], "rows": [
+        ["V", 30, 1],
+        ["W", 25, 5],
+        ["X", 20, 3],
+        ["Y", 15, 9],
+        ["Z", 10, 7]
+      ] }
+  },
+  "outputs": {
+    "coalitions": { "columns": ["coalition", "parties", "seats", "surplus", "minimal_winning", "connected", "range"], "num_rows": 15, "rows": [
+        ["V + W", 2, 55, 4, "yes", "no", 4],
+        ["V + Y + Z", 3, 55, 4, "yes", "no", 8],
+        ["W + X + Z", 3, 55, 4, "yes", "yes", 4],
+        ["V + X + Z", 3, 60, 9, "yes", "no", 6],
+        ["W + X + Y", 3, 60, 9, "yes", "no", 6],
+        ["V + X + Y", 3, 65, 14, "yes", "no", 8]
+      ] },
+    "power": { "columns": ["party", "seats", "seat_share", "shapley_shubik", "banzhaf", "swings"], "num_rows": 5, "rows": [
+        ["V", 30, 0.3, 0.35, 0.3333333333333333, 9],
+        ["W", 25, 0.25, 0.26666666666666666, 0.25925925925925924, 7],
+        ["X", 20, 0.2, 0.18333333333333332, 0.18518518518518517, 5],
+        ["Y", 15, 0.15, 0.1, 0.1111111111111111, 3],
+        ["Z", 10, 0.1, 0.1, 0.1111111111111111, 3]
+      ] },
+    "summary": { "columns": ["statistic", "value"], "num_rows": 6, "rows": [
+        ["parties", 5],
+        ["seats", 100],
+        ["quota", 51],
+        ["winning_coalitions_listed", 15],
+        ["minimal_winning", 6],
+        ["minimal_connected", 1]
+      ] }
+  }
+}

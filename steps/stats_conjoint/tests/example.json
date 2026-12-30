@@ -1,0 +1,43 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/politics.qs",
+  "step": {"module": "stats.conjoint", "version": "1.0.0", "params": {"respondent": "resp", "task": "task", "attributes": ["age", "experience"], "chosen": "chosen", "reference": {"experience": "none"}}},
+  "inputs": {
+    "data": { "columns": ["resp", "task", "age", "experience", "chosen"], "rows": [
+        ["r0", 0, "40", "mayor", 1],
+        ["r0", 0, "70", "none", 0],
+        ["r0", 1, "40", "none", 1],
+        ["r0", 1, "55", "none", 0],
+        ["r0", 2, "70", "mayor", 0],
+        ["r0", 2, "55", "mayor", 1],
+        ["r0", 3, "70", "mayor", 1],
+        ["r0", 3, "70", "mayor", 0],
+        ["r1", 0, "70", "none", 1],
+        ["r1", 0, "40", "mayor", 0],
+        ["r1", 1, "55", "mayor", 0],
+        ["r1", 1, "55", "none", 1]
+      ] }
+  },
+  "outputs": {
+    "amce": { "columns": ["attribute", "level", "estimate", "se", "z", "p", "ci_low", "ci_high", "reference"], "num_rows": 5, "rows": [
+        ["age", "40", 0, null, null, null, null, null, "yes"],
+        ["age", "55", -0.19767441860465013, 0.34975179712582755, -0.5651848546000017, 0.5719480371043769, -0.8831753444994317, 0.4878265072901315, "no"],
+        ["age", "70", -0.27906976744185946, 0.652574069342659, -0.4276445855762669, 0.6689099001054051, -1.558091440598215, 0.9999519057144961, "no"],
+        ["experience", "mayor", -0.18604651162790606, 0.7375545603940838, -0.2522477951034555, 0.8008495370248255, -1.6316268866335826, 1.2595338633777706, "no"],
+        ["experience", "none", 0, null, null, null, null, null, "yes"]
+      ] },
+    "marginal_means": { "columns": ["attribute", "level", "mean", "se", "ci_low", "ci_high", "profiles"], "num_rows": 5, "rows": [
+        ["age", "40", 0.6666666666666666, 0.4444444444444445, -0.2044284375733575, 1.5377617709066906, 3],
+        ["age", "55", 0.5, 0, 0.5, 0.5, 4],
+        ["age", "70", 0.4, 0.24000000000000005, -0.07039135628961302, 0.8703913562896131, 5],
+        ["experience", "mayor", 0.42857142857142855, 0.2448979591836735, -0.05141975131593168, 0.9085626084587888, 7],
+        ["experience", "none", 0.6, 0.31999999999999995, -0.027188475052817185, 1.227188475052817, 5]
+      ] },
+    "summary": { "columns": ["statistic", "value"], "num_rows": 4, "rows": [
+        ["respondents", 2],
+        ["tasks", 6],
+        ["profiles", 12],
+        ["attributes", 2]
+      ] }
+  }
+}

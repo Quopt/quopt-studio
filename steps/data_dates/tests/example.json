@@ -1,0 +1,30 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/extra_steps.qs",
+  "step": {"module": "data.dates", "version": "1.0.0", "params": {"column": "when", "format": "dmy", "parts": ["year", "month", "weekday"]}},
+  "inputs": {
+    "data": { "columns": ["id", "name", "age", "income", "region", "date", "code", "when"], "rows": [
+        [1, " anna  de Vries", 34, 2800, "North", "2023-01-15", "1234 AB", "15-01-2023"],
+        [2, "Bram", null, 3100, "South", "2023-02-20", "5678CD", "20-02-2023"],
+        [3, "Chloé", 52, null, "North", "2023-03-05", "9012 EF", "05-03-2023"],
+        [4, "Daan", 23, 2100, "East", "2023-04-11", "3456 GH", "11-04-2023"],
+        [5, "Eva", 61, 4200, "South", "2023-05-30", "7890 IJ", "30-05-2023"],
+        [6, "Femke", 45, 3600, "East", "2023-06-18", "2345 KL", "18-06-2023"],
+        [7, "Gijs", 38, 2950, "North", "2023-07-02", "6789 MN", "02-07-2023"],
+        [7, "Gijs", 38, 2950, "North", "2023-07-02", "6789 MN", "02-07-2023"],
+        [8, "Hanna", 29, 2500, "West", "2023-08-21", "1357 OP", "21-08-2023"],
+        [9, "Ivo", 70, 1900, "West", "2023-09-09", "2468 QR", "09-09-2023"],
+        [10, "Jet", 19, 1200, "South", "2023-10-27", "8642 ST", "27-10-2023"]
+      ] }
+  },
+  "outputs": {
+    "data": { "columns": ["id", "name", "age", "income", "region", "date", "code", "when", "when_year", "when_month", "when_weekday"], "num_rows": 11, "rows": [
+        [1, " anna  de Vries", 34, 2800, "North", "2023-01-15", "1234 AB", "15-01-2023", 2023, 1, 7],
+        [2, "Bram", null, 3100, "South", "2023-02-20", "5678CD", "20-02-2023", 2023, 2, 1],
+        [3, "Chloé", 52, null, "North", "2023-03-05", "9012 EF", "05-03-2023", 2023, 3, 7],
+        [4, "Daan", 23, 2100, "East", "2023-04-11", "3456 GH", "11-04-2023", 2023, 4, 2],
+        [5, "Eva", 61, 4200, "South", "2023-05-30", "7890 IJ", "30-05-2023", 2023, 5, 2],
+        [6, "Femke", 45, 3600, "East", "2023-06-18", "2345 KL", "18-06-2023", 2023, 6, 7]
+      ] }
+  }
+}

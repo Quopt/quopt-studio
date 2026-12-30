@@ -1,0 +1,43 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase1.qs",
+  "step": {"module": "stats.crosstab", "version": "1.0.0", "params": {"rows": "region", "columns": "passed", "test": true}},
+  "inputs": {
+    "data": { "columns": ["region", "sex", "age", "hours", "income", "passed", "visits", "satisfaction"], "rows": [
+        ["east", "m", 28, 43.2, 2932, 1, 0, 4],
+        ["south", "f", 66, 24.6, 2377, 0, 1, 3],
+        ["east", "m", 47, 21.6, 2217, 0, 3, 2],
+        ["east", "m", 27, 32.7, 2746, 1, 2, 3],
+        ["south", "f", 64, 41.3, 3287, 1, 5, 2],
+        ["east", "m", 51, 18.4, 2272, 0, 1, 1],
+        ["east", "m", 48, 28.3, 2502, 1, 2, 3],
+        ["north", "m", 38, 24.9, 2664, 1, 1, 3],
+        ["north", "m", 39, 15.9, 2063, 0, 2, 3],
+        ["north", "m", 30, 35.9, 2146, 1, 1, 2],
+        ["north", "f", 20, 29.8, 2230, 0, 1, 3],
+        ["east", "m", 64, 30.6, 2291, 1, 3, 2]
+      ] }
+  },
+  "outputs": {
+    "table": { "columns": ["region", "0", "1", "Total"], "num_rows": 4, "rows": [
+        ["east", 2, 4, 6],
+        ["north", 2, 2, 4],
+        ["south", 1, 1, 2],
+        ["Total", 5, 7, 12]
+      ] },
+    "missing": { "columns": ["left_out", "used"], "num_rows": 1, "rows": [
+        [0, 12]
+      ] },
+    "test": { "columns": ["statistic", "value", "df", "p"], "num_rows": 7, "rows": [
+        ["Pearson chi-square", 0.3428571428571429, 2, 0.8424604416167714],
+        ["Likelihood ratio", 0.3447021975395191, 2, 0.8416836072060964],
+        ["Cramér's V", 0.16903085094570333, null, null],
+        ["Cells with expected count below 5", 6, null, null],
+        ["Share of cells below 5 (%)", 100, null, null],
+        ["Smallest expected count", 0.8333333333333334, null, null]
+      ] },
+    "expected": { "columns": ["region", "0", "1"], "num_rows": 0, "rows": [
+
+      ] }
+  }
+}

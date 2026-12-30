@@ -1,0 +1,47 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase1.qs",
+  "step": {"module": "stats.seat_allocation", "version": "1.0.0", "params": {"party": "region", "votes": "turnout", "seats": 20, "method": "dhondt"}},
+  "inputs": {
+    "data": { "columns": ["region", "turnout"], "rows": [
+        ["20", 61],
+        ["PV21", 55.5],
+        ["Drenthe", 52],
+        ["PV23", 58.1],
+        ["PV24", 49],
+        ["PV25", 63.2],
+        ["Utrecht", 70.4],
+        ["PV27", 72],
+        ["PV28", 66.3],
+        ["PV29", 50.2],
+        ["PV30", 64.8],
+        ["PV31", 57.7]
+      ] }
+  },
+  "outputs": {
+    "seats": { "columns": ["party", "votes", "vote_pct", "seats", "seat_pct", "passed_threshold"], "num_rows": 12, "rows": [
+        ["PV27", 72, 9.997222993612885, 2, 10, "yes"],
+        ["Utrecht", 70.4, 9.77506248264371, 2, 10, "yes"],
+        ["PV28", 66.3, 9.205776173285198, 2, 10, "yes"],
+        ["PV30", 64.8, 8.997500694251595, 2, 10, "yes"],
+        ["PV25", 63.2, 8.77534018328242, 2, 10, "yes"],
+        ["20", 61, 8.469869480699804, 2, 10, "yes"]
+      ] },
+    "summary": { "columns": ["statistic", "value"], "num_rows": 7, "rows": [
+        ["seats", 20],
+        ["votes", 720.2],
+        ["quota (votes / seats)", 36.010000000000005],
+        ["parties with seats", 12],
+        ["Gallagher index", 4.037620221262297],
+        ["effective number of parties (votes)", 11.825906422935356]
+      ] },
+    "steps": { "columns": ["seat", "to", "quotient_or_remainder", "rule"], "num_rows": 20, "rows": [
+        [1, "PV27", 72, "highest average"],
+        [2, "Utrecht", 70.4, "highest average"],
+        [3, "PV28", 66.3, "highest average"],
+        [4, "PV30", 64.8, "highest average"],
+        [5, "PV25", 63.2, "highest average"],
+        [6, "20", 61, "highest average"]
+      ] }
+  }
+}

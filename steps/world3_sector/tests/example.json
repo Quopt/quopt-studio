@@ -1,0 +1,45 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/extra_world3.qs",
+  "step": {"module": "sim.world3_sector", "version": "1.0.0", "params": {"sector": "population"}},
+  "inputs": {
+    "constants": { "columns": ["name", "value", "sector", "acts", "description"], "rows": [
+        ["p1i", 650000000, "population", "always", "Initial population aged 0-14 (persons)"],
+        ["p2i", 700000000, "population", "always", "Initial population aged 15-44 (persons)"],
+        ["p3i", 190000000, "population", "always", "Initial population aged 45-64 (persons)"],
+        ["p4i", 60000000, "population", "always", "Initial population aged 65 and over (persons)"],
+        ["dcfsn", 4, "population", "always", "Desired completed family size, normal (children)"],
+        ["fcest", 4000, "population", "always", "Year fertility control becomes fully effective (4000 = never)"],
+        ["hsid", 20, "population", "always", "Health services impact delay (years)"],
+        ["ieat", 3, "population", "always", "Income expectation averaging time (years)"],
+        ["len", 28, "population", "always", "Life expectancy, normal (years)"],
+        ["lpd", 20, "population", "always", "Lifetime perception delay (years)"],
+        ["mtfn", 12, "population", "always", "Maximum total fertility, normal (children)"],
+        ["pet", 4000, "population", "always", "Year births are set equal to deaths (4000 = never)"]
+      ] },
+    "tables": { "columns": ["table", "sector", "input", "x", "y"], "rows": [
+        ["m1", "population", "LE", 20, 0.0567],
+        ["m1", "population", "LE", 30, 0.0366],
+        ["m1", "population", "LE", 40, 0.0243],
+        ["m1", "population", "LE", 50, 0.0155],
+        ["m1", "population", "LE", 60, 0.0082],
+        ["m1", "population", "LE", 70, 0.0023],
+        ["m1", "population", "LE", 80, 0.001],
+        ["m2", "population", "LE", 20, 0.0266],
+        ["m2", "population", "LE", 30, 0.0171],
+        ["m2", "population", "LE", 40, 0.011],
+        ["m2", "population", "LE", 50, 0.0065],
+        ["m2", "population", "LE", 60, 0.004]
+      ] }
+  },
+  "outputs": {
+    "sector": { "columns": ["part", "name", "x", "value"], "num_rows": 24, "rows": [
+        ["constant", "p1i", null, 650000000],
+        ["constant", "p2i", null, 700000000],
+        ["constant", "p3i", null, 190000000],
+        ["constant", "p4i", null, 60000000],
+        ["constant", "dcfsn", null, 4],
+        ["constant", "fcest", null, 4000]
+      ] }
+  }
+}

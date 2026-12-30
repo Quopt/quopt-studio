@@ -1,0 +1,13 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/extra_steps.qs",
+  "step": {"module": "io.stat_file_source", "version": "1.0.0", "params": {"path": "test/fixtures/statfiles/plain.sav"}},
+  "outputs": {
+    "data": { "columns": ["id", "sex", "age", "town", "born", "averyveryverylongname", "note"], "num_rows": 4, "rows": [
+        [1, "male", 34, "Den Haag", "1990-05-01", 1.5, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+        [2, "female", null, "Zoë", "1975-01-31", 2.5, "short"],
+        [3, "male", 51, "", null, 3.5, ""],
+        [4, null, null, "Utrecht", "2001-12-24", 4.5, "y"]
+      ] }
+  }
+}

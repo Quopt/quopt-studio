@@ -1,0 +1,34 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase3_sim.qs",
+  "step": {"module": "io.xmile_source", "version": "1.0.0", "params": {"path": "test/fixtures/xmile/bathtub.stmx"}},
+  "outputs": {
+    "equations": { "columns": ["name", "kind", "equation", "inflows", "outflows", "table", "units", "doc"], "num_rows": 4, "rows": [
+        ["Water", "stock", "0", "Tap", "Drain", "", "litre", "Water in the bath"],
+        ["Tap", "flow", "tap_flow", "", "", "", "litre/minute", ""],
+        ["Drain", "flow", "MAX(0, drain_rate * Water)", "", "", "", "", ""],
+        ["room_left", "aux", "capacity - Water", "", "", "", "", ""]
+      ] },
+    "constants": { "columns": ["name", "value", "doc"], "num_rows": 3, "rows": [
+        ["tap_flow", 12, ""],
+        ["drain_rate", 0.05, ""],
+        ["capacity", 150, ""]
+      ] },
+    "tables": { "columns": ["table", "x", "y"], "num_rows": 0, "rows": [
+
+      ] },
+    "settings": { "columns": ["setting", "value", "text"], "num_rows": 5, "rows": [
+        ["start", 0, "Minutes"],
+        ["stop", 60, "Minutes"],
+        ["dt", 0.0625, "Minutes"],
+        ["title", null, "Bathtub"],
+        ["made_with", null, "Hand written test model 1.0"]
+      ] },
+    "report": { "columns": ["variable", "what", "detail"], "num_rows": 4, "rows": [
+        ["model", "translated", "everything in the model was translated"],
+        ["tap_flow", "renamed", "'tap flow' is written tap_flow"],
+        ["drain_rate", "renamed", "'drain rate' is written drain_rate"],
+        ["room_left", "renamed", "'room left' is written room_left"]
+      ] }
+  }
+}

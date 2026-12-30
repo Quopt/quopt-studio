@@ -1,0 +1,47 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase2_sim.qs",
+  "step": {"module": "sim.agent_based", "version": "1.0.0", "params": {"space": "network", "neighbours": 6, "rewire": 0.1, "steps": 40, "seed": 3}},
+  "inputs": {
+    "agents": { "columns": ["state", "count"], "rows": [
+        ["S", 490],
+        ["I", 10],
+        ["R", 0]
+      ] },
+    "rules": { "columns": ["from", "to", "probability", "contact"], "rows": [
+        ["S", "I", 0.05, "I"],
+        ["I", "R", 0.1, ""]
+      ] }
+  },
+  "outputs": {
+    "data": { "columns": ["time", "S", "I", "R"], "num_rows": 41, "rows": [
+        [0, 490, 10, 0],
+        [1, 486, 14, 0],
+        [2, 479, 21, 0],
+        [3, 477, 21, 2],
+        [4, 474, 21, 5],
+        [5, 470, 25, 5]
+      ] },
+    "runs": { "columns": ["replication", "time", "S", "I", "R"], "num_rows": 41, "rows": [
+        [1, 0, 490, 10, 0],
+        [1, 1, 486, 14, 0],
+        [1, 2, 479, 21, 0],
+        [1, 3, 477, 21, 2],
+        [1, 4, 474, 21, 5],
+        [1, 5, 470, 25, 5]
+      ] },
+    "summary": { "columns": ["state", "start", "end_mean", "end_min", "end_max", "peak", "time_of_peak"], "num_rows": 3, "rows": [
+        ["S", 490, 321, 321, 321, 490, 0],
+        ["I", 10, 39, 39, 39, 49, 15],
+        ["R", 0, 140, 140, 140, 140, 40]
+      ] },
+    "final": { "columns": ["agent", "state", "degree"], "num_rows": 500, "rows": [
+        [1, "S", 6],
+        [2, "S", 5],
+        [3, "S", 5],
+        [4, "S", 7],
+        [5, "S", 6],
+        [6, "S", 7]
+      ] }
+  }
+}

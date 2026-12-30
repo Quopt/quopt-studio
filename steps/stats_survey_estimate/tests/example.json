@@ -1,0 +1,35 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "from": "test/fixtures/phase1.qs",
+  "step": {"module": "stats.survey_estimate", "version": "1.0.0", "params": {"value": "income", "statistic": "mean", "group_by": ["sex"], "weight": "age", "strata": "region"}},
+  "inputs": {
+    "data": { "columns": ["region", "sex", "age", "hours", "income", "passed", "visits", "satisfaction"], "rows": [
+        ["east", "m", 28, 43.2, 2932, 1, 0, 4],
+        ["south", "f", 66, 24.6, 2377, 0, 1, 3],
+        ["east", "m", 47, 21.6, 2217, 0, 3, 2],
+        ["east", "m", 27, 32.7, 2746, 1, 2, 3],
+        ["south", "f", 64, 41.3, 3287, 1, 5, 2],
+        ["east", "m", 51, 18.4, 2272, 0, 1, 1],
+        ["east", "m", 48, 28.3, 2502, 1, 2, 3],
+        ["north", "m", 38, 24.9, 2664, 1, 1, 3],
+        ["north", "m", 39, 15.9, 2063, 0, 2, 3],
+        ["north", "m", 30, 35.9, 2146, 1, 1, 2],
+        ["north", "f", 20, 29.8, 2230, 0, 1, 3],
+        ["east", "m", 64, 30.6, 2291, 1, 3, 2]
+      ] }
+  },
+  "outputs": {
+    "estimates": { "columns": ["sex", "estimate", "se", "ci_lower", "ci_upper", "cv_pct", "deff", "n", "sum_weights"], "num_rows": 2, "rows": [
+        ["m", 2390.048387096774, 83.9795205514841, 2200.0735131528754, 2580.023261040673, 3.5137163333121975, 0.88176905133217, 9, 372],
+        ["f", 2745.6666666666665, 399.14857671217874, 1842.7298548365027, 3648.6034784968306, 14.537401118569095, 1.44646135831639, 3, 150]
+      ] },
+    "design": { "columns": ["statistic", "value"], "num_rows": 7, "rows": [
+        ["rows used", 12],
+        ["strata", 3],
+        ["clusters", 12],
+        ["degrees of freedom", 9],
+        ["sum of weights", 522],
+        ["effective sample size (Kish)", 10.710849056603774]
+      ] }
+  }
+}
