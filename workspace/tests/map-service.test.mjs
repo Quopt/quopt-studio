@@ -68,6 +68,11 @@ assert.equal(rows[2][7], "", "a class without squares has no mean");
 // The answer does not depend on how the area is cut into blocks.
 const oneSum = M.addBlock(M.newSum(grid), grid, M.readTiff(tiff(20, 10, 4.3, 52.1, cell, (x) => val(4.3 + (x + 0.5) * cell))), wide);
 assert.deepEqual(M.sumRows(grid, oneSum).map((r) => r[4]), [8, 0, 40]);
+// A service gives a strip more than was asked for (RIVM: some 100 metres on every side): those squares do not count twice.
+{
+  const more = await M.fetchCsv(M.sourceFor(grid, wide), { bytes: async (u) => { const [, w, e, s, n] = /Long\(([\d.]+),([\d.]+)\)&subset=Lat\(([\d.]+),([\d.]+)\)/.exec(u).map(Number); return tiff(Math.round((e - w) / cell) + 4, Math.round((n - s) / cell) + 4, w - 2 * cell, n + 2 * cell, cell, (x) => val(w + (x - 1.5) * cell)); } });
+  assert.equal(more.csv, read.csv);
+}
 // A value that stands for no figure does not count: not in the shares, the area or the mean.
 {
   const from = { ...grid, missing_below: 46 }, some = M.sumRows(from, M.addBlock(M.newSum(from), from, M.readTiff(tiff(20, 10, 4.3, 52.1, cell, (x) => val(4.3 + (x + 0.5) * cell))), wide));
