@@ -10706,8 +10706,9 @@ function mapFacts(m) {
 }
 // A picture of a cell as it stands now: with its whole table when that is here (the run on show, or the
 // one with the choices of the reader), at the moment of the time bar. A cell itself keeps only the last moment.
-function pictureNow(c, m) {
-  const at = m.params?.moment ? storyUI.chosen(m.params.moment) : null, res = S.results[c.pipeline ?? "model"], mine = c.pipeline === "analysis" ? null : storyUI.choiceTables();
+// atEnd: on the overview, which has no time bar, the last moment; the first one is often still empty (2026-12-30).
+function pictureNow(c, m, atEnd = false) {
+  const at = m.params?.moment && !atEnd ? storyUI.chosen(m.params.moment) : null, res = S.results[c.pipeline ?? "model"], mine = c.pipeline === "analysis" ? null : storyUI.choiceTables();
   const live = mine ?? (res?.tables && (res.fingerprint ?? res.report?.fingerprint ?? "") === c.fingerprint ? res.tables : null), t = (o) => live?.[`${m.step}.${o}`];
   if (m.board) return t("board") ? { ...m, board: t("board"), counts: t("counts"), at, mine: !!mine } : m;
   return t("map") ? { ...m, map: t("map").rows, classes: t("classes")?.rows ?? m.classes, at, mine: !!mine } : m;
@@ -11048,14 +11049,14 @@ function sourceLine(src) {
 // The charts of a run in a notebook cell: the primary ones (stored with the cell), and its maps.
 function cellCharts(c, compactView) {
   const rest = dominanceBar(c, compactView) + cellDists(c, compactView);
-  if (c.scenarios?.length) return scenarioCharts(c, compactView) + rest + layCharts((c.maps ?? []).map((m) => mapItem(c, m)));
+  if (c.scenarios?.length) return scenarioCharts(c, compactView) + rest + layCharts((c.maps ?? []).map((m) => mapItem(c, m, null, compactView)));
   return rest + layCharts(chartItems(c, compactView));
 }
 // Per chart step and map step, in the order of the pipeline: {step, title, size, cards, own, foot}.
 // own: the card shows the title itself; foot: the source line under the charts of the step.
 function chartItems(c, compactView) {
-  const maps = c.maps ?? [], at = (i) => maps.filter((m) => m.after === i).map((m) => mapItem(c, m));
-  return [...(c.charts ?? []).flatMap((ch, i) => [...at(i), chartItem(c, ch, compactView)]), ...maps.filter((m) => !(m.after < (c.charts?.length ?? 0))).map((m) => mapItem(c, m))];
+  const maps = c.maps ?? [], at = (i) => maps.filter((m) => m.after === i).map((m) => mapItem(c, m, null, compactView));
+  return [...(c.charts ?? []).flatMap((ch, i) => [...at(i), chartItem(c, ch, compactView)]), ...maps.filter((m) => !(m.after < (c.charts?.length ?? 0))).map((m) => mapItem(c, m, null, compactView))];
 }
 function chartItem(c, ch, compactView) {
   const cd = chartData({ columns: [ch.x, ...ch.cols, ...(ch.aux ?? [])], rows: ch.rows }, { rows: ch.labels }, cellLook(c, ch).names, chartNames(ch));
@@ -11066,8 +11067,8 @@ function chartItem(c, ch, compactView) {
     foot: `${foot}${compactView && ch.cols.length > 6 ? `<div class="repline">${ch.cols.length - 6} more charts in the notebook</div>` : ""}` };
 }
 // inner: the drawn map, for the export; without it the map draws itself when its boundaries are there.
-function mapItem(c, was, inner = null) {
-  const m = pictureNow(c, was), mine = m.mine ? `<div class="small muted">With your choices.</div>` : "";
+function mapItem(c, was, inner = null, compactView = false) {
+  const m = pictureNow(c, was, compactView), mine = m.mine ? `<div class="small muted">With your choices.</div>` : "";
   if (m.board) return { step: m.step, title: m.title, size: cellChartSize(c, m.step, m.params?.chart_size) ?? "full", own: true, foot: mine + sourceLine(m.sources),
     cards: [`<div class="secchart wide boardcard" data-ckey="${esc(`cell${c.n}:${m.step}:board`)}"><div class="mt"><span>${esc(m.title)}</span></div>${boardHTML(m)}</div>`] };
   const key = `cell${c.n}:${m.step}:map`, s = namedMap({ id: m.step, params: { ...m.params, title: "" } }, m.origins);
