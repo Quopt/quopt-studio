@@ -59,7 +59,9 @@ For AI agents that make `.qs` files: see [quopt-studio-agent-kit](https://github
 Everything is computed in the visitor's browser: Python (Pyodide) in Web Workers, and the language model with WebGPU. There is no build step.
 
 - `workspace.html` and the modules in `compute/`, `editor/`, `llm/` and `workspace/`: the app.
-- `python/`: the Python core (`qstudio/`) and every step type (`modules/`: a JSON definition, the Python code and an explanation page), which the browser loads into Pyodide as `python/manifest.json` lists them. The page reads all definitions from one file, `python/step-types.json`; it is not in git, because the local server and the publication make it themselves (`tools/bundle_step_types.py`).
+- `steps/`: one folder per step type, with everything about it: the definition, the Python code, the explanation page, the words per language and an example. [GUIDE.md](steps/GUIDE.md) says how to add one, [README.md](steps/README.md) lists them all.
+- `recipes/`, `sources/`, `connectors/`: one folder per build recipe and per public data source, and one file per kind of interface ([GUIDE.md](sources/GUIDE.md)).
+- `python/`: the Python core (`qstudio/`). The browser loads it and the step types into Pyodide as `python/manifest.json` lists them. That list, and every other that follows from the folders, is written by `tools/catalogue.py`. The page reads all definitions from one file, `python/step-types.json`; it is not in git, because the local server and the publication make it themselves (`tools/bundle_step_types.py`). The publication also puts the Python, the recipes and the scripts in a few files, for a faster start.
 - `data/`: the trusted data hosts, the public sources and the search index of statistical tables.
 - `tools/fetch_vendor.py`: downloads what the app loads from others (Pyodide, WebLLM, the model code and the language model weights) into `vendor/` next to this folder, checked against their published SHA-256.
 - `THIRD_PARTY_NOTICES.md` and `licenses/`: the parts made by others and their licences.

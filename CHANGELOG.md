@@ -22,6 +22,9 @@ Each release: its version, its date and what changed for the person using Quopt 
 - **Squares on a map count once:** a map service gives a little more than was asked for. Where two pieces of the map meet, the squares in that strip counted twice, so the area in view came out too large, by some 4% in the noise example. Now every square counts once.
 - **Live sources in a model on another website:** a model with a map, a CBS table or another statistical source now calculates there too; before, the run failed. The maps of RIVM and PDOK are trusted sources, so no permission is asked for them, in Quopt Studio itself either. In a narrow frame a story uses the whole height.
 - **Charts that hide when empty:** a chart in a story can disappear when there are no figures for it. One line says what is hidden.
+- **A faster start:** the published app comes in fewer and smaller files, so it opens about three times as fast on an ordinary connection, and Python starts with one download instead of more than 300.
+- **Top rows:** the app now knows that *Keep top rows per group* adds a column `place`, so you can choose it in the next step before you run the model.
+- **For developers: one folder per step type, recipe and data source.** Everything about it stands together, and a tool writes the lists. Start at `steps/GUIDE.md`.
 
 ## 1.0.1 (2026-12-29)
 
