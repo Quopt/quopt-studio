@@ -14,23 +14,10 @@
 // The water of the 3D water block (ADR-0047): node --test app/compute/tests/water.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { simulation } from "../water-logic.js";
+import { BUILDS, grid, sum, example, film } from "./water-films.mjs";
 import * as W from "../../workspace/water.js";
 import { triangles, houseShape } from "../../workspace/water-view.js";
 import { addStoryBlock, editStoryBlock, calcRefusal, checkStory } from "../../workspace/story.js";
-
-const wasm = (file) => new WebAssembly.Instance(new WebAssembly.Module(readFileSync(new URL(`../${file}`, import.meta.url)))).exports;
-const BUILDS = ["water.wasm", "water-plain.wasm"].filter((f) => WebAssembly.validate(readFileSync(new URL(`../${f}`, import.meta.url))));
-const grid = (file, nx, ny, dx) => { const e = wasm(file), n = e.init(nx, ny, dx), f = (k) => new Float32Array(e.memory.buffer, e.ptr(k), n); return { e, n, Z: f(0), H: f(1), U: f(2), V: f(3), N: f(4) }; };
-const sum = (a) => a.reduce((x, y) => x + y, 0);
-export const example = async (name) => { const model = JSON.parse(readFileSync(new URL(`../../../models/advanced/${name}.qs`, import.meta.url), "utf8")), land = model.data.landscape.landscape; return { model, land, layers: await W.unpackLayers(land.layers), settings: Object.fromEntries(model.data.settings.embedded.rows) }; };
-export async function film({ land, layers, settings }, frames = land.frames, file = BUILDS[0]) {
-  const sim = simulation({ ...land, layers }, settings, wasm(file)), n = land.nx * land.ny, deepest = new Uint16Array(2 * n), first = new Uint16Array(n), series = [];
-  let start = null, picture = null;
-  for (let k = 0; k <= frames; k++) { while (!sim.tick(k)); picture = sim.picture(k); start ??= picture.water; series.push(W.measure(land, layers, picture, k, start, deepest, first)); }
-  return { series, picture, deepest, first };
-}
 
 test("a dam break is as deep as the exact answer, and no water is lost", () => {
   for (const file of BUILDS) {
