@@ -16,7 +16,7 @@
 // One Worker per instance. The worker pool of step 5 (worker-pool.js,
 // ADR-0006) keeps a task queue and a list of these clients.
 
-const WORKER_URL = new URL("./pyodide-worker.js", import.meta.url);
+const WORKER_URL = new URL("../compute/pyodide-worker.js", import.meta.url); // "../compute/": also right in the published copy, where the scripts are one file in workspace/
 
 export class ComputeWorker {
   #worker = null;

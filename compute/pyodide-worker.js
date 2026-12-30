@@ -148,13 +148,24 @@ async function init({ id, indexURL }) {
   const manResp = await fetchRetry(MANIFEST_URL, { cache: "no-cache" });
   if (!manResp.ok) throw new Error(`cannot fetch ${MANIFEST_URL} (HTTP ${manResp.status}). Serve the workspace root, see README.md.`);
   const manifest = await manResp.json();
-  await inBatches(manifest.mounts, 6, async ({ dest, src }) => {
+  const write = (dest, data) => {
+    const path = `${PY_ROOT}/${dest}`;
+    pyodide.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+    pyodide.FS.writeFile(path, data);
+  };
+  // A published app has all of them in one file (tools/bundle_step_types.py); else one by one.
+  let left = manifest.mounts;
+  if (manifest.bundle) {
+    try {
+      const { files } = await (await fetchRetry(new URL(manifest.bundle, APP_URL), { cache: "no-cache" })).json();
+      left = left.filter(({ dest }) => typeof files[dest] !== "string" || write(dest, files[dest]));
+    } catch { left = manifest.mounts; }
+  }
+  await inBatches(left, 6, async ({ dest, src }) => {
       const url = new URL(src, APP_URL);
       const resp = await fetchRetry(url, { cache: "no-cache" });
       if (!resp.ok) throw new Error(`cannot fetch ${url} (HTTP ${resp.status}). Serve the workspace root, see README.md.`);
-      const path = `${PY_ROOT}/${dest}`;
-      pyodide.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
-      pyodide.FS.writeFile(path, new Uint8Array(await resp.arrayBuffer()));
+      write(dest, new Uint8Array(await resp.arrayBuffer()));
   });
   phase("sources");
 

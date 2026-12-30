@@ -32,7 +32,7 @@ export function createRecipeUI(host) {
     const index = JSON.parse(await host.fetchText("app/recipes/index.json"));
     const out = [];
     for (const f of index.recipes) {
-      try { out.push(R.parseRecipe(await host.fetchText(`app/recipes/${f}`))); }
+      try { out.push(R.parseRecipe(index.texts?.[f] ?? await host.fetchText(`app/recipes/${f}`))); }
       catch (e) { host.log("ERROR", "recipe", `${f}: ${e.message}`); }
     }
     return (st.recipes = out);

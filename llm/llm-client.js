@@ -147,7 +147,7 @@ export class LanguageModel {
     };
     this.contextTokens = contextTokens ?? rec.overrides?.context_window_size ?? 4096;
     if (aborts !== this.#aborts) throw reloaded();
-    this.#worker = new Worker(new URL("./llm-worker.js", import.meta.url), { type: "module", name: "qs-llm" });
+    this.#worker = new Worker(new URL("../llm/llm-worker.js", import.meta.url), { type: "module", name: "qs-llm" });
     const worker = this.#worker;
     this.#watchGpu(this.#worker, modelId);
     const failed = new Promise((_, reject) => {
@@ -192,7 +192,7 @@ export class LanguageModel {
     }
     this.contextTokens = contextTokens ?? 4096;
     if (aborts !== this.#aborts) throw reloaded();
-    const worker = this.#worker = new Worker(new URL("./litert-worker.js", import.meta.url), { name: "qs-litert" });
+    const worker = this.#worker = new Worker(new URL("../llm/litert-worker.js", import.meta.url), { name: "qs-litert" });
     this.#watchGpu(worker, modelId);
     // On leaving the page the model gives the GPU back. Without this the browser kept its 7.5 GB while
     // the next page loaded the model again, which then took 9 GB of the computer's memory (2026-12-24).

@@ -36,6 +36,8 @@ jobs:
       - run: |
           tag=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+(\.[0-9]+){0,3}$' | head -n 1 || true)
           if [ -n "$tag" ]; then git checkout -q "$tag"; fi
+      # esbuild (MIT) puts the scripts together; a version from before 2026-12-31 does not use it.
+      - run: npm install --global esbuild@0.28.2
       - run: python3 tools/build_pages.py --out "$RUNNER_TEMP/site"
         env:
           OPERATOR: ${{ vars.OPERATOR }}
