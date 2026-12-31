@@ -56,7 +56,11 @@ export const asksFigure = (q) => !rx(`${LEAD}{give_each}`, "iu").test(String(q ?
 
 // sources: [{id, title, rows (number of rows), columns: [{name, label, number, values: the different values that are known, all: are those all of them}]}]
 // -> {tables: [{no, id, title, rows, cols}], left: columns that did not fit}
-export function orderList(question, sources, max = 40) {
+// A table that its maker calls “Chart only: …” (MODEL_FOR_AI.md) mixes points, lines and scales, so a
+// figure from it is wrong: it is left out, unless the question gives its name between quotes.
+export const chartOnly = (s) => /^\s*chart only\b/i.test(s.title ?? "");
+export function orderList(question, given, max = 40) {
+  const quoted = namedTables(question, given), sources = given.filter((s) => !chartOnly(s) || quoted.includes(s));
   const q = parts(question), score = (s) => parts(s).filter((w) => w.length > 2 && q.some((x) => near(x, w))).length;
   const all = [], asked = namedTables(question, sources);
   for (const [k, s] of sources.entries()) for (const [j, c] of s.columns.entries()) {

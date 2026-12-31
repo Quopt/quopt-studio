@@ -21,6 +21,10 @@ test("which questions ask for a figure", () => {
 test("the list holds the names, the kinds and the range, and stays short", () => {
   const list = orderList("What does a Volvo cost?", [cars, flats]), text = orderMessages(list, "What does a Volvo cost?")[1].content;
   assert.match(text, /Table 1: “Cars” \(4 rows\)/); assert.match(text, /- brand \(text: Volvo, Fiat, BMW\)/, "the value the question names comes first"); assert.match(text, /- price \(number, 5000 to 41000\)/);
+  // a table that only feeds a chart is not offered for a figure, unless the question names it
+  const drawn = { id: "d", title: "Chart only: cars and a line", rows: 9, columns: [col("price", [1, 2])] };
+  assert.deepEqual(orderList("What does a Volvo cost?", [drawn, cars]).tables.map((t) => t.id), ["cars"]);
+  assert.ok(orderList("What is the mean price in “Chart only: cars and a line”?", [drawn, cars]).tables.some((t) => t.id === "d"));
   const wide = { id: "w", title: "Wide", rows: 2, columns: Array.from({ length: 90 }, (_, i) => col(`v${i}`, [i, i + 1])).concat(col("target", [1, 2])) }, l = orderList("the mean of target", [wide]);
   assert.equal(l.tables[0].cols.length, 40); assert.equal(l.left, 51); assert.ok(l.tables[0].cols.some((c) => c.name === "target"));
 });
