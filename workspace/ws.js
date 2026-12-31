@@ -3219,7 +3219,7 @@ async function ask(q, obj = null, reply = null) {
     }
     if (obj?.type === "model" || obj?.type === "result") {
       const facts = obj.type === "model" ? modelFacts() : resultFacts();
-      if (!assistant.modelId || (isDefault && obj.type === "model")) { Object.assign(c, facts); return; }
+      if (!assistant.modelId) { Object.assign(c, facts); return; }
       await askTables(c, q, obj.type === "model" ? `The model “${S.model.title ?? ""}”` : "The main result of the model", facts);
       return;
     }
