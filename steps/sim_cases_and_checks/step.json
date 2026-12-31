@@ -58,7 +58,7 @@
     {
       "name": "places",
       "type": "dataset",
-      "description": "For a map: the loss of the open cases per region and status (nobody has seen it, or seen), a row for every change."
+      "description": "For a map: the loss of the open cases per region and status (nobody has seen it, or seen), a row for every change. what: the number and kind of each of those cases, a line per case; the same number stands on its card."
     },
     {
       "name": "cases",

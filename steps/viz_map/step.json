@@ -19,7 +19,7 @@
     {
       "name": "map",
       "type": "dataset",
-      "description": "One row per region: its code, value, class number and class label; with a moment or group column also those.",
+      "description": "One row per region: its code, value, class number and class label; with a moment, group or label column also those.",
       "whole": true
     },
     {
@@ -116,6 +116,11 @@
         "default": [],
         "description": "circles: the kinds in the order of their colours. Empty: in the order of the data."
       },
+      "label": {
+        "type": "string",
+        "format": "column",
+        "description": "A column with a short text to write on the map, at its circle or in its region. A new line in the text starts a new line on the map. Where there is no room only the first word of each line stands there, and the whole text is in the hint."
+      },
       "moment": {
         "type": "string",
         "format": "column",
@@ -181,6 +186,7 @@
       "level": "Kind of region",
       "show": "Show as",
       "group": "Kinds of circles",
+      "label": "Text on the map",
       "moment": "Moment (for the time bar)",
       "hold": "Keep a value until the next one"
     },

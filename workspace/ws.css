@@ -1631,6 +1631,11 @@ body.no-run [data-act="run"],body.no-run [data-drawchart],body.no-run #sc-run,bo
 /* Circles on a map (viz.map, show = circles), and the frames of parts that lie far away */
 .mapframe{fill:none;stroke:var(--line);stroke-width:1.5}
 .mapsvg .mapdot{fill:var(--mg);fill-opacity:.82;stroke:var(--panel);stroke-width:1.5}
+.mapsvg .maplabel{fill:var(--ink);stroke:var(--panel);stroke-width:3.5;stroke-linejoin:round;paint-order:stroke;pointer-events:none}
+@media (max-width:600px){.mapsvg .maplabel{display:none}} /* too small to read there; a tap on a circle says it */
+/* The hint that stays while a film plays (hint.js) */
+.hintbox{position:fixed;inset:auto;margin:0;z-index:1000;max-width:min(340px,calc(100vw - 12px));padding:7px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);box-shadow:0 4px 16px rgba(0,0,0,.18);font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
+.hintbox[hidden]{display:none}
 .maplegend i.dot{border-radius:50%;width:11px;height:11px;background:var(--mg)}
 .mg0{--mg:var(--ink)}.mg1{--mg:var(--k1)}.mg2{--mg:var(--k0)}.mg3{--mg:var(--k2)}.mg4{--mg:var(--k3)}.mg5{--mg:var(--k5)}
 .mapsizes{height:22px;width:auto}.mapsizes circle{fill:none;stroke:var(--muted);stroke-width:3}

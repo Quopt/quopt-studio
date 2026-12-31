@@ -110,6 +110,7 @@ import { createStoryUI } from "./story-ui.js";
 import { createFormulasUI } from "./formulas-ui.js";
 import { EXPLAINED } from "../steps/info.js";
 import * as Moving from "./moving.js";
+import { installHints } from "./hint.js";
 import { createChat } from "./chat.js";
 import { createRefresh } from "./refresh-ui.js";
 import { createProposeUI } from "./propose-ui.js";
@@ -6998,7 +6999,7 @@ function addCell(kind, wf, reply, secs, into = null) {
     // after: how many of the charts above come before it in the pipeline. With moments the cell keeps the last one only; the rest is in the result (pictureNow).
     maps: wf.steps.filter((st) => reply.tables?.[`${st.id}.${{ "viz.map": "map", "viz.kanban": "board" }[st.module]}`]).map((st) => ({ step: st.id, title: (st.module === "viz.kanban" ? st.params?.heading : st.params?.title) || stepLabel(st), origins: drawnOrigins(kind, st, st.params?.value),
       after: wf.steps.slice(0, wf.steps.indexOf(st)).filter((x) => x.module === "viz.chart" && reply.tables?.[`${x.id}.series`]).length,
-      params: Object.fromEntries((st.module === "viz.kanban" ? ["columns", "lanes", "note", "amount", "amount_unit", "moment", "chart_size"] : ["region", "value", "level", "area", "country", "year", "show", "group", "group_order", "moment", "hold", "chart_size"]).filter((k) => st.params?.[k] !== undefined).map((k) => [k, st.params[k]])),
+      params: Object.fromEntries((st.module === "viz.kanban" ? ["columns", "lanes", "note", "amount", "amount_unit", "moment", "chart_size"] : ["region", "value", "level", "area", "country", "year", "show", "group", "group_order", "label", "moment", "hold", "chart_size"]).filter((k) => st.params?.[k] !== undefined).map((k) => [k, st.params[k]])),
       sources: sourcesFor(wfOf(kind) ?? wf, S.model, st.id).filter((x) => x.licence || x.attribution),
       ...(st.module === "viz.kanban" ? Moving.boardLast(reply.tables[`${st.id}.board`], reply.tables[`${st.id}.counts`], st.params)
         : { map: Moving.mapAt(reply.tables[`${st.id}.map`].rows, st.params), classes: reply.tables[`${st.id}.classes`]?.rows ?? [] }) })),
@@ -9908,6 +9909,7 @@ function goCell(n) {
   location.hash = "#output";
   setTimeout(() => showCell(n), 120);
 }
+installHints();
 const storyUI = createStoryUI({
   S, $, esc, md: mdToHTML, stepLabel, log, announce, plainSteps: () => stripPriv(wfOf("model") ?? {}).steps ?? [],
   startEdit: (el) => el && startEdit(el),
@@ -10543,9 +10545,9 @@ async function reportParts(kind, s, res) {
       if (st.module === "viz.distribution") html = distPanel(st, tables, true, drawnAs[drawn]);
       else if (st.module === "viz.map") {
         const t = tables[`${st.id}.map`];
-        if (t) { const geo = await loadGeo(...geoOf(st)); html = mapSvg({ ...st, valueName: drawnAs[drawn] }, geo, mapRows(t.rows, st.params), mapClasses(tables[`${st.id}.classes`]?.rows), { at: st.params?.moment ? Moving.lastMoment(t.rows, 4) : null, groups: Moving.mapGroups(t.rows, st.params) }); }
+        if (t) { const geo = await loadGeo(...geoOf(st)); html = mapSvg({ ...st, valueName: drawnAs[drawn] }, geo, mapRows(t.rows, st.params), mapClasses(tables[`${st.id}.classes`]?.rows), { at: st.params?.moment ? Moving.lastMoment(t.rows, 4) : null, groups: Moving.mapGroups(t.rows, st.params), file: true }); }
       } else if (st.module === "viz.kanban") {
-        if (tables[`${st.id}.board`]) { const m = boardPicture(st, tables), whole = boardHTML(m); parts.push({ caption, svg: whole.slice(whole.indexOf('<div class="kanban"')), legend: "", text: textOf(whole) }); continue; }
+        if (tables[`${st.id}.board`]) { const m = boardPicture(st, tables), whole = Moving.forFile(boardHTML(m)); parts.push({ caption, svg: whole.slice(whole.indexOf('<div class="kanban"')), legend: "", text: textOf(whole) }); continue; }
       } else {
         const ser = tables[`${st.id}.series`];
         if (ser) { const names = ser.schema.map((f) => f.name), cd = chartData({ columns: names, rows: ser.rows }, tables[`${st.id}.labels`], st.params?.names, seriesNames(kind, st.id, names)); own = originalsText(cd.readable, usedColumns({ x: cd.x, cols: st.params?.primary ?? cd.names.slice(0, 1), params: st.params })); html = isCombo(st.params?.type) ? comboChart(`report:${st.id}:${st.params.type}`, st.params?.title || Charts.autoTitle(st.params, cd), cd, st.params?.primary ?? [], st.params.type, comboParams(st.params)) : (st.params?.primary ?? cd.names.slice(0, 1)).filter((n) => cd.names.includes(n)).map((n) => lineChart(`report:${st.id}:${n}`, cd.title(n), cd.xs, cd.col(n), { type: st.params?.type, look: st.params })).join(""); }
@@ -10722,7 +10724,7 @@ const loadGeo = (level, year) => {
 const mapColour = (i, n) => `mc${n < 2 ? 4 : Math.round((i * 8) / (n - 1))}`;
 // A map of a run as facts for the assistant (read_cell).
 function mapFacts(m) {
-  const p = m.params ?? {}, rows = mapRows(m.map, p, m.at).filter((r) => Number.isFinite(r.value)).sort((x, y) => y.value - x.value), few = (l) => l.map((r) => ({ region: r.region, value: r.value, ...(p.group ? { kind: r.group } : {}) }));
+  const p = m.params ?? {}, rows = mapRows(m.map, p, m.at).filter((r) => Number.isFinite(r.value)).sort((x, y) => y.value - x.value), few = (l) => l.map((r) => ({ region: r.region, value: r.value, ...(p.group ? { kind: r.group } : {}), ...(r.label ? { text: Moving.labelLines(r.label).join(", ") } : {}) }));
   const kinds = p.group ? Moving.mapGroups(m.map, p).map((k) => { const l = rows.filter((r) => r.group === k && r.value > 0); return { kind: k, regions: l.length, total: l.reduce((a, r) => a + r.value, 0) }; }) : null;
   return { step: m.step, title: m.title, value: p.value ?? null, level: p.level ?? "municipality", area: p.level === "country" ? p.area ?? "europe" : p.level === "state" ? p.country ?? "US" : "netherlands", ...(p.show === "circles" ? { shown_as: "circles" } : {}), ...(p.moment ? { moment: m.at ?? Moving.lastMoment(m.map, 4) } : {}),
     regions: new Set(rows.map((r) => r.region)).size, ...(kinds ? { kinds } : {}), classes: mapClasses(m.classes).map((k) => ({ from: k.lower, to: k.upper, [p.moment ? "values" : "regions"]: k.n })), highest: few(rows.slice(0, 5)), lowest: few(rows.slice(-5).reverse()) };
@@ -10742,7 +10744,7 @@ const boardPicture = (s, tables, at = null) => ({ step: s.id, params: s.params ?
 const boardPanel = (s, tables) => (tables?.[`${s.id}.board`] ? `${s.params?.heading ? `<div class="small"><b>${esc(s.params.heading)}</b></div>` : ""}${boardHTML(boardPicture(s, tables, s.params?.moment ? storyUI.chosen(s.params.moment) : null))}` : `<div class="msg-empty">Run the pipeline to see the board.</div>`);
 const pictureFacts = (c) => { const now = (c.maps ?? []).map((m) => pictureNow(c, m)); return { maps: now.filter((m) => !m.board).map(mapFacts), boards: now.filter((m) => m.board).map((m) => ({ step: m.step, title: m.title, ...Moving.boardFacts(boardOf(m), m.params) })) }; };
 // The rows of the map table that hold at a moment (null: the last one), with their kind when the map has circles per kind.
-const mapRows = (rows, params = {}, at = null) => { const g = Moving.mapPlaces(params).group; return Moving.mapAt(rows, params, at).map((r) => ({ region: r[0], value: r[1], cls: Number(r[2]), label: r[3], group: g < 0 ? "" : String(r[g] ?? "") })); };
+const mapRows = (rows, params = {}, at = null) => { const { group: g, label: l } = Moving.mapPlaces(params); return Moving.mapAt(rows, params, at).map((r) => ({ region: r[0], value: r[1], cls: Number(r[2]), label: r[3], group: g < 0 ? "" : String(r[g] ?? ""), label: l < 0 ? "" : String(r[l] ?? "") })); };
 const mapClasses = (rows) => (rows ?? []).map((r) => ({ cls: Number(r[0]), lower: r[1], upper: r[2], n: Number(r[3]) }));
 const namedMap = (s, origins) => { const v = s.params?.value, name = v ? originNames(origins, [v])[v] : null; return name ? { ...s, valueName: name } : s; };
 function mapPanel(s, tables, zoomKey = "", at = s.params?.moment ? storyUI.chosen(s.params.moment) : null) {
@@ -10761,7 +10763,7 @@ function mapPanel(s, tables, zoomKey = "", at = s.params?.moment ? storyUI.chose
   return `<div class="mapbox" id="${id}"><div class="small muted">Loading the ${level === "country" ? `countries of ${esc(year === "world" ? "the world" : "Europe")}` : level === "state" ? "states or provinces" : `${esc(level)} boundaries of ${esc(year)}`}…</div></div>`;
 }
 // zoomKey: ⤢ finds the map by this key.
-function mapSvg(s, geo, rows, classes, { at = null, groups = [], zoomKey = "" } = {}) {
+function mapSvg(s, geo, rows, classes, { at = null, groups = [], zoomKey = "", file = false } = {}) {
   const round = s.params?.show === "circles", timed = !!s.params?.moment;
   // a country is found by its ISO code, its alpha-2 code, its Eurostat code (EL, UK) or a name
   const byCode = new Map(geo.regions.flatMap((g) => [[g.code, g], ...(g.alias ?? []).filter((a) => a.length <= 3).map((a) => [a.toUpperCase(), g])]));
@@ -10770,11 +10772,16 @@ function mapSvg(s, geo, rows, classes, { at = null, groups = [], zoomKey = "" } 
   const n = Math.max(1, classes.length), val = new Map(), unknown = [];
   for (const r of rows) { const g = find(r.region); if (g) val.set(g.code, [...(val.get(g.code) ?? []), r]); else if (!unknown.includes(r.region)) unknown.push(r.region); }
   const kind = (g) => (groups.length ? `mg${Math.max(0, groups.indexOf(g)) % 6}` : "mg1"), told = (r) => `${r.group ? `${r.group}: ` : ""}${compactVal(r.value)}`;
-  const paths = geo.regions.map((g) => { const r = val.get(g.code);
-    return `<path d="${g.d}" class="reg ${r && !round ? mapColour(r[0].cls - 1, n) : "none"}"><title>${esc(`${g.name}: ${r ? r.map(told).join(", ") : "no value"}`)}</title></path>`; }).join("")
+  const dots = round ? Moving.circles(geo.regions.filter((g) => val.has(g.code)).map((g) => ({ region: g, values: val.get(g.code) })), Math.max(...classes.map((k) => k.upper), 0) || 1, geo.width) : [], size = geo.width * 0.0155;
+  // The hint: of the browser in a file, of the page (hint.js) here, where a film draws the map anew.
+  const hint = (lines) => (file ? ["", `<title>${esc(lines.join("\n"))}</title>`] : [` data-hint="${esc(lines.join("\n"))}"`, ""]), when = timed && at !== null ? [`As it was on ${Moving.whenText(at)}`] : [];
+  const paths = geo.regions.map((g) => { const r = val.get(g.code), [attr, inner] = hint([`${g.name}${r ? "" : ": no value"}`, ...(r ?? []).flatMap((x) => [told(x), ...Moving.labelLines(x.label)]), ...(r ? when : [])]);
+    return `<path d="${g.d}" class="reg ${r && !round ? mapColour(r[0].cls - 1, n) : "none"}"${attr}>${inner}</path>`; }).join("")
     + (geo.frames ?? []).map(([x, y, w, h]) => `<rect class="mapframe" x="${x}" y="${y}" width="${w}" height="${h}"/>`).join("")
-    + (round ? Moving.circles(geo.regions.filter((g) => val.has(g.code)).map((g) => ({ region: g, values: val.get(g.code) })), Math.max(...classes.map((k) => k.upper), 0) || 1, geo.width)
-      .map((o) => `<circle class="mapdot ${kind(o.group)}" cx="${o.x.toFixed(1)}" cy="${o.y.toFixed(1)}" r="${o.r.toFixed(1)}"><title>${esc(`${o.region.name}: ${told(o)}`)}</title></circle>`).join("") : "");
+    + dots.map((o) => { const [attr, inner] = hint([o.region.name, told(o), ...Moving.labelLines(o.label), ...when]);
+      return `<circle class="mapdot ${kind(o.group)}" cx="${o.x.toFixed(1)}" cy="${o.y.toFixed(1)}" r="${o.r.toFixed(1)}"${attr}>${inner}</circle>`; }).join("")
+    + (s.params?.label ? Moving.mapLabels(round ? dots : geo.regions.filter((g) => val.get(g.code)?.[0].label).map((g) => { const [x, y] = Moving.centreOf(g); return { x, y, label: val.get(g.code)[0].label }; }), { width: geo.width, height: geo.height, size })
+      .map((l) => `<text class="maplabel" text-anchor="${l.anchor}" font-size="${size.toFixed(1)}">${l.lines.map((t, i) => `<tspan x="${l.x.toFixed(1)}" y="${(l.y + (i * 1.15 + 0.35) * size).toFixed(1)}">${esc(t)}</tspan>`).join("")}</text>`).join("") : "");
   const matched = [...val.values()].flat().sort((a, b) => b.value - a.value), nameOf = (r) => `${find(r.region).name}${r.group ? ` (${r.group})` : ""}`;
   const what = s.valueName ?? s.params?.value ?? "value", lvl = { municipality: "municipality", province: "province", corop: "COROP area", country: "country", state: "state or province" }[geo.level] ?? geo.level;
   const missing = geo.regions.length - val.size;
@@ -11119,7 +11126,7 @@ async function notebookPictures(cells) {
     const maps = {};
     for (const was of (c.maps ?? []).filter((x) => !x.board)) {
       const m = pictureNow(c, was), s = namedMap({ id: m.step, params: { ...m.params, title: "" } }, m.origins);
-      maps[m.step] = await loadGeo(...geoOf(s)).then((geo) => mapSvg(s, geo, mapRows(m.map, m.params, m.at), mapClasses(m.classes), { at: m.at ?? null, groups: Moving.mapGroups(m.map, m.params) }), (e) => `<div class="small muted">The map could not be drawn: ${esc(e.message)}</div>`);
+      maps[m.step] = await loadGeo(...geoOf(s)).then((geo) => mapSvg(s, geo, mapRows(m.map, m.params, m.at), mapClasses(m.classes), { at: m.at ?? null, groups: Moving.mapGroups(m.map, m.params), file: true }), (e) => `<div class="small muted">The map could not be drawn: ${esc(e.message)}</div>`);
     }
     const sc = !!c.scenarios?.some((s) => s.charts?.length);
     const items = [
@@ -11140,7 +11147,7 @@ async function notebookPictures(cells) {
         svg?.querySelectorAll(".cross, .hov, .hit").forEach((e) => e.remove()); // parts for the mouse
         for (const k of ["data-chart", "data-zoomsrc"]) svg?.removeAttribute(k);
         return { title: x.own || !x.title ? name : `${x.title} · ${name}`, size: x.size ?? (el.matches(".mapcard") ? "medium" : el.matches(".wide") ? "full" : "small"),
-          legend: el.querySelector(".chlegend, .maplegend")?.outerHTML ?? (svg?.matches(".cmp") ? key : ""), svg: svg?.outerHTML ?? el.querySelector(".kanban")?.outerHTML ?? "",
+          legend: el.querySelector(".chlegend, .maplegend")?.outerHTML ?? (svg?.matches(".cmp") ? key : ""), svg: svg?.outerHTML ?? Moving.forFile(el.querySelector(".kanban")?.outerHTML ?? ""),
           note: [...el.querySelectorAll(".small.muted, .small.warn")].filter((e) => !e.closest(".chlegend, .maplegend, .chtxt")).map((e) => e.textContent.trim()).join(" "),
           source: i === all.length - 1 ? f.content.textContent.trim() : "" };
       });

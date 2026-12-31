@@ -131,11 +131,11 @@ def poisson(r, mean):
 
 
 class Case:
-    __slots__ = ("id", "k", "start", "plan", "at", "lost", "stopped", "seen", "held", "back", "total", "hoped", "ring", "card", "region", "told", "window", "counted", "closed")
+    __slots__ = ("id", "k", "start", "plan", "at", "lost", "stopped", "seen", "held", "back", "total", "hoped", "ring", "card", "region", "told", "window", "counted", "closed", "nr")
 
 
 class Card:
-    __slots__ = ("id", "line", "kind", "k", "title", "why", "amount", "need", "done", "col", "born", "due", "owner", "result", "case", "cases", "alerts", "each", "wait", "asked", "holds", "unpaid", "secret", "via", "about", "solved", "closed", "shown", "escalated", "again", "urgent", "check")
+    __slots__ = ("id", "line", "kind", "k", "title", "why", "amount", "need", "done", "col", "born", "due", "owner", "result", "case", "cases", "alerts", "each", "wait", "asked", "holds", "unpaid", "secret", "via", "about", "solved", "closed", "shown", "escalated", "again", "urgent", "check", "nr")
 
     def __init__(self, **kw):
         for s in self.__slots__:
@@ -232,6 +232,7 @@ class Model:
         self.inside = [i for i, t in enumerate(self.T) if t["inside"]]
         self.running, self.cases, self.open, self.later, self.lessons = [], [], [], {}, {}
         self.booked, self.hurt, self.alarm, self.raised = [], [], {}, {}
+        self.nr = 0  # cases and the cards of honest customers share one row of numbers, so a number does not tell which it is
         self.lastnew, self.due, self.push, self.cid, self.extra, self.skipped, self.faster = 0, 0.0, None, 0, -1, 0, 1.0
         self.missed = [0] * n
         self.unchecked = 0
@@ -241,7 +242,7 @@ class Model:
         self.cards = Log(("day", f), ("date", s), ("card", s), ("line", s), ("column", s), ("title", s), ("note", s), ("done", f), ("badge", s), ("owner", s), ("due", s), ("amount", f), ("kind", s), ("mark", s))
         self.log = Log(("day", f), ("date", s), ("line", s), ("text", s))
         self.daily = Log(*[("day", f), ("date", s)], *[(x, f) for x in ("lost", "stopped", "recovered", "wages", "building", "customers", "total_cost", "lost_so_far", "known_so_far", "stopped_so_far", "open_cases", "running", "loss_4_weeks", "honest_4_weeks", "loss_limit", "honest_limit", "live_checks")])
-        self.where = Log(("day", f), ("date", s), ("region", s), ("status", s), ("loss", f), ("cases", f))
+        self.where = Log(("day", f), ("date", s), ("region", s), ("status", s), ("loss", f), ("cases", f), ("what", s))
         self.sum = dict.fromkeys(("lost", "stopped", "recovered", "wages", "building", "customers"), 0.0)
         self.known = 0.0
         self.left = 0
@@ -279,8 +280,14 @@ class Model:
             if c.case.card is None:
                 c.case.card = c
                 c.case.seen = self.d
+        if kind in ("case", "tip"):
+            c.nr = c.case.nr if c.case is not None else self.number()
         self.open.append(c)
         return c
+
+    def number(self):
+        self.nr += 1
+        return self.nr
 
     def effort(self, amount):
         return min(24.0, 5 + amount / 900) * self.c["work_per_case"] / 100 * self.faster
@@ -315,6 +322,7 @@ class Model:
         old = [x for x in self.running if x.k == k]
         g.ring = r.choice(old).ring if old and r.random() < .3 else g.id
         g.region = self.rp.choices(self.places, self.place_weights)[0] if self.places else ""
+        g.nr = self.number()
         self.cases.append(g)
         self.running.append(g)
 
@@ -685,6 +693,11 @@ class Model:
     def touch(self, g):
         self.moved[g.id] = g
 
+    def name_of(self, g):
+        """(number, text) of a case: once it is seen, the number of its card, which can hold more cases."""
+        nr = g.card.nr if g.card is not None else g.nr
+        return nr, f"#{nr} {self.T[g.k]['threat']}"
+
     def note(self, c):
         if c.kind == "tip" and c.col != "done":
             title, why = "Confidential report", "Only the integrity desk can open this"
@@ -692,6 +705,8 @@ class Model:
             title = f"Tip: {low(self.T[c.k]['threat'])}" if c.kind == "tip" else c.title
             why = f"{c.alerts} alerts, first: {c.why}" if c.alerts > 1 and c.col != "done" else c.why or ""
             why = why[:1].upper() + why[1:]
+        if c.nr:  # the same number stands at the circle on the map
+            title = f"#{c.nr} {title}"
         p = min(100, round(c.done / c.need * 100)) if c.kind != "finding" else c.done
         if c.col == "done":
             col, p = ("Closed" if c.line == 3 else "Done"), 100
@@ -721,7 +736,7 @@ class Model:
             was = set()
             for g in self.moved.values():
                 old = self.spot.get(g.id)
-                new = None if g.closed is not None else (g.region, "Seen, on a board" if g.seen is not None else "Nobody has seen it", g.lost)
+                new = None if g.closed is not None else (g.region, "Seen, on a board" if g.seen is not None else "Nobody has seen it", g.lost, self.name_of(g))
                 for x in (old, new):
                     if x:
                         was.add(x[:2])
@@ -729,16 +744,18 @@ class Model:
                     t = self.tot[old[:2]]
                     t[0] -= old[2]
                     t[1] -= 1
+                    del t[2][g.id]
                 if new:
-                    t = self.tot.setdefault(new[:2], [0.0, 0])
+                    t = self.tot.setdefault(new[:2], [0.0, 0, {}])
                     t[0] += new[2]
                     t[1] += 1
+                    t[2][g.id] = new[3]
                     self.spot[g.id] = new
                 else:
                     self.spot.pop(g.id, None)
             for key in sorted(was):
-                v, n = self.tot[key]
-                self.where.add(self.d + 1, self.today, key[0], key[1], round(v, 2) if n else 0.0, n)
+                v, n, names = self.tot[key]
+                self.where.add(self.d + 1, self.today, key[0], key[1], round(v, 2) if n else 0.0, n, "\n".join(t for _, t in sorted(set(names.values()))))
 
     def run(self, ctx=None):
         self.pending, self.tot = [], {}
@@ -802,10 +819,10 @@ class Model:
             K = self.K[k]
             checks.add(t["threat"], t["how"], "Staff" if t["inside"] else "Outsiders", K["check"] if K else "", K["department"] if K else "", {"none": "no check"}.get(self.state[k], "temporary permission" if self.until[k] is not None else self.state[k]),
                        self.since[k] + 1 if self.state[k] == "live" else math.nan, self.by[k], len(g), sum(x.lost for x in g), sum(x.stopped for x in g), *self.verdict[k])
-        cases = Log(("case", NUMBER), ("threat", STRING), ("region", STRING), ("start_day", NUMBER), ("seen_day", NUMBER), ("closed_day", NUMBER), ("lost", NUMBER), ("stopped", NUMBER), ("recovered", NUMBER))
+        cases = Log(("case", NUMBER), ("threat", STRING), ("region", STRING), ("start_day", NUMBER), ("seen_day", NUMBER), ("closed_day", NUMBER), ("lost", NUMBER), ("stopped", NUMBER), ("recovered", NUMBER), ("number", NUMBER))
         day = lambda x: math.nan if x is None else x + 1  # noqa: E731
         for g in self.cases:
-            cases.add(g.id, self.T[g.k]["threat"], g.region, g.start + 1, day(g.seen), day(g.closed), g.lost, g.stopped, g.back or 0)
+            cases.add(g.id, self.T[g.k]["threat"], g.region, g.start + 1, day(g.seen), day(g.closed), g.lost, g.stopped, g.back or 0, self.name_of(g)[0])
         return {"days": self.daily.batch(), "cards": self.cards.batch(), "places": self.where.batch(), "cases": cases.batch(), "checks": checks.batch(), "log": self.log.batch(), **res}
 
 

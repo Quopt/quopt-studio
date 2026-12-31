@@ -21,6 +21,10 @@ Large municipalities have more of everything: inhabitants, crimes, cars. A map o
 
 With *show* = circles every region gets a circle whose area follows its value, so a value four times as large has a circle twice as wide. A circle does not depend on the size of the region, so counts and amounts are fine here. A *group* column puts circles of several kinds side by side in a region, each in its own colour; *group order* sets which kind gets which colour.
 
+### Text on the map
+
+A *label* column writes a short text at each circle, or in each region of a map in colours, such as the number and kind of a case. A new line in the text starts a new line on the map. The page looks for a place beside, above or below the circle where the text covers no other circle or text. Without room only the first word of each line is left, so put the most useful word first. When that does not fit either, the map leaves the text out. The whole text is always in the hint: hold the pointer on a circle or tap it. On a narrow screen the map shows no texts, only hints.
+
 ### A map over time
 
 With a *moment* column the data has a row per region and moment, and the map follows the time bar of the story. The classes, or the size of the circles, are computed over all moments together, so a colour or size means the same on every day. With *hold* a region keeps its value until its next row: the data then only needs the changes, and an empty value clears the region. Without a time bar the map shows the last moment.
@@ -47,7 +51,7 @@ Twelve provinces with values from 49 to 72, plus one code that does not exist (P
 
 ## How to read the output
 
-The map with its legend. *map*: per region the code, value, class number and class label, with the moment and the group when you use them. *classes*: per class the lowest and highest value and the number of regions.
+The map with its legend. *map*: per region the code, value, class number and class label, with the moment, the group and the label when you use them. *classes*: per class the lowest and highest value and the number of regions.
 
 ## Large files
 

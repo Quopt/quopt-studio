@@ -22,8 +22,8 @@ export const whenText = (v) => (v === null || v === undefined ? "" : typeof v ==
 export const lastMoment = (rows, i) => { let m = null; for (const r of rows ?? []) if (r[i] !== null && (m === null || later(r[i], m))) m = r[i]; return m; };
 
 // ------------------------------------------------------------ the map
-// Where the columns of the map table are: region, value, class, class_label, then moment and group when used.
-export const mapPlaces = (p = {}) => ({ moment: p.moment ? 4 : -1, group: p.group ? (p.moment ? 5 : 4) : -1 });
+// Where the columns of the map table are: region, value, class, class_label, then moment, group and label when used.
+export const mapPlaces = (p = {}) => ({ moment: p.moment ? 4 : -1, group: p.group ? (p.moment ? 5 : 4) : -1, label: p.label ? 4 + !!p.moment + !!p.group : -1 });
 // The raw rows that hold at a moment: per region (and group) the last one, or with hold off only those of the moment itself.
 export function mapAt(rows, params = {}, at = null) {
   const { moment, group } = mapPlaces(params);
@@ -66,6 +66,28 @@ export function circles(regions, max, width) {
     for (const v of rs) { out.push({ ...v, x: rs.length > 1 ? left + v.r : x, y, region }); left += 2 * v.r; }
   }
   return out.sort((a, b) => b.r - a.r); // small ones on top
+}
+
+// The texts at the circles (or, without circles, in the regions): [{x, y, anchor, lines}]. y is the middle of the
+// first line. A text stands beside, below or above its circle, where it lies over no other circle or text. Without room
+// only the first word of every line is left. The order of the texts decides, not the size of the circles, so a text keeps its place in a film.
+export const labelLines = (t) => String(t ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+export function mapLabels(dots, { width, height, size }) {
+  const step = size * 1.15, boxes = [], out = [], sort = new Intl.Collator("en", { numeric: true }).compare;
+  const round = dots.filter((d) => d.r).map((d) => ({ d, box: [d.x - d.r, d.y - d.r, d.x + d.r, d.y + d.r] }));
+  const hits = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  const free = (b, own) => b[0] >= 0 && b[1] >= 0 && b[2] <= width && b[3] <= height && !boxes.some((x) => hits(b, x)) && !round.some((x) => x.d !== own && hits(b, x.box));
+  for (const d of dots.filter((x) => labelLines(x.label).length).sort((a, b) => sort(a.label, b.label))) {
+    const all = labelLines(d.label), short = [all.map((l) => l.split(/\s+/)[0]).join(" ")], r = d.r ?? 0, gap = size * 0.3;
+    const places = (lines) => {
+      const w = Math.max(...lines.map((l) => l.length)) * size * 0.54, h = lines.length * step, y = d.y - h / 2;
+      return (r ? [["start", d.x + r + gap, y], ["end", d.x - r - gap, y], ["middle", d.x, d.y + r + gap / 2], ["middle", d.x, d.y - r - gap / 2 - h]] : [["middle", d.x, y]])
+        .map(([anchor, x, top]) => ({ x, y: top + step / 2, anchor, lines, box: [anchor === "start" ? x : anchor === "end" ? x - w : x - w / 2, top, anchor === "start" ? x + w : anchor === "end" ? x : x + w / 2, top + h] }));
+    };
+    const found = [all, short].flatMap(places).find((p) => free(p.box, d));
+    if (found) { const { box, ...text } = found; boxes.push(box); out.push(text); }
+  }
+  return out;
 }
 
 // ------------------------------------------------------------ the kanban board
@@ -111,13 +133,15 @@ export function boardFacts(state, params = {}) {
   return { ...(state.at === null ? {} : { moment: state.at }), lanes: state.lanes.map((l) => ({ ...(l.lane ? { lane: l.lane } : {}), columns: l.columns.map((c) => ({ column: c.column, cards: c.cards, ...(c.mean_done === null ? {} : { mean_done_pct: Math.round(c.mean_done) }), ...(params.amount && c.amount !== null ? { amount: Math.round(c.amount) } : {}),
     ...(c.list.length ? { first: c.list.slice(0, 3).map((x) => ({ card: x.title, ...Object.fromEntries(["done", "owner", "due", "badge"].filter((k) => x[k] !== null).map((k) => [k, x[k]])), ...(isLate(x, today) ? { late: true } : {}) })) } : {}) })) })) };
 }
+// In a file there is no hint.js: the browser shows the hint there.
+export const forFile = (html) => html.replace(/ data-hint="/g, ' title="');
 export function boardHTML(state, params = {}, { esc, money }) {
   const today = state.at ?? day0(), text = boardText(state, params.heading);
   const card = (x) => {
     const late = isLate(x, today), done = x.done === null ? null : Math.max(0, Math.min(100, Math.round(x.done)));
-    const all = [x.title, x.note, done === null ? "" : `${done}% done`, x.owner ? `by ${x.owner}` : "", x.due === null ? "" : `due ${whenText(x.due)}${late ? ", late" : ""}`, x.badge, x.mark].filter(Boolean).join(" · ");
+    const all = [x.title, x.note, done === null ? "" : `${done}% done`, x.owner ? `by ${x.owner}` : "", x.due === null ? "" : `due ${whenText(x.due)}${late ? ", late" : ""}`, x.badge, x.mark, state.at === null ? "" : `As it was on ${whenText(state.at)}`].filter(Boolean).join("\n");
     const foot = [x.owner ? `<span>${esc(x.owner)}</span>` : "", x.badge ? `<span class="kbbadge">${esc(x.badge)}</span>` : x.due === null ? "" : `<span class="${late ? "kblate" : ""}">${late ? "late, " : ""}due ${esc(whenText(x.due))}</span>`, x.amount === null ? "" : `<span class="kbamt">${esc(`${params.amount_unit ?? ""}${money(x.amount)}`)}</span>`].join("");
-    return `<li class="kbcard${x.mark ? " kbmark" : ""}" title="${esc(all)}"><b>${esc(x.title)}</b>${params.note ? `<span class="kbnote">${esc(x.note ?? "")}</span>` : ""}${done === null ? "" : `<progress max="100" value="${done}" aria-label="${done}% done"></progress>`}${foot ? `<span class="kbfoot">${foot}</span>` : ""}</li>`;
+    return `<li class="kbcard${x.mark ? " kbmark" : ""}" data-hint="${esc(all)}"><b>${esc(x.title)}</b>${params.note ? `<span class="kbnote">${esc(x.note ?? "")}</span>` : ""}${done === null ? "" : `<progress max="100" value="${done}" aria-label="${done}% done"></progress>`}${foot ? `<span class="kbfoot">${foot}</span>` : ""}</li>`;
   };
   const column = (c, room) => `<div class="kbcol"><div class="kbh"><span>${esc(c.column)}</span><b>${c.cards}</b></div><ul>${c.list.map(card).join("")}${`<li class="kbroom${params.note ? "" : " kbslim"}" aria-hidden="true"></li>`.repeat(Math.max(0, room - c.list.length))}</ul><div class="kbmore">${c.cards > c.list.length ? `${c.cards - c.list.length} more` : ""}</div></div>`;
   return `<div class="chtxt"><p>${esc(text)}</p></div><div class="kanban" role="group" aria-label="${esc(text)}">${state.lanes.map((l) => `${l.lane ? `<div class="kblane">${esc(l.lane)}</div>` : ""}<div class="kbcols" tabindex="0" role="group" aria-label="${esc(l.lane || "Board")}">${l.columns.map((c) => column(c, l.room)).join("")}</div>`).join("")}</div>`;

@@ -57,6 +57,8 @@ One threat: 4 tries, one a day, 1 unit of 100 each. Its check looks back 14 days
 
 *summary* has the totals. *checks* tells per threat what it cost and whether its check worked: many honest cases next to few real ones means that the limit is too low. *days* has *lost_so_far* and *known_so_far*; the gap between the two is what nobody has seen yet. *log* tells the story in sentences.
 
+Every case has a number, such as #12. It stands on its card and in the column *what* of *places*, so a map can show it at the circle (*Text on the map*). Cards of honest customers and unpaid bills get numbers from the same row, so a number does not tell what is true. When several cases come together on one card, they all take the number of that card.
+
 ## Large files
 
 The input tables describe an organisation and are small; the step reads them whole. The run holds the cases that are running and the cards on the board, and a short row per case that is over. The results grow with the number of days and cases. There is no fixed limit on either. Turn *details* off when only the totals matter.
