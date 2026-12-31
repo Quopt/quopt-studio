@@ -5,6 +5,7 @@ Each release: its version, its date and what changed for the person using Quopt 
 
 ## 1.1.0 (2026-12-31)
 
+- **The Community Edition is now the Open Edition:** the free version has a new address, [open.quopt.com](https://open.quopt.com/). The old address, community.quopt.com, no longer works. If your website shows a model with the script from there, change the address in that line. Work that your browser kept at the old address does not move along; a `.qs` file opens at the new address as before.
 - **Advanced examples:** a new group in *Open an example* with larger models: fraud at a fictional phone company, six kinds of Dutch municipality, and a noise map of the Netherlands with the people who live there. They were made with AI and are for educational purposes only; the group and each example say so.
 - **Licence and source in every example:** each table in the examples now names its licence and where it comes from, also when the numbers are made up. *Help* lists them for the open model.
 - **Water in 3D:** three new advanced examples show how water moves over a real landscape: a high sea at Majuro Atoll, a dike breach near Rotterdam, and a flash flood in the Geul valley with a close-up of the streets of Valkenburg. Five sliders per example; every change is calculated again in your browser. They are fictional scenarios for educational use only, made with AI, and each one names its sources with a link.
