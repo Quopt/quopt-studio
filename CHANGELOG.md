@@ -9,6 +9,7 @@ Each release: its version, its date and what changed for the person using Quopt 
 
 ## 1.1.0 (2026-12-31)
 
+- **The Community Edition is now the Open Edition:** the free version has a new address, [open.quopt.com](https://open.quopt.com/). The old address, community.quopt.com, no longer works. If your website shows a model with the script from there, change the address in that line. Work that your browser kept at the old address does not move along; a `.qs` file opens at the new address as before.
 - **Advanced examples:** a new group in *Open an example* with larger models: fraud at a fictional phone company, six kinds of Dutch municipality, and a noise map of the Netherlands with the people who live there. They were made with AI and are for educational purposes only; the group and each example say so.
 - **Licence and source in every example:** each table in the examples now names its licence and where it comes from, also when the numbers are made up. *Help* lists them for the open model.
 - **Water in 3D:** three new advanced examples show how water moves over a real landscape: a high sea at Majuro Atoll, a dike breach near Rotterdam, and a flash flood in the Geul valley with a close-up of the streets of Valkenburg. Five sliders per example; every change is calculated again in your browser. They are fictional scenarios for educational use only, made with AI, and each one names its sources with a link.
@@ -27,6 +28,7 @@ Each release: its version, its date and what changed for the person using Quopt 
 - **Live sources in a model on another website:** a model with a map, a CBS table or another statistical source now calculates there too; before, the run failed. The maps of RIVM and PDOK are trusted sources, so no permission is asked for them, in Quopt Studio itself either. In a narrow frame a story uses the whole height.
 - **Charts that hide when empty:** a chart in a story can disappear when there are no figures for it. One line says what is hidden.
 - **A faster start:** the published app comes in fewer and smaller files, so it opens about three times as fast on an ordinary connection, and Python starts with one download instead of more than 300.
+- **Tables you type or paste:** a column with words and numbers together, such as equations of which one is just 0, no longer stops the run with *object of type 'int' has no len()*. This went wrong in 1.0.1.
 - **Top rows:** the app now knows that *Keep top rows per group* adds a column `place`, so you can choose it in the next step before you run the model.
 - **For developers: one folder per step type, recipe and data source.** Everything about it stands together, and a tool writes the lists. Start at `steps/GUIDE.md`.
 

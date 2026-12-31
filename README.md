@@ -1,7 +1,7 @@
 <!-- Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md. -->
 # Quopt Studio
 
-**[Try it for yourself](https://community.quopt.com/)**
+**[Try it for yourself](https://open.quopt.com/)**
 
 Will a queue build up at the clinic? How does an epidemic change when people get scared? Should you switch doors in the Monty Hall problem? Quopt Studio lets you find out: open a model, press **Run**, change a number and see what happens.
 
@@ -23,13 +23,13 @@ A model is one `.qs` file, so you can save it, share it and open it again.
 
 ## Show a model on your own website
 
-[![A web page with a working model in it: a village of one hundred people, a bar to choose the year, and a chart to 2050](.github/embed-example.png)](https://community.quopt.com/embed-example.html)
+[![A web page with a working model in it: a village of one hundred people, a bar to choose the year, and a chart to 2050](.github/embed-example.png)](https://open.quopt.com/embed-example.html)
 
-**[See this page work](https://community.quopt.com/embed-example.html).** The model on it is *Who does the work in 2050?* It takes these two lines of HTML:
+**[See this page work](https://open.quopt.com/embed-example.html).** The model on it is *Who does the work in 2050?* It takes these two lines of HTML:
 
 ```html
 <q-studio version="1.1.0" qs="https://raw.githubusercontent.com/Quopt/quopt-studio-examples/v1.1.0/institutes/cbs-work-in-2050.qs" sidebar="off" topbar="off" run="auto" height="900"></q-studio>
-<script async src="https://community.quopt.com/app/q-studio.js"></script>
+<script async src="https://open.quopt.com/app/q-studio.js"></script>
 ```
 
 For a model of your own, put your `.qs` file in a public GitHub repository or on your own website, and give its address in `qs`. `version` and the `v1.1.0` in the address keep your page on that release, also when a newer one comes out; without `version` it always shows the newest. One page can hold several models. With attributes you choose the start page, the top bar, the side bar, the height and more: [EMBED.md](EMBED.md) explains them all.
@@ -40,7 +40,7 @@ For a model of your own, put your `.qs` file in a public GitHub repository or on
 
 A link can open Quopt Studio with a model already in it. Name the model after `?model=`:
 
-**[community.quopt.com/app/workspace.html?model=models/rabbits_foxes_sd.qs](https://community.quopt.com/app/workspace.html?model=models/rabbits_foxes_sd.qs)**
+**[open.quopt.com/app/workspace.html?model=models/rabbits_foxes_sd.qs](https://open.quopt.com/app/workspace.html?model=models/rabbits_foxes_sd.qs)**
 
 It works for every example, and for your own models when you run Quopt Studio on your own server. Put the `.qs` file on that server, for example in a folder `shared` next to `app`, and send the link:
 
