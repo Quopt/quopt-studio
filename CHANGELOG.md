@@ -3,7 +3,7 @@
 
 Each release: its version, its date and what changed for the person using Quopt Studio. The newest comes first. Help › What's new shows this file.
 
-## Unreleased
+## 1.1.0 (2026-12-31)
 
 - **Advanced examples:** a new group in *Open an example* with larger models: fraud at a fictional phone company, six kinds of Dutch municipality, and a noise map of the Netherlands with the people who live there. They were made with AI and are for educational purposes only; the group and each example say so.
 - **Licence and source in every example:** each table in the examples now names its licence and where it comes from, also when the numbers are made up. *Help* lists them for the open model.

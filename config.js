@@ -118,7 +118,7 @@ export const siteFacts = () => (facts ??= fetch(new URL("./site.json", import.me
 // no one (owner, 2026-12-21): a hosted site sets them with site.json next to
 // workspace.html, which is written when the site is built (A26).
 // Empty means "not filled in yet" in Help. The maker, Quopt IT Services B.V., is in help.js.
-export const APP_VERSION = "1.0.1"; // raised only when the owner says so (CONTRIBUTING.md)
+export const APP_VERSION = "1.1.0"; // raised only when the owner says so (CONTRIBUTING.md)
 export const SITE = {
   owner: "",
   address: "",

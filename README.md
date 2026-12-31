@@ -28,11 +28,11 @@ A model is one `.qs` file, so you can save it, share it and open it again.
 **[See this page work](https://community.quopt.com/embed-example.html).** The model on it is *Who does the work in 2050?* It takes these two lines of HTML:
 
 ```html
-<q-studio version="1.0.1" qs="https://raw.githubusercontent.com/Quopt/quopt-studio-examples/v1.0.1/institutes/cbs-work-in-2050.qs" sidebar="off" topbar="off" run="auto" height="900"></q-studio>
+<q-studio version="1.1.0" qs="https://raw.githubusercontent.com/Quopt/quopt-studio-examples/v1.1.0/institutes/cbs-work-in-2050.qs" sidebar="off" topbar="off" run="auto" height="900"></q-studio>
 <script async src="https://community.quopt.com/app/q-studio.js"></script>
 ```
 
-For a model of your own, put your `.qs` file in a public GitHub repository or on your own website, and give its address in `qs`. `version` and the `v1.0.1` in the address keep your page on that release, also when a newer one comes out; without `version` it always shows the newest. One page can hold several models. With attributes you choose the start page, the top bar, the side bar, the height and more: [EMBED.md](EMBED.md) explains them all.
+For a model of your own, put your `.qs` file in a public GitHub repository or on your own website, and give its address in `qs`. `version` and the `v1.1.0` in the address keep your page on that release, also when a newer one comes out; without `version` it always shows the newest. One page can hold several models. With attributes you choose the start page, the top bar, the side bar, the height and more: [EMBED.md](EMBED.md) explains them all.
 
 **This comes from GitHub, so GitHub's limits can apply.** In this example your page gets both the model and Quopt Studio from GitHub. With many visitors, GitHub can slow requests down or refuse them, and then the model does not show ([limits of GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)). GitHub also sees the IP address of your visitors.
 
