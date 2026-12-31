@@ -9,7 +9,7 @@ Every step type is one folder here, and everything about it is in that folder. N
 | `step.py` | The calculation |
 | `help.md` | The page behind the ⓘ button |
 | `words.en.json`, `words.nl.json` | What people call it: `names` for a step that is there, `add` for a new one, `choices` per setting, and `try`: sentences the app must understand |
-| `tests/example.json` | A small input with the result it must give, for a step type that gives the same result every time |
+| `tests/example.json` | A small input with the result it must give, for a step type that gives the same result every time. `"close": 0.001` allows a larger difference (normally 0.000001) for a step that searches until it is near enough |
 | `columns.js` | Only when needed: the columns that come out, where `step.json` cannot say it |
 
 `_shared/` holds Python that several step types use.
