@@ -1,0 +1,77 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "what": "The mean is the balance point of the values. The standard deviation says how far a typical value lies from that mean.",
+  "why": "The distances from the mean always add up to 0, because the values above and below it cancel out. That is why each distance is squared first, and the square root at the end brings the answer back to the unit of the data.",
+  "one": "column",
+  "symbols": {
+    "x": {
+      "text": "one value of {column}"
+    },
+    "n": {
+      "text": "how many values there are, without the missing ones"
+    },
+    "total": {
+      "show": "Σx",
+      "text": "all values of {column} added up"
+    },
+    "mean": {
+      "show": "x̄",
+      "text": "the mean"
+    },
+    "S": {
+      "text": "the squared distances from the mean, added up"
+    },
+    "sd": {
+      "show": "s",
+      "text": "the standard deviation"
+    }
+  },
+  "given": {
+    "n": "count",
+    "total": "sum"
+  },
+  "formulas": [
+    {
+      "title": "The mean",
+      "say": "Add up all values and divide by how many there are.",
+      "math": "mean = total / n",
+      "check": "mean"
+    },
+    {
+      "title": "The distances from the mean",
+      "say": "For every value: how far is it from the mean, and what is that distance squared?",
+      "math": "S = sum((x - mean) ^ 2)",
+      "rows": [
+        [
+          "{column}",
+          "x"
+        ],
+        [
+          "distance",
+          "x - mean"
+        ],
+        [
+          "squared",
+          "(x - mean) ^ 2",
+          "S"
+        ]
+      ]
+    },
+    {
+      "title": "The standard deviation",
+      "say": "Divide the squared distances by one less than the number of values, and take the square root.",
+      "math": "sd = sqrt(S / (n - 1))",
+      "check": "std",
+      "above": [
+        "n",
+        1
+      ],
+      "note": "Why n − 1 and not n? The mean was worked out from these same values, so they lie a little closer to it than to the mean of everyone they stand for. Dividing by one less makes up for that. If your values are everyone there is, and not a sample, divide by n instead: the answer is then slightly smaller."
+    }
+  ],
+  "reading": "The mean of {column} is {mean}, and a typical value lies about {sd} from it.",
+  "assumptions": [
+    "The mean and the standard deviation describe a middle and a spread. When a few values are far larger than the rest, the median often describes a typical case better.",
+    "Values that are missing are left out, not counted as 0."
+  ]
+}

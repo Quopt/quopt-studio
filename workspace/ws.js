@@ -107,6 +107,8 @@ import { createRecipeUI } from "./recipe-ui.js";
 import { createExamplesUI, fieldId, filterExamples } from "./examples-ui.js";
 import { without as withoutMaps } from "./map-block.js";
 import { createStoryUI } from "./story-ui.js";
+import { createFormulasUI } from "./formulas-ui.js";
+import { EXPLAINED } from "../steps/info.js";
 import * as Moving from "./moving.js";
 import { createChat } from "./chat.js";
 import { createRefresh } from "./refresh-ui.js";
@@ -4749,7 +4751,7 @@ const AGENT_HANDLERS = {
   },
 };
 Object.assign(HANDLERS, AGENT_HANDLERS);
-queueMicrotask(() => Object.assign(HANDLERS, storyUI.handlers)); // storyUI is made further down
+queueMicrotask(() => Object.assign(HANDLERS, storyUI.handlers, formulasUI.handlers)); // storyUI is made further down
 // Repair a mistake (A48): the buttons under an error, code proposals and their tools (repair-ui.js).
 const repairs = createRepairs({
   S, esc, log, toast: (msg, onUndo) => toast(msg, onUndo), announce: (text) => announce(text), refuse: () => refuseEdit(), undo: (kind) => { undo(kind); renderNotebooks(); },
@@ -9906,11 +9908,22 @@ const storyUI = createStoryUI({
   run: (o) => runPipeline("model", o), embed,
   toast, compute: computeChoices, series: scenarioSeries, computeArea, keepArea, allowHosts: allowMapHosts, reload: reloadHere, io: mapIo, toRead: mapToRead, outlines: mapOutlines, counted: mapCounted, allows: (url) => S.hosts.allows(url),
   page: () => current(), rows: (steps) => pipelineRows(steps), table: (t, n) => tableHTML(t, n), does: stepDoes,
-  change: (id, params) => QS_API.do(id, params).catch((e) => { toast(e.message); }),
+  change: (id, params) => QS_API.do(id, params).catch((e) => { toast(e.message); }), formulas: (id) => EXPLAINED.includes(S.model?.pipeline.steps.find((s) => s.id === id)?.module),
   changed: (r) => { S.dirty = true; remember(); log("INFO", "model", "the story or the view of the notebook changed"); storyUI.applyView(); renderMode(current()); return r; },
   // The charts of one step of a run, drawn as the notebook draws them; scenarios: next to the scenarios of the run.
   chartHTML: (cell, b) => storyCharts(cell, b),
   pictures: async (cell, b) => (await notebookPictures([storyCell(cell, b)]))[cell.n] ?? [],
+});
+// How the model is calculated, with the formulas and the figures of the last run (/formula).
+const formulasUI = createFormulasUI({
+  S, $, announce, download, fetchJSON, version: APP_VERSION, explained: EXPLAINED, label: stepLabel, does: stepDoes,
+  steps: () => stripPriv(wfOf("model") ?? {}).steps ?? [], defOf: (s) => findDef(S.defs, s.module, s.version), fileOf: (module) => S.pageFile[module].replace(/help\.md$/, "explain.json"),
+  // A table in the model file that an input reads as it is, for the words of the constants.
+  tableOf: (ref) => { const s = S.model?.pipeline.steps.find((x) => x.id === String(ref ?? "").split(".")[0]), e = S.model?.data?.[s?.params?.data]?.embedded; return e ? { columns: e.columns.map((c) => c?.name ?? c), rows: e.rows } : null; },
+  sources: () => { const used = new Set(S.model.pipeline.steps.map((s) => s.params?.data).filter(Boolean)); return Object.entries(S.model.data ?? {}).filter(([n]) => used.has(n)).map(([n, d]) => ({ title: d.title || n, source: d.attribution, licence: d.licence })); },
+  ranAt: () => S.cells.find((c) => c.kind === "run" && c.pipeline === "model" && !c.errors)?.at ?? "",
+  run: () => runPipeline("model"), change: (id, params) => QS_API.do(id, params).catch((e) => { toast(e.message); }),
+  runAt: async (s, time) => { if (S.running) throw new Error("The model is running. Try again when it is done."); return runPart("model", [...upstream(wfOf("model"), s.id), s], `one moment of ${s.id}`, { explain_at: { step: s.id, time } }); },
 });
 // The model calculated with the choices of the sliders: next to the last run, which stays as it is.
 // The data the run read are used again, so moving a slider asks no source for anything.

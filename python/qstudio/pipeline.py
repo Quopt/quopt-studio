@@ -42,6 +42,7 @@ import random
 import sys
 import time
 
+from .calclog import written
 from .rows import END, Chain, Mapped, Rows, apply_each, blocks_of
 from .store import Kept, Store, batch_bytes, empty
 from .table import Batch
@@ -165,6 +166,9 @@ class Context:
         self.notes = {}
         self.follow = None  # id of the code step to follow line by line (steptrace.py), and what came of it
         self.trace = None
+        self.calc = {}  # step id -> its calculation log (calclog.py)
+        self.quiet = False  # True while a step runs a model again: only its own run is written down
+        self.explain_at = None  # {"step", "time"}: the moment of a simulation the page asks to write down
         self.store = None  # temporary storage of this run (store.py); run() makes one when there is none
         self.table_rows = TABLE_ROWS_OUT  # how many rows of a result the page gets
 
@@ -187,6 +191,13 @@ class Context:
         """Facts about how a step ran (e.g. resumed from a checkpoint); they
         go into the run report under the step's "info"."""
         self.notes.setdefault(self.step_id, {}).update(info)
+
+    def explain(self, fn):
+        """The figures behind the result of this step: fn gives the log (calclog.py)."""
+        if not self.quiet:
+            log = written(fn)
+            if log:
+                self.calc[self.step_id] = log
 
 
 class _Stream:
@@ -435,6 +446,7 @@ def _run(workflow, registry, ctx):
                     outs = timed(s["id"], op["mod"].impl.finalize, op["state"])
                 except Exception as e:  # noqa: BLE001
                     raise StepError(s, e) from e
+                explained(s["id"], op["mod"], op["state"])
                 for name, b in outs.items():
                     values[f"{s['id']}.{name}"] = _Table(b)
                     stats[s["id"]]["rows_out"] += b.num_rows
@@ -566,13 +578,24 @@ def _run(workflow, registry, ctx):
     previews = {}
     models = {}  # simulation step id -> (module, params, inputs): for ctx.rerun (A18)
 
+    def explained(sid, mod, state):
+        """The calculation log of a streaming step, when it has one."""
+        fn = getattr(mod.impl, "explain", None)
+        if fn:
+            ctx.step_id = sid
+            ctx.explain(lambda: fn(state))
+
     def rerun(step_id, params=None, inputs=None):
         """Run an earlier simulation step again, with params and input tables
         replaced (Monte Carlo, replications, scenario comparison: A18)."""
         if step_id not in models:
             raise ValueError(f"step '{step_id}' is no simulation step before this one")
         mod, p0, i0 = models[step_id]
-        return mod.impl.simulate({**p0, **(params or {})}, ctx, inputs={**i0, **(inputs or {})})
+        was, ctx.quiet = ctx.quiet, True
+        try:
+            return mod.impl.simulate({**p0, **(params or {})}, ctx, inputs={**i0, **(inputs or {})})
+        finally:
+            ctx.quiet = was
 
     def model_of(step_id):
         if step_id not in models:
@@ -654,6 +677,7 @@ def _run(workflow, registry, ctx):
                         values[f"{sid}.{name}"] = _Table(b)
                         stats[sid]["rows_out"] += b.num_rows
                         sample(step, b)
+                    explained(sid, mod, state)
         except StepError:
             raise
         except Exception as e:  # noqa: BLE001
@@ -693,6 +717,9 @@ def _run(workflow, registry, ctx):
     for sid, info in ctx.notes.items():
         if sid in stats:
             stats[sid]["info"] = info
+    for sid, log in ctx.calc.items():
+        if sid in stats:
+            stats[sid]["calc"] = log
     report = {
         "workflow_id": workflow.get("id"),
         "seconds": time.perf_counter() - t_start,
@@ -763,6 +790,7 @@ def worker_run(workflow_json, modules_dir, base_url, progress, memory_mb=0):
     ctx.store = Store(TempFile, memory_mb << 20) if memory_mb else Store(budget=1 << 40)
     view = wf.pop("rows_view", None) if isinstance(wf, dict) else None
     ctx.follow = wf.pop("follow_code", None) if isinstance(wf, dict) else None
+    ctx.explain_at = wf.pop("explain_at", None) if isinstance(wf, dict) else None
     try:
         if view is not None:  # the Data page: rows of one source, nothing is computed (rowview.py)
             return json.dumps({"rows_view": worker_rows(wf, view, Registry_from(modules_dir), ctx)}, allow_nan=False)

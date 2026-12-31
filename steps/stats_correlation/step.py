@@ -22,6 +22,7 @@ import numpy as np
 
 from fit_common import Moments
 from rank_common import kendall, spearman
+from qstudio.calclog import MAX_PARTS, FirstRows, is_mark, write_down
 from qstudio.table import NUMBER, STRING
 from stats_common import columns, numbers, result, table
 from stats_correlation_large import _block, _merge
@@ -73,22 +74,33 @@ async def run(params, ctx, inputs=None):
     listwise = params.get("missing", "pairwise") == "listwise"
     k, sums, low, high, kept = len(names), None, None, None, None
     own = list(dict.fromkeys(names))
+    couples = [(i, j) for i in range(k) for j in range(i + 1, k)]
+    first, marks, blocks, read, parts = [FirstRows(["x", "y"]) for _ in couples[:MAX_PARTS]], [], 0, 0, []  # for the calculation log
     if method != "pearson":
         kept = ctx.store.keep(data.schema.select(own))
     async for b in data:
+        blocks, read = blocks + 1, read + b.num_rows
         if kept is not None:
             kept.add(b.select(own).filter(np.all([~np.isnan(numbers(b, n)) for n in own], axis=0)) if listwise else b.select(own))
             continue
-        part = _block(np.column_stack([numbers(b, n) for n in names]), listwise)
+        X = np.column_stack([numbers(b, n) for n in names])
+        part = _block(X, listwise)
         sums = part if sums is None else _merge(sums, part)
+        there = ~np.isnan(X)
+        for f, (i, j) in zip(first, couples):
+            ok = there.all(axis=1) if listwise else there[:, i] & there[:, j]
+            f.add(X[ok, i], X[ok, j])
+        if is_mark(blocks):
+            marks.append((blocks, sums))
     pairs, R = [], {(n, n): 1.0 for n in names}
     for i, a in enumerate(names):
         for j in range(i + 1, k):
-            b, r, p, n = names[j], float("nan"), float("nan"), 0
+            b, r, p, n, log = names[j], float("nan"), float("nan"), 0, {}
             if method == "pearson":
                 if sums is not None:
                     n, mx, my, sxx, syy, sxy = (s[i, j] for s in sums)
                     n = int(n)
+                    log = {"mean_x": mx, "mean_y": my, "Sxx": sxx, "Syy": syy, "Sxy": sxy}
                     if n >= 3 and _varies(n, mx, sxx) and _varies(n, my, syy):
                         r, p = _pearson(np.clip(sxy / np.sqrt(sxx) / np.sqrt(syy), -1, 1), n)
             else:
@@ -101,16 +113,26 @@ async def run(params, ctx, inputs=None):
                 if method == "spearman":
                     m = spearman(ctx.store, rows, Moments(2))
                     n = m.n
+                    log = {"mean_x": m.mean[0], "mean_y": m.mean[1], "Sxx": m.S[0, 0], "Syy": m.S[1, 1], "Sxy": m.S[0, 1]}
                     if n >= 3 and (np.diag(m.S) > 0).all():
                         r, p = _pearson(m.corr()[0, 1], n)
                 else:
                     n, dis, ta, tb, both = kendall(ctx.store, rows)
+                    log = {"pairs": n * (n - 1) / 2, "discordant": dis, "ties_x": ta[0], "ties_y": tb[0], "ties_both": both}
                     if n >= 3 and max(ta[0], tb[0]) < n * (n - 1) / 2:
                         r, p = _kendall(n, dis, ta, tb, both)
             R[(a, b)] = R[(b, a)] = r
+            at = len(pairs)
+            if at < MAX_PARTS:
+                parts.append({"name": f"{a} and {b}", "x": a, "y": b, "at": {"output": "pairs", "row": at}, "values": {"n": n, **log}})
+                if method == "pearson":
+                    parts[-1]["rows"] = first[at].log()
+                    if blocks > 1:
+                        parts[-1]["blocks"] = [{"block": q, **{key: s[t][i, j] for t, key in enumerate(("n", "mean_x", "mean_y", "Sxx", "Syy", "Sxy"))}} for q, s in marks]
             pairs.append([a, b, r, p, n])
     pr = result([("column_a", STRING), ("column_b", STRING), ("r", NUMBER), ("p", NUMBER), ("n", NUMBER)], pairs)
     mx = result([("column", STRING)] + [(n, NUMBER) for n in names], [[a] + [R[(a, b)] for b in names] for a in names])
+    write_down(ctx, lambda: {"rows": {"read": read}, "blocks": blocks, "parts": parts, "more_parts": len(pairs) - len(parts)})
     return {"pairs": pr, "matrix": mx}
 
 

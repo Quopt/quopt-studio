@@ -1,0 +1,468 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "what": [
+    {
+      "when": {
+        "type": "independent"
+      },
+      "text": "The t-test asks whether two groups differ more than you would expect by chance. It divides the difference between the two means by the size of the differences that chance alone gives."
+    },
+    {
+      "when": {
+        "type": "paired"
+      },
+      "text": "The paired t-test compares two measurements of the same thing, such as before and after. It takes the difference within every pair, and asks whether the mean of those differences is further from 0 than you would expect by chance."
+    },
+    {
+      "text": "The t-test asks whether the mean of a column differs from a value you chose, by more than you would expect by chance."
+    }
+  ],
+  "why": [
+    {
+      "when": {
+        "type": "independent",
+        "equal": true
+      },
+      "text": "This version assumes that both groups are equally spread out, so it uses one common spread. The other version, by Welch, does not assume that. Welch's version is the safer choice when you did not plan otherwise."
+    },
+    {
+      "when": {
+        "type": "independent",
+        "equal": false
+      },
+      "text": "This version, by Welch, lets each group have its own spread. It is the safer choice when you did not plan otherwise."
+    },
+    {
+      "when": {
+        "type": "paired"
+      },
+      "text": "Looking at the difference within each pair takes away what differs between the pairs themselves, so a small effect is easier to see."
+    },
+    {
+      "text": "A difference on its own says little: 2 is a lot when values hardly vary, and nothing when they vary by 100."
+    }
+  ],
+  "one": "version of the test",
+  "symbols": {
+    "x": {
+      "text": [
+        {
+          "when": {
+            "type": "independent"
+          },
+          "text": "a value of {value}"
+        },
+        {
+          "when": {
+            "type": "paired"
+          },
+          "text": "a value of {value}"
+        },
+        {
+          "text": "a value of {value}"
+        }
+      ]
+    },
+    "y": {
+      "text": "the value of {second} in the same row"
+    },
+    "d": {
+      "text": "the difference in one pair: {value} − {second}"
+    },
+    "n": {
+      "text": [
+        {
+          "when": {
+            "type": "paired"
+          },
+          "text": "how many pairs there are"
+        },
+        {
+          "text": "how many values there are"
+        }
+      ]
+    },
+    "mean": {
+      "show": [
+        {
+          "when": {
+            "type": "paired"
+          },
+          "text": "d̄"
+        },
+        {
+          "text": "x̄"
+        }
+      ],
+      "text": [
+        {
+          "when": {
+            "type": "paired"
+          },
+          "text": "the mean of the differences"
+        },
+        {
+          "text": "the mean of {value}"
+        }
+      ]
+    },
+    "mu": {
+      "show": "μ_0",
+      "text": "the value it is compared with"
+    },
+    "S": {
+      "text": "the squared distances from that mean, added up"
+    },
+    "sd": {
+      "show": "s",
+      "text": [
+        {
+          "when": {
+            "type": "paired"
+          },
+          "text": "the standard deviation of the differences"
+        },
+        {
+          "text": "the standard deviation"
+        }
+      ]
+    },
+    "n_a": {
+      "show": "n_1",
+      "text": "how many values there are in {a}"
+    },
+    "n_b": {
+      "show": "n_2",
+      "text": "how many values there are in {b}"
+    },
+    "mean_a": {
+      "show": "x̄_1",
+      "text": "the mean of {a}"
+    },
+    "mean_b": {
+      "show": "x̄_2",
+      "text": "the mean of {b}"
+    },
+    "S_a": {
+      "show": "S_1",
+      "text": "the squared distances from the mean of {a}, added up"
+    },
+    "S_b": {
+      "show": "S_2",
+      "text": "the squared distances from the mean of {b}, added up"
+    },
+    "v_a": {
+      "show": "s²_1",
+      "text": "the variance of {a}"
+    },
+    "v_b": {
+      "show": "s²_2",
+      "text": "the variance of {b}"
+    },
+    "diff": {
+      "show": "Δ",
+      "text": "the difference"
+    },
+    "sp": {
+      "show": "s_p",
+      "text": "the common standard deviation of the two groups"
+    },
+    "se": {
+      "show": "SE",
+      "text": "the standard error: how much the difference changes from sample to sample"
+    },
+    "t": {
+      "text": "how many standard errors the difference is away from 0"
+    },
+    "df": {
+      "text": "the degrees of freedom: how much information the spread rests on"
+    },
+    "q": {
+      "show": "t*",
+      "text": "the value that t stays within in {confidence percent} of samples when there is no difference, from the t distribution"
+    },
+    "low": {
+      "text": "the lower end of the interval"
+    },
+    "high": {
+      "text": "the upper end of the interval"
+    },
+    "cohen": {
+      "show": "d_C",
+      "text": "Cohen's d: the difference in standard deviations"
+    }
+  },
+  "formulas": [
+    {
+      "when": {
+        "type": "paired"
+      },
+      "title": "The difference in every pair",
+      "say": "Take the difference in every pair, and how far it lies from the mean difference. Square those distances and add them up.",
+      "math": [
+        "mean = sum(d) / n",
+        "S = sum((d - mean) ^ 2)"
+      ],
+      "rows": [
+        [
+          "{value}",
+          "x"
+        ],
+        [
+          "{second}",
+          "y"
+        ],
+        [
+          "d",
+          "x - y"
+        ],
+        [
+          "d − d̄",
+          "x - y - mean"
+        ],
+        [
+          "squared",
+          "(x - y - mean) ^ 2",
+          "S"
+        ]
+      ]
+    },
+    {
+      "when": {
+        "type": "one_sample"
+      },
+      "title": "The distances from the mean",
+      "say": "How far does every value lie from the mean? Square those distances and add them up.",
+      "math": "S = sum((x - mean) ^ 2)",
+      "rows": [
+        [
+          "{value}",
+          "x"
+        ],
+        [
+          "x − x̄",
+          "x - mean"
+        ],
+        [
+          "squared",
+          "(x - mean) ^ 2",
+          "S"
+        ]
+      ]
+    },
+    {
+      "when": {
+        "type": [
+          "one_sample",
+          "paired"
+        ]
+      },
+      "title": "The difference",
+      "say": "How far is the mean from the value it is compared with?",
+      "math": "diff = mean - mu",
+      "check": "mean_difference"
+    },
+    {
+      "when": {
+        "type": [
+          "one_sample",
+          "paired"
+        ]
+      },
+      "title": "The spread",
+      "say": "The standard deviation: a typical distance from the mean.",
+      "math": "sd = sqrt(S / (n - 1))"
+    },
+    {
+      "when": {
+        "type": [
+          "one_sample",
+          "paired"
+        ]
+      },
+      "title": "The standard error",
+      "say": "A mean of many values is steadier than one value. The standard error is the typical distance between the mean of a sample and the true mean.",
+      "math": "se = sd / sqrt(n)"
+    },
+    {
+      "when": {
+        "type": "independent"
+      },
+      "title": "The difference",
+      "say": "The mean of {a} minus the mean of {b}.",
+      "math": "diff = mean_a - mean_b",
+      "check": "mean_difference"
+    },
+    {
+      "when": {
+        "type": "independent"
+      },
+      "title": "The spread inside each group",
+      "say": "In each group: square the distances from its own mean, add them up, and divide by one less than the number of values.",
+      "math": [
+        "S_a = sum((x - mean_a) ^ 2)",
+        "S_b = sum((x - mean_b) ^ 2)",
+        "v_a = S_a / (n_a - 1)",
+        "v_b = S_b / (n_b - 1)"
+      ],
+      "samples": true
+    },
+    {
+      "when": {
+        "type": "independent",
+        "equal": true
+      },
+      "title": "One common spread",
+      "say": "Both groups together: all squared distances, divided by all values minus 2, one for each mean.",
+      "math": "sp = sqrt((S_a + S_b) / (n_a + n_b - 2))"
+    },
+    {
+      "when": {
+        "type": "independent",
+        "equal": true
+      },
+      "title": "The standard error",
+      "say": "How much would the difference between the two means change if you took new samples?",
+      "math": "se = sp * sqrt(1 / n_a + 1 / n_b)"
+    },
+    {
+      "when": {
+        "type": "independent",
+        "equal": false
+      },
+      "title": "The standard error",
+      "say": "How much would the difference between the two means change if you took new samples? Each group brings its own spread.",
+      "math": "se = sqrt(v_a / n_a + v_b / n_b)"
+    },
+    {
+      "title": "The t-value",
+      "say": "Divide the difference by its standard error. A t near 0 fits with chance; the further from 0, the harder that is to believe.",
+      "math": "t = diff / se",
+      "check": "t"
+    },
+    {
+      "when": {
+        "type": [
+          "one_sample",
+          "paired"
+        ]
+      },
+      "title": "The degrees of freedom",
+      "say": "One less than the number of {unit}.",
+      "math": "df = n - 1",
+      "check": "df"
+    },
+    {
+      "when": {
+        "type": "independent",
+        "equal": true
+      },
+      "title": "The degrees of freedom",
+      "say": "All values, minus one for each mean.",
+      "math": "df = n_a + n_b - 2",
+      "check": "df"
+    },
+    {
+      "when": {
+        "type": "independent",
+        "equal": false
+      },
+      "title": "The degrees of freedom",
+      "say": "Welch's formula. It gives fewer degrees of freedom when the spreads or the group sizes differ, which makes the test more careful. The answer is often not a whole number.",
+      "math": "df = (v_a / n_a + v_b / n_b) ^ 2 / ((v_a / n_a) ^ 2 / (n_a - 1) + (v_b / n_b) ^ 2 / (n_b - 1))",
+      "check": "df"
+    },
+    {
+      "title": "The p-value",
+      "say": "If there were no difference in the population at all, chance alone would still give a t at least this far from 0 in some samples. The p-value is the share of samples in which that happens. It is not the chance that the result is wrong.",
+      "look": "p",
+      "from": "the t distribution with df degrees of freedom, on both sides"
+    },
+    {
+      "title": "The confidence interval",
+      "say": "The difference, give or take t* standard errors. If you took new samples again and again, about {confidence percent} of the intervals made in this way would hold the true difference.",
+      "math": [
+        "low = diff - q * se",
+        "high = diff + q * se"
+      ],
+      "check": [
+        "ci_low",
+        "ci_high"
+      ]
+    },
+    {
+      "when": {
+        "type": "independent",
+        "equal": false
+      },
+      "title": "The size of the effect",
+      "say": "Cohen's d gives the difference in standard deviations, so you can compare it between studies. The app always uses the common spread for it, also in this version.",
+      "math": [
+        "sp = sqrt((S_a + S_b) / (n_a + n_b - 2))",
+        "cohen = diff / sp"
+      ],
+      "check": [
+        null,
+        "cohens_d"
+      ]
+    },
+    {
+      "when": {
+        "type": "independent",
+        "equal": true
+      },
+      "title": "The size of the effect",
+      "say": "Cohen's d gives the difference in standard deviations, so you can compare it between studies.",
+      "math": "cohen = diff / sp",
+      "check": "cohens_d"
+    },
+    {
+      "when": {
+        "type": [
+          "one_sample",
+          "paired"
+        ]
+      },
+      "title": "The size of the effect",
+      "say": "Cohen's d gives the difference in standard deviations, so you can compare it between studies.",
+      "math": "cohen = diff / sd",
+      "check": "cohens_d"
+    }
+  ],
+  "reading": [
+    {
+      "when": {
+        "type": "independent"
+      },
+      "text": "The mean of {a} minus the mean of {b} is {diff}. The interval runs from {low} to {high}."
+    },
+    {
+      "when": {
+        "type": "paired"
+      },
+      "text": "{value} minus {second} is {diff} on average. The interval runs from {low} to {high}."
+    },
+    {
+      "text": "The mean of {value} lies {diff} from {mu}. The interval runs from {low} to {high}."
+    }
+  ],
+  "assumptions": [
+    "The rows are a random sample and do not influence each other. No calculation can check that: it depends on how the data were collected.",
+    {
+      "when": {
+        "type": "independent"
+      },
+      "text": "The means of samples follow a normal curve. With some tens of values per group that is nearly always close enough; with a handful, the values themselves must be roughly normal."
+    },
+    {
+      "when": {
+        "type": [
+          "one_sample",
+          "paired"
+        ]
+      },
+      "text": "The mean of a sample follows a normal curve. With some tens of values that is nearly always close enough; with a handful, the {unit} themselves must be roughly normal."
+    },
+    "A small p-value says that a difference is hard to explain by chance, not that it is large or important. A large p-value does not prove that there is no difference."
+  ]
+}

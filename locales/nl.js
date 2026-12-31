@@ -273,6 +273,7 @@ export default {
     dark: ["donker"],
     light: ["licht"],
     text_mode: ["tekst", "tekstmodus"],
+    show_formula: ["(?:toon |laat |geef )?(?:mij )?(?:de )?formules?(?: zien)?(?: met (?:de )?cijfers)?", "berekeningsverantwoording", "(?:toon|laat) (?:mij )?(?:de )?berekening met (?:de )?formules?(?: zien)?"],
     // Words too common in Dutch dataset column names to say a question fits a dataset.
     stopwords: ["totaal", "naam", "code", "aantal"],
   },
@@ -437,6 +438,7 @@ export default {
     spread: ["spreiding", "onzekerheid", "gevoeligheid", "gevoelig", "monte carlo", "invloed", "onzeker"],
     search: ["waar", "welke", "vind", "zoek"],
     deviates: ["verschilt", "afwijkt", "afwijken", "wijkt", "wijken", "anders", "minst op", "uitschieter", "uitschieters", "opvallend"],
+    formula: ["formules?", "vergelijking(?:en)?", "uitgerekend", "berekend", "berekening", "met de hand", "stap voor stap"],
     figures: ["hoeveel", "hoogste", "laagste", "gemiddeld", "gemiddelde", "totaal", "meeste", "minste", "per"],
     data_terms: ["licentie", "voorwaarden", "commercieel", "publiceren", "verkopen", "mag ik"],
     sources: ["bronnen", "bureau", "statistiek", "eurostat", "oecd", "cbs", "ecb", "wereldbank"],
@@ -546,6 +548,7 @@ export default {
     theme_dark: ["donker"],
     theme_light: ["licht"],
     text_mode: ["tekstmodus"],
+    show_formula: ["toon de formules", "berekeningsverantwoording"],
     reload_language_model: ["herlaad het taalmodel", "laad het taalmodel opnieuw", "herlaad de llm"],
     make_tour: ["maak een rondleiding van het notebook"],
     review_concepts: ["begrippen en relaties nalopen"],

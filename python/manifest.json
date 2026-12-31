@@ -11,6 +11,10 @@
       "src": "python/qstudio/__init__.py"
     },
     {
+      "dest": "core/qstudio/calclog.py",
+      "src": "python/qstudio/calclog.py"
+    },
+    {
       "dest": "core/qstudio/dominance.py",
       "src": "python/qstudio/dominance.py"
     },

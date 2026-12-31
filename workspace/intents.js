@@ -128,6 +128,11 @@ export const INTENTS = [
   { id: "delete_question", changes: true, kind: "tool", description: "Remove prewritten question n of the notebook", params: { n: { type: "number" } } },
   { id: "read_calculation", kind: "tool", description: "How the outcome is calculated: the steps in order with the explanation of the maker and what they do; step gives one step with its settings and the figures of the last run", params: { step: { type: "string" }, offset: { type: "number" }, limit: { type: "number" } }, required: [] },
   { id: "show_calculation", kind: "tool", description: "Open the pop-up How is this calculated?, at a step when one is named", params: { step: { type: "string" } }, required: [] },
+  { id: "read_calculation_log", kind: "tool", description: "The formulas of a step with the figures of the last run filled in, checked against its result: how a mean, correlation, t-test, regression or simulation was worked out. No step: which steps have formulas. part: the pair, column or term; variable and time: of a simulation; rows: the first rows worked out; from: go on where more_from says",
+    params: { step: { type: "string" }, part: { type: "string" }, variable: { type: "string" }, time: { type: "number" }, rows: { type: "boolean" }, from: { type: "number" } }, required: [] },
+  { id: "show_formula", kind: "command", slash: "formula", slashArgs: "a step, or nothing for all", description: "Show how the model is calculated: every step in plain words, with its formulas and the figures filled in",
+    params: { step: { type: "string" }, part: { type: "string" }, variable: { type: "string" }, time: { type: "number" } }, required: [], match: "^{show_formula}$", slashParams: (arg) => (arg.trim() ? { step: arg.trim() } : {}) },
+  { id: "download_formula", changes: true, kind: "tool", description: "Download how the model is calculated, with the formulas and the figures, as a web page (html) or text (md)", params: { format: { enum: ["html", "md"] } }, required: [] },
   { id: "set_calculation_note", changes: true, kind: "tool", description: "Explain a step in plain words for the reader of How is this calculated?; an empty text removes it", params: { step: { type: "string" }, text: { type: "string" } } },
   { id: "read_map", kind: "tool", description: "The map of the notebook as it is now: the area in view, its layers, the legend with the part of the view per class, and the schools, hospitals and other places in view with their names", params: {}, required: [] },
   { id: "set_map_area", kind: "tool", description: "Move the map and calculate the figures for that area: lat, lon and width_km, or west, south, east and north. Temporary: the model stays as it is", params: { lat: { type: "number" }, lon: { type: "number" }, width_km: { type: "number" }, west: { type: "number" }, south: { type: "number" }, east: { type: "number" }, north: { type: "number" } }, required: [] },
@@ -313,7 +318,7 @@ export function commandModule(defs, text, { alone = false, steps = [] } = {}) {
   return null;
 }
 // The slash commands, in the order the list shows them.
-const SLASH_ORDER = ["run", "stop", "explain", "chart", "table", "scenario", "export", "tour", "maketour", "review", "where", "help"];
+const SLASH_ORDER = ["run", "stop", "explain", "formula", "chart", "table", "scenario", "export", "tour", "maketour", "review", "where", "help"];
 export const SLASH_INTENTS = SLASH_ORDER.map((s) => INTENTS.find((x) => x.slash === s));
 
 // The tool list for a language model (JSON schema per intent) and for the

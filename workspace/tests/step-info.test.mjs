@@ -34,7 +34,7 @@ const READ_FOR_THIS = ["data.filter", "data.join", "data.head", "io.embedded_sou
 assert.deepEqual(typesWith("calculates_by_itself").sort(), [...READ_FOR_THIS].sort(), "a step type that calculates by itself needs a review first");
 
 const guide = readFileSync(new URL("README.md", STEPS), "utf8"), USES = [...guide.matchAll(/^- `(\w+)`:/gm)].map((m) => m[1]);
-const FILES = ["step.json", "step.py", "help.md", ...LANGUAGES.map((l) => `words.${l}.json`)], MORE = ["columns.js", "tests", "__pycache__"];
+const FILES = ["step.json", "step.py", "help.md", ...LANGUAGES.map((l) => `words.${l}.json`)], MORE = ["columns.js", "explain.json", "tests", "__pycache__"];
 const APP = ["order", "category", "main", "names", "choices", "columns", "seconds_per_million_rows", "uses"];
 for (const [i, n] of names.entries()) {
   const d = defs[i], a = d.app ?? {}, settings = Object.keys(d.params?.properties ?? {}), there = readdirSync(new URL(`${n}/`, STEPS));

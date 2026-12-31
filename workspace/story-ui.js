@@ -205,6 +205,7 @@ export function createStoryUI(host) {
         const b = e.target.closest("[data-calcsave]"), id = b?.dataset.calcsave;
         if (b) { await host.change("set_calculation_note", { step: id, text: d.querySelector(`[data-calcnote="${CSS.escape(id)}"]`).value }); openCalc(id, d.from); }
       });
+      d.addEventListener("click", (e) => { const f = e.target.closest("[data-calcformula]"); if (f) { d.close(); host.change("show_formula", { step: f.dataset.calcformula }); } });
       d.addEventListener("click", (e) => { if (e.target === d || e.target.closest(".czx")) d.close(); const g = e.target.closest("[data-calcgo]"); if (g) { const x = d.querySelector(`[data-calc="${CSS.escape(g.dataset.calcgo)}"]`); if (x) { x.open = true; x.querySelector("summary").focus(); x.scrollIntoView({ block: "nearest" }); } } });
       d.addEventListener("close", () => d.from?.isConnected && d.from.focus());
     }
@@ -212,6 +213,7 @@ export function createStoryUI(host) {
     const card = (x) => `<details class="calcstep${x.note ? " noted" : ""}" data-calc="${esc(x.step)}"${x.step === step ? " open" : ""}><summary><b>${esc(x.title)}</b>${x.note ? `<span class="calcnote">${St.fillHTML(x.note, figures(), host.md)}</span>` : `<span class="small muted">${esc(x.does)}</span>`}</summary>
       <div class="calcbody small">${x.note ? `<p class="muted">${esc(x.does)}</p>` : ""}<p>${x.reads.length ? `Reads: ${x.reads.map((r) => `<button class="lnk" data-calcgo="${esc(r)}">${esc(by[r]?.title ?? r)}</button>`).join(", ")}` : "A source: it reads no other step."}</p>
       ${Object.keys(x.settings).length ? `<dl>${Object.entries(x.settings).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(said(v).slice(0, 400))}</dd>`).join("")}</dl>` : ""}
+      ${host.formulas(x.step) ? `<p><button class="lnk" data-calcformula="${esc(x.step)}">See the formulas, with the figures filled in</button></p>` : ""}
       ${x.result ? `${host.table({ columns: x.result.columns, rows: x.result.rows }, 8)}<p class="muted">${x.result.num_rows > 8 ? `The first 8 of ${x.result.num_rows} rows of the last run.` : "The outcome of the last run."}</p>` : `<p class="muted">No figures yet: they appear when the model has run.</p>`}
       ${full ? `<label>Explanation for the reader<textarea rows="2" data-calcnote="${esc(x.step)}">${esc(x.note ?? "")}</textarea></label><button data-calcsave="${esc(x.step)}">Save explanation</button>` : ""}</div></details>`;
     d.innerHTML = `<div class="czh"><h2 id="calc-title">How is this calculated?</h2><button class="czx" aria-label="Close (Esc)" title="Close (Esc)">✕</button></div>

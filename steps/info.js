@@ -165,5 +165,7 @@ export const INFO = {
   "harm.unit": {"order":144,"category":"harmonise","main":["columns","conversion"],"names":{"conversion":"From and to unit","columns":"Columns to convert"}},
   "out.xmile": {"order":145,"category":"show","main":["filename"]},
 };
+// The step types that explain their formulas (explain.json).
+export const EXPLAINED = ["stats.describe","sim.system_dynamics","stats.correlation","stats.linear_regression","stats.t_test"];
 // The columns of a step type that needs code for them.
 export const COLUMNS = { "data.filter": data_filter, "data.join": data_join, "viz.chart": viz_chart, "data.select": data_select, "data.compute": data_compute, "stats.aggregate": stats_aggregate, "data.recode": data_recode, "data.cast": data_cast, "data.stack": data_stack, "data.pivot": data_pivot, "data.unpivot": data_unpivot, "data.dates": data_dates, "data.text": data_text, "data.split": data_split, "ml.anomaly": ml_anomaly, "harm.unit": harm_unit };

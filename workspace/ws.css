@@ -1407,6 +1407,19 @@ body.hide-assistant .cmdbar{border-color:transparent;background:none;box-shadow:
 .calcbody textarea{display:block;width:100%;margin:4px 0 6px}
 .calcarrow{text-align:center;color:var(--muted);padding:4px 0}
 .calcdlg .lnk{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit}
+/* how it is calculated, with the formulas (/formula); the same document as the download in formulas.js */
+.formuladlg{width:min(900px,96vw)}
+.formuladlg .czb{padding-bottom:20px;font-size:15px;line-height:1.55}
+.fnav,.ftools,.fdown{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 12px}
+.fstep{border-top:1px solid var(--line);padding:14px 0 6px}
+.fstep h3{font-size:18px;margin:0 0 6px;outline-offset:3px}
+.fstep.plain{color:var(--muted)}.fstep.plain h3{font-size:15px}
+.ftools{background:var(--soft);border-radius:8px;padding:8px 12px;font-size:13px}.ftools input{width:110px}.ftools select{max-width:320px}
+.fitems{padding-left:22px}.fitems>li{margin:0 0 18px}.fitems h4,.fstep h4{font-size:15px;margin:0 0 4px}
+.fline{margin:6px 0;overflow-x:auto}.fline math{font-size:1.15em;display:block math;text-align:left;margin:4px 0}.fline math.filled{color:var(--accent)}.fline .fout{font-weight:700}
+.ftw{overflow-x:auto}.ftw table{border-collapse:collapse;font-size:13px;margin:4px 0 10px;width:auto}.ftw th,.ftw td{padding:3px 9px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:top}.ftw td.r{text-align:right;font-variant-numeric:tabular-nums}
+.ftot td{font-weight:700;border-top:2px solid var(--muted)}.fnote{color:var(--muted);font-size:13px}.fwrong{color:var(--err)}.fread{border-left:3px solid var(--accent);padding:4px 12px}
+.fmore{margin:8px 0}.fmore summary{cursor:pointer;font-weight:600}.fmore dl{display:grid;grid-template-columns:minmax(80px,max-content) 1fr;gap:2px 12px}.fmore dd{margin:0;overflow-wrap:anywhere}
 /* the sliders of the notebook (ADR-0040): one accent, only for the choices of the reader */
 :root{--mine:#c2570c}
 .slbox{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px 18px;margin:0 0 18px}

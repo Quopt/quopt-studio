@@ -1,0 +1,293 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "what": [
+    {
+      "when": {
+        "method": "pearson"
+      },
+      "text": "The correlation r says how closely two columns follow a straight line together: 1 is a perfect rising line, −1 a perfect falling line, and 0 no straight line at all."
+    },
+    {
+      "when": {
+        "method": "spearman"
+      },
+      "text": "Spearman's correlation puts both columns in order and compares the places (ranks) instead of the values. It says whether one column keeps rising when the other rises, also when that is not a straight line."
+    },
+    {
+      "text": "Kendall's tau looks at all pairs of rows. It asks in how many pairs the row that is higher in one column is also higher in the other."
+    }
+  ],
+  "why": [
+    {
+      "when": {
+        "method": [
+          "pearson",
+          "spearman"
+        ]
+      },
+      "text": "When a row lies above the mean in both columns, or below it in both, the product of its two distances is positive. When it lies above one and below the other, the product is negative. Added up, the products show which of the two happens more. Dividing by the spread of both columns makes the answer independent of the units, so metres or feet give the same r."
+    },
+    {
+      "text": "Only the order counts, so one extreme value cannot decide the outcome."
+    }
+  ],
+  "one": "pair of columns",
+  "symbols": {
+    "x": {
+      "text": [
+        {
+          "when": {
+            "method": "spearman"
+          },
+          "text": "the rank of a value of {x}"
+        },
+        {
+          "text": "a value of {x}"
+        }
+      ]
+    },
+    "y": {
+      "text": [
+        {
+          "when": {
+            "method": "spearman"
+          },
+          "text": "the rank of a value of {y}"
+        },
+        {
+          "text": "a value of {y}"
+        }
+      ]
+    },
+    "n": {
+      "text": "how many rows have a value in both columns"
+    },
+    "mean_x": {
+      "show": "x̄",
+      "text": "the mean of x over those rows"
+    },
+    "mean_y": {
+      "show": "ȳ",
+      "text": "the mean of y over those rows"
+    },
+    "Sxy": {
+      "show": "S_xy",
+      "text": "the products of the two distances from the mean, added up"
+    },
+    "Sxx": {
+      "show": "S_xx",
+      "text": "the squared distances of x from its mean, added up"
+    },
+    "Syy": {
+      "show": "S_yy",
+      "text": "the squared distances of y from its mean, added up"
+    },
+    "r": {
+      "show": [
+        {
+          "when": {
+            "method": "spearman"
+          },
+          "text": "r_s"
+        },
+        {
+          "text": "r"
+        }
+      ],
+      "text": "the correlation"
+    },
+    "r2": {
+      "show": "r²",
+      "text": "the share of the spread that x and y have in common along the line"
+    },
+    "t": {
+      "text": "how many standard errors r lies from 0"
+    },
+    "pairs": {
+      "show": "P",
+      "text": "all pairs of rows: n × (n − 1) / 2"
+    },
+    "concordant": {
+      "show": "C",
+      "text": "pairs in the same order in both columns"
+    },
+    "discordant": {
+      "show": "D",
+      "text": "pairs in opposite order"
+    },
+    "ties_x": {
+      "show": "T_x",
+      "text": "pairs with the same {x}"
+    },
+    "ties_y": {
+      "show": "T_y",
+      "text": "pairs with the same {y}"
+    },
+    "ties_both": {
+      "show": "T_xy",
+      "text": "pairs with the same value in both columns"
+    },
+    "tau": {
+      "show": "τ",
+      "text": "Kendall's tau-b"
+    }
+  },
+  "given": {
+    "n": "n"
+  },
+  "formulas": [
+    {
+      "when": {
+        "method": "pearson"
+      },
+      "title": "Row by row: above or below the mean?",
+      "say": "For every row: the distance of {x} from its mean, times the distance of {y} from its mean. Add up all those products.",
+      "math": "Sxy = sum((x - mean_x) * (y - mean_y))",
+      "rows": [
+        [
+          "{x}",
+          "x"
+        ],
+        [
+          "{y}",
+          "y"
+        ],
+        [
+          "x − x̄",
+          "x - mean_x"
+        ],
+        [
+          "y − ȳ",
+          "y - mean_y"
+        ],
+        [
+          "product",
+          "(x - mean_x) * (y - mean_y)",
+          "Sxy"
+        ]
+      ]
+    },
+    {
+      "when": {
+        "method": "spearman"
+      },
+      "title": "Row by row: high or low in the order?",
+      "say": "Give every value its place in the order; equal values share the mean of their places. Then multiply the distances of the two ranks from their mean, and add up the products.",
+      "math": "Sxy = sum((x - mean_x) * (y - mean_y))"
+    },
+    {
+      "when": {
+        "method": [
+          "pearson",
+          "spearman"
+        ]
+      },
+      "title": "The spread of each column",
+      "say": "The same with a column and itself: the squared distances from the mean, added up.",
+      "math": [
+        "Sxx = sum((x - mean_x) ^ 2)",
+        "Syy = sum((y - mean_y) ^ 2)"
+      ]
+    },
+    {
+      "when": {
+        "method": [
+          "pearson",
+          "spearman"
+        ]
+      },
+      "title": "The correlation",
+      "say": "Divide the products by the spread of both columns.",
+      "math": "r = Sxy / sqrt(Sxx * Syy)",
+      "check": "r"
+    },
+    {
+      "when": {
+        "method": "pearson"
+      },
+      "title": "How much do they share?",
+      "say": "The square of r is the share of the spread in one column that goes along with the other, on a straight line.",
+      "math": "r2 = r ^ 2"
+    },
+    {
+      "when": {
+        "method": [
+          "pearson",
+          "spearman"
+        ]
+      },
+      "title": "Could it be chance?",
+      "say": "A sample can show a correlation by luck, and more easily with few rows. This t compares r with the size that luck alone would give.",
+      "math": "t = r * sqrt((n - 2) / (1 - r ^ 2))",
+      "above": [
+        "n",
+        2
+      ]
+    },
+    {
+      "when": {
+        "method": [
+          "pearson",
+          "spearman"
+        ]
+      },
+      "title": "The p-value",
+      "say": "If there were no correlation in the population at all, chance alone would still give a t at least this far from 0 in some samples. The p-value is the share of samples in which that happens. It is not the chance that the result is wrong.",
+      "look": "p",
+      "from": "the t distribution with n − 2 degrees of freedom"
+    },
+    {
+      "when": {
+        "method": "kendall"
+      },
+      "title": "Pairs in the same order",
+      "say": "Take all pairs of rows, and leave out those in opposite order and those that are equal in one of the columns. A pair that is equal in both was left out twice, so it is added once.",
+      "math": "concordant = pairs - discordant - ties_x - ties_y + ties_both"
+    },
+    {
+      "when": {
+        "method": "kendall"
+      },
+      "title": "Kendall's tau-b",
+      "say": "The pairs in the same order minus those in opposite order, divided by the pairs that could be ordered.",
+      "math": "tau = (concordant - discordant) / sqrt((pairs - ties_x) * (pairs - ties_y))",
+      "check": "r"
+    },
+    {
+      "when": {
+        "method": "kendall"
+      },
+      "title": "The p-value",
+      "say": "If there were no relation in the population at all, chance alone would still give a tau at least this far from 0 in some samples. The p-value is the share of samples in which that happens. It is not the chance that the result is wrong.",
+      "look": "p",
+      "from": "the exact distribution for few rows without ties, else the normal distribution"
+    }
+  ],
+  "reading": [
+    {
+      "when": {
+        "method": "pearson"
+      },
+      "text": "{x} and {y} have a correlation of {r} over {n} rows. On a straight line, {r2 percent} of the spread in one goes along with the other."
+    },
+    {
+      "when": {
+        "method": "spearman"
+      },
+      "text": "{x} and {y} have a rank correlation of {r} over {n} rows."
+    },
+    {
+      "text": "{x} and {y} have a tau of {tau} over {n} rows."
+    }
+  ],
+  "assumptions": [
+    "A correlation does not say which of the two causes the other, or whether something else causes both.",
+    {
+      "when": {
+        "method": "pearson"
+      },
+      "text": "r only sees straight lines. A clear curve can have an r near 0, and one far-off point can make r large. Look at a scatter chart too."
+    },
+    "The p-value assumes that the rows are a random sample and do not influence each other. With very many rows, even a tiny correlation gets a small p-value: look at the size of the correlation first."
+  ]
+}

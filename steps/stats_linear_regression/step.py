@@ -25,6 +25,7 @@ import numpy as np
 
 from block_common import ROW, fields
 from fit_common import Estimates, Triangle, prepare, robust
+from qstudio.calclog import FirstRows, write_down
 from qstudio.table import NUMBER, Batch
 from stats_common import column, numbers, result, stat_table, table
 from stats_models import COEF_COLS, coef_rows
@@ -52,9 +53,11 @@ async def run(params, ctx, inputs=None):
     spread = (R[1:] ** 2).sum(axis=0)  # the constant is the first column, so these are sums of squares about the mean
     df = n - k
     mse, sst = ssr / df, float(spread[k])
+    first = FirstRows(m.names + ["y", "fitted"])
     dw = [0.0, 0.0, None]  # squared residuals, squared steps between them, the last one
     for b, X in m:
         e = b["y"] - X @ beta
+        first.add(*X[:31].T, b["y"][:31], X[:31] @ beta, of=len(X))
         dw[0] += float(e @ e)
         dw[1] += float((np.diff(e if dw[2] is None else np.r_[dw[2], e]) ** 2).sum())
         dw[2] = e[-1]
@@ -90,6 +93,7 @@ async def run(params, ctx, inputs=None):
         ("F", F), ("df model", float(k - 1)), ("df residual", float(df)), ("p (F)", stats.f.sf(F, k - 1, df)),
         ("n", float(n)), ("rows left out", float(m.total - n)), ("AIC", -2 * llf + 2 * k), ("BIC", -2 * llf + np.log(n) * k),
         ("Durbin-Watson", dw[1] / dw[0] if dw[0] else None), ("standard errors: " + m.errors, None)])
+    write_down(ctx, lambda: _log(m, P, beta, inv, ssr, sst, first, conf, weighted, dfr))
     schema = fields(("row", NUMBER), ("observed", NUMBER), ("fitted", NUMBER), ("residual", NUMBER), ("standardised_residual", NUMBER))
 
     def residuals(b):
@@ -99,3 +103,19 @@ async def run(params, ctx, inputs=None):
             yield Batch(schema, {"row": s[ROW] + 1, "observed": s["y"], "fitted": fitted, "residual": e, "standardised_residual": e / np.sqrt(mse)})
 
     return {"coefficients": coefs, "fit": fit, "residuals": m.rows.map(schema, lambda: residuals)}
+
+
+def _log(m, P, beta, inv, ssr, sst, first, conf, weighted, dfr):
+    """The calculation log: the sums behind the line, and per term what its standard error is made of."""
+    from scipy import stats
+
+    k, n = m.k, m.n
+    S = P[1:].T @ P[1:]  # sums of squares and products about the mean: the constant is the first column
+    q = float(stats.t.ppf(0.5 + conf / 2, dfr) if dfr else stats.norm.ppf(0.5 + conf / 2))
+    shared = {"n": n, "k": k, "SSR": ssr, "SST": sst, "q": q, "confidence": conf, "weighted": weighted, "errors": m.errors, "simple": k == 2, "normal": dfr is None}
+    if k == 2:
+        shared.update(mean_x=P[0, 1] / P[0, 0], mean_y=P[0, 2] / P[0, 0], Sxx=S[1, 1], Syy=S[2, 2], Sxy=S[1, 2], b0=beta[0], b1=beta[1])
+    rows = first.log()
+    rows["terms"] = [{"name": t, "b": beta[i]} for i, t in enumerate(m.names)]
+    parts = [{"name": t, "at": {"output": "coefficients", "row": i}, "values": {**shared, "constant": t == "(constant)", "b": beta[i], "c": inv[i, i]}} for i, t in enumerate(m.names)]
+    return {"rows": {"read": m.total, "used": n}, "shared_rows": rows, "parts": parts[1:] + parts[:1]}

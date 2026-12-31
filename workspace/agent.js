@@ -63,6 +63,7 @@ const CONCEPT_TOOLS = {
   search: ["search_model", "find_steps", "query_data"],
   deviates: ["compare_row", "query_data"],
   figures: ["query_data", "find_data"],
+  formula: ["read_calculation_log", "read_calculation", "read_module"],
   data_terms: ["read_data_terms", "read_dataset"],
   sources: ["find_sources_for_question", "wb_search", "sdmx_table", "find_public_sources", "read_relations"],
   result: ["read_result", "read_series", "explain_step_result", "explain_contribution"],

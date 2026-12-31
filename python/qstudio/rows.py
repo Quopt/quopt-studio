@@ -149,6 +149,9 @@ class _Alone:
     def note(self, **info):
         pass
 
+    def explain(self, fn):
+        pass
+
 
 def run_alone(run, params, ctx, tables, block=None):
     """Run one step on tables in memory, outside a pipeline: {output: Batch}. block: rows per block."""

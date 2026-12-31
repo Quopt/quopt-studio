@@ -291,6 +291,7 @@ export default {
     dark: ["dark"],
     light: ["light"],
     text_mode: ["text", "text mode"],
+    show_formula: ["(?:show |give )?(?:me )?(?:the )?formulas?(?: with (?:the )?figures)?", "show (?:me )?how (?:this|it|the model) is (?:worked out|calculated) with (?:the )?formulas?"],
   },
   // Whole requests, with {WORD} for a name: copy a branch for another country.
   // Country names by ISO 3166 alpha-3 code (copy a branch for another country).
@@ -431,6 +432,7 @@ export default {
     spread: ["spread", "uncertainty", "sensitivity", "sensitive", "monte carlo", "influence", "tornado", "uncertain"],
     search: ["where", "which", "find", "search"],
     deviates: ["differ", "differs", "different", "deviate", "deviates", "unlike", "outlier", "outliers", "stand out", "stands out", "unusual"],
+    formula: ["formulas?", "equations?", "worked out", "calculated", "by hand", "step by step"],
     figures: ["how many", "how much", "highest", "lowest", "average", "mean", "total", "most", "least", "per"],
     data_terms: ["licence", "license", "terms", "conditions", "commercially", "commercial", "publish", "sell", "allowed"],
     sources: ["sources", "office", "statistics", "eurostat", "oecd", "cbs", "ecb", "world bank"],
@@ -546,6 +548,7 @@ export default {
     theme_dark: ["dark"],
     theme_light: ["light"],
     text_mode: ["text mode"],
+    show_formula: ["show the formulas"],
     reload_language_model: ["reload the language model", "reload llm", "reload the assistant"],
     make_tour: ["make tour from notebook"],
     review_concepts: ["review concepts and relations"],

@@ -22,6 +22,7 @@ the standard deviation of the differences (paired) or of the values
 import numpy as np
 
 from fit_common import Moments
+from qstudio.calclog import FirstRows, write_down
 from qstudio.keytable import Numbering
 from qstudio.table import NUMBER, STRING
 from stats_common import column, label, numbers, result, table
@@ -53,6 +54,11 @@ async def run(params, ctx, inputs=None):
     conf = float(params.get("confidence", 0.95))
     q = lambda df: stats.t.ppf(0.5 + conf / 2, df)
 
+    def one_mean(what, m, mu, first, **more):
+        """The calculation log of a test of one mean, or of the mean of differences."""
+        write_down(ctx, lambda: {"parts": [{"name": what, "at": {"output": "result", "row": 0}, "rows": first.log(),
+                                        "values": {"n": m.n, "mean": m.mean[0], "mu": mu, "S": m.S[0, 0], "q": q(m.n - 1), "confidence": conf, **more}}]})
+
     def against(name, assumption, m, mu):
         """The test of one mean (or of the mean of differences) against mu."""
         d, sd, df = float(m.mean[0] - mu), np.sqrt(m.var()[0]), m.n - 1
@@ -62,27 +68,34 @@ async def run(params, ctx, inputs=None):
             return [name, assumption, d, t, df, 2 * stats.t.sf(abs(t), df), d - q(df) * se, d + q(df) * se, d / sd, None, None]
 
     if kind == "one_sample":
-        m = Moments(1)
+        m, first = Moments(1), FirstRows(["x"])
         async for b in data:
-            _sums(numbers(b, v), m)
+            x = numbers(b, v)
+            _sums(x, m)
+            first.add(x[~np.isnan(x)])
         if m.n < 2:
             raise ValueError("value: at least two rows with a number are needed")
         mu = float(params.get("test_value", 0))
+        one_mean(f"{v} against {label(mu)}", m, mu, first)
         return {"result": result(R_COLS, [against(f"{v} against {label(mu)}", "", m, mu)]), "groups": result(G_COLS, [_of(v, m)])}
     if kind == "paired":
         s = column(data, params.get("second"), "second", numeric=True)
         a, c, dd = Moments(1), Moments(1), Moments(1)
+        first = FirstRows(["x", "y"])
         async for b in data:
             x, y = numbers(b, v), numbers(b, s)
             ok = ~np.isnan(x) & ~np.isnan(y)
             for m, z in ((a, x), (c, y), (dd, x - y)):
                 _sums(z[ok], m)
+            first.add(x[ok], y[ok])
         if a.n < 2:
             raise ValueError("value and second: at least two rows with both numbers are needed")
+        one_mean(f"{v} - {s}", dd, 0.0, first, mean_x=a.mean[0], mean_y=c.mean[0])
         return {"result": result(R_COLS, [against(f"{v} - {s}", "paired", dd, 0.0)]), "groups": result(G_COLS, [_of(v, a), _of(s, c), _of(f"{v} - {s}", dd)])}
     g = column(data, params.get("group"), "group")
     want = [label(a) for a in params.get("groups") or []]
     present, sums, known = set(), {}, Numbering()
+    first = {}
 
     def split(b):
         """The numbers of a block per group."""
@@ -97,6 +110,7 @@ async def run(params, ctx, inputs=None):
         for lv, x in split(b):
             if len(present) <= 2 or want:
                 sums.setdefault(lv, Moments(1)).add(x)
+                first.setdefault(lv, FirstRows(["x"])).add(x[:, 0])
     present = sorted(present)
     if not want:
         if len(present) != 2:
@@ -134,4 +148,7 @@ async def run(params, ctx, inputs=None):
     name = f"{v}: {want[0]} - {want[1]}"
     rows = [[name, "equal variances assumed", diff, tp, df, 2 * stats.t.sf(abs(tp), df), diff - q(df) * se_p, diff + q(df) * se_p, d, lev, lev_p],
             [name, "equal variances not assumed", diff, tw, df_w, 2 * stats.t.sf(abs(tw), df_w), diff - q(df_w) * se_w, diff + q(df_w) * se_w, d, None, None]]
+    log = {"n_a": na, "n_b": nb, "mean_a": a.mean[0], "mean_b": b.mean[0], "S_a": a.S[0, 0], "S_b": b.S[0, 0], "confidence": conf}
+    write_down(ctx, lambda: {"parts": [{"name": rows[i][1], "a": want[0], "b": want[1], "at": {"output": "result", "row": i}, "values": {**log, "q": q(rows[i][4]), "equal": i == 0},
+                                    "samples": [{"name": lv, **first[lv].log()} for lv in want]} for i in (0, 1)]})
     return {"result": result(R_COLS, rows), "groups": result(G_COLS, [_of(want[0], a), _of(want[1], b)])}

@@ -50,6 +50,7 @@ import re
 
 import numpy as np
 
+from qstudio.calclog import clean, write_down
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
 
 KINDS = ("stock", "flow", "aux", "constant", "table", "delay", "smooth")
@@ -622,6 +623,54 @@ def _checkpoint_key(params, inputs, late):
     return hashlib.sha256(json.dumps(obj, sort_keys=True, default=str).encode()).hexdigest()
 
 
+def _log(m, run, names, out, asked=None):
+    """The calculation log: every variable at a few moments, and the stocks one time step later.
+    asked: the moment a reader chose; else the first step, one halfway and the last."""
+    last = run.n - 2
+    if asked is None:
+        steps = sorted({0, run.n // 2 if run.n > 2 else 0, last})
+    else:
+        steps = [min(last, max(0, int(round((float(asked) - run.times[0]) / run.dt))))]
+    shown = {n: r["name"] for n, r in m.rows.items()}
+    stocks = [n for n, r in m.rows.items() if r["kind"] == "stock"]
+    moments = []
+    for i in steps:
+        now, t = dict(zip(names, out[i].tolist())), float(run.times[i])
+        after = dict(zip(names, out[i + 1].tolist()))
+        points = {}
+        for n, r in m.rows.items():
+            if n not in m.ast or _delays(m.ast[n]):
+                continue
+            read = _lookups(m.ast[n]) + ([(r["table"], m.ast[n])] if r["kind"] == "table" else [])
+            if read:
+                points[n] = [_between(*m.tables[table], run.ev(node, t, dict(now), [])) for table, node in read]
+        moments.append({"time": t, "next_time": float(run.times[i + 1]), "step": i, "now": now, "next": {n: after[n] for n in stocks}, "points": points})
+    return clean({"dt": run.dt, "start": float(run.times[0]), "stop": float(run.times[-1]), "steps": run.n - 1, "asked": asked is not None, "moments": moments,
+                  "constants": {n: v for n, v in m.consts.items() if v is not None}, "names": shown,
+                  "flows": {n: {"in": m.rows[n]["inflows"], "out": m.rows[n]["outflows"]} for n in stocks}})
+
+
+def _lookups(node):
+    """The tables an equation reads, the innermost first: (name of the table, equation of its input)."""
+    if not isinstance(node, (tuple, list)):
+        return []
+    inside = [x for part in node for x in _lookups(part)]
+    return inside + ([(node[2][0][1], node[2][1])] if node[:1] == ("call",) and str(node[1]).upper() == "LOOKUP" else [])
+
+
+def _between(xs, ys, x):
+    """The two points of a table that x lies between."""
+    j = int(np.clip(np.searchsorted(xs, x), 1, max(1, len(xs) - 1)))
+    i = max(0, j - 1)
+    j = min(j, len(xs) - 1)
+    return {"x": x, "x0": xs[i], "y0": ys[i], "x1": xs[j], "y1": ys[j]}
+
+
+def _delays(node):
+    """Whether an equation holds a delay or an average over time, which one moment cannot show."""
+    return isinstance(node, (tuple, list)) and (node[:1] == ("builtin",) or any(_delays(x) for x in node))
+
+
 def simulate(params, ctx, inputs=None):
     import time as _time
 
@@ -669,6 +718,9 @@ def simulate(params, ctx, inputs=None):
     stocks = sum(1 for r in m.rows.values() if r["kind"] == "stock")
     ctx.note(variables=len(names), stocks=stocks, delays=len(m.builtins), steps=run.n, **info)
     result = {"data": Batch(Schema(fields), cols), "structure": structure(m)}
+    at = getattr(ctx, "explain_at", None)
+    asked = at["time"] if at and at.get("step") == ctx.step_id else None
+    write_down(ctx, lambda: _log(m, run, names, out, asked))
     dom = str(params.get("dominance") or "").strip()
     if dom:
         from qstudio.dominance import Dominance

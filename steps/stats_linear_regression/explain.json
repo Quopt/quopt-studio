@@ -1,0 +1,402 @@
+{
+  "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
+  "what": [
+    {
+      "when": {
+        "simple": true
+      },
+      "text": "Linear regression draws the straight line that lies closest to all points. The slope says how much {dependent} changes, on average, when {name} is one higher."
+    },
+    {
+      "text": "Linear regression predicts {dependent} from several columns at once. The coefficient of a column says how much {dependent} changes, on average, when that column is one higher and the others stay the same."
+    }
+  ],
+  "why": "“Closest” means: the squared vertical distances between the points and the line are, added up, as small as they can be. No other line has a smaller sum.",
+  "one": "term",
+  "symbols": {
+    "x": {
+      "text": "a value of {xname}"
+    },
+    "y": {
+      "text": "a value of {dependent}"
+    },
+    "fitted": {
+      "show": "ŷ",
+      "text": "the {dependent} that the model predicts"
+    },
+    "n": {
+      "text": "how many rows are used"
+    },
+    "k": {
+      "text": "how many coefficients the model has, with the constant"
+    },
+    "mean_x": {
+      "show": "x̄",
+      "text": "the mean of {xname}"
+    },
+    "mean_y": {
+      "show": "ȳ",
+      "text": "the mean of {dependent}"
+    },
+    "Sxx": {
+      "show": "S_xx",
+      "text": "the squared distances of x from its mean, added up"
+    },
+    "Sxy": {
+      "show": "S_xy",
+      "text": "the products of the distances of x and y from their means, added up"
+    },
+    "slope": {
+      "show": "b_1",
+      "text": "the slope"
+    },
+    "intercept": {
+      "show": "b_0",
+      "text": "the constant: where the line crosses x = 0"
+    },
+    "SSR": {
+      "show": "SS_res",
+      "text": "the squared distances between the points and the prediction, added up"
+    },
+    "SST": {
+      "show": "SS_tot",
+      "text": "the squared distances of y from its own mean, added up"
+    },
+    "sd": {
+      "show": "s",
+      "text": "the typical distance between a point and the prediction"
+    },
+    "b": {
+      "text": "the coefficient of {name}"
+    },
+    "c": {
+      "show": "c",
+      "text": "how firmly the rows pin this coefficient down, from the values of the predictors only (the element for {name} on the diagonal of (XᵀX)⁻¹)"
+    },
+    "se": {
+      "show": "SE",
+      "text": "the standard error of the coefficient: how much it would change from sample to sample"
+    },
+    "t": {
+      "text": [
+        {
+          "when": {
+            "normal": true
+          },
+          "text": "how many standard errors the coefficient lies from 0"
+        },
+        {
+          "text": "how many standard errors the coefficient lies from 0"
+        }
+      ]
+    },
+    "q": {
+      "show": [
+        {
+          "when": {
+            "normal": true
+          },
+          "text": "z*"
+        },
+        {
+          "text": "t*"
+        }
+      ],
+      "text": "the value that t stays within in {confidence percent} of samples when the true coefficient is 0"
+    },
+    "low": {
+      "text": "the lower end of the interval"
+    },
+    "high": {
+      "text": "the upper end of the interval"
+    },
+    "R2": {
+      "show": "R²",
+      "text": "the share of the spread in {dependent} that the model accounts for"
+    },
+    "adj": {
+      "show": "R²_adj",
+      "text": "R² with a deduction for every predictor"
+    }
+  },
+  "formulas": [
+    {
+      "when": {
+        "simple": true,
+        "weighted": false
+      },
+      "title": "Row by row: how far from the means?",
+      "say": "For every row: how far does {xname} lie from its mean, and {dependent} from its mean? Multiply the two distances, and also square the distance of {xname}. Add up both.",
+      "math": [
+        "Sxy = sum((x - mean_x) * (y - mean_y))",
+        "Sxx = sum((x - mean_x) ^ 2)"
+      ],
+      "shared": [
+        [
+          "{xname}",
+          "x"
+        ],
+        [
+          "{dependent}",
+          "y"
+        ],
+        [
+          "x − x̄",
+          "x - mean_x"
+        ],
+        [
+          "y − ȳ",
+          "y - mean_y"
+        ],
+        [
+          "product",
+          "(x - mean_x) * (y - mean_y)",
+          "Sxy"
+        ],
+        [
+          "squared",
+          "(x - mean_x) ^ 2",
+          "Sxx"
+        ]
+      ]
+    },
+    {
+      "when": {
+        "simple": true,
+        "weighted": false,
+        "constant": false
+      },
+      "title": "The slope",
+      "say": "The products of the distances of x and y from their means, divided by the squared distances of x. So: how much does y move along, for every step of x?",
+      "math": "slope = Sxy / Sxx",
+      "check": "coefficient"
+    },
+    {
+      "when": {
+        "simple": true,
+        "weighted": false,
+        "constant": false
+      },
+      "title": "The constant",
+      "say": "The line always passes through the two means. Go back from there to x = 0.",
+      "math": "intercept = mean_y - slope * mean_x",
+      "check": {
+        "row": "(constant)",
+        "column": "coefficient"
+      }
+    },
+    {
+      "when": {
+        "simple": true,
+        "weighted": false,
+        "constant": true
+      },
+      "title": "The slope and the constant",
+      "say": "First the slope: how much does y move along, for every step of x? The line always passes through the two means, so go back from there to x = 0.",
+      "math": [
+        "slope = Sxy / Sxx",
+        "intercept = mean_y - slope * mean_x"
+      ],
+      "check": [
+        {
+          "row": "other",
+          "column": "coefficient"
+        },
+        "coefficient"
+      ]
+    },
+    {
+      "when": {
+        "simple": false
+      },
+      "title": "All coefficients at once",
+      "say": "With several predictors the coefficients depend on each other, so they are worked out together. In the shorthand of matrices: b = (XᵀX)⁻¹Xᵀy, where X is the table of predictors and y the column to predict. That takes too much arithmetic to write out here. Below you can check the outcome: the predictions, the errors that remain, and the standard error.",
+      "text": "b = (XᵀX)⁻¹Xᵀy"
+    },
+    {
+      "title": "A prediction",
+      "say": "Multiply every value by its coefficient and add them up. This is the first row that was used.",
+      "prediction": true
+    },
+    {
+      "when": {
+        "weighted": false
+      },
+      "title": "The errors that remain",
+      "say": "The distance between each real value and its prediction, squared and added up.",
+      "math": "SSR = sum((y - fitted) ^ 2)",
+      "shared": [
+        [
+          "{dependent}",
+          "y"
+        ],
+        [
+          "predicted",
+          "fitted"
+        ],
+        [
+          "error",
+          "y - fitted"
+        ],
+        [
+          "squared",
+          "(y - fitted) ^ 2",
+          "SSR"
+        ]
+      ]
+    },
+    {
+      "when": {
+        "weighted": false
+      },
+      "title": "How much does the model account for?",
+      "say": "R² compares the errors of the model with the errors you would make by always predicting the mean. 0 is no better than the mean, 1 is perfect. A predictor that means nothing still raises R² a little, so the adjusted R² takes something off for every predictor.",
+      "math": [
+        "R2 = 1 - SSR / SST",
+        "adj = 1 - (1 - R2) * (n - 1) / (n - k)"
+      ],
+      "check": [
+        {
+          "output": "fit",
+          "row": "R²",
+          "column": "value"
+        },
+        {
+          "output": "fit",
+          "row": "adjusted R²",
+          "column": "value"
+        }
+      ]
+    },
+    {
+      "when": {
+        "weighted": false
+      },
+      "title": "The typical error",
+      "say": "The errors that remain, divided by the rows minus the number of coefficients, and then the square root.",
+      "math": "sd = sqrt(SSR / (n - k))",
+      "check": {
+        "output": "fit",
+        "row": "standard error of the estimate",
+        "column": "value"
+      }
+    },
+    {
+      "when": {
+        "errors": "ordinary",
+        "weighted": false,
+        "simple": true,
+        "constant": false
+      },
+      "title": "The standard error of the slope",
+      "say": "Points close to the line and a wide range of x give a steady slope, and so a small standard error.",
+      "math": "se = sd / sqrt(Sxx)",
+      "check": "se"
+    },
+    {
+      "when": {
+        "errors": "ordinary",
+        "weighted": false,
+        "simple": true,
+        "constant": true
+      },
+      "title": "The standard error of the constant",
+      "say": "The further x = 0 lies from the data, the less certain the constant is.",
+      "math": "se = sd * sqrt(1 / n + mean_x ^ 2 / Sxx)",
+      "check": "se"
+    },
+    {
+      "when": {
+        "errors": "ordinary",
+        "weighted": false,
+        "simple": false
+      },
+      "title": "The standard error of {name}",
+      "say": "The typical error, times how firmly the rows pin this coefficient down. When two predictors look alike, c is large and so is the standard error.",
+      "math": "se = sd * sqrt(c)",
+      "check": "se"
+    },
+    {
+      "when": {
+        "errors": [
+          "HC0",
+          "HC1",
+          "HC2",
+          "HC3",
+          "clustered",
+          "HAC"
+        ]
+      },
+      "title": "The standard error of {name}",
+      "say": "This step uses robust standard errors ({errors}). They let the size of the errors differ between rows, and need every row again, so they are not written out here. The figure comes from the run.",
+      "look": "se",
+      "from": "the rows of the run"
+    },
+    {
+      "when": {
+        "errors": "ordinary",
+        "weighted": true
+      },
+      "title": "The standard error of {name}",
+      "say": "This regression uses weights, so rows count for more or less. The figure comes from the run and is not written out here.",
+      "look": "se",
+      "from": "the weighted rows of the run"
+    },
+    {
+      "title": "The t-value",
+      "say": "Divide the coefficient by its standard error.",
+      "math": "t = b / se",
+      "check": "t"
+    },
+    {
+      "title": "The p-value",
+      "say": "If there were no relation in the population at all, chance alone would still give a t at least this far from 0 in some samples. The p-value is the share of samples in which that happens. It is not the chance that the result is wrong.",
+      "look": "p",
+      "from": [
+        {
+          "when": {
+            "normal": true
+          },
+          "text": "the normal distribution"
+        },
+        {
+          "text": "the t distribution with n − k degrees of freedom"
+        }
+      ]
+    },
+    {
+      "title": "The confidence interval",
+      "say": "The coefficient, give or take {q name} standard errors. If you took new samples again and again, about {confidence percent} of the intervals made in this way would hold the true coefficient.",
+      "math": [
+        "low = b - q * se",
+        "high = b + q * se"
+      ],
+      "check": [
+        "ci_low",
+        "ci_high"
+      ]
+    }
+  ],
+  "reading": [
+    {
+      "when": {
+        "constant": true
+      },
+      "text": "When every predictor is 0, the model predicts a {dependent} of {b}. That only means something if 0 is a value that can occur."
+    },
+    {
+      "when": {
+        "simple": true
+      },
+      "text": "One more {name} goes with {b} {dependent} on average."
+    },
+    {
+      "text": "One more {name} goes with {b} {dependent} on average, when the other predictors stay the same."
+    }
+  ],
+  "assumptions": [
+    "A relation in the data does not say that the one causes the other.",
+    "The relation is a straight line. Outside the range of the data, the line is a guess.",
+    "The standard errors and p-values assume that rows do not influence each other. The ordinary ones also assume that the errors are about equally large everywhere: look at the residuals."
+  ]
+}

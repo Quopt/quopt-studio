@@ -25,6 +25,7 @@ Output `table`, one row per (group,) column:
 """
 import numpy as np
 
+from qstudio.calclog import MAX_PARTS, FirstRows, is_mark
 from qstudio.table import NUMBER, STRING, Batch, Field, Schema
 from stats_common import coded
 
@@ -43,11 +44,11 @@ def init(params, schema):
     g = params.get("group_by")
     if g is not None and g not in schema:
         raise ValueError(f"group_by column '{g}' does not exist. Columns: {schema.names}")
-    return {"cols": list(cols), "group_by": g, "group_type": schema[g].type if g else None, "groups": {}}
+    return {"cols": list(cols), "group_by": g, "group_type": schema[g].type if g else None, "groups": {}, "blocks": 0, "marks": {}, "first": {}}
 
 
 def _empty(k):
-    return {"n": np.zeros(k), "mean": np.zeros(k), "m2": np.zeros(k), "missing": np.zeros(k),
+    return {"n": np.zeros(k), "total": np.zeros(k), "mean": np.zeros(k), "m2": np.zeros(k), "missing": np.zeros(k),
             "min": np.full(k, np.inf), "max": np.full(k, -np.inf)}
 
 
@@ -57,7 +58,7 @@ def _block_stats(X):
     with np.errstate(invalid="ignore", divide="ignore"):
         mean = np.where(n > 0, np.nansum(X, axis=0) / np.where(n > 0, n, 1), 0.0)
         m2 = np.nansum((X - mean) ** 2, axis=0)
-    return {"n": n, "mean": mean, "m2": m2, "missing": (~valid).sum(axis=0).astype(float),
+    return {"n": n, "total": np.nansum(X, axis=0), "mean": mean, "m2": m2, "missing": (~valid).sum(axis=0).astype(float),
             "min": np.fmin.reduce(X, axis=0, initial=np.inf), "max": np.fmax.reduce(X, axis=0, initial=-np.inf)}
 
 
@@ -68,7 +69,7 @@ def _combine(a, b):
         w = np.where(n > 0, b["n"] / np.where(n > 0, n, 1), 0.0)
         mean = a["mean"] + delta * w
         m2 = a["m2"] + b["m2"] + delta**2 * a["n"] * w
-    return {"n": n, "mean": mean, "m2": m2, "missing": a["missing"] + b["missing"],
+    return {"n": n, "total": a["total"] + b["total"], "mean": mean, "m2": m2, "missing": a["missing"] + b["missing"],
             "min": np.minimum(a["min"], b["min"]), "max": np.maximum(a["max"], b["max"])}
 
 
@@ -84,8 +85,10 @@ def update(state, batch):
     X = np.column_stack([batch[c] for c in state["cols"]]).astype(float, copy=False)
     groups = state["groups"]
     k = len(state["cols"])
+    state["blocks"] += 1
     if state["group_by"] is None:
         groups[None] = _combine(groups.get(None) or _empty(k), _block_stats(X))
+        _write_down(state, None, X)
         return state
     keys = _keys(batch[state["group_by"]], state["group_type"])
     if state["group_type"] == STRING:  # sorting only the different texts
@@ -99,7 +102,21 @@ def update(state, batch):
     bounds = np.cumsum(np.bincount(inv, minlength=len(uniq)))[:-1]
     for key, rows in zip(uniq.tolist(), np.split(order, bounds)):
         groups[key] = _combine(groups.get(key) or _empty(k), _block_stats(X[rows]))
+        _write_down(state, key, X[rows])
     return state
+
+
+def _write_down(state, key, X):
+    """For the calculation log: the first rows of a group, and its totals after a few blocks."""
+    if key not in state["first"]:
+        if len(state["first"]) >= 4 * MAX_PARTS:
+            return
+        state["first"][key] = [FirstRows(["x"]) for _ in state["cols"][:MAX_PARTS]]
+    for j, f in enumerate(state["first"][key]):
+        x = X[:, j]
+        f.add(x[~np.isnan(x)])
+    if is_mark(state["blocks"]):
+        state["marks"].setdefault(key, []).append((state["blocks"], state["groups"][key]))
 
 
 def merge(a, b):
@@ -107,7 +124,10 @@ def merge(a, b):
     groups = dict(a["groups"])
     for key, s in b["groups"].items():
         groups[key] = _combine(groups.get(key) or _empty(k), s)
-    return {**a, "groups": groups}
+    first = dict(a["first"])
+    for key, f in b["first"].items():
+        first[key] = [p.merge(q) for p, q in zip(first[key], f)] if key in first else f
+    return {**a, "groups": groups, "first": first, "marks": {}, "blocks": a["blocks"] + b["blocks"]}
 
 
 def _sort_key(key):
@@ -131,3 +151,23 @@ def finalize(state):
                          s["min"][j] if n > 0 else None, s["max"][j] if n > 0 else None,
                          mean * n if n > 0 else 0.0])
     return {"table": Batch.from_rows(Schema(fields), rows)}
+
+
+def explain(state):
+    """The calculation log: per row of the result the totals behind the mean and the standard deviation."""
+    parts, cols = [], state["cols"]
+    keys = sorted(state["groups"], key=_sort_key)
+    for key in keys:
+        s = state["groups"][key]
+        name = "" if key is None else f"{state['group_by']} = {'(missing)' if key in (_MISSING_KEY, np.inf) else key}: "
+        for j, c in enumerate(cols):
+            if len(parts) >= MAX_PARTS:
+                break
+            part = {"name": f"{name}{c}", "at": {"output": "table", "row": len(parts)}, "column": c,
+                    "values": {"n": s["n"][j], "missing": s["missing"][j], "total": s["total"][j], "S": s["m2"][j]}}
+            if key in state["first"] and j < len(state["first"][key]):
+                part["rows"] = state["first"][key][j].log()
+            if state["blocks"] > 1:
+                part["blocks"] = [{"block": b, "n": g["n"][j], "mean": g["mean"][j], "S": g["m2"][j]} for b, g in state["marks"].get(key, [])]
+            parts.append(part)
+    return {"blocks": state["blocks"], "parts": parts, "more_parts": len(keys) * len(cols) - len(parts)}

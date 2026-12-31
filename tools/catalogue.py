@@ -90,6 +90,7 @@ def info():
     return js(["Written by app/tools/catalogue.py from steps/*/step.json; do not edit."],
               [f'import * as {n} from "./{n}/columns.js";' for n, _ in coded]
               + ["export const INFO = {"] + [f'  {dumps(s["id"])}: {dumps(s.get("app", {}))},' for _, s in steps] + ["};"]
+              + ["// The step types that explain their formulas (explain.json).", f'export const EXPLAINED = {dumps([s["id"] for n, s in steps if (APP / "steps" / n / "explain.json").is_file()])};']
               + ["// The columns of a step type that needs code for them.", f'export const COLUMNS = {{ {", ".join(f"{dumps(i)}: {n}" for n, i in coded)} }};'])
 
 
