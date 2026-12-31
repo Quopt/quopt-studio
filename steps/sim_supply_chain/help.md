@@ -21,7 +21,7 @@ A supply chain is a network of stocks connected by delays. Each period a node re
 
 ### Safety stock and service level
 
-Safety stock covers uncertainty in demand over the lead time: z × σ × √(L + 1), where z = 1.65 aims at about 95 % of periods without shortage. The step reports the **fill rate**: the share of demand shipped on time (backlog counts as missed).
+Safety stock covers uncertainty in demand over the lead time: z × σ × √(L + 1), where z = 1.65 aims at about 95 % of periods without shortage. The step reports the **fill rate**: the share of demand shipped in the period it was asked for. Backlog counts as missed, also when it is shipped later. The oldest orders are shipped first.
 
 ### The bullwhip effect
 

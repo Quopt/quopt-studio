@@ -27,7 +27,8 @@ Each period, in this order: shipments arrive; each node ships what it can of
 its customers' orders plus their backlog (shared in proportion when short);
 then it orders from its supplier, which sees the order the next period (so a
 linked node waits lead_time + 1 periods; L below is that wait). Inventory position = stock − backlog +
-on order. Policies:
+on order. Fill rate: the share of what is asked in a period that is shipped in
+that same period, where the oldest orders go first. Policies:
 - base_stock: order up to the target: order = target − position;
 - s_S: when the position is at or below the reorder point s, order up to S;
 - order_up_to: target = (lead time + 1) × forecast + safety_factor × sd ×
@@ -141,7 +142,7 @@ def simulate(params, ctx, inputs=None):
     end_hist = []
     orders_prev = {n: 0.0 for n in names}
     rec = []
-    out = {k: np.zeros((K, T)) for k in ("demand", "order", "stock", "backlog", "shipped", "on_order", "received")}
+    out = {k: np.zeros((K, T)) for k in ("demand", "order", "stock", "backlog", "shipped", "on_order", "received", "asked", "on_time")}
     for t in range(T):
         # 1. shipments arrive
         got = arrivals[:, t].copy()
@@ -163,7 +164,10 @@ def simulate(params, ctx, inputs=None):
             frac = ship_total / need if need > 0 else 0.0
             for c, q in req.items():
                 s = q * frac
+                new = max(0.0, q - backlog[n][c])  # asked this period; the rest of q was late already
                 backlog[n][c] = q - s
+                out["asked"][i, t] += new
+                out["on_time"][i, t] += max(0.0, new - backlog[n][c])  # the oldest orders go first
                 if c != "__customer":
                     arrivals[idx[c], t + lead[c]] += s
             stock[i] -= ship_total
@@ -224,12 +228,13 @@ def simulate(params, ctx, inputs=None):
     ve = float(np.var(end[burn:], ddof=1)) if T - burn > 1 else math.nan
     for i, n in enumerate(names):
         d, o = out["demand"][i, burn:], out["order"][i, burn:]
-        filled = out["shipped"][i, burn:].sum() / d.sum() if d.sum() > 0 else math.nan
+        asked = out["asked"][i, burn:].sum()
+        filled = float(out["on_time"][i, burn:].sum() / asked) if asked > 0 else None  # what is shipped later is not on time
         st, bl = out["stock"][i, burn:], out["backlog"][i, burn:]
         vd = float(np.var(d, ddof=1)) if len(d) > 1 else math.nan
         vo = float(np.var(o, ddof=1)) if len(o) > 1 else math.nan
         cost = float((nodes[i]["h"] * st + nodes[i]["b"] * bl).sum())
-        summ.append([n, sup.get(n, ""), lead.get(n, nodes[i]["prod"]), float(d.mean()), float(o.mean()), float(np.sqrt(vo)), min(1.0, float(filled)), float(st.mean()), float(bl.mean()),
+        summ.append([n, sup.get(n, ""), lead.get(n, nodes[i]["prod"]), float(d.mean()), float(o.mean()), float(np.sqrt(vo)), filled, float(st.mean()), float(bl.mean()),
                      vo / vd if vd > 0 else None, vo / ve if ve > 0 else None, cost])
     if hasattr(ctx, "note"):
         ctx.note(nodes=K, periods=T, shops=len(shops))
