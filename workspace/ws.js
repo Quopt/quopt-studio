@@ -5612,7 +5612,7 @@ function chartObject(el) {
   const o = { type: "chart", id: key, label, variable: last, step, kind, ...(cn ? { cell: cn } : {}) };
   if (where === "distribution") return { ...o, view: "distribution", still: true, variable: wfOf(kind)?.steps.find((x) => x.id === step)?.params?.column ?? "", group: box.dataset.group ?? "" };
   if (where === "sector") return { ...o, view: "sector", sector: box.dataset.sector };
-  if (box.matches(".mapcard")) return { type: "step", id: step, step, kind, label }; // ✦ on a map asks about its step
+  if (box.matches(".mapcard, .boardcard")) return { type: "step", id: step, step, kind, label }; // ✦ on a map or a kanban board asks about its step
   const ch = chartSeries({ ...o, variable: null });
   if (ch && isCombo(ch.type) && last === ch.type) Object.assign(o, { variable: ch.cols[0], variables: ch.cols });
   if (ch && (ch.type === "scatter" || ch.type === "bubble" || Charts.TEXT_X.has(ch.type))) o.still = true;
