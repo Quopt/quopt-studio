@@ -27,7 +27,7 @@ A model is one `.qs` file, so you can save it, share it and open it again.
 The [reading guide](READING_GUIDE.md) shows which page you need. Two to start with:
 
 - [The step types](steps/README.md): what each step does, by subject.
-- [Make your model easy for the AI assistant](MODEL_FOR_AI.md): names and tables that lead to the right answer.
+- [Make your model easy for the AI assistant](MODEL_FOR_AI.md): how to name and build your tables.
 
 ## Show a model on your own website
 

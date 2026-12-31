@@ -1,21 +1,21 @@
 <!-- Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md. -->
 # Make your model easy for the AI assistant
 
-The assistant in Quopt Studio answers questions about your model. It does not know what you meant; it reads the names you gave. Clear names help it find the right figure, and they help people too.
+The assistant in Quopt Studio answers questions about your model. It does not know what you meant; it reads the names you gave. Clear names and a tidy model give it a better chance, and they help people too. We have measured little of this advice yet; most of it follows from what the app shows the language model.
 
 This page is for people who make a model by hand. Should an AI agent make the `.qs` file? Then use the [quopt-studio-agent-kit](https://github.com/Quopt/quopt-studio-agent-kit), and this page for the names.
 
 **Short on time? Do these five things:**
 
 1. Give every step a title that says what is in its table.
-2. Say in the title when a table is only there to draw a chart.
-3. Give columns names in plain words, with the unit.
-4. Give each important figure a table of its own.
+2. Give columns names in plain words, with the unit.
+3. Give each important figure a table of its own.
+4. Keep the number of tables small.
 5. Ask your model ten questions of which you know the answer.
 
 ## What the assistant reads
 
-For a question such as *What is the mean of y in set I?* the app gives the language model a short list of tables. The language model picks a table, a column and a calculation, and the app calculates. This is such a list, for the example *Anscombe's quartet*, shortened to three tables:
+For a question such as *What is the mean of y in set I?* the app gives the language model a short list of tables. The language model picks a table, a column and a calculation, and the app calculates. This is what such a list looks like. We wrote it for this page, with three tables of the example *Anscombe's quartet*; the real list of that example is much longer.
 
 ```
 Table 1: “Anscombe's quartet” (44 rows)
@@ -36,7 +36,9 @@ Table 3: “Mean and spread per set” (4 rows)
 
 So the language model sees titles, column names, the range of the numbers and a few values. It does not see your intention, the chart, or the description of the data.
 
-Table 2 is a trap. It holds the eleven points of set I together with the small dots that draw the line in a chart. In our test the assistant chose that table and answered 8.61. The right answer is 7.50. The calculation was correct, but the table was the wrong one, and its title gave no warning.
+Table 2 is a trap. It holds the eleven points of set I together with the small dots that draw the line in a chart. In our test the assistant calculated with that table and answered 8.61. The right answer is 7.50.
+
+Another title for that table did not help: the assistant still chose it. The example has many tables, and the column `y` of the real data was not in the list that the language model got. So a good name is not enough. The right column must also get into the list.
 
 The list has limits:
 
@@ -47,7 +49,7 @@ The list has limits:
 | Readable name of a column | the first 60 characters |
 | Values of a text column | at most 8, each cut at 28 characters |
 
-Put the words that matter at the start of a title.
+Put the words that matter at the start of a title. With many tables, a column that you need can fall off the list.
 
 ## Tables and steps
 
@@ -66,11 +68,13 @@ Put the words that matter at the start of a title.
 | Only set I | Chart only: points and line of set I |
 | Points and lines together | Chart only: points and lines of all sets |
 
-A title warns the language model; it does not stop it. So also give the real figure a table of its own, as below.
+This helps people who read your model. Do not count on it for the assistant: in our test a new title alone did not stop it from choosing the wrong table.
+
+**Keep the number of tables small.** Every table with a column `y` competes for a place in the list. Remove steps that nothing uses, and do not make a copy of a table for each chart when one table will do. Use the words of a likely question in the title of the real data too.
+
+**Give each important figure a table of its own.** For the mean per group, add a step that calculates it. You can then read and check the figure yourself, and use it in the story. It is no guarantee for the assistant: the example above has such a table, *Mean and spread per set*, and the assistant did not use it.
 
 **Give two tables two different titles.** With *Result* and *Result (2)* the language model has to guess.
-
-**Give each important figure a table of its own.** For the mean per group, add a step that calculates it. *Mean and spread per set* with the column `mean_y` is easier to find than a mean that must still be calculated from raw rows.
 
 **Keep one kind of row in a table.** Do not put totals between the parts, or months between years. If you need both, make two tables. The app recognises a simple total row, but not every one.
 
@@ -115,10 +119,10 @@ A title warns the language model; it does not stop it. So also give the real fig
 2. Type `SHOW TABLES` in the command bar. You see the first tables with their title and columns, and then the names of the others. `DESCRIBE means` shows one table in full. Do you know from the title and the columns what is in it?
 3. Ask ten questions of which you know the answer. Use the words of a reader, not the names of your columns. Include a figure of one row, a mean of a group, the highest and the lowest, and a why-question.
 4. Ask one thing that the model does not know. The assistant should say so.
-5. When the app calculated the figure, read the line under the answer: it names the table, the filter and the number of rows. A wrong table there means that a title is not clear enough. Change the title, and ask again.
+5. When the app calculated the figure, read the line under the answer: it names the table, the filter and the number of rows. Is it the wrong table? Name the right one in your question, or remove tables you do not need, and ask again.
 
-The size of the assistant matters too: a small language model needs clear names more than a large one. If size S finds the right table, your names are good.
+The size of the assistant matters too: a small language model needs clear names more than a large one. So test with the size that your readers will use.
 
 ## What names cannot do
 
-Good names make a wrong answer less likely, not impossible. The app checks that a figure comes from your tables, but a real figure can still be the answer to another question. Check every number that matters.
+Good names help, but they do not guarantee a right answer. The app checks that a figure comes from your tables, but a real figure can still be the answer to another question. Check every number that matters.
