@@ -1,7 +1,7 @@
 {
   "_copyright": "Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md.",
   "what": "A simulation starts from what there is now and works out a small step ahead in time. Then it takes the outcome as the new start, and does the same again. All the figures in the charts come from that one recipe.",
-  "why": "In the real world everything changes at the same time and without a pause. A computer cannot do that, so it pretends that everything stays the same during one small time step. The smaller the step, the closer it comes to the real movement.",
+  "why": "In the real world everything changes at the same time and without a pause. A computer cannot do that, so it pretends that everything stays the same during one small time step. The smaller the step, the closer it comes to the real movement. This way of calculating is called Euler's method. In the language of mathematics it follows the differential equation dS/dt = inflow − outflow, where S is what has built up, such as water in a bath.",
   "assumptions": [
     "The outcome is only as good as the equations and the starting values. They come from the maker of the model, not from measurements by the app.",
     "A smaller time step gives a more precise answer. Halve it and run again: if the outcome hardly changes, the step is small enough.",

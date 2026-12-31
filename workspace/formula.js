@@ -11,7 +11,7 @@
 // ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
 // FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
 //
-// Formulas a person can read and check (ROADMAP A58). One line of text, such as
+// Formulas a person can read and check (ROADMAP A79). One line of text, such as
 // "r = Sxy / sqrt(Sxx * Syy)", gives four things: the formula as mathematics (MathML,
 // which every browser draws itself) and as plain text, the same with the numbers of a
 // run filled in, and its value. So what a reader sees and what is checked are the same.
@@ -119,7 +119,7 @@ export function toText(n, how = {}, first = true) {
     case "num": return num(n[1]);
     case "var": { const v = valueOf(n[1], how); return v === null ? how.name?.(n[1])?.text ?? n[1] : low(n, how) && !first ? `(${num(v)})` : num(v); }
     case "neg": return `−${["bin"].includes(n[1][0]) ? `(${t(n[1], true)})` : t(n[1])}`;
-    case "bin": return n[1] === "^" ? `${wrap(n[2])}^${wrap(n[3], true)}` : `${wrap(n[2])} ${OPS[n[1]]} ${wrap(n[3], true)}`;
+    case "bin": { const base = n[1] === "^" ? (inner(n, n[2]) ? `(${t(n[2], true)})` : t(n[2])) : ""; return n[1] === "^" ? n[3][0] === "num" && [2, 3].includes(n[3][1]) ? `${base}${n[3][1] === 2 ? "²" : "³"}` : `${base}^${wrap(n[3], true)}` : `${wrap(n[2])} ${OPS[n[1]]} ${wrap(n[3], true)}`; }
     case "cmp": return `${t(n[2], true)} ${CMP[n[1]] ?? n[1]} ${t(n[3], true)}`;
     case "not": return `not (${t(n[1], true)})`;
     case "and": case "or": return `${wrap(n[1])} ${n[0]} ${wrap(n[2], true)}`;
@@ -141,9 +141,9 @@ export function toMath(n, how = {}, first = true) {
       if (n[1] === "^") return `<msup><mrow>${rank(n[2]) < 9 || (n[2][0] === "var" && valueOf(n[2][1], how) < 0) ? br(m(n[2], true)) : m(n[2], true)}</mrow><mrow>${m(n[3], true)}</mrow></msup>`;
       return `<mrow>${wrap(n[2])}${op(OPS[n[1]])}${wrap(n[3], true)}</mrow>`;
     case "cmp": return `<mrow>${m(n[2], true)}${op(CMP[n[1]] ?? n[1])}${m(n[3], true)}</mrow>`;
-    case "not": return `<mrow>${says("not ")}${br(m(n[1], true))}</mrow>`;
-    case "and": case "or": return `<mrow>${wrap(n[1])}${says(` ${n[0]} `)}${wrap(n[2], true)}</mrow>`;
-    case "if": return `<mrow>${says("if ")}${m(n[1], true)}${says(" then ")}${m(n[2], true)}${says(" else ")}${m(n[3], true)}</mrow>`;
+    case "not": return `<mrow>${says("not\u00a0")}${br(m(n[1], true))}</mrow>`;
+    case "and": case "or": return `<mrow>${wrap(n[1])}${says(`\u00a0${n[0]}\u00a0`)}${wrap(n[2], true)}</mrow>`;
+    case "if": return `<mrow>${says("if\u00a0")}${m(n[1], true)}${says("\u00a0then\u00a0")}${m(n[2], true)}${says("\u00a0else\u00a0")}${m(n[3], true)}</mrow>`;
     case "call": {
       const a = n[2].map((x) => m(x, true));
       if (n[1] === "sqrt") return `<msqrt>${a[0]}</msqrt>`;
@@ -159,7 +159,7 @@ export const mathTag = (html, text) => `<math display="block"><semantics><mrow>$
 // How a symbol is written: "S_xy" with xy below the line, "x̄" as it is; a name of a model is a word.
 export function symbol(show, { word = false } = {}) {
   const s = String(show), i = word ? -1 : s.indexOf("_");
-  if (i < 0) return { text: s, math: word ? `<mtext>${esc(s)}</mtext>` : `<mi>${esc(s)}</mi>`, call: s };
+  if (i < 0) return { text: s, math: word ? `<mi mathvariant="normal">${esc(s)}</mi>` : `<mi>${esc(s)}</mi>`, call: s };
   return { text: s, math: `<msub><mi>${esc(s.slice(0, i))}</mi><mi>${esc(s.slice(i + 1))}</mi></msub>`, call: s };
 }
 

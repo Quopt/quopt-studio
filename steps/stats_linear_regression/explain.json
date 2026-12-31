@@ -5,13 +5,29 @@
       "when": {
         "simple": true
       },
-      "text": "Linear regression draws the straight line that lies closest to all points. The slope says how much {dependent} changes, on average, when {name} is one higher."
+      "text": "Linear regression draws the straight line that lies closest to all points. The slope says how much {dependent} changes, on average, when {xname} is one higher."
     },
     {
       "text": "Linear regression predicts {dependent} from several columns at once. The coefficient of a column says how much {dependent} changes, on average, when that column is one higher and the others stay the same."
     }
   ],
-  "why": "“Closest” means: the squared vertical distances between the points and the line are, added up, as small as they can be. No other line has a smaller sum.",
+  "why": [
+    {
+      "when": {
+        "weighted": true
+      },
+      "text": "This regression uses weights: {weight} says how much each row counts. The coefficients are chosen so that the squared distances between the real values and the predicted ones, each times its weight, are, added up, as small as they can be."
+    },
+    {
+      "when": {
+        "simple": true
+      },
+      "text": "“Closest” means: the squared vertical distances between the points and the line are, added up, as small as they can be. No other line has a smaller sum."
+    },
+    {
+      "text": "The coefficients are chosen so that the squared distances between the real values and the predicted ones are, added up, as small as they can be. No other coefficients give a smaller sum."
+    }
+  ],
   "one": "term",
   "symbols": {
     "x": {
@@ -71,7 +87,7 @@
     },
     "c": {
       "show": "c",
-      "text": "how firmly the rows pin this coefficient down, from the values of the predictors only (the element for {name} on the diagonal of (XᵀX)⁻¹)"
+      "text": "how little the rows say about this coefficient apart from the others; it depends on the predictors only (the element for {name} on the diagonal of (XᵀX)⁻¹)"
     },
     "se": {
       "show": "SE",
@@ -169,7 +185,8 @@
       "title": "The slope",
       "say": "The products of the distances of x and y from their means, divided by the squared distances of x. So: how much does y move along, for every step of x?",
       "math": "slope = Sxy / Sxx",
-      "check": "coefficient"
+      "check": "coefficient",
+      "note": "Where does this formula come from? Write down the sum of the squared errors as a formula of b_0 and b_1, and look for the lowest point: there the derivative with respect to both is 0. Solving those two equations gives this slope and the constant below."
     },
     {
       "when": {
@@ -207,15 +224,34 @@
     },
     {
       "when": {
-        "simple": false
+        "simple": false,
+        "weighted": false
       },
       "title": "All coefficients at once",
       "say": "With several predictors the coefficients depend on each other, so they are worked out together. In the shorthand of matrices: b = (XᵀX)⁻¹Xᵀy, where X is the table of predictors and y the column to predict. That takes too much arithmetic to write out here. Below you can check the outcome: the predictions, the errors that remain, and the standard error.",
       "text": "b = (XᵀX)⁻¹Xᵀy"
     },
     {
+      "when": {
+        "weighted": true
+      },
+      "title": "The coefficients",
+      "say": "They are worked out together, with every row counting for its weight. In the shorthand of matrices: X is the table of predictors, y the column to predict and W holds the weights. That takes too much arithmetic to write out here.",
+      "text": "b = (XᵀWX)⁻¹XᵀWy"
+    },
+    {
       "title": "A prediction",
-      "say": "Multiply every value by its coefficient and add them up. This is the first row that was used.",
+      "say": [
+        {
+          "when": {
+            "groups": true
+          },
+          "text": "Multiply every value by its coefficient and add them up. A group counts as 1 for a row that belongs to it, and as 0 for the others. This is the first row that was used."
+        },
+        {
+          "text": "Multiply every value by its coefficient and add them up. This is the first row that was used."
+        }
+      ],
       "prediction": true
     },
     {
@@ -312,7 +348,7 @@
         "simple": false
       },
       "title": "The standard error of {name}",
-      "say": "The typical error, times how firmly the rows pin this coefficient down. When two predictors look alike, c is large and so is the standard error.",
+      "say": "The typical error, times the root of c. When two predictors look alike, the rows can hardly tell them apart: c is large, and so is the standard error.",
       "math": "se = sd * sqrt(c)",
       "check": "se"
     },
@@ -362,7 +398,8 @@
         {
           "text": "the t distribution with n − k degrees of freedom"
         }
-      ]
+      ],
+      "is": "2 × P(T ≥ |t|)"
     },
     {
       "title": "The confidence interval",
@@ -382,21 +419,28 @@
       "when": {
         "constant": true
       },
-      "text": "When every predictor is 0, the model predicts a {dependent} of {b}. That only means something if 0 is a value that can occur."
+      "text": "When every predictor is 0, the model predicts {b} for {dependent}. That only means something if 0 is a value that can occur."
+    },
+    {
+      "when": {
+        "isgroup": true
+      },
+      "text": "For rows with {column} = {group}, {dependent} is {size} {more} on average than for the reference group, the one without a coefficient of its own, when the other predictors are equal. The {confidence percent} interval for that runs from {low} to {high}. {zero}"
     },
     {
       "when": {
         "simple": true
       },
-      "text": "One more {name} goes with {b} {dependent} on average."
+      "text": "When {name} is 1 higher, {dependent} is {size} {more} on average. The {confidence percent} interval for that runs from {low} to {high}. {zero}"
     },
     {
-      "text": "One more {name} goes with {b} {dependent} on average, when the other predictors stay the same."
+      "text": "When {name} is 1 higher and the other predictors stay the same, {dependent} is {size} {more} on average. The {confidence percent} interval for that runs from {low} to {high}. {zero}"
     }
   ],
   "assumptions": [
     "A relation in the data does not say that the one causes the other.",
     "The relation is a straight line. Outside the range of the data, the line is a guess.",
-    "The standard errors and p-values assume that rows do not influence each other. The ordinary ones also assume that the errors are about equally large everywhere: look at the residuals."
+    "The standard errors and p-values assume that rows do not influence each other. The ordinary ones also assume that the errors are about equally large everywhere: look at the residuals.",
+    "If you do many tests, some give a small p-value by chance alone: about 1 in 20 is below 0.05 when there is nothing to find."
   ]
 }

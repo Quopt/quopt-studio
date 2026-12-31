@@ -11,7 +11,7 @@
 # ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
 # FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
 #
-"""The calculation log: the figures a step works with on its way to its result (ROADMAP A58).
+"""The calculation log: the figures a step works with on its way to its result (ROADMAP A79).
 
 A step hands them over with write_down(ctx, fn), or a streaming step has a function
 explain(state). The page puts them in the formulas of steps/<name>/explain.json

@@ -9,6 +9,7 @@ Every step type is one folder here, and everything about it is in that folder. N
 | `step.py` | The calculation |
 | `help.md` | The page behind the ⓘ button |
 | `words.en.json`, `words.nl.json` | What people call it: `names` for a step that is there, `add` for a new one, `choices` per setting, and `try`: sentences the app must understand |
+| `explain.json` | Only for a step type whose formulas are written out for `/formula`, see below |
 | `tests/example.json` | A small input with the result it must give, for a step type that gives the same result every time |
 | `columns.js` | Only when needed: the columns that come out, where `step.json` cannot say it |
 
@@ -39,3 +40,22 @@ When the results of a step type change, raise its `version` and keep existing mo
 In `adds` a name may hold settings: `{into}|{method=rank}_{column}` is the setting `into`, or else the method (`rank` when it is not set) and the column.
 
 `columns.js` may have these functions. `out({p, s, c, cols, own, plus, find})` gives the columns after the step, from its settings `p` and the columns `c` it reads, or null when only a run can tell. `made(p)` names the columns it makes when it hands on the others. `from({p, s, column, back, has, input, out})` says where one column comes from.
+
+## The formulas of a step type: `explain.json`
+
+`/formula` shows how a model is calculated (ADR-0049). A step type takes part in two ways.
+
+1. `step.py` writes down the totals its formulas start from: `write_down(ctx, lambda: {...})` in a step that reads its table at once, or a function `explain(state)` in a step that reads block by block. See `python/qstudio/calclog.py` and `stats_describe`. The log holds `parts`, each with a `name`, `at` (output and row of the result), `values` and perhaps `rows` (`FirstRows`: all rows up to 30, else the first 5). It must not grow with the number of rows.
+2. `explain.json` holds the words and the formulas.
+
+| Field | Meaning |
+|---|---|
+| `what`, `why` | What the step does and why in that way, for a reader who does not know the method |
+| `one` | What a part is, such as `pair of columns` |
+| `symbols` | Every name in the formulas: `text` says what it is, `show` how it is written (`mean_x` as `x̄`, `S_xy` with a subscript). Names that differ only in capitals are the same name |
+| `given` | Values of the log that must equal a column of the result |
+| `formulas` | In the order of the calculation: `title`, `say` (before the formula, in plain words), `math` (one or more, `name = formula`), `check` (the column of the result it must equal), `rows` (a table of rows worked out: heading, formula, total), `look` (a figure the computer looks up, such as a p-value), `note` |
+| `reading` | The outcome in one or two sentences |
+| `assumptions` | What the method takes for granted, and what it does not say |
+
+Texts may hold `{setting}`, `{value}` and `{value percent}`. `when` picks a formula or a text by a setting or a value of the log. `python/tests/test_calculation_log.py` calculates every formula again and compares it with the result: add your step type to `STEPS`, with every setting that changes a formula.

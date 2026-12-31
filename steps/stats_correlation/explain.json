@@ -64,11 +64,11 @@
     },
     "mean_x": {
       "show": "x̄",
-      "text": "the mean of x over those rows"
+      "text": "the mean of all x, over the rows with both values"
     },
     "mean_y": {
       "show": "ȳ",
-      "text": "the mean of y over those rows"
+      "text": "the mean of all y, over the rows with both values"
     },
     "Sxy": {
       "show": "S_xy",
@@ -207,7 +207,7 @@
       },
       "title": "How much do they share?",
       "say": "The square of r is the share of the spread in one column that goes along with the other, on a straight line.",
-      "math": "r2 = r ^ 2"
+      "math": "r2 = r * r"
     },
     {
       "when": {
@@ -234,7 +234,8 @@
       "title": "The p-value",
       "say": "If there were no correlation in the population at all, chance alone would still give a t at least this far from 0 in some samples. The p-value is the share of samples in which that happens. It is not the chance that the result is wrong.",
       "look": "p",
-      "from": "the t distribution with n − 2 degrees of freedom"
+      "from": "the t distribution with n − 2 degrees of freedom",
+      "is": "2 × P(T ≥ |t|)"
     },
     {
       "when": {
@@ -282,12 +283,14 @@
   ],
   "assumptions": [
     "A correlation does not say which of the two causes the other, or whether something else causes both.",
+    "A third column can hide or even turn round a relation: within each group it can go the other way than in all rows together. Look at the groups apart as well.",
     {
       "when": {
         "method": "pearson"
       },
       "text": "r only sees straight lines. A clear curve can have an r near 0, and one far-off point can make r large. Look at a scatter chart too."
     },
-    "The p-value assumes that the rows are a random sample and do not influence each other. With very many rows, even a tiny correlation gets a small p-value: look at the size of the correlation first."
+    "The p-value assumes that the rows are a random sample and do not influence each other. With very many rows, even a tiny correlation gets a small p-value: look at the size of the correlation first.",
+    "If you do many tests, some give a small p-value by chance alone: about 1 in 20 is below 0.05 when there is nothing to find."
   ]
 }

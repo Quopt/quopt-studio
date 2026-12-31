@@ -131,7 +131,7 @@ There is no assistant on another website, and nothing is kept on the visitor's c
     md: () => `| Keys | What it does |
 |---|---|
 | Ctrl+K (⌘K on a Mac) | Go to the command bar from anywhere |
-| / in the command bar | Commands: /run, /explain, /chart, /scenario, /export, /tour, /maketour, /review, /where, /table, /help |
+| / in the command bar | Commands: /run, /explain, /formula, /chart, /scenario, /export, /tour, /maketour, /review, /where, /table, /help |
 | ↑ ↓, Tab, Enter | Choose and take a command from the list |
 | Esc | Close a menu or popup; on a work page, back to the overview |
 | Alt+A | Ask the assistant about the chart, table or step that has the focus |

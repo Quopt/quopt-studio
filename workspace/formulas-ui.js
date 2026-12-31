@@ -11,11 +11,11 @@
 // ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
 // FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
 //
-// How a model is calculated, on the page (/formula, ROADMAP A58): the document of formulas.js
+// How a model is calculated, on the page (/formula, ROADMAP A79): the document of formulas.js
 // in a pop-up, its choices (which pair or term, which variable, which moment), the download
 // and the tools of the assistant. ws.js gives the host.
 
-import { explainAny, stepHTML, docHTML, docMD, factsOf, partLine, SIMULATIONS } from "./formulas.js";
+import { explainAny, stepHTML, docHTML, docMD, factsOf, partLine, SIMULATIONS, introText } from "./formulas.js";
 import { esc, num } from "./formula.js";
 
 export function createFormulasUI(host) {
@@ -32,7 +32,7 @@ export function createFormulasUI(host) {
   async function build(s) {
     const res = S.results.model, def = host.defOf(s), c = choice(s.id), text = await textOf(s.module), logged = res?.report?.steps?.find((x) => x.id === s.id);
     const tables = Object.fromEntries(Object.entries(res?.tables ?? {}).map(([k, t]) => [k, { columns: t.columns ?? t.schema.map((f) => f.name), rows: t.rows, num_rows: t.num_rows }]));
-    const x = { id: s.id, title: host.label(s), module: s.module, does: host.does(s).replace(/[`*]/g, ""), params: s.params ?? {}, def, text, calc: c.calc ?? logged?.calc, tables };
+    const x = { id: s.id, title: host.label(s), module: s.module, does: host.does(s).replace(/[`*]/g, ""), params: s.params ?? {}, def, text, calc: c.calc ?? logged?.calc, rows: logged, tables };
     if (SIMULATIONS.includes(s.module)) {
       const k = host.tableOf(s.inputs?.constants);
       if (k) { const n = k.columns.indexOf("name"), d = ["doc", "description", "title"].map((q) => k.columns.indexOf(q)).find((i) => i >= 0); if (n >= 0 && d !== undefined) x.constantDocs = Object.fromEntries(k.rows.map((r) => [lc(r[n]), r[d]])); }
@@ -126,7 +126,7 @@ export function createFormulasUI(host) {
     const docs = await Promise.all(steps().map(build)), d = dialog(), withFormulas = docs.filter((x) => x.kind !== "words"), ran = !!S.results.model?.report;
     d.from = from;
     d.innerHTML = `<div class="czh"><h2 id="formula-title">How it is calculated, with the formulas</h2><button class="czx" aria-label="Close (Esc)" title="Close (Esc)">✕</button></div>
-      <div class="czb"><p>From the data to the outcome, in ${docs.length} step${docs.length === 1 ? "" : "s"}. ${withFormulas.length ? `Each formula stands there with symbols first, and below it with the figures of the last run.` : "No step in this model has its formulas written out yet; you see what each step does."}</p>
+      <div class="czb"><p>${esc(introText(docs))}</p>
       ${ran ? "" : `<div class="strun" role="note"><span>The model has not run since it was opened or changed, so there are no figures yet.</span><button class="primary" data-frun>▶ Run and show the figures</button></div>`}
       ${withFormulas.length ? `<nav class="fnav" aria-label="Steps with formulas">${withFormulas.map((x) => `<button type="button" data-fjump="${esc(x.id)}">${esc(x.title)}</button>`).join("")}</nav>` : ""}
       ${docs.map(section).join("")}
@@ -138,7 +138,7 @@ export function createFormulasUI(host) {
   async function file({ format = "html" } = {}) {
     if (!["html", "md"].includes(format)) throw new Error("format is html or md");
     if (!steps().length) throw new Error("This model has no steps yet.");
-    const docs = await Promise.all(steps().map(build)), meta = { title: S.model.title ?? S.model.id, at: host.ranAt(), app: host.version, sources: host.sources() };
+    const docs = await Promise.all(steps().map(build)), meta = { title: S.model.title ?? S.model.id, at: host.ranAt(), made: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }), app: host.version, sources: host.sources() };
     const name = `${(S.model.id ?? "model").replace(/[^\w-]+/g, "-")}-formulas.${format}`;
     host.download(name, format === "md" ? docMD(docs, meta) : docHTML(docs, meta), format === "md" ? "text/markdown" : "text/html");
     return { downloaded: name, steps: docs.length };

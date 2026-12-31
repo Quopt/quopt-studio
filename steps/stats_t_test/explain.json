@@ -153,11 +153,11 @@
     },
     "v_a": {
       "show": "s²_1",
-      "text": "the variance of {a}"
+      "text": "the variance of {a}: the standard deviation squared"
     },
     "v_b": {
       "show": "s²_2",
-      "text": "the variance of {b}"
+      "text": "the variance of {b}: the standard deviation squared"
     },
     "diff": {
       "show": "Δ",
@@ -169,7 +169,17 @@
     },
     "se": {
       "show": "SE",
-      "text": "the standard error: how much the difference changes from sample to sample"
+      "text": [
+        {
+          "when": {
+            "type": "one_sample"
+          },
+          "text": "the standard error: how much the mean changes from sample to sample"
+        },
+        {
+          "text": "the standard error: how much the difference changes from sample to sample"
+        }
+      ]
     },
     "t": {
       "text": "how many standard errors the difference is away from 0"
@@ -376,7 +386,8 @@
       "title": "The p-value",
       "say": "If there were no difference in the population at all, chance alone would still give a t at least this far from 0 in some samples. The p-value is the share of samples in which that happens. It is not the chance that the result is wrong.",
       "look": "p",
-      "from": "the t distribution with df degrees of freedom, on both sides"
+      "from": "the t distribution with df degrees of freedom",
+      "is": "2 × P(T ≥ |t|)"
     },
     {
       "title": "The confidence interval",
@@ -434,16 +445,16 @@
       "when": {
         "type": "independent"
       },
-      "text": "The mean of {a} minus the mean of {b} is {diff}. The interval runs from {low} to {high}."
+      "text": "On average, {a} is {size} {more} than {b}. The {confidence percent} interval for {a} minus {b} runs from {low} to {high}. {zero}"
     },
     {
       "when": {
         "type": "paired"
       },
-      "text": "{value} minus {second} is {diff} on average. The interval runs from {low} to {high}."
+      "text": "On average, {value} is {size} {more} than {second} in the same pair. The {confidence percent} interval for that difference runs from {low} to {high}. {zero}"
     },
     {
-      "text": "The mean of {value} lies {diff} from {mu}. The interval runs from {low} to {high}."
+      "text": "The mean of {value} lies {size} {above} {mu}. The {confidence percent} interval for that difference runs from {low} to {high}. {zero}"
     }
   ],
   "assumptions": [
@@ -463,6 +474,7 @@
       },
       "text": "The mean of a sample follows a normal curve. With some tens of values that is nearly always close enough; with a handful, the {unit} themselves must be roughly normal."
     },
-    "A small p-value says that a difference is hard to explain by chance, not that it is large or important. A large p-value does not prove that there is no difference."
+    "A small p-value says that a difference is hard to explain by chance, not that it is large or important. A large p-value does not prove that there is no difference.",
+    "If you do many tests, some give a small p-value by chance alone: about 1 in 20 is below 0.05 when there is nothing to find."
   ]
 }

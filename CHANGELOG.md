@@ -3,6 +3,10 @@
 
 Each release: its version, its date and what changed for the person using Quopt Studio. The newest comes first. Help › What's new shows this file.
 
+## Next version
+
+- **See the formulas:** type `/formula` to see how a model is calculated, from the data to the outcome. Each step says in plain words what it does. For the mean and standard deviation, the correlation, the t-test, linear regression and stock-and-flow simulations you also get the formulas, with the figures of your last run filled in and compared with the result. For a simulation you choose the moment to work out. Download it as a web page or as text, or ask the assistant about it.
+
 ## 1.1.0 (2026-12-31)
 
 - **Advanced examples:** a new group in *Open an example* with larger models: fraud at a fictional phone company, six kinds of Dutch municipality, and a noise map of the Netherlands with the people who live there. They were made with AI and are for educational purposes only; the group and each example say so.

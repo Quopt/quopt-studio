@@ -1,3 +1,16 @@
+// Copyright (C) 2026 Quopt IT Services B.V.
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+//
+// This file is part of Quopt Studio. It is dual licensed. You may use it
+// under the terms of:
+//   - the GNU Affero General Public License, version 3, as published by the
+//     Free Software Foundation (see the LICENSE file), or
+//   - a commercial licence agreement with Quopt IT Services B.V. (see LICENSING.md).
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+//
 // Reading, writing and working out formulas (workspace/formula.js).
 import assert from "node:assert/strict";
 import { parse, evaluate, toText, toMath, num, namesIn, canWorkOut, symbol, same } from "../formula.js";
@@ -19,11 +32,12 @@ assert.equal(t("(a + b) * c"), "(a + b) × c");
 assert.equal(t("a - (b - c)"), "a − (b − c)");
 assert.equal(t("a - b - c"), "a − b − c");
 assert.equal(t("a / (b * c)"), "a / (b × c)");
-assert.equal(t("(-z) ^ 2"), "(−z)^2");
-assert.equal(t("sum((x - m) ^ 2)"), "Σ (x − m)^2");
+assert.equal(t("(-z) ^ 2"), "(−z)²");
+assert.equal(t("sum((x - m) ^ 2)"), "Σ (x − m)²");
 // numbers filled in: a negative one gets brackets, unless it stands first
 assert.equal(t("a - b", { a: -1, b: -2.5 }), "−1 − (−2.5)");
 assert.equal(t("a * b", { a: 2 }), "2 × b");
+assert.equal(t("a ^ 2", { a: -3 }), "(−3)²");
 assert.equal(num(14446845.656), "14,446,845.7");
 assert.equal(num(0.68368684), "0.683687");
 assert.equal(num(0.00000123), "1.23 × 10^−6");
@@ -31,7 +45,7 @@ assert.equal(num(0), "0");
 assert.equal(num(NaN), "–");
 // text read back gives the same value
 const words = { a: 3.5, b: -2, c: 7 };
-for (const s of ["a - (b - c)", "a / (b * c)", "a / b * c", "(a + b) ^ 2 / c", "-(a + b) * c", "a ^ (b + 1)", "(a / b) / (c / a)"]) assert.equal(v(toText(parse(s)).replaceAll("×", "*").replaceAll("−", "-"), words), v(s, words), s);
+for (const s of ["a - (b - c)", "a / (b * c)", "a / b * c", "(a + b) ^ 2 / c", "-(a + b) * c", "a ^ (b + 1)", "(a / b) / (c / a)"]) assert.equal(v(toText(parse(s)).replaceAll("²", "^2").replaceAll("×", "*").replaceAll("−", "-"), words), v(s, words), s);
 assert.match(toMath(parse("a / sqrt(b)")), /^<mfrac>.*<msqrt><mi>b<\/mi><\/msqrt>/);
 assert.ok(!toMath(parse("x"), { name: () => symbol("<img>", { word: true }) }).includes("<img"));
 assert.equal(symbol("S_xy").math, "<msub><mi>S</mi><mi>xy</mi></msub>");
