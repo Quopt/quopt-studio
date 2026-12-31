@@ -9917,6 +9917,9 @@ const storyUI = createStoryUI({
 // How the model is calculated, with the formulas and the figures of the last run (/formula).
 const formulasUI = createFormulasUI({
   S, $, announce, download, fetchJSON, version: APP_VERSION, explained: EXPLAINED, label: stepLabel, does: stepDoes,
+  outputsOf, openStep: (id) => { S.sel.model = id; S.tab = "model"; if (current() === "pipeline") { drawGraph("model"); drawInspector("model"); } else location.hash = "#pipeline"; },
+  dataOf: (id) => { const s = S.model.pipeline.steps.find((x) => x.id === id); return s && datasetFor(s) ? s.params?.data ?? null : null; },
+  runMore: async (s, n) => { if (S.running) throw new Error("The model is running. Try again when it is done."); return runPart("model", [...upstream(wfOf("model"), s.id), s], `rows of ${s.id}`, { table_rows: n, preview_rows: n }); },
   steps: () => stripPriv(wfOf("model") ?? {}).steps ?? [], defOf: (s) => findDef(S.defs, s.module, s.version), fileOf: (module) => S.pageFile[module].replace(/help\.md$/, "explain.json"),
   // A table in the model file that an input reads as it is, for the words of the constants.
   tableOf: (ref) => { const s = S.model?.pipeline.steps.find((x) => x.id === String(ref ?? "").split(".")[0]), e = S.model?.data?.[s?.params?.data]?.embedded; return e ? { columns: e.columns.map((c) => c?.name ?? c), rows: e.rows } : null; },

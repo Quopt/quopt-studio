@@ -15,7 +15,7 @@
 // in a pop-up, its choices (which pair or term, which variable, which moment), the download
 // and the tools of the assistant. ws.js gives the host.
 
-import { explainAny, stepHTML, docHTML, docMD, factsOf, partLine, SIMULATIONS, introText } from "./formulas.js";
+import { tableId, rowsHTML, explainAny, stepHTML, docHTML, docMD, factsOf, partLine, SIMULATIONS, introText } from "./formulas.js";
 import { esc, num } from "./formula.js";
 
 export function createFormulasUI(host) {
@@ -38,7 +38,25 @@ export function createFormulasUI(host) {
       if (k) { const n = k.columns.indexOf("name"), d = ["doc", "description", "title"].map((q) => k.columns.indexOf(q)).find((i) => i >= 0); if (n >= 0 && d !== undefined) x.constantDocs = Object.fromEntries(k.rows.map((r) => [lc(r[n]), r[d]])); }
       x.main = steps().filter((q) => q.module === "viz.chart" && Object.values(q.inputs ?? {}).includes(`${s.id}.data`)).flatMap((q) => [q.params?.y].flat()).find((y) => typeof y === "string");
     }
-    return explainAny(x, { part: c.part ?? 0, focus: c.focus, at: c.calc ? 0 : c.at });
+    const list = steps(), nth = (q) => list.findIndex((y) => y.id === q) + 1;
+    x.makes = host.outputsOf(s).map((output, i) => tableOf(s, output, i));
+    x.reads = Object.values(s.inputs ?? {}).flat().filter((r) => typeof r === "string").map((r) => { const [step, output = "data"] = r.split("."), from = list.find((y) => y.id === step), t = from && tableOf(from, output, host.outputsOf(from).indexOf(output)); return from && { step, output, title: host.label(from), n: nth(step), num_rows: t.num_rows, columns: t.columns }; }).filter(Boolean);
+    return { ...explainAny(x, { part: c.part ?? 0, focus: c.focus, at: c.calc ? 0 : c.at }), n: nth(s.id) };
+  }
+  // A table a step made: whole or its first rows from the last run, or more rows when the reader asked for them.
+  function tableOf(s, output, i) {
+    const res = S.results.model, t = choice(s.id).rows?.[output] ?? res?.tables?.[`${s.id}.${output}`], few = i === 0 && host.outputsOf(s).length === 1 ? res?.samples?.[s.id] : null, m = t ?? few;
+    return m ? { output, columns: m.columns ?? m.schema.map((f) => f.name), rows: m.rows, num_rows: m.num_rows } : { output };
+  }
+  const MORE = 1000;
+  // More rows than the run kept: the steps up to this one run again and give the first n rows.
+  async function moreRows(s, output, n) {
+    const m = tableOf(s, output, host.outputsOf(s).indexOf(output));
+    if (m.rows && (m.rows.length >= n || m.rows.length >= m.num_rows)) return m;
+    const reply = await host.runMore(s, n), t = reply.tables?.[`${s.id}.${output}`] ?? reply.previews?.[`${s.id}.${output}`];
+    if (!t) throw new Error(reply.errors?.[0] ?? "These rows could not be calculated");
+    (choice(s.id).rows ??= {})[output] = t;
+    return tableOf(s, output, 0);
   }
   // The step a person means: its id, else words of its name or its type, those with formulas first.
   function find(words) {
@@ -85,7 +103,8 @@ export function createFormulasUI(host) {
     if (d.moment) out.push(`<label>Work out the step at time <input type="number" data-ftime="${esc(d.id)}" value="${d.moment.time}" min="${d.start}" max="${d.stop}" step="any"></label><button type="button" data-fgo="${esc(d.id)}">Show</button>`);
     return out.length ? `<div class="ftools">${out.join("")}</div>` : "";
   }
-  const section = (d, i) => `<section class="fstep${d.kind === "words" ? " plain" : ""}" id="${id(d.id)}" data-fstep="${esc(d.id)}"><h3 tabindex="-1">${i + 1}. ${esc(d.title)}</h3>${d.more_parts ? `<p class="fnote">${esc(partLine(d))}</p>` : ""}${stepHTML(d, { tools: toolsOf(d) })}</section>`;
+  const tableTools = (d, m) => `<div class="ftools">${m.num_rows > 5 ? `<button type="button" data-fmore="${esc(d.id)}" data-output="${esc(m.output)}">Show ${m.num_rows <= MORE ? `all ${m.num_rows.toLocaleString("en-US")}` : `the first ${MORE.toLocaleString("en-US")}`} rows</button>` : ""}<button type="button" data-fstepopen="${esc(d.id)}">Open this step in the pipeline</button>${host.dataOf(d.id) ? `<button type="button" data-fdata="${esc(host.dataOf(d.id))}">Open on the Data page</button>` : ""}</div>`;
+  const section = (d, i) => `<section class="fstep${d.kind === "words" ? " plain" : ""}" id="${id(d.id)}" data-fstep="${esc(d.id)}"><h3 tabindex="-1">${i + 1}. ${esc(d.title)}</h3>${d.more_parts ? `<p class="fnote">${esc(partLine(d))}</p>` : ""}${stepHTML(d, { tools: toolsOf(d), more: tableTools })}</section>`;
   function dialog() {
     let d = $("formuladlg");
     if (d) return d;
@@ -107,16 +126,33 @@ export function createFormulasUI(host) {
       if (t.fpart) go({ part: e.target.value }, { step: t.fpart, at: "data-fpart" });
       if (t.ffocus) go({ variable: e.target.value }, { step: t.ffocus, at: "data-ffocus" });
     });
+    d.addEventListener("keydown", (e) => { if (e.key === "Escape") e.stopPropagation(); }); // closes this pop-up and leaves the page where it is
     d.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.dataset.ftime) { e.preventDefault(); go({ time: e.target.value }, { step: e.target.dataset.ftime, at: "data-ftime" }); } });
     d.addEventListener("click", async (e) => {
       if (e.target === d || e.target.closest(".czx")) { d.close(); return; }
+      const a = e.target.closest("[data-ftable]");
+      if (a) { e.preventDefault(); const t = d.querySelector(`#${CSS.escape(a.dataset.ftable)}`); if (t) { t.open = true; t.scrollIntoView({ block: "start" }); t.querySelector("summary").focus({ preventScroll: true }); } return; }
       const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.fstepopen) { d.from = null; d.close(); host.openStep(b.dataset.fstepopen); }
+      if (b.dataset.fdata) { d.from = null; d.close(); host.change("open_data_rows", { name: b.dataset.fdata }); }
+      if (b.dataset.fmore) {
+        const s = steps().find((x) => x.id === b.dataset.fmore), box = b.closest(".ftable").querySelector("[data-frows]"), n = Number(b.dataset.next ?? MORE), was = b.textContent;
+        b.disabled = true; b.textContent = "Calculating…";
+        try {
+          const m = await moreRows(s, b.dataset.output, n), shown = Math.min(n, m.rows.length), left = m.num_rows - shown;
+          box.innerHTML = `<div class="frows" tabindex="0" role="group" aria-label="Rows">${rowsHTML(m, n)}</div><p class="fnote">${left ? `The first ${shown.toLocaleString("en-US")} of ${m.num_rows.toLocaleString("en-US")} rows.` : `All ${shown.toLocaleString("en-US")} rows.`}</p>`;
+          if (left) { b.dataset.next = String(n + MORE); b.disabled = false; b.textContent = `Show ${Math.min(MORE, left).toLocaleString("en-US")} more rows`; } else b.remove();
+          box.querySelector(".frows").focus({ preventScroll: true });
+        } catch (x) { box.insertAdjacentHTML("beforeend", `<p class="fwrong" role="status">${esc(x.message)}</p>`); b.disabled = false; b.textContent = was; }
+      }
       if (b.dataset.fgo) go({ time: d.querySelector(`[data-ftime="${CSS.escape(b.dataset.fgo)}"]`).value }, { step: b.dataset.fgo, at: "data-ftime" });
       if (b.dataset.fjump) { const x = d.querySelector(`[data-fstep="${CSS.escape(b.dataset.fjump)}"]`); x.scrollIntoView({ block: "start" }); x.querySelector("h3").focus({ preventScroll: true }); }
       if (b.dataset.fdown) host.change("download_formula", { format: b.dataset.fdown });
       if ("frun" in b.dataset) { b.disabled = true; b.textContent = "Calculating…"; await host.run(); if (d.open) show({ from: d.from }); }
     });
-    d.addEventListener("close", () => d.from?.isConnected && d.from.focus());
+    // The browser gives the focus back by itself, but the cursor can stay behind in the closed pop-up:
+    // what you type in the command bar is then lost. Leaving the field and going back repairs that.
+    d.addEventListener("close", () => { if (d.from?.isConnected) { getSelection()?.removeAllRanges(); d.from.blur(); d.from.focus(); } });
     return d;
   }
   async function show({ step = null, part, variable, time, from = document.activeElement } = {}) {
@@ -143,12 +179,19 @@ export function createFormulasUI(host) {
     host.download(name, format === "md" ? docMD(docs, meta) : docHTML(docs, meta), format === "md" ? "text/markdown" : "text/html");
     return { downloaded: name, steps: docs.length };
   }
-  async function read({ step, part, variable, time, from = 1, rows = false } = {}) {
+  async function read({ step, table, part, variable, time, from = 1, rows = false } = {}) {
     if (!step) {
       const list = steps(), ran = !!S.results.model?.report, own = list.filter((s) => host.explained.includes(s.module));
       return { steps_with_formulas: own.map((s) => `${s.id}: ${host.label(s)}`), ...(ran ? {} : { figures: "none yet: run the model" }), other_steps: list.length - own.length, next: own.length ? "step gives the formulas and figures of one step" : "read_calculation tells what each step does" };
     }
     const s = find(step);
+    if (table) {
+      const outs = host.outputsOf(s), output = outs.find((o) => lc(o) === lc(table)) ?? (outs.length === 1 ? outs[0] : null), first = Math.max(1, Math.round(Number(from)) || 1);
+      if (!output) throw new Error(`No table “${table}” in ${s.id}; there are: ${outs.join(", ")}`);
+      if (!S.results.model?.report) return { step: s.id, table: output, figures: "none yet: run the model" };
+      const m = await moreRows(s, output, first + 4);
+      return { step: s.id, table: output, rows: m.num_rows, columns: m.columns.slice(0, 12), ...(m.columns.length > 12 ? { more_columns: m.columns.length - 12 } : {}), from: first, values: m.rows.slice(first - 1, first + 4).map((r) => r.slice(0, 12)), ...(first + 4 < m.num_rows ? { more_from: first + 5 } : {}) };
+    }
     await choose(s, { part, variable, time });
     const d = await build(s);
     return d.kind === "words" ? { step: s.id, does: d.what, text: "This step type has no formulas written out." } : factsOf(d, { from: Number(from) || 1, rows });

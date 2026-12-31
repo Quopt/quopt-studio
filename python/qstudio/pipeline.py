@@ -171,6 +171,7 @@ class Context:
         self.explain_at = None  # {"step", "time"}: the moment of a simulation the page asks to write down
         self.store = None  # temporary storage of this run (store.py); run() makes one when there is none
         self.table_rows = TABLE_ROWS_OUT  # how many rows of a result the page gets
+        self.preview_rows = PREVIEW_ROWS  # the same for a table that nothing reads and no step holds
 
     def open_file(self, path):
         """A file object with read(n) and, if known, `size`; read front to back."""
@@ -253,6 +254,7 @@ def _run(workflow, registry, ctx):
     pending = set()  # output keys of accumulators and `blocks` steps that are not ready yet
     store = ctx.store
     table_rows = getattr(ctx, "table_rows", TABLE_ROWS_OUT)
+    preview_rows = getattr(ctx, "preview_rows", PREVIEW_ROWS)
     table_rows = sys.maxsize if table_rows is None else table_rows  # None: every row
     cached = [0]  # bytes of blocks kept for a next pass over the same rows
     consumed = set()
@@ -418,8 +420,8 @@ def _run(workflow, registry, ctx):
                         op["left"] = op["run"]["waiting"] is not op["reader"]
                     else:  # preview
                         op["state"]["n"] += inp.num_rows
-                        if op["state"]["rows"] < PREVIEW_ROWS:
-                            op["state"]["head"].append(inp.head(PREVIEW_ROWS - op["state"]["rows"]))
+                        if op["state"]["rows"] < preview_rows:
+                            op["state"]["head"].append(inp.head(preview_rows - op["state"]["rows"]))
                             op["state"]["rows"] += op["state"]["head"][-1].num_rows
                 except StepError:
                     raise
@@ -791,6 +793,7 @@ def worker_run(workflow_json, modules_dir, base_url, progress, memory_mb=0):
     view = wf.pop("rows_view", None) if isinstance(wf, dict) else None
     ctx.follow = wf.pop("follow_code", None) if isinstance(wf, dict) else None
     ctx.explain_at = wf.pop("explain_at", None) if isinstance(wf, dict) else None
+    ctx.preview_rows = wf.pop("preview_rows", PREVIEW_ROWS) if isinstance(wf, dict) else PREVIEW_ROWS
     try:
         if view is not None:  # the Data page: rows of one source, nothing is computed (rowview.py)
             return json.dumps({"rows_view": worker_rows(wf, view, Registry_from(modules_dir), ctx)}, allow_nan=False)

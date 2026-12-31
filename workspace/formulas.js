@@ -247,25 +247,37 @@ export function explainSimulation(x, { focus = null, at = null } = {}) {
 
 // ------------------------------------------------------------ any step
 export const SIMULATIONS = ["sim.system_dynamics"];
+// The tables between the steps: which ones a step reads and which it makes, with the first rows.
+// x.reads: [{step, output, title, n}]; x.makes: [{output, columns, rows, num_rows}] (rows: null before a run).
+const FEW = 5;
+export const tableId = (step, output) => `t-${`${step}-${output}`.replace(/[^\w-]/g, "_")}`;
 export function explainAny(x, choice = {}) {
+  return { ...explainOne(x, choice), reads: x.reads ?? [], makes: x.makes ?? [] };
+}
+function explainOne(x, choice) {
   if (!x.text) return { kind: "words", id: x.id, title: x.title, module: x.module, what: x.does, settings: settingsOf(x), items: [], rows_text: rowsOf(x), state: "words" };
   return SIMULATIONS.includes(x.module) ? explainSimulation(x, choice) : explainStep(x, choice);
 }
 
 // ------------------------------------------------------------ as a page, a file, and facts for the assistant
-const cellText = (v) => (isNum(v) ? num(v) : v == null ? "" : String(v));
+class Raw { constructor(v) { this.text = num(v).replace(/,/g, ""); } }
+const cellText = (v) => (v instanceof Raw ? v.text : isNum(v) ? num(v) : v == null ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v)).slice(0, 120));
+const count_ = (n, w) => `${n.toLocaleString("en-US")} ${w}${n === 1 ? "" : "s"}`;
+const sizeOf = (m) => (m?.num_rows === undefined || m.num_rows === null ? "" : `${count_(m.num_rows, "row")}${m.columns ? `, ${count_(m.columns.length, "column")}` : ""}`);
+const nameOf = (d, m) => (d.makes.length > 1 ? `“${m.output}” of step ${d.n ?? d.id}` : `of step ${d.n ?? d.id}`);
 const wrongText = "The figures are left out here: working out this formula did not give the figure of the step. Please report this.";
-const tableHTML = (cols, rows, foot = "") => `<div class="ftw"><table><thead><tr>${cols.map((c) => `<th scope="col">${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td${isNum(v) ? ' class="r"' : ""}>${esc(cellText(v))}</td>`).join("")}</tr>`).join("")}${foot}</tbody></table></div>`;
+const tableHTML = (cols, rows, foot = "") => `<div class="ftw"><table><thead><tr>${cols.map((c) => `<th scope="col">${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td${isNum(v) || v instanceof Raw ? ' class="r"' : ""}>${esc(cellText(v))}</td>`).join("")}</tr>`).join("")}${foot}</tbody></table></div>`;
 const rowsNote = (t) => (t.whole ? `These are all ${t.of} rows, so you can check the sum yourself.` : `The first ${t.rows.length} of ${t.of.toLocaleString("en-US")} rows. The sum below is over all of them.`);
 const totalRow = (t) => t.columns.map((_, j) => (t.totals[j] ? t.totals[j].value : j ? "" : "all rows"));
 const checkText = (d) => (d.checks.wrong ? `${d.checks.wrong} of the ${d.checks.wrong + d.checks.equal} figures compared did not match the outcome of the step.` : d.checks.equal ? `Worked out a second time from these formulas, ${d.checks.equal === 1 ? "the figure is" : `all ${d.checks.equal} figures compared are`} equal to the outcome of the step. So this is the calculation that was done. It does not prove that the data or the choice of method are right; you can check the sums with a calculator.` : "");
 const ROUNDED = "The figures are shown rounded; the app calculates with all digits. If you do the sum with the figures you see here, the last digit can differ.";
 
 const whereHTML = (list_) => (list_?.length ? `<ul class="fwhere">${list_.map((s) => `<li><math><mrow>${s.math}</mrow></math>: ${esc(s.means)}</li>`).join("")}</ul>` : "");
-export function stepHTML(d, { tools = "", level = 3 } = {}) {
+export function stepHTML(d, { tools = "", level = 3, more = null, open = false } = {}) {
   const h = (t, x = "") => `<h${level + 1}${x}>${esc(t)}</h${level + 1}>`, out = [];
+  out.push(readsHTML(d));
   if (d.what) out.push(`<p class="fwhat">${esc(d.what)}</p>`);
-  if (d.kind === "words") return `${out.join("")}${d.rows_text ? `<p>${esc(d.rows_text)}</p>` : ""}${settingsHTML(d)}`;
+  if (d.kind === "words") return `${out.join("")}${d.rows_text ? `<p>${esc(d.rows_text)}</p>` : ""}${settingsHTML(d)}${makesHTML(d, more, open)}`;
   if (d.why) out.push(`<p>${esc(d.why)}</p>`);
   out.push(tools);
   if (d.state === "no figures") out.push(`<p class="fnote">These are the formulas. The figures appear when the model has run.</p>`);
@@ -279,15 +291,21 @@ export function stepHTML(d, { tools = "", level = 3 } = {}) {
   if (d.symbols?.length) out.push(`<details class="fmore"><summary>All symbols with their values</summary><div class="ftw"><table><tbody>${d.symbols.map((s) => `<tr><th scope="row"><math><mrow>${s.math}</mrow></math></th><td>${esc(s.means)}</td><td class="r">${s.value === undefined ? "" : esc(`${num(s.value)}${s.unit ? ` ${s.unit}` : ""}`)}</td></tr>`).join("")}</tbody></table></div></details>`);
   if (d.assumptions?.length) out.push(h("What this takes for granted"), `<ul>${d.assumptions.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`);
   if (d.all?.length) out.push(`<details class="fmore"><summary>All ${d.all.length} equations</summary><ul>${d.all.map((e) => `<li><code>${esc(e.text)}</code>${e.doc ? `<br><span class="fnote">${esc(e.doc)}</span>` : ""}</li>`).join("")}</ul></details>`);
-  out.push(settingsHTML(d));
+  out.push(settingsHTML(d), makesHTML(d, more, open));
   if (d.state === "worked") out.push(`<p class="fnote${d.checks.wrong ? " fwrong" : ""}">${esc(checkText(d))} ${ROUNDED}</p>`);
   return out.join("\n");
 }
+const readsHTML = (d) => (d.reads.length ? `<p class="freads">Reads the table ${d.reads.map((r) => `<a href="#${tableId(r.step, r.output)}" data-ftable="${tableId(r.step, r.output)}">of step ${r.n}, ${esc(r.title)}</a>${r.output === "data" ? "" : ` (${esc(r.output)})`}${sizeOf(r) ? `: ${esc(sizeOf(r))}` : ""}`).join(", and the table ")}.</p>` : "");
+// A figure of the data stands as it is in the data: a year or a code has no comma.
+const plainRows = (m, n) => m.rows.slice(0, n).map((r) => r.map((v) => (isNum(v) ? new Raw(v) : v)));
+export const rowsHTML = (m, n = FEW) => (m.rows ? tableHTML(m.columns, plainRows(m, n)) : "");
+// more(d, m): the buttons of the page below a table.
+const makesHTML = (d, more, open) => d.makes.map((m) => `<details class="fmore ftable" id="${tableId(d.id, m.output)}"${open ? " open" : ""}><summary>The table ${esc(nameOf(d, m))}${sizeOf(m) ? `: ${esc(sizeOf(m))}` : ""}</summary><div data-frows>${m.rows ? `${rowsHTML(m)}${m.num_rows > Math.min(FEW, m.rows.length) ? `<p class="fnote">The first ${Math.min(FEW, m.rows.length)} of ${esc(count_(m.num_rows, "row"))}.</p>` : ""}` : `<p class="fnote">${d.state === "no figures" || m.num_rows === undefined ? "The rows appear when the model has run." : "The rows of this table are not kept."}</p>`}</div>${more ? more(d, m) : ""}</details>`).join("");
 const settingsHTML = (d) => (d.settings?.length ? `<details class="fmore"><summary>Settings of this step</summary><dl>${d.settings.map((s) => `<dt>${esc(s.name)}</dt><dd>${esc(s.value)}${s.standard ? ` <span class="fnote">(standard)</span>` : ""}</dd>`).join("")}</dl></details>` : "");
 
 export const FORMULA_CSS = `.fitems>li{margin:0 0 18px}.fitems h4,.fitems h3{margin:0 0 4px}.fline{margin:6px 0;overflow-x:auto}.fline math{font-size:1.15em;margin:4px 0;display:block math;width:fit-content}.fwhere{list-style:none;padding:0;margin:4px 0 8px;color:#5b6570;font-size:14px}
 .fline math.filled{color:#1f5fbf}.fline .fout{font-weight:700}.ftw{overflow-x:auto}.ftw table{border-collapse:collapse;font-size:13px;margin:4px 0 10px}.ftw th,.ftw td{padding:3px 9px;border-bottom:1px solid #d9dde3;text-align:left;vertical-align:top}.ftw td.r{text-align:right;font-variant-numeric:tabular-nums}
-.ftot td{font-weight:700;border-top:2px solid #8a94a0}.fnote{color:#5b6570;font-size:13px}.fwrong{color:#b4231f}.fread{border-left:3px solid #1f5fbf;padding:4px 12px}.fmore{margin:8px 0}.fmore summary{cursor:pointer;font-weight:600}.fmore dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px}.fmore dd{margin:0;overflow-wrap:anywhere}`;
+.ftot td{font-weight:700;border-top:2px solid #8a94a0}.fnote{color:#5b6570;font-size:13px}.fwrong{color:#b4231f}.freads{color:#5b6570}.fread{border-left:3px solid #1f5fbf;padding:4px 12px}.fmore{margin:8px 0}.fmore summary{cursor:pointer;font-weight:600}.fmore dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px}.fmore dd{margin:0;overflow-wrap:anywhere}`;
 
 // meta: {title, version, at, app, sources: [{title, source, licence}]}
 export function docHTML(docs, meta) {
@@ -300,13 +318,13 @@ ${FORMULA_CSS}
 <p class="fnote">${esc(metaLine(meta))}</p>
 <p>${esc(introText(docs))}</p>
 ${meta.sources?.length ? `<h2>The data</h2><ul>${meta.sources.map((s) => `<li>${esc(sourceLine(s))}</li>`).join("")}</ul>` : ""}
-${docs.map((d, i) => `<h2>${i + 1}. ${esc(d.title)}</h2>\n${partLine(d) ? `<p class="fnote">${esc(partLine(d))}</p>` : ""}${stepHTML(d, { level: 2 }).replaceAll('<details class="fmore">', '<details class="fmore" open>')}`).join("\n")}
+${docs.map((d, i) => `<h2>${i + 1}. ${esc(d.title)}</h2>\n${partLine(d) ? `<p class="fnote">${esc(partLine(d))}</p>` : ""}${stepHTML(d, { level: 2, open: true }).replaceAll('<details class="fmore">', '<details class="fmore" open>')}`).join("\n")}
 </main></body></html>
 `;
 }
 export function introText(docs) {
   const n = docs.length, f = docs.filter((d) => d.kind !== "words").length, some = (k) => (k === n ? (n === 1 ? "The step has" : "Every step has") : `${k} of them ${k === 1 ? "has its" : "have their"}`);
-  return `From the data to the outcome, in ${n} step${n === 1 ? "" : "s"}. ${f ? `${f === n ? `${some(f)} the formulas` : `${some(f)} formulas`} written out: with symbols first, and below that with the figures of the last run.${f < n ? " For the other steps you see what they do, how many rows go in and out, and their settings." : ""}` : "No step in this model has its formulas written out yet; you see what each step does."}`;
+  return `From the data to the outcome, in ${n} step${n === 1 ? "" : "s"}. ${f ? `${f === n ? `${some(f)} the formulas` : `${some(f)} formulas`} written out: with symbols first, and below that with the figures of the last run.${f < n ? " For the other steps you see what they do, how many rows go in and out, their settings and the tables between them." : ""}` : "No step in this model has its formulas written out yet; you see what each step does."}`;
 }
 const metaLine = (m) => `${m.at ? `Figures of the run of ${m.at}. ` : "Without figures: the model has not run. "}${m.made ? `Downloaded on ${m.made}. ` : ""}Made with Quopt Studio ${m.app ?? ""}.`;
 const sourceLine = (s) => `${s.title}${s.source ? ` (${s.source})` : ""}${s.licence ? `. Licence: ${s.licence}` : ""}`;
@@ -315,7 +333,7 @@ export const partLine = (d) => (d.parts?.length > 1 || d.more_parts ? `Worked ou
 const mdCell = (v) => cellText(v).replace(/\|/g, "\\|").replace(/\n/g, " ");
 const mdTable = (cols, rows) => [`| ${cols.map(mdCell).join(" | ")} |`, `|${cols.map(() => " --- ").join("|")}|`, ...rows.map((r) => `| ${r.map(mdCell).join(" | ")} |`)].join("\n");
 export function stepMD(d) {
-  const out = [d.what, d.why];
+  const out = [d.reads?.length ? `Reads the table ${d.reads.map((r) => `[of step ${r.n}, ${r.title}](#${tableId(r.step, r.output)})${r.output === "data" ? "" : ` (${r.output})`}${sizeOf(r) ? `: ${sizeOf(r)}` : ""}`).join(", and the table ")}.` : "", d.what, d.why];
   if (d.state === "failed") out.push(`*The figures of this step could not be written down: ${d.failed}*`);
   if (d.reading && d.kind === "formulas") out.push(`**The outcome.** ${d.reading}`);
   if (d.rows_text) out.push(d.rows_text);
@@ -336,6 +354,7 @@ export function stepMD(d) {
   if (d.assumptions?.length) out.push("**What this takes for granted**", d.assumptions.map((a) => `- ${a}`).join("\n"));
   if (d.all?.length) out.push(`**All ${d.all.length} equations**`, d.all.map((e) => `- \`${e.text}\``).join("\n"));
   if (d.settings?.length) out.push(`Settings: ${d.settings.map((s) => `${s.name} = ${s.value}${s.standard ? " (standard)" : ""}`).join("; ")}`);
+  for (const m of d.makes ?? []) out.push(`<a id="${tableId(d.id, m.output)}"></a>**The table ${nameOf(d, m)}**${sizeOf(m) ? `: ${sizeOf(m)}` : ""}${m.rows && m.num_rows > FEW ? `. The first ${Math.min(FEW, m.rows.length)} rows:` : ""}`, m.rows ? mdTable(m.columns, plainRows(m, FEW)) : "");
   if (d.state === "worked") out.push(`*${checkText(d)} ${ROUNDED}*`);
   return out.filter(Boolean).join("\n\n");
 }
@@ -345,7 +364,7 @@ export const docMD = (docs, meta) => [`# ${meta.title}: how it is calculated`, `
 export function factsOf(d, { from = 1, rows = false } = {}) {
   const all = d.items.map((it, i) => `${i + 1} ${it.title}: ${[...it.lines.map((l) => l.filledText ?? l.text), ...(it.look ? [`${it.look.name} = ${it.look.shown ?? "?"} (from ${it.look.from})`] : [])].join("; ")}`);
   if (rows) { const t = d.items.flatMap((it) => it.tables)[0]; return t ? { step: d.id, ...(d.parts?.length ? { for: d.parts[d.part] } : {}), note: rowsNote(t), columns: t.columns, rows: t.rows.slice(0, 8).map((r) => r.map(cellText)), total: totalRow(t).map(cellText) } : { step: d.id, text: "This step wrote down no rows." }; }
-  const out = { step: d.id, ...(d.parts?.length ? { for: d.parts[d.part] } : {}), ...(d.focus && !d.small ? { variable: d.focus } : {}), ...(d.moment ? { time: d.moment.time, one_step: d.dt, steps: d.steps } : {}), ...(from <= 1 ? { does: d.what, ...(d.reading ? { outcome: d.reading } : {}) } : {}), ...(d.state === "no figures" ? { figures: "none yet: run the model" } : {}), ...(d.failed ? { figures: d.failed } : {}) };
+  const out = { step: d.id, ...(from <= 1 && d.reads?.length ? { reads: d.reads.map((r) => `${r.step}.${r.output}${r.num_rows === undefined ? "" : `: ${r.num_rows} rows`}`) } : {}), ...(d.parts?.length ? { for: d.parts[d.part] } : {}), ...(d.focus && !d.small ? { variable: d.focus } : {}), ...(d.moment ? { time: d.moment.time, one_step: d.dt, steps: d.steps } : {}), ...(from <= 1 ? { does: d.what, ...(d.reading ? { outcome: d.reading } : {}) } : {}), ...(d.state === "no figures" ? { figures: "none yet: run the model" } : {}), ...(d.failed ? { figures: d.failed } : {}) };
   const lines = []; let size = JSON.stringify(out).length, i = Math.max(1, from) - 1;
   for (; i < all.length && (size + all[i].length < 780 || !lines.length); i++) { lines.push(all[i]); size += all[i].length + 4; }
   if (lines.length) out.worked = lines;

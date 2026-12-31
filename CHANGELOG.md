@@ -5,7 +5,7 @@ Each release: its version, its date and what changed for the person using Quopt 
 
 ## Next version
 
-- **See the formulas:** type `/formula` to see how a model is calculated, from the data to the outcome. Each step says in plain words what it does. For the mean and standard deviation, the correlation, the t-test, linear regression and stock-and-flow simulations you also get the formulas, with the figures of your last run filled in and compared with the result. For a simulation you choose the moment to work out. Download it as a web page or as text, or ask the assistant about it.
+- **See the formulas:** type `/formula` to see how a model is calculated, from the data to the outcome. Each step says in plain words what it does. For the mean and standard deviation, the correlation, the t-test, linear regression and stock-and-flow simulations you also get the formulas, with the figures of your last run filled in and compared with the result. Each step links to the table it reads, so you can follow the rows from the source to the outcome, also in the download. For a simulation you choose the moment to work out. Download it as a web page or as text, or ask the assistant about it.
 
 ## 1.1.0 (2026-12-31)
 
