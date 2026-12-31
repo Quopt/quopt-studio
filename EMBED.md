@@ -8,7 +8,7 @@ You can show a Quopt Studio model on any website. Put the `.qs` file on your web
 <script async src="https://studio.quopt.com/app/q-studio.js"></script>
 ```
 
-See it work: [an example page](https://community.quopt.com/embed-example.html).
+See it work: [an example page](https://open.quopt.com/embed-example.html).
 
 The visitor sees the model in Quopt Studio, inside your page. It is calculated in the visitor's own browser: your website only serves the file, and the model and its data are not sent to Quopt.
 
@@ -35,7 +35,7 @@ Everything is on unless you say otherwise.
 | Attribute | Values | What it does |
 |---|---|---|
 | `qs` | address of a `.qs` file | The model. Required. An address without a domain is on your own website. |
-| `version` | a release, such as `1.0.0`, or `latest` | A fixed version of Quopt Studio. Only with the script from community.quopt.com, for a release listed there. |
+| `version` | a release, such as `1.0.0`, or `latest` | A fixed version of Quopt Studio. Only with the script from open.quopt.com, for a release listed there. |
 | `start` | `default`, `home`, `model`, `all`, `data`, `scenarios`, `pipeline`, `notebook`, `log`, `run` | The page it opens with. `default` is what the model itself says: its notebook, or else Home. |
 | `sidebar` | `on`, `off` | The bar with icons at the left. With `off` a visitor can still follow a link to another page. |
 | `topbar` | `on`, `off` | The bar at the top. With `off` a narrow strip stays when the visitor may use *Run model* or *Full view*. |
