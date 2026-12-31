@@ -1288,6 +1288,36 @@
    "notes": "Makes the self-signed certificate when the container has no domain (A26)."
   },
   {
+   "name": "Node.js",
+   "version": "24 (Docker image node:24-alpine)",
+   "kind": "server",
+   "package": "node",
+   "scope": "server",
+   "license": "MIT",
+   "source": "https://nodejs.org",
+   "notes": "Brings npm, which fetches esbuild. Only in the stage that builds the deployment image; not in the image that runs and not part of the app."
+  },
+  {
+   "name": "Python (Alpine package)",
+   "version": "Alpine package",
+   "kind": "server",
+   "package": "python3",
+   "scope": "server",
+   "license": "PSF-2.0",
+   "source": "https://www.python.org",
+   "notes": "Runs app/tools/bundle_step_types.py. Only in the stage that builds the deployment image; not in the image that runs and not part of the app."
+  },
+  {
+   "name": "esbuild",
+   "version": "0.28.2",
+   "kind": "server",
+   "package": "esbuild",
+   "scope": "server",
+   "license": "MIT",
+   "source": "https://github.com/evanw/esbuild (npm)",
+   "notes": "Puts the scripts of the app together in a few small files (ADR-0048), in the deployment image and in the GitHub Pages workflow. The tool itself is not shipped."
+  },
+  {
    "name": "Alpine Linux (container operating system)",
    "version": "as in nginx:1.29-alpine",
    "kind": "server",

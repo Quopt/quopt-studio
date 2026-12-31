@@ -17,9 +17,11 @@ SPEC-004 lets a model carry its own data (`data.<name>.embedded`), for example
 the World3 constants and lookup tables. The page replaces the data name by the
 table itself before the run, so this module only turns rows into batches.
 Columns are given as names (types inferred: a column is a number when every
-non-empty value is a number) or as {name, type}.
+non-empty value is a number) or as {name, type}. A number in a column of texts
+is a text there, as in every other source.
 """
 from qstudio.table import NUMBER, STRING, TYPES, Batch, Field, Schema
+from source_common import as_text
 
 
 def _schema(table):
@@ -48,8 +50,13 @@ def scan(params, ctx):
     schema = _schema(table)
     rows, n = table["rows"], int(params.get("batch_rows", 65536))
 
+    def value(v, kind):
+        if kind == NUMBER:
+            return None if v == "" else v
+        return v if v is None or isinstance(v, str) else as_text(v)
+
     def batches():
         for i in range(0, len(rows), n):
-            yield Batch.from_rows(schema, [[None if v == "" and f.type == NUMBER else v for v, f in zip(r, schema.fields)] for r in rows[i:i + n]])
+            yield Batch.from_rows(schema, [[value(v, f.type) for v, f in zip(r, schema.fields)] for r in rows[i:i + n]])
 
     return schema, batches()
