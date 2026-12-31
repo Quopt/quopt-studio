@@ -31,6 +31,7 @@ export function createWater(host) {
   const { S, esc } = host;
   let box = null, view = null, film = null, model = null, blockN = "", trouble = "", timer = 0, frame = 0, seen = false, dirty = true, last = 0, sceneOf = null, note = "";
   let playing = true, speed = 1, mode = 0, hover = null, drag = null, turning = null, tipAt = null;
+  let moves = false; // what a drag does: move the map, or turn it
   const block = () => (S.model ? host.blocks().find((b) => b.type === "water") ?? null : null);
   const on = () => !!block();
   const el = (q) => box.querySelector(q);
@@ -226,8 +227,8 @@ export function createWater(host) {
     const d = document.createElement("div"), paddle = (a) => `<g transform="rotate(${a})"><path d="M0-9V-33" stroke="#8b95a1" stroke-width="2.5"/><path d="M-1-37h11l3 9h-14z" fill="#338ced"/></g>`;
     d.className = "wtbox"; d.setAttribute("role", "group"); d.setAttribute("aria-label", "Film of the water in 3D");
     d.innerHTML = `<div class="wtpresets" role="group" aria-label="Ready-made settings"></div>
-      <div class="wtstage"><canvas class="wtgl" tabindex="0" role="img" aria-label="3D map of the water. Drag to turn, Shift and drag to move. Arrow keys move, + and - zoom."></canvas><div class="wtplaces" aria-hidden="true"></div><div class="wttiles"></div>
-        <div class="wttools"><div class="wtviews" role="group" aria-label="What the colours show">${MODES.map((m, i) => `<button data-wtmode="${i}">${m}</button>`).join("")}</div><div class="wtzoom"><button data-wt="in" aria-label="Zoom in" title="Zoom in">+</button><button data-wt="out" aria-label="Zoom out" title="Zoom out">−</button><button data-wt="full" aria-label="Full screen" title="Full screen">⛶</button></div></div>
+      <div class="wtstage"><canvas class="wtgl" tabindex="0" role="img" aria-label="3D map of the water. Drag to turn it, or to move it after Move is chosen. Arrow keys move, Shift with arrow keys turns, + and - zoom."></canvas><div class="wtplaces" aria-hidden="true"></div><div class="wttiles"></div>
+        <div class="wttools"><div class="wtviews" role="group" aria-label="What the colours show">${MODES.map((m, i) => `<button data-wtmode="${i}">${m}</button>`).join("")}</div><div class="wtviews" role="group" aria-label="What dragging the map does"><button data-wtdrag="turn" title="Drag to turn the map (Shift or the right button moves it)">Turn</button><button data-wtdrag="move" title="Drag to move the map (Shift or the right button turns it)">Move</button></div><div class="wtzoom"><button data-wt="in" aria-label="Zoom in" title="Zoom in">+</button><button data-wt="out" aria-label="Zoom out" title="Zoom out">−</button><button data-wt="full" aria-label="Full screen" title="Full screen">⛶</button></div></div>
         <div class="wtlow"><button class="wtclose" data-wt="close" hidden></button><span class="wtnote" hidden></span></div><div class="wtlegend"><div></div><div class="wtramp"></div><div class="wtends"><span></span><span></span></div></div><div class="wttip" hidden></div><div class="wtstate" role="status"></div></div>
       <p class="wtfict"><b>${W.NOTICE}</b> Not for safety or planning decisions.</p>
       <div class="wtfoot"><svg class="wtwheel" viewBox="-42 -42 84 84" tabindex="0" role="slider" aria-label="Water wheel: turn it to move through time" aria-valuemin="0" aria-valuemax="100"><title>Turn the wheel to move through time</title><circle r="41" fill="#0d1218"/><g><circle r="27" fill="none" stroke="#a4adb8" stroke-width="3"/>${[0, 45, 90, 135, 180, 225, 270, 315].map(paddle).join("")}<circle r="9" fill="#a4adb8"/><circle r="3" fill="#0d1218"/></g></svg>
@@ -237,12 +238,13 @@ export function createWater(host) {
       const b = e.target.closest("button");
       if (!b || !film) return;
       if (b.dataset.wtmode !== undefined) setMode(Number(b.dataset.wtmode));
+      if (b.dataset.wtdrag) { moves = b.dataset.wtdrag === "move"; buttons(); }
       if (b.dataset.wtpreset !== undefined) preset(block().presets[Number(b.dataset.wtpreset)]);
       const act = { in: () => view?.zoom(0.77), out: () => view?.zoom(1.3), full: () => (document.fullscreenElement === box ? document.exitFullscreen() : box.requestFullscreen?.())?.catch?.(() => {}), close: () => closeUp(!film.close), play: () => play(!playing), start: () => { film.pos = 0; play(true); }, slower: () => setSpeed(-1), faster: () => setSpeed(1) }[b.dataset.wt];
       act?.(); wake();
     });
     const gl = d.querySelector(".wtgl"), wheel = d.querySelector(".wtwheel"), line = d.querySelector(".wtchart"), fingers = new Map();
-    gl.addEventListener("pointerdown", (e) => { fingers.set(e.pointerId, [e.clientX, e.clientY]); drag = { x: e.clientX, y: e.clientY, move: e.shiftKey || e.button === 2 }; gl.setPointerCapture(e.pointerId); tipAt = null; d.querySelector(".wttip").hidden = true; });
+    gl.addEventListener("pointerdown", (e) => { fingers.set(e.pointerId, [e.clientX, e.clientY]); drag = { x: e.clientX, y: e.clientY, move: (e.shiftKey || e.button === 2) !== moves }; gl.setPointerCapture(e.pointerId); tipAt = null; d.querySelector(".wttip").hidden = true; });
     const up = (e) => { fingers.delete(e.pointerId); drag = null; };
     gl.addEventListener("pointerup", up); gl.addEventListener("pointercancel", up);
     gl.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -308,6 +310,8 @@ export function createWater(host) {
     el(".wtspeed").textContent = `${{ 0.25: "¼", 0.5: "½" }[speed] ?? speed}× speed`;
     el('[data-wt="slower"]').disabled = speed === SPEEDS[0]; el('[data-wt="faster"]').disabled = speed === SPEEDS.at(-1);
     box.querySelectorAll("[data-wtmode]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.wtmode) === mode)));
+    box.querySelectorAll("[data-wtdrag]").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.wtdrag === "move") === moves)));
+    box.classList.toggle("wtmoves", moves);
     if (!film?.land) return;
     const { land } = film, v = (film.close?.land ?? land).view ?? {}, c = el(".wtclose"), leg = el(".wtlegend"), ends = leg.querySelectorAll(".wtends span"), by = el(".wtnote");
     c.hidden = !land.close_up; c.textContent = film.close ? "Back to the whole map" : `Zoom in on ${land.close_up?.title ?? ""}`;
@@ -329,10 +333,10 @@ export function createWater(host) {
     const b = block();
     if (!box || !film) return { landscape: b.landscape, text: "Open the notebook (go_notebook) to see the film." };
     if (!film.series.length) return { landscape: film.title, text: el(".wtstate").textContent || "The film starts." };
-    return { ...W.waterFacts({ ...film, at: Math.floor(now()), close: film.close?.land ?? null, mode, playing }), speed, ...(b.presets?.length ? { presets: b.presets } : {}), ...(film.land.close_up ? { close_up_available: film.land.close_up.title } : {}), ...(trouble ? { trouble } : {}) };
+    return { ...W.waterFacts({ ...film, at: Math.floor(now()), close: film.close?.land ?? null, mode, playing }), speed, places: [...el(".wtplaces").children].map((d) => d.at.name), ...(b.presets?.length ? { presets: b.presets } : {}), ...(film.land.close_up ? { close_up_available: film.land.close_up.title } : {}), ...(trouble ? { trouble } : {}) };
   }
   const yes = (v) => v === true || v === "true" || v === 1;
-  async function show({ hour, playing: go, speed: fast, colours, close_up: near, preset: name } = {}) {
+  async function show({ hour, playing: go, speed: fast, colours, close_up: near, preset: name, place: spot } = {}) {
     need();
     if (!film?.land) throw new Error("the film is not on the page yet; open the notebook first");
     const given = (v) => v !== undefined && v !== null && v !== "";
@@ -342,10 +346,13 @@ export function createWater(host) {
     const p = given(name) ? block().presets?.find((x) => x.label.toLowerCase() === String(name).toLowerCase()) : null;
     if (given(name) && !p) throw new Error(`no preset '${name}'; there are ${(block().presets ?? []).map((x) => x.label).join(", ") || "none"}`);
     if (given(near) && !film.land.close_up) throw new Error("this landscape has no close-up");
+    const places = () => (sceneOf ? [...el(".wtplaces").children].map((d) => d.at) : []), find = () => places().find((x) => x.name.toLowerCase() === String(spot).trim().toLowerCase());
+    if (given(spot) && !given(near) && !find()) throw new Error(`no place '${spot}' on this map; there are ${places().map((x) => x.name).join(", ") || "none"}`);
     if (p) { await preset(p); follow(); }
     if (given(colours)) setMode(NAMES.indexOf(colours));
     if (given(fast)) { speed = Number(fast); buttons(); }
     if (given(near)) await closeUp(yes(near));
+    if (given(spot)) { if (!view) throw new Error("the 3D picture is not there now"); const at = find(); if (!at) throw new Error(`no place '${spot}' on this map; there are ${places().map((x) => x.name).join(", ") || "none"}`); view.lookAt(at.x, at.y); }
     if (given(hour)) {
       const k = (Number(hour) / film.land.hours) * film.land.frames;
       if (k > film.frames.length - 1) return { ...read(), next: `Hour ${hour} is not calculated yet; ask again in a moment.` };

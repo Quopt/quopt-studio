@@ -1676,6 +1676,7 @@ body.no-run [data-act="run"],body.no-run [data-drawchart],body.no-run #sc-run,bo
 .wtstage{position:relative;height:clamp(340px,calc(100vh - 360px),680px);overflow:hidden;background:#0d1218}
 .wtgl{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab}
 .wtgl:active{cursor:grabbing}
+.wtmoves .wtgl{touch-action:none;cursor:move}
 .wtplaces{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .wtplace{position:absolute;transform:translate(-50%,-100%);padding-bottom:9px;white-space:nowrap;font-size:12px;font-weight:600;text-shadow:0 0 4px #000,0 0 4px #000,0 0 2px #000}
 .wtplace::after{content:"";position:absolute;left:50%;bottom:0;height:8px;border-left:2px solid #fff}

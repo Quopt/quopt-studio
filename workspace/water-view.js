@@ -202,7 +202,10 @@ export function createView(canvas) {
   const between = (v, a, b) => Math.max(a, Math.min(b, v));
   const zoom = (f) => { camera.distance = between(camera.distance * f, 0.06, 2.5); };
   const turnBy = (x, y) => { camera.turn -= x * 0.006; camera.tilt = between(camera.tilt + y * 0.005, 0.12, 1.5); };
-  const pan = (x, y) => { const s = camera.distance * scene.nx * scene.cell * 0.0009; camera.x -= (x * Math.cos(camera.turn) + y * Math.sin(camera.turn)) * s; camera.z -= (-x * Math.sin(camera.turn) + y * Math.cos(camera.turn)) * s; };
+  // Looks at a place in metres from the middle, and never past the edge of the land: the map cannot get lost.
+  const moveTo = (x, z) => { const a = (scene.nx * scene.cell) / 2, b = (scene.ny * scene.cell) / 2; camera.x = between(x, -a, a); camera.z = between(z, -b, b); };
+  const pan = (x, y) => { const s = camera.distance * scene.nx * scene.cell * 0.0009; moveTo(camera.x - (x * Math.cos(camera.turn) + y * Math.sin(camera.turn)) * s, camera.z - (-x * Math.sin(camera.turn) + y * Math.cos(camera.turn)) * s); };
+  const lookAt = (x, y) => moveTo((x + 0.5 - scene.nx / 2) * scene.cell, (y + 0.5 - scene.ny / 2) * scene.cell);
   const close = () => gl.getExtension("WEBGL_lose_context")?.loseContext();
-  return { show, draw, project, pick, zoom, turnBy, pan, camera, close, forget: (name) => { delete loaded[name]; } };
+  return { show, draw, project, pick, zoom, turnBy, pan, lookAt, camera, close, forget: (name) => { delete loaded[name]; } };
 }
