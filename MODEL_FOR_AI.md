@@ -8,9 +8,9 @@ This page is for people who make a model by hand. Should an AI agent make the `.
 **Short on time? Do these five things:**
 
 1. Give every step a title that says what is in its table.
-2. Give columns names in plain words, with the unit.
-3. Give each important figure a table of its own.
-4. Keep the number of tables small.
+2. Start the title of a table that only feeds a chart with *Chart only:*.
+3. Give columns names in plain words, with the unit.
+4. Give each important figure a table of its own.
 5. Ask your model ten questions of which you know the answer.
 
 ## What the assistant reads
@@ -38,7 +38,7 @@ So the language model sees titles, column names, the range of the numbers and a 
 
 Table 2 is a trap. It holds the eleven points of set I together with the small dots that draw the line in a chart. In our test the assistant calculated with that table and answered 8.61. The right answer is 7.50.
 
-Another title for that table did not help: the assistant still chose it. The example has many tables, and the column `y` of the real data was not in the list that the language model got. So a good name is not enough. The right column must also get into the list.
+Two things went wrong. The title did not say that the table was for a chart. And the example has many such tables: they filled the list, so the column `y` of the real data was not in it. The remedy is a title that starts with *Chart only:*, see [below](#tables-and-steps).
 
 The list has limits:
 
@@ -61,18 +61,20 @@ Put the words that matter at the start of a title. With many tables, a column th
 | Group | Mean income per province |
 | Join | Orders with their customer |
 
-**Mark tables that only feed a chart.** Think of points and a line stacked together, invisible rows that set a scale, or a column with the size of the dots. Start their title with *Chart only*:
+**Mark tables that only feed a chart.** Think of points and a line stacked together, invisible rows that set a scale, or a column with the size of the dots. Start their title with *Chart only:*, in English, also when your model is in another language.
 
 | Instead of | Write |
 |---|---|
 | Only set I | Chart only: points and line of set I |
 | Points and lines together | Chart only: points and lines of all sets |
 
-This helps people who read your model. Do not count on it for the assistant: in our test a new title alone did not stop it from choosing the wrong table.
+From version 1.1.0 the app leaves these tables out when the assistant looks for a figure, unless the question gives the name of the table. The chart stays as it is. Only these words at the start work: with another new title the assistant still chose the wrong table in our test. With them, size S gave the right answer, 7.50. That was one question about one model, so test your own model too.
+
+Do this for every step on the way to the chart, not only for the last one. Do not use it for a table with figures that people may ask about.
 
 **Keep the number of tables small.** Every table with a column `y` competes for a place in the list. Remove steps that nothing uses, and do not make a copy of a table for each chart when one table will do. Use the words of a likely question in the title of the real data too.
 
-**Give each important figure a table of its own.** For the mean per group, add a step that calculates it. You can then read and check the figure yourself, and use it in the story. It is no guarantee for the assistant: the example above has such a table, *Mean and spread per set*, and the assistant did not use it.
+**Give each important figure a table of its own.** For the mean per group, add a step that calculates it. You can then read and check the figure yourself, and use it in the story. It is no guarantee that the assistant uses it: the example above had such a table, *Mean and spread per set*, when the answer was wrong.
 
 **Give two tables two different titles.** With *Result* and *Result (2)* the language model has to guess.
 
@@ -89,6 +91,10 @@ This helps people who read your model. Do not count on it for the assistant: in 
 **A column that a step makes has no readable name.** Choose a good name in the step itself.
 
 **Write values in words.** `female` and `male` can be found by a question; `1` and `2` cannot. The step *Recode values* changes codes into words.
+
+**Name the unit of time as well:** `minute` or `time_min`, not only `time`. In our test a question with "at minute 10" went wrong because no column had that word in its name or label.
+
+**Say which way a difference goes:** `female_minus_male`, not `difference`. The answer takes the sign of your step: when women earn 805 less, it says -805.
 
 **Leave empty what is unknown.** A 0 or 999 for "not known" counts in every mean.
 
@@ -119,7 +125,7 @@ This helps people who read your model. Do not count on it for the assistant: in 
 2. Type `SHOW TABLES` in the command bar. You see the first tables with their title and columns, and then the names of the others. `DESCRIBE means` shows one table in full. Do you know from the title and the columns what is in it?
 3. Ask ten questions of which you know the answer. Use the words of a reader, not the names of your columns. Include a figure of one row, a mean of a group, the highest and the lowest, and a why-question.
 4. Ask one thing that the model does not know. The assistant should say so.
-5. When the app calculated the figure, read the line under the answer: it names the table, the filter and the number of rows. Is it the wrong table? Name the right one in your question, or remove tables you do not need, and ask again.
+5. When the app calculated the figure, read the line under the answer: it names the table, the filter and the number of rows. Is it the wrong table? If it only feeds a chart, start its title with *Chart only:*. Otherwise make its title clearer or remove tables you do not need. Then ask again.
 
 The size of the assistant matters too: a small language model needs clear names more than a large one. So test with the size that your readers will use.
 
