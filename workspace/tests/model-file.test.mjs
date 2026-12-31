@@ -85,7 +85,7 @@ assert.equal(newModel(wf).version, 1);
 // The World3 model file: valid, embedded data becomes the table, and a save gives the same bytes.
 {
   const { readFileSync } = await import("node:fs");
-  const text = readFileSync(new URL("../../../models/world3.qs", import.meta.url), "utf8");
+  const text = readFileSync(new URL("../../../test/fixtures/plain/world3.qs", import.meta.url), "utf8");
   const w3 = parseModel(text).model;
   assert.deepEqual(checkModel(w3), []);
   assert.equal(serializeModel(w3), text, "save after open gives the same bytes");

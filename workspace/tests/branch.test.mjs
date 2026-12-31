@@ -35,7 +35,7 @@ assert.deepEqual(countryOf("EL"), { code: "GRC", name: "Greece" });
 assert.equal(countryOf("Atlantis"), null);
 
 // The unemployment model: the Netherlands branch is the filter `nl` and the chart after it.
-const m = JSON.parse(readFileSync(new URL("../../../models/unemployment_sdmx.qs", import.meta.url), "utf8"));
+const m = JSON.parse(readFileSync(new URL("../../../test/fixtures/plain/unemployment_sdmx.qs", import.meta.url), "utf8"));
 const p = m.pipeline;
 assert.deepEqual(branchesFor(p, "NLD"), [{ step: "nl", index: 0, column: "ref_area" }]);
 assert.deepEqual(downstream(p, "nl").map((s) => s.id), ["nl", "chart"]);
