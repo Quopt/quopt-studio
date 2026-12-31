@@ -8210,9 +8210,12 @@ function addWizard() {
     <div class="small" id="wiz-msg" role="status"></div></div>`;
 }
 // What a person may do with data, in plain words (data-terms.js): closed under a chart, open where data is chosen.
-function termsBox(t, open = true) {
+// about: the data they are about, [{title, attribution}], where more than one dataset can be meant (owner, 2026-12-31).
+function termsBox(t, open = true, about = [], several = about.length > 1) {
+  const names = about.map((x) => `“${x.title}”`), few = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more`] : names, whose = few.length > 1 ? `${few.slice(0, -1).join(", ")} and ${few.at(-1)}` : few[0];
+  const data = several ? `<p>This is about:</p><ul>${about.map((x) => `<li>${esc(x.title)}${x.attribution ? ` (${esc(x.attribution)})` : ""}</li>`).join("")}</ul>` : "";
   const link = (u, text) => (u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${text}</a>` : "");
-  return `<details class="dterms small" data-terms="${t.state}"${open ? " open" : ""}><summary>${t.state === "open" ? "" : "⚠ "}<b>Terms for you:</b> ${esc(t.summary)}.</summary>${t.must.length ? `<ul>${t.must.map((x) => `<li>${esc(x)}.</li>`).join("")}</ul>` : ""}${t.not.length ? `<p>Mind: ${esc(t.not.join(". "))}.</p>` : ""}${t.url || t.page ? `<p>${link(t.url, "Full terms")}${link(t.page, "What the publisher says")}</p>` : ""}</details>`;
+  return `<details class="dterms small" data-terms="${t.state}"${open ? " open" : ""}><summary>${t.state === "open" ? "" : "⚠ "}<b>${whose ? `Terms for ${esc(whose)}:` : "Terms for you:"}</b> ${esc(t.summary)}.</summary>${data}${t.must.length ? `<ul>${t.must.map((x) => `<li>${esc(x)}.</li>`).join("")}</ul>` : ""}${t.not.length ? `<p>Mind: ${esc(t.not.join(". "))}.</p>` : ""}${t.url || t.page ? `<p>${link(t.url, "Full terms")}${link(t.page, "What the publisher says")}</p>` : ""}</details>`;
 }
 const LIC_TEXT = { A: "Open licence, works straight from the browser", B: "Licence fine; needs a key, a download, or a licence check per dataset", C: "Usable with a restriction: read the flag" };
 // Search the catalogue: words in name, maintainer, themes, protocol and notes; filters as in ADR-0037.
@@ -11076,8 +11079,11 @@ function wireChartPanel(kind, s, box) {
 }
 // Source and licence under a chart (A28): CC BY asks that a chart names its source.
 function sourceLine(src) {
-  const named = (src ?? []).filter((x) => x.licence || x.attribution);
-  return named.length ? `<div class="small muted chartsrc">Source: ${named.map((x) => esc([String(x.attribution ?? "").replace(/^source:\s*/i, "") || x.title, licenceName(x.licence)].filter(Boolean).join(", "))).join("; ")}.${named.map((x) => termsBox(termsOf(x), false)).filter((x, i, a) => a.indexOf(x) === i).join("")}</div>` : "";
+  const named = (src ?? []).filter((x) => x.licence || x.attribution), origin = (x) => String(x.attribution ?? "").replace(/^source:\s*/i, "");
+  // Data with the same terms share a block, and every block names its data.
+  const blocks = new Map();
+  for (const x of named) { const t = termsOf(x), k = JSON.stringify(t), b = blocks.get(k) ?? { t, about: [] }; blocks.set(k, b); if (!b.about.some((y) => y.title === x.title)) b.about.push({ title: x.title, attribution: origin(x) }); }
+  return named.length ? `<div class="small muted chartsrc">Source: ${named.map((x) => esc([origin(x) || x.title, licenceName(x.licence)].filter(Boolean).join(", "))).join("; ")}.${[...blocks.values()].map((b) => termsBox(b.t, false, b.about, named.length > 1)).join("")}</div>` : "";
 }
 // The charts of a run in a notebook cell: the primary ones (stored with the cell), and its maps.
 function cellCharts(c, compactView) {
