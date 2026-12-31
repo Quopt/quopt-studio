@@ -11,7 +11,7 @@
 // ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
 // FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
 //
-// How a model is calculated, on the page (/formula, ROADMAP A79): the document of formulas.js
+// How a model is calculated, on the page (/formula, ROADMAP A80): the document of formulas.js
 // in a pop-up, its choices (which pair or term, which variable, which moment), the download
 // and the tools of the assistant. ws.js gives the host.
 

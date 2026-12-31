@@ -11,7 +11,7 @@
 // ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
 // FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
 //
-// Formulas a person can read and check (ROADMAP A79). One line of text, such as
+// Formulas a person can read and check (ROADMAP A80). One line of text, such as
 // "r = Sxy / sqrt(Sxx * Syy)", gives four things: the formula as mathematics (MathML,
 // which every browser draws itself) and as plain text, the same with the numbers of a
 // run filled in, and its value. So what a reader sees and what is checked are the same.

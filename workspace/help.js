@@ -48,6 +48,8 @@ export function outsideServices(site = {}) {
     { name: "OpenFreeMap (the background map in a story)", host: "tiles.openfreemap.org", sent: "The area of the map you look at" },
     { name: "RIVM (maps of the Netherlands)", host: "data.rivm.nl", sent: "Map layer and the area of the map you look at" },
     { name: "PDOK (maps and areas of the Netherlands)", host: "api.pdok.nl", sent: "Map layer and the area of the map you look at" },
+    { name: "NOAA Space Weather Prediction Center (only an example)", host: "services.swpc.noaa.gov", sent: "Which table is asked" },
+    { name: "GeyserTimes (only an example)", host: "www.geysertimes.org", sent: "Which geyser and period" },
     { name: "Wikipedia", host: `${wikiHost("en")}, ${wikiHost("nl")}`, sent: web },
     { name: "Eurostat Statistics Explained (definitions)", host: EXPLAINED_HOST, sent: web },
     { name: "Wikidata (facts)", host: WIKIDATA_HOST, sent: web },

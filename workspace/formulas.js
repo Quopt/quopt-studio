@@ -11,7 +11,7 @@
 // ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
 // FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
 //
-// How a model is calculated, as a document (ROADMAP A79): per step what it does in plain
+// How a model is calculated, as a document (ROADMAP A80): per step what it does in plain
 // words, the formula, the same with the figures of the last run, and the outcome. The
 // words and formulas of a step type are in steps/<name>/explain.json; the figures come
 // from the calculation log the step wrote (python/qstudio/calclog.py). Every formula that

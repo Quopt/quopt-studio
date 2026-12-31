@@ -9045,9 +9045,9 @@ function sourceStepFor(d) {
   const p = String(d.path ?? d.source ?? "");
   if (S.model?.data?.[d.name]?.sdmx || d.sdmx) { const keep = (S.model?.data?.[d.name]?.sdmx ?? d.sdmx).keep; return { module: "io.sdmx_source", params: keep?.length ? { keep } : {} }; }
   if (isCbs(p) || isJsonStat(p) || isWorldBank(p) || isOwid(p) || isOpenData(p) || isMap(d.url ?? p)) return { module: "io.csv_source", params: {} }; // the long CSV made in this page
-  const from = String(d.url ?? d.source ?? p); // the address: the path in the Worker (remote/<name>) has lost its #odata or #json-pages
+  const from = String(d.url ?? d.source ?? p); // the address: the path in the Worker (remote/<name>) has lost its #odata, #json-pages or .json
   if (isOData(from)) return { module: "io.odata_source", params: {} }; // all pages, stored as one JSON file (A19)
-  if (isPaged(from) || /\.(json|jsonl|ndjson)$/i.test(p.split("?")[0])) return { module: "io.json_source", params: {} };
+  if (isPaged(from) || [p, from].some((x) => /\.(json|jsonl|ndjson)$/i.test(x.split("?")[0]))) return { module: "io.json_source", params: {} };
   if (/\.parquet$/i.test(p)) return { module: "io.parquet_source", params: {} };
   if (/\.(sav|zsav|dta)$/i.test(p)) return { module: "io.stat_file_source", params: {} };
   const miss = d.missing_values?.length ? { missing_values: d.missing_values } : {};
