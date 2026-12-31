@@ -1093,6 +1093,21 @@
    "notes": "The last 30 days and the 27-day outlook, read live by the example model advanced/aurora-forecast.qs. Work of the US government."
   },
   {
+   "name": "GeyserTimes",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "ODbL-1.0",
+   "source": "GeyserTimes and its observers, https://geysertimes.org",
+   "providers": [
+    "GeyserTimes"
+   ],
+   "hosts": [
+    "www.geysertimes.org",
+    "geysertimes.org"
+   ],
+   "notes": "Eruption times of Old Faithful, read live by the example model advanced/old-faithful.qs and never stored in it (owner, 2026-12-31, ADR-0025 addendum). Contents: DbCL 1.0. Terms: https://docs.geysertimes.org/legal/terms"
+  },
+  {
    "name": "US CDC data portal",
    "kind": "data",
    "scope": "shipped",

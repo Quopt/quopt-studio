@@ -177,6 +177,13 @@ export const NOTICES = [
   "source": "https://www.geostat.ge"
  },
  {
+  "name": "GeyserTimes",
+  "version": "",
+  "kind": "data",
+  "license": "ODbL-1.0",
+  "source": "https://geysertimes.org"
+ },
+ {
   "name": "GFZ Kp index",
   "version": "",
   "kind": "data",
