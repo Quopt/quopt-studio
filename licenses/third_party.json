@@ -1068,6 +1068,31 @@
    "notes": "Rain, flow and water levels of July 2021 (Waterschap Limburg), wave heights at Majuro (Merrifield and others), growth of a dike breach (Verheij and Van der Knaap), sea level in 2100 (IPCC AR6 through NASA) and reality checks, in the example models advanced/sea-level-majuro.qs, advanced/dike-breach-rotterdam.qs and advanced/flash-flood-geul.qs. Facts with the source named; no text or picture of others is in the app."
   },
   {
+   "name": "GFZ Kp index",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "CC-BY-4.0",
+   "source": "Geomagnetic Observatory Niemegk, GFZ Helmholtz Centre for Geosciences, https://kp.gfz.de, through https://github.com/datasets/kp-index",
+   "providers": [
+    "GFZ"
+   ],
+   "notes": "Highest Kp and daily Ap since 1995, embedded in the example model advanced/aurora-forecast.qs. Attribution: Matzka and others (2021), https://doi.org/10.5880/Kp.0001. The sunspot number in the same files is not used (CC BY-NC)."
+  },
+  {
+   "name": "NOAA Space Weather Prediction Center",
+   "kind": "data",
+   "scope": "shipped",
+   "license": "LicenseRef-PublicDomain",
+   "source": "NOAA Space Weather Prediction Center, https://services.swpc.noaa.gov",
+   "providers": [
+    "NOAA SWPC"
+   ],
+   "hosts": [
+    "services.swpc.noaa.gov"
+   ],
+   "notes": "The last 30 days and the 27-day outlook, read live by the example model advanced/aurora-forecast.qs. Work of the US government."
+  },
+  {
    "name": "US CDC data portal",
    "kind": "data",
    "scope": "shipped",

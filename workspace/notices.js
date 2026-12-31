@@ -177,6 +177,13 @@ export const NOTICES = [
   "source": "https://www.geostat.ge"
  },
  {
+  "name": "GFZ Kp index",
+  "version": "",
+  "kind": "data",
+  "license": "CC-BY-4.0",
+  "source": "https://kp.gfz.de"
+ },
+ {
   "name": "Israel Central Bureau of Statistics",
   "version": "",
   "kind": "data",
@@ -231,6 +238,13 @@ export const NOTICES = [
   "kind": "data",
   "license": "LicenseRef-PublicDomain",
   "source": "https://www.ncei.noaa.gov"
+ },
+ {
+  "name": "NOAA Space Weather Prediction Center",
+  "version": "",
+  "kind": "data",
+  "license": "LicenseRef-PublicDomain",
+  "source": "https://services.swpc.noaa.gov"
  },
  {
   "name": "OECD Data Explorer",
