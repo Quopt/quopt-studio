@@ -13,6 +13,7 @@ It is a workspace for statistics, simulation and data analysis that runs in your
 - **Build with blocks, not code.** A model is a row of steps. There are more than 140 kinds, from a t-test and a forecast to a survival curve, a map and a discrete-event simulation. Each one explains its theory, with an example and the pitfalls. You can add your own Python too.
 - **Use real figures.** Get public data straight from Eurostat, the OECD, the World Bank, CBS and other institutes, or open your own Excel or CSV file.
 - **Ask why.** An optional AI assistant explains the results and helps you change the model. Its language model runs on your own graphics card.
+- **See the formulas.** Type `/formula` to read, step by step, how a result was calculated. For the most used statistics and for simulations you see the formulas with your own figures filled in.
 - **Tell the story.** Compare scenarios, collect charts and text in a notebook, and show the model on your own website.
 
 A model is one `.qs` file, so you can save it, share it and open it again.

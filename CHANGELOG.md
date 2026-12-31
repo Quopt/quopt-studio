@@ -3,14 +3,11 @@
 
 Each release: its version, its date and what changed for the person using Quopt Studio. The newest comes first. Help › What's new shows this file.
 
-## Next version
-
-- **See the formulas:** type `/formula` to see how a model is calculated, from the data to the outcome. Each step says in plain words what it does. For the mean and standard deviation, the correlation, the t-test, linear regression and stock-and-flow simulations you also get the formulas, with the figures of your last run filled in and compared with the result. Each step links to the table it reads, so you can follow the rows from the source to the outcome, also in the download. For a simulation you choose the moment to work out. Download it as a web page or as text, or ask the assistant about it.
-
 ## 1.1.0 (2026-12-31)
 
 - **The Community Edition is now the Open Edition:** the free version has a new address, [open.quopt.com](https://open.quopt.com/). The old address, community.quopt.com, no longer works. If your website shows a model with the script from there, change the address in that line. Work that your browser kept at the old address does not move along; a `.qs` file opens at the new address as before.
 - **Advanced examples:** a new group in *Open an example* with larger models: fraud at a fictional phone company, six kinds of Dutch municipality, and a noise map of the Netherlands with the people who live there. They were made with AI and are for educational purposes only; the group and each example say so.
+- **See the formulas:** type `/formula` to see how a model is calculated, from the data to the outcome. Each step says in plain words what it does. For the mean and standard deviation, the correlation, the t-test, linear regression and stock-and-flow simulations you also get the formulas, with the figures of your last run filled in and compared with the result. Each step links to the table it reads, so you can follow the rows from the source to the outcome, also in the download. For a simulation you choose the moment to work out. Download it as a web page or as text, or ask the assistant about it.
 - **Licence and source in every example:** each table in the examples now names its licence and where it comes from, also when the numbers are made up. *Help* lists them for the open model.
 - **Water in 3D:** three new advanced examples show how water moves over a real landscape: a high sea at Majuro Atoll, a dike breach near Rotterdam, and a flash flood in the Geul valley with a close-up of the streets of Valkenburg. Five sliders per example; every change is calculated again in your browser. They are fictional scenarios for educational use only, made with AI, and each one names its sources with a link.
 - **Water over land:** a new step for such a flood, and a water film as a block in a story. Turn and zoom the landscape, spin the water wheel to move through time, and choose depth, deepest water or arrival time. The assistant reads and steers the film too.
