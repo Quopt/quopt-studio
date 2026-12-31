@@ -1544,6 +1544,7 @@ const KIND_TEXT = { with_numbers: "with numbers", in_words: "in words", not_answ
 const ANSWER_HEAD = (a) => (a.kind === "why"
   ? "Written by the language model from the causes the model computed"
   : a.kind === "agent" ? `Written by the language model from ${a.steps?.length ? `${a.steps.length} tool result(s) the app computed` : "what the app shows"}`
+  : a.basis === "message" ? "Written by the language model from the message and the app's own explanation of it"
   : a.basis === "source" ? "Written by the language model from the figures the app computed; the cause of a change is not in this data"
   : `Answer ${KIND_TEXT[a.kind] ?? ""}, written by the language model from the computed result`);
 const OBJ_ICON = { step: "⇣", dataset: "▤", chart: "📈", log: "≡", error: "⚠", pipeline: "⇊", run: "▶", scenarios: "⇄", sources: "🌐", dominance: "⟳", runbook: "☰", notebook: "▣", model: "◇", result: "★" };
@@ -3288,7 +3289,12 @@ async function ask(q, obj = null, reply = null) {
       await askTables(c, q, obj.label, facts);
       return;
     }
-    if ((obj?.type === "log" || obj?.type === "error") && (isDefault || !assistant.modelId)) { Object.assign(c, logFacts(obj.label, obj.step)); return; }
+    if ((obj?.type === "log" || obj?.type === "error") && (isDefault || !assistant.modelId)) {
+      const facts = logFacts(obj.label, obj.step);
+      if (!assistant.modelId) { Object.assign(c, facts); return; }
+      await askTables(c, q, `The ${obj.type === "log" ? "log" : "error"} message of the app: “${obj.label}”`, { ...facts, basis: "message" });
+      return;
+    }
     if (obj?.type === "dataset" && isDefault) { const f = datasetFacts(obj); if (!assistant.modelId) { Object.assign(c, f); return; } await askTables(c, q, `The dataset ${obj.label} and how the pipeline uses it`, f); return; }
     const dsObj = obj?.type === "dataset" ? datasetsOfModel().find((x) => x.id === obj.id) : null;
     // why its figures are what they are: where the data come from and what the pipeline does with them, not its rows
