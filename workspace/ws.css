@@ -1525,10 +1525,13 @@ body.no-run [data-act="run"],body.no-run [data-drawchart],body.no-run #sc-run,bo
 /* ---------- Narrow screens: phones, tablets, and both with "desktop site" on (owner, 2026-12-29) ----------
    The same pages as on a computer. Nothing falls off the screen, and nothing is squeezed to nothing. */
 @media (max-width:1180px){ /* the top bar in two rows: the question bar has its own */
-  body:not(.embed) .topbar{flex-wrap:wrap;height:auto;padding:6px 10px;gap:6px 8px}
+  body:not(.embed) .topbar{position:relative;flex-wrap:wrap;height:auto;padding:6px 10px;gap:6px 8px}
+  /* Settings under the whole bar: its button can stand at the left of a second row */
+  body:not(.embed) .settings-wrap{position:static}
+  body:not(.embed) .settings{right:8px}
   body:not(.embed) .modelname{flex:1 1 150px;max-width:none}
   body:not(.embed) .cmdbar{order:9;flex:1 1 100%;max-width:none;min-width:0;margin:0}
-  body:not(.embed) .settings{max-height:calc(100vh - 100px)}
+  body:not(.embed) .settings{max-height:calc(100vh - 144px)}
 }
 @media (max-width:1000px){ /* the notebook over the page; ws.js: narrow() */
   body:not(.embed) #run-state{display:none} /* the run bar and the log say the same */

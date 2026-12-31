@@ -9606,7 +9606,8 @@ function compareChart(key, title, xs, series, size = "") {
   const pts = (ys) => xs.map((xv, i) => [xv, ys[i]]).filter((p) => p[1] !== null && Number.isFinite(p[1]));
   const base = pts(series[0].ys), last = base.at(-1) ?? [x1, 0];
   // All series for the full-size view (owner, 2026-12-19: it showed only the base).
-  CHARTS.set(key, { pts: base, x0, x1, lo, hi, W, H, P, title, date, series: series.map((s) => ({ name: s.name, pts: pts(s.ys) })) });
+  // Under a name of its own: the notebook may draw the chart of the run alone under the same key.
+  CHARTS.set(`cmp:${key}`, { pts: base, x0, x1, lo, hi, W, H, P, title, date, series: series.map((s) => ({ name: s.name, pts: pts(s.ys) })) });
   if (CHARTS.size > 600) CHARTS.delete(CHARTS.keys().next().value);
   const paths = series.map((s, k) => { const p = pts(s.ys); return p.length ? `<path class="ln sc${k}" ${SC_DASH[k] ? `stroke-dasharray="${SC_DASH[k]}"` : ""} d="${p.map((q, i) => `${i ? "L" : "M"}${x(q[0]).toFixed(1)},${y(q[1]).toFixed(1)}`).join("")}"/>` : ""; }).reverse().join("");
   const ends = series.map((s) => { const p = pts(s.ys).at(-1); return p ? `${s.name} ${compactVal(p[1])}` : null; }).filter(Boolean).join(", ");
@@ -10787,7 +10788,8 @@ function mapSvg(s, geo, rows, classes, { at = null, groups = [], zoomKey = "" } 
 // ------------------------------------------------------------ chart step (viz.chart)
 // Small multiples: one line per chart, so no legend; the title names it and the
 // last value is written at the end. Hover shows the value at that x (crosshair).
-const CHARTS = new Map(); // chart key -> {xs, ys, title}
+const CHARTS = new Map(); // chart key -> {xs, ys, title}; with scenarios under "cmp:<key>"
+const zoomDataOf = (svg) => (svg.classList.contains("cmp") ? CHARTS.get(`cmp:${svg.dataset.chart}`) : null) ?? CHARTS.get(svg.dataset.chart);
 const ZOOM = (key, title) => `<button class="zoombtn" data-zoom="${esc(key)}" title="Show full size (Esc closes)" aria-label="Show ${esc(String(title).replace(/^★ /, ""))} full size">⤢</button>`;
 function lineChart(key, title, xs, ys, { tools = "", type = "line", xName = "", size = "", look = {}, name = String(key).split(":").at(-1) } = {}) {
   if (S.model && String(key).split(":").at(-1) === mainVariable()?.name && !String(title).startsWith("★")) title = `★ ${title}`; // the main chart (assistant.main_variable)
@@ -10886,8 +10888,10 @@ function bigChartSVG(key, c) {
 let zoomFrom = null;
 function openChartZoom(key, from = null) {
   // Every chart has a ⤢ (owner, 2026-12-19): charts without hover data (distributions) are zoomed as a copy.
-  const src = [...document.querySelectorAll(`svg.chartsvg[data-chart="${CSS.escape(key)}"], svg[data-zoomsrc="${CSS.escape(key)}"]`)].at(-1);
-  const box = src?.closest(".secchart"), c = CHARTS.get(key);
+  // The same chart can stand on two pages: the one of the ⤢, else the one you see, else the last.
+  const own = `svg.chartsvg[data-chart="${CSS.escape(key)}"], svg[data-zoomsrc="${CSS.escape(key)}"]`, all = [...document.querySelectorAll(own)];
+  const src = from?.closest(".secchart")?.querySelector(own) ?? all.findLast((x) => x.getClientRects().length) ?? all.at(-1);
+  const box = src?.closest(".secchart"), c = src ? zoomDataOf(src) : CHARTS.get(key) ?? CHARTS.get(`cmp:${key}`);
   if (!box && !c) return null;
   let d = $("chartzoom");
   if (!d) {
@@ -10930,7 +10934,7 @@ document.addEventListener("mousemove", (e) => {
   if (svg) chartHover(svg, e);
 });
 function chartHover(svg, e) {
-  const c = CHARTS.get(svg.dataset.chart), val = svg.querySelector("text.val"), cross = svg.querySelector(".cross"), dot = svg.querySelector(".hov");
+  const c = zoomDataOf(svg), val = svg.querySelector("text.val"), cross = svg.querySelector(".cross"), dot = svg.querySelector(".hov");
   if (!c || !e) { svg.classList.remove("hovering"); cross?.classList.add("hidden"); dot?.classList.add("hidden"); if (val) val.textContent = val.dataset.last; return; }
   const r = svg.getBoundingClientRect(), vx = ((e.clientX - r.left) / r.width) * c.W;
   const xv = c.x0 + ((vx - c.P.l) / (c.W - c.P.l - c.P.r)) * (c.x1 - c.x0);
