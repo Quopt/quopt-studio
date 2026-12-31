@@ -1660,7 +1660,9 @@ body.no-run [data-act="run"],body.no-run [data-drawchart],body.no-run #sc-run,bo
   .story.withwater{grid-template-columns:330px minmax(0,1fr)}
   .story.withwater>*{grid-column:1/-1}
   .story.withwater>.st-sliders{grid-column:1}
-  .story.withwater>.st-water{grid-column:2;position:sticky;top:8px}
+  /* The film stays in view beside the sliders, inside its own block: a sticky block of the grid itself would go on over what comes below. */
+  .story.withwater>.st-water{grid-column:2;align-self:stretch}
+  .story.withwater>.st-water>.wtbox{position:sticky;top:8px}
 }
 .wtbox{border:1px solid #2b3440;border-radius:10px;overflow:hidden;background:#161c24;color:#efefef;color-scheme:dark;font-size:13px;line-height:1.4}
 .wtbox button{min-height:30px;white-space:nowrap;padding:4px 10px;border:1px solid #2b3440;border-radius:7px;background:#202935;color:#efefef;font:inherit;cursor:pointer}
