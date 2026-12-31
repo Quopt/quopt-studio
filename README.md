@@ -10,7 +10,7 @@ Will a queue build up at the clinic? How does an epidemic change when people get
 It is a workspace for statistics, simulation and data analysis that runs in your browser. There is nothing to install and no account.
 
 - **Start with an example.** There are 128, in fields from physics to finance: the rabbits and foxes of Lotka and Volterra, the World3 model of *The Limits to Growth*, Prussian soldiers killed by horse kicks, the beer game. Take one apart, or make it your own.
-- **Build with blocks, not code.** A model is a row of steps. There are more than 140 kinds, from a t-test and a forecast to a survival curve, a map and a discrete-event simulation. Each one explains its theory, with an example and the pitfalls. You can add your own Python too.
+- **Build with blocks, not code.** A model is a row of steps. There are [more than 140 kinds](steps/README.md), from a t-test and a forecast to a survival curve, a map and a discrete-event simulation. Each one explains its theory, with an example and the pitfalls. You can add your own Python too.
 - **Use real figures.** Get public data straight from Eurostat, the OECD, the World Bank, CBS and other institutes, or open your own Excel or CSV file.
 - **Ask why.** An optional AI assistant explains the results and helps you change the model. Its language model runs on your own graphics card.
 - **See the formulas.** Type `/formula` to read, step by step, how a result was calculated. For the most used statistics and for simulations you see the formulas with your own figures filled in.
@@ -21,6 +21,13 @@ A model is one `.qs` file, so you can save it, share it and open it again.
 **What others can see:** the files you open and the results stay in your browser. The website you load Quopt Studio from sees your IP address, and so do the institutes whose data you use. They can also receive your search words. *Help › Privacy* in the app has the details.
 
 **Quopt Studio is experimental.** Results can be wrong, so check every number that matters against another source.
+
+## Documentation
+
+The [reading guide](READING_GUIDE.md) shows which page you need. Two to start with:
+
+- [The step types](steps/README.md): what each step does, by subject.
+- [Make your model easy for the AI assistant](MODEL_FOR_AI.md): names and tables that lead to the right answer.
 
 ## Show a model on your own website
 

@@ -25,7 +25,7 @@ Nobody edits these files by hand; after a merge conflict in one of them, run thi
   sources/info.js        what the connected sources need, and the terms of their publishers
   connectors/index.js    the kinds of interface a source can have
   recipes/index.json     the build recipes, in the order of "order"
-  steps/README.md        the catalogue for people and for a language model that writes code
+  steps/README.md        the step types for people, by subject; also for a language model that writes code
 Standard library only.
 """
 import argparse
@@ -42,6 +42,8 @@ CATEGORIES = {"get": "Get data", "prepare": "Clean and prepare", "combine": "Com
               "describe": "Describe and count", "test": "Test differences and relations", "regression": "Regression and causal effects",
               "time": "Time series and forecasts", "ml": "Machine learning", "psy": "Tests and questionnaires", "politics": "Elections and politics",
               "simulate": "Simulation and optimisation", "places": "Places and networks", "show": "Charts, reports and export", "code": "Your own code"}
+# The step types that steps/README.md names first, for who is new here.
+STARTERS = ("io.csv_source", "data.filter", "data.compute", "data.join", "stats.aggregate", "stats.describe", "stats.t_test", "stats.linear_regression", "sim.system_dynamics", "viz.chart")
 USES = {
     "calculates_by_itself": "a story may calculate this step by itself, without the person pressing Run. Only after its code was read for this: no Python, SQL or script from the file, no address, no file",
     "refresh": "may be part of the steps that fetch newer figures for a table",
@@ -122,20 +124,44 @@ def used_by():
     return out
 
 
+def category_texts():
+    """What is in each category, in the words of the app (workspace/catalog.js)."""
+    text = (APP / "workspace" / "catalog.js").read_text(encoding="utf-8")
+    return dict(re.findall(r'\{ id: "(\w+)", title: "[^"]*", text: "([^"]*)"', text))
+
+
 def readme():
-    recipes, by = used_by(), {}
+    """The page for people who look for a step type; steps/GUIDE.md is for who makes one."""
+    recipes, texts, by, all_steps = used_by(), category_texts(), {}, {}
     for d in folders():
         s = read(d / "step.json")
         by.setdefault(s["app"]["category"], []).append((s["title"], d.name, s))
-    guide = (APP / "steps" / "GUIDE.md").read_text(encoding="utf-8").strip()
-    out = [f"<!-- {COPYRIGHT} -->", "<!-- Written by app/tools/catalogue.py; do not edit. The text at the top is steps/GUIDE.md. -->", guide, "",
-           "## Uses", "", *(f"- `{k}`: {v}." for k, v in USES.items()), "", f"## The {sum(map(len, by.values()))} step types", ""]
+        all_steps[s["id"]] = (s["title"], d.name, s)
+    link = lambda t, name: f"[{t}]({name}/help.md)"
+    does = lambda s: s.get("summary") or s["description"].split(". ")[0]
+    anchor = lambda title: re.sub(r"[^a-z0-9 -]", "", title.lower()).replace(" ", "-")
+    out = [f"<!-- {COPYRIGHT} -->", "<!-- Written by app/tools/catalogue.py; do not edit. -->", "# The step types", "",
+           "A model in Quopt Studio is a row of steps. Each step does one thing with a table: read it, change it, calculate with it or draw it. "
+           f"There are {len(all_steps)} types of step. You do not have to know them all.", "",
+           "**In the app** you find the same list under *New step* on the *Pipeline* page, with a search box. The ⓘ of a step opens its page. "
+           "Click a name below to read that page here: what the step does, the theory in plain words, an example and the pitfalls.", "",
+           "## Start with these", "", "Many models need no more than these.", "", "| Step type | What it does |", "|---|---|"]
+    for i in STARTERS:
+        t, name, s = all_steps[i]
+        out.append(f"| {link(t, name)} | {does(s)} |")
+    out += ["", "## Find a step type", "", "| I am looking for | What is in it | Types |", "|---|---|---|"]
+    out += [f"| [{title}](#{anchor(title)}) | {texts[cat]} | {len(by[cat])} |" for cat, title in CATEGORIES.items() if by.get(cat)]
     for cat, title in CATEGORIES.items():
-        out += [f"### {title}", "", "| Step type | What it does | Recipes |", "|---|---|---|"]
-        for t, name, s in sorted(by.get(cat, []), key=lambda x: x[0].lower()):
-            out.append(f"| [{t}]({name}/) `{s['id']}` | {s.get('summary') or s['description'].split('. ')[0]} | {', '.join(recipes.get(s['id'], []))} |".replace("  ", " "))
-        out.append("")
-    return "\n".join(out)
+        if not by.get(cat):
+            continue
+        out += ["", f"### {title}", "", "| Step type | What it does | Name in a model file |", "|---|---|---|"]
+        out += [f"| {link(t, name)} | {does(s)} | `{s['id']}` |" for t, name, s in sorted(by[cat], key=lambda x: x[0].lower())]
+        out += ["", "[Back to the list](#find-a-step-type)"]
+    out += ["", "## For developers", "", "Every step type is one folder here. [GUIDE.md](GUIDE.md) says what is in it and how to add one.", "",
+            "**What `uses` in `step.json` can hold:**", "", *(f"- `{k}`: {v}." for k, v in USES.items()), "",
+            "**The step types that the build recipes use:**", "", "| Step type | Recipes |", "|---|---|"]
+    out += [f"| `{i}` | {', '.join(recipes[i])} |" for i in sorted(all_steps) if recipes.get(i)]
+    return "\n".join(out) + "\n"
 
 
 def recipe_index():

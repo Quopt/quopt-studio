@@ -1,5 +1,7 @@
 <!-- Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md. -->
-# The step types
+# Make a step type
+
+For developers. Looking for a step to use in a model? See [the step types](README.md).
 
 Every step type is one folder here, and everything about it is in that folder. No other file keeps a list of step types.
 
@@ -19,7 +21,7 @@ Every step type is one folder here, and everything about it is in that folder. N
 
 1. First see whether a setting of an existing step type, a recipe or a formula does it. A new step type is for what those cannot do.
 2. `python3 app/tools/catalogue.py --new data.my_step "My step"` makes the folder. Fill in every `TODO`.
-3. `python3 app/tools/catalogue.py` writes the lists that follow from the folders: this page, `info.js`, `words.js` and `python/manifest.json`. Never edit those by hand. After a merge conflict in one of them, run the command again.
+3. `python3 app/tools/catalogue.py` writes the lists that follow from the folders: `README.md`, `info.js`, `words.js` and `python/manifest.json`. Never edit those by hand. After a merge conflict in one of them, run the command again.
 4. Run the tests. `app/workspace/tests/step-info.test.mjs` names what is missing. `python/tests/test_step_examples.py` calculates every `tests/example.json`.
 
 When the results of a step type change, raise its `version` and keep existing models working (SPEC-001).
@@ -29,13 +31,13 @@ When the results of a step type change, raise its `version` and keep existing mo
 | Field | Meaning |
 |---|---|
 | `order` | Which step type is taken when a question fits two of them equally well: the lower number. A new step type leaves it out and comes last |
-| `category` | Where the catalogue shows it, one of the headings below |
+| `category` | Where the catalogue shows it, one of the headings of [README.md](README.md) |
 | `main` | The settings that come first in the form |
 | `names` | Settings in plain words, where the general name in `workspace/step-options.js` does not fit |
 | `choices` | Choices of a setting in plain words |
 | `columns` | What comes out. `keeps`: every column of the table it reads. `adds`: new columns, `{name, type}`. `needs`: settings that must be filled in before the columns are known. `more_after_a_run`: it adds more than the settings tell |
 | `seconds_per_million_rows` | Only for a slow step type: the first estimate of the time a run takes |
-| `uses` | What it may be used for, see below |
+| `uses` | What it may be used for, see the end of [README.md](README.md#for-developers) |
 
 In `adds` a name may hold settings: `{into}|{method=rank}_{column}` is the setting `into`, or else the method (`rank` when it is not set) and the column.
 
