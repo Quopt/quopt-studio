@@ -85,7 +85,7 @@ Licence text: [Apache-2.0.txt](licenses/Apache-2.0.txt). Models under a non-comm
 | UNHCR Refugee Data | CC BY 4.0 | UNHCR, <https://www.unhcr.org/refugee-statistics> Terms: <https://www.unhcr.org/terms-use-datasets> |
 | NASA POWER | Public domain (US government) | NASA Langley Research Center, <https://power.larc.nasa.gov> |
 | NOAA NCEI weather stations | Public domain (US government) | NOAA National Centers for Environmental Information, <https://www.ncei.noaa.gov> |
-| USGS earthquake catalogue | Public domain (US government) | U.S. Geological Survey, <https://earthquake.usgs.gov> |
+| USGS earthquake catalogue (also strong earthquakes since 2000 in models/advanced/aftershocks.qs) | Public domain (US government) | U.S. Geological Survey, <https://earthquake.usgs.gov> |
 | US Treasury Fiscal Data | Public domain (US government) | U.S. Treasury, <https://fiscaldata.treasury.gov> |
 | New York Fed reference rates | Free use with the source named | Federal Reserve Bank of New York, <https://www.newyorkfed.org/markets/reference-rates> Terms: <https://www.newyorkfed.org/privacy/termsofuse> |
 | US Bureau of Labor Statistics (also wages in models/advanced/telecom-fraud.qs) | Public domain (US government) | U.S. Bureau of Labor Statistics, <https://www.bls.gov> |
@@ -98,6 +98,9 @@ Licence text: [Apache-2.0.txt](licenses/Apache-2.0.txt). Models under a non-comm
 | BAG, building register of the Netherlands (models/advanced/flash-flood-geul.qs) | CC0 1.0 | Kadaster, <https://www.kadaster.nl/zakelijk/registraties/basisregistraties/bag> |
 | Service public de Wallonie: height model (MNT 2021-2022) and houses (PICC) (models/advanced/flash-flood-geul.qs) | CC BY 4.0, changed | Service public de Wallonie, <https://metawal.wallonie.be> |
 | Published figures on water in the water examples (models/advanced/sea-level-majuro.qs, models/advanced/dike-breach-rotterdam.qs, models/advanced/flash-flood-geul.qs) | facts, no licence needed | The publications named in the list of sources in each model |
+| GFZ Kp index, highest Kp and daily Ap since 1995 (models/advanced/aurora-forecast.qs) | CC BY 4.0 | Geomagnetic Observatory Niemegk, GFZ Helmholtz Centre for Geosciences: Matzka and others (2021), <https://doi.org/10.5880/Kp.0001>, through <https://github.com/datasets/kp-index> |
+| NOAA Space Weather Prediction Center, read live (models/advanced/aurora-forecast.qs) | Public domain (US government) | NOAA Space Weather Prediction Center, <https://services.swpc.noaa.gov> |
+| GeyserTimes, eruptions of Old Faithful, read live and never stored (models/advanced/old-faithful.qs) | ODbL 1.0 (database), DbCL 1.0 (contents) | GeyserTimes and its observers, <https://geysertimes.org> Terms: <https://docs.geysertimes.org/legal/terms> |
 | US CDC data portal | Per dataset: only CC BY, CC0, ODC-BY, PDDL and public domain are added | Centers for Disease Control and Prevention, <https://data.cdc.gov> |
 | Qatar Open Data | Per dataset: only CC BY, CC0, ODC-BY, PDDL and public domain are added | National Planning Council, <https://www.data.gov.qa> |
 | data.gov.il (Israel) | Per dataset: only CC BY, CC0, ODC-BY, PDDL and public domain are added | Government of Israel, <https://data.gov.il> |
