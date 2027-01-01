@@ -22,6 +22,7 @@ import { createTime } from "./time-ui.js";
 import { createMap } from "./map-ui.js";
 import { createWater } from "./water-ui.js";
 import { emptyChart } from "./map-block.js";
+import { createDashboard } from "./dashboard-ui.js";
 
 export function createStoryUI(host) {
   const { esc, S, $ } = host;
@@ -42,36 +43,46 @@ export function createStoryUI(host) {
     const b = $("btn-view");
     b.hidden = !special() || !!fixed();
     document.body.classList.toggle("view-both", host.embed.on && !b.hidden);
+    dash.applyView();
     b.textContent = on ? "Full view" : "Reader view";
     b.title = on ? "Show everything, also to change the model" : "Show the model as a reader sees it";
   }
   function showView(view) {
-    if (!["reader", "full"].includes(view)) throw new Error("view is reader or full");
+    if (!["reader", "full", "dashboard"].includes(view)) throw new Error("view is reader, full or dashboard");
+    if (view === "dashboard") {
+      if (!St.hasStory(S.model)) throw new Error("this model has no story, so there is nothing to show on a dashboard; set_notebook_view with dashboard true makes one of its charts");
+      if (fixed() === "full") return { view: "full", text: "The website chose this view." };
+      try { localStorage.removeItem(fullKey()); } catch { /* private mode */ }
+      if (host.page() !== "output") location.hash = "#output";
+      dash.show(true);
+      return { view };
+    }
     if (fixed()) return { view: reader() ? "reader" : "full", text: "The website chose this view." };
     if (!special()) return { view: "full", text: "This model has no reader view: it has no story and hides nothing." };
     try { if (view === "full") localStorage.setItem(fullKey(), "1"); else localStorage.removeItem(fullKey()); } catch { /* private mode */ }
     applyView();
+    dash.choose(view === "reader" && dash.on() ? false : null);
     host.render();
     host.announce(view === "full" ? "Full view: everything shows, and you can change the story." : "Reader view.");
     return { view };
   }
   $("btn-view").onclick = () => showView(reader() ? "full" : "reader");
   // A model file that is opened again starts in the reader view.
-  const opened = () => { offered = false; choices.forget(); time.forget(); map.forget(); water.forget(); try { localStorage.removeItem(fullKey()); } catch { /* */ } };
+  const opened = () => { offered = false; dash.forget(); choices.forget(); time.forget(); map.forget(); water.forget(); try { localStorage.removeItem(fullKey()); } catch { /* */ } };
   // Calculate when the story opens (the maker's setting, only for a model that calcRefusal lets
   // through): once per opening, never when there is a result, and never again after a change.
   let offered = false;
   function calcAlone() {
     if (offered || host.embed.options?.run === "off" || !S.started || S.booting || S.running || S.auto || host.page() !== "output") return;
     offered = true;
-    if (!St.viewOf(S.model).calculate || ranHere() || failed() || St.calcRefusal(S.model, host.embed.on ? null : host.allows)) return;
+    if (!St.viewOf(S.model).calculate || ranHere() || failed() || dash.refusal()) return;
     host.log("INFO", "run", "The story calculates when it opens (set by the maker; every step is a type that may, and all data are in the model or from hosts allowed in this browser).");
     S.auto = host.run({ auto: true }).finally(() => { S.auto = null; });
     draw();
   }
   // The last run of the model, when it stopped with an error and there is no result.
   const failed = () => { const c = S.cells.find((x) => x.kind === "run" && x.pipeline === "model"); return !shownRun() && c?.errors ? [c.errors].flat()[0] : null; };
-  const startPage = () => (S.model && St.viewOf(S.model).open ? "#output" : "#home");
+  const startPage = () => (S.model && (St.viewOf(S.model).open || (dash.wanted() && St.hasStory(S.model))) ? "#output" : "#home");
 
   // ------------------------------------------------------------ the figures
   // The run on show: the last result of the model pipeline and its notebook cell, which holds
@@ -128,7 +139,7 @@ export function createStoryUI(host) {
       const el = root.querySelector(`[data-block="${b.n}"]`);
       if (!el || el.querySelector(".edfield")) continue;
       const put = (box, h) => { if (box && box.dataset.was !== h) { box.innerHTML = h; box.dataset.was = h; } };
-      if (b.type === "text" && moves(b.text)) put(el.querySelector(".sttext"), St.fillHTML(b.text, ctx, host.md));
+      if (b.type === "text" && moves(b.text)) put(el.querySelector(".sttext"), St.fillHTML(textOf(b), ctx, host.md));
       if (b.type === "questions") for (const q of St.questionsOf(S.model)) if (moves(q.answer)) put(el.querySelector(`[data-q="${q.n}"] .sta`), St.fillHTML(q.answer, ctx, host.md));
       if (b.type === "chart" && run?.cell) { const box = el.querySelector(".stbody"); box.classList.toggle("mine", !!mineOf(b, run)); put(box, chartOf(b, run)); }
       if (b.type === "sliders") choices.refresh(el, b);
@@ -154,10 +165,16 @@ export function createStoryUI(host) {
   const mineOf = (b, run) => { const c = run?.cell && choices.cell(run.cell), mine = c?.scenarios[0].charts.find((x) => x.step === b.step), was = c?.charts?.find((x) => x.step === b.step); return mine && was && JSON.stringify(mine.rows) !== JSON.stringify(was.rows) ? c : null; };
   const chartOf = (b, run) => { const c = mineOf(b, run); return c ? host.chartHTML(c, { ...b, scenarios: true }) : host.chartHTML(run.cell, b); };
 
+  // ------------------------------------------------------------ refreshing by itself, and the dashboard
+  const dash = createDashboard({ ...host, reader, ranHere, saved: keptRun });
+  const textOf = (b) => (dash.on() ? St.dashText(b.text) : b.text);
+  // What a block is on the dashboard: out of it, a tile with a figure, or as wide as its chart asks for.
+  const dashClass = (b) => (!dash.on() ? "" : ["questions", "calculation"].includes(b.type) || (b.type === "text" && !textOf(b)) ? " dashout" : b.type === "text" ? (St.isTile(b.text) ? " dashtile" : " dashtext") : b.type === "chart" && S.model.pipeline.steps.find((s) => s.id === b.step)?.params?.chart_size !== "full" ? " dashchart" : " dashwide");
+
   // ------------------------------------------------------------ the page
   const stepName = (id) => { const s = S.model.pipeline.steps.find((x) => x.id === id); return s ? host.stepLabel(s) : id; };
   function blockHTML(b, ctx, run) {
-    if (b.type === "text") return St.fillHTML(b.text, ctx, host.md);
+    if (b.type === "text") return St.fillHTML(textOf(b), ctx, host.md);
     if (b.type === "chart") return `<div class="stbody${mineOf(b, run) ? " mine" : ""}">${(run?.cell && chartOf(b, run)) || `<div class="stempty small muted">${esc(stepName(b.step))}: the chart appears after a run.</div>`}</div>`;
     if (b.type === "questions") return questionsHTML(ctx);
     if (b.type === "sliders") return choices.html(!reader(), b);
@@ -237,9 +254,9 @@ export function createStoryUI(host) {
     const still = host.embed.options?.run === "off"; // on a website that shows it without calculating
     const said = !run?.saved || busy ? "" : `<div class="strun" role="note"><span>These figures come from the run of ${esc(run.cell.at)} that is saved with this model.</span>${still ? "" : `<button data-strun>▶ Run again</button>`}</div>`;
     const chartsHere = blocks.some((b) => b.hide_when_empty), mapAt = blocks.find((b) => b.type === "map")?.n ?? blocks.at(-1)?.n;
-    return `${said || ready || still ? said : `<div class="strun" role="note"><span>${busy ? "Calculating… You can read on; the figures appear by themselves." : failed() ? `The calculation did not finish: ${esc(failed())}` : "The figures and charts appear when the model has run."}</span><button class="primary" data-strun${busy ? " disabled" : ""}>▶ Show the figures</button></div>`}
+    return `${dash.barHTML()}${said || ready || still ? said : `<div class="strun" role="note"><span>${busy ? "Calculating… You can read on; the figures appear by themselves." : failed() ? `The calculation did not finish: ${esc(failed())}` : "The figures and charts appear when the model has run."}</span><button class="primary" data-strun${busy ? " disabled" : ""}>▶ Show the figures</button></div>`}
       ${time.html(full)}
-      ${blocks.map((b) => `<section class="stblock st-${b.type}" data-block="${b.n}">${full ? toolsHTML(b, count) : ""}${b.type === "text" ? `<div class="sttext${full ? " ed multi" : ""}"${full ? ` data-edit="story.${b.n}.text" data-multi="1" data-label="this text" tabindex="0" role="group" aria-label="Text ${b.n}; press Enter to change it"` : ""}>${blockHTML(b, ctx, run)}</div>` : blockHTML(b, ctx, run)}</section>${chartsHere && b.n === mapAt ? `<p class="stgone small muted" data-stgone aria-live="polite"></p>` : ""}`).join("")}
+      ${blocks.map((b) => `<section class="stblock st-${b.type}${dashClass(b)}" data-block="${b.n}">${full ? toolsHTML(b, count) : ""}${b.type === "text" ? `<div class="sttext${full ? " ed multi" : ""}"${full ? ` data-edit="story.${b.n}.text" data-multi="1" data-label="this text" tabindex="0" role="group" aria-label="Text ${b.n}; press Enter to change it"` : ""}>${blockHTML(b, ctx, run)}</div>` : blockHTML(b, ctx, run)}</section>${chartsHere && b.n === mapAt ? `<p class="stgone small muted" data-stgone aria-live="polite"></p>` : ""}`).join("")}
       ${full ? `<div class="stadd"><button data-stadd="text">＋ Text</button>${["sliders", "questions", "calculation", ...(map.possible() ? ["map"] : []), ...(water.possible() ? ["water"] : [])].filter((t) => !blocks.some((b) => b.type === t)).map((t) => `<button data-stadd="${t}">＋ ${{ questions: "Questions", sliders: "Sliders", map: "Map", water: "Water film" }[t] ?? "How is this calculated?"}</button>`).join("")}${pictures.length ? `<label class="small">Chart <select data-stpick>${pictures.map((s) => `<option value="${esc(s.id)}">${esc(host.stepLabel(s))}</option>`).join("")}</select></label><button data-stadd="chart">＋ Chart</button>` : ""}${time.bar() ? "" : time.form()}<span class="small muted">A figure in a text: <span class="mono">{{step.column | year = 2050 | decimals 1 | unit %}}</span></span></div>` : ""}`;
   }
   function wire(root) {
@@ -275,13 +292,14 @@ export function createStoryUI(host) {
     return `<div class="card" id="viewcard"><h4>For the reader</h4><p class="small">${n ? `The notebook is a story of ${n} block(s). <a href="#output">Open it</a>` : `The notebook can read as a story: texts with the figures of the run, and charts between them. <button id="m-story">Start a story</button>`}</p>
       <p class="small"><label><input type="checkbox" data-view="open"${v.open ? " checked" : ""}> Open this model in the notebook</label></p>
       <p class="small"><label><input type="checkbox" data-view="calculate"${v.calculate && !no ? " checked" : ""}${no ? ` disabled aria-describedby="view-calc-why"` : ""}> Calculate when the story opens</label>${no ? `<br><span class="muted" id="view-calc-why">Not for this model: ${esc(no)}.</span>` : ""}</p>
+      ${dash.cardHTML()}
       <fieldset class="small viewhide"><legend>Leave out for a reader</legend>${St.HIDEABLE.map((h) => `<label><input type="checkbox" data-view="${h}"${v.hide.includes(h) ? " checked" : ""}> ${esc({ pipeline: "The pipeline", assistant: "The assistant", run: "Running" }[h])}</label>`).join(" ")}</fieldset>
       <p class="small muted">This is how the model looks, not protection: anyone can choose Full view at the top.</p></div>`;
   }
   function wireCard(root) {
     const box = root.querySelector("#viewcard");
     if (!box) return;
-    box.onchange = () => host.change("set_notebook_view", { open: box.querySelector("[data-view=open]").checked, ...(St.calcRefusal(S.model, () => true) ? {} : { calculate: box.querySelector("[data-view=calculate]").checked }), hide: St.HIDEABLE.filter((h) => box.querySelector(`[data-view=${h}]`).checked) });
+    box.onchange = () => host.change("set_notebook_view", { open: box.querySelector("[data-view=open]").checked, ...(St.calcRefusal(S.model, () => true) ? {} : { calculate: box.querySelector("[data-view=calculate]").checked }), refresh: box.querySelector("[data-view=refresh]").value, dashboard: box.querySelector("[data-view=dashboard]").checked, hide: St.HIDEABLE.filter((h) => box.querySelector(`[data-view=${h}]`).checked) });
     box.querySelector("#m-story")?.addEventListener("click", async () => { await host.change("add_story_block", { text: `# ${S.model.title}\n\n${S.model.description ?? "Write your story here."}` }); showView("full"); location.hash = "#output"; });
   }
 
@@ -314,18 +332,21 @@ export function createStoryUI(host) {
   function read({ n, offset = 0, limit = 8 } = {}) {
     const ctx = figures(), blocks = St.storyBlocks(S.model), v = St.viewOf(S.model);
     const one = (b, max) => (b.type === "text" ? { n: b.n, type: "text", text: ((t) => (t.length > max ? `${t.slice(0, max - 1)}…` : t))(St.fillText(b.text, ctx)), ...(St.missingIn(b.text, ctx).length ? { missing: St.missingIn(b.text, ctx).map((x) => `${x.raw}: ${x.why}`) } : {}) } : b.type === "map" ? { ...b, layers: b.layers?.map((l) => l.data), markers: b.markers?.map((m) => m.kind), more: "read_map" } : b.type === "water" ? { ...b, more: "read_water" } : { ...b, title: stepName(b.step) });
-    const view = { opens_in_notebook: v.open, calculates_when_it_opens: v.calculate && !St.calcRefusal(S.model, host.allows), ...(St.calcRefusal(S.model, host.allows) ? { cannot_calculate_by_itself: St.calcRefusal(S.model, host.allows) } : {}), hidden_for_a_reader: v.hide, now: reader() ? "reader view" : "full view" };
+    const view = { opens_in_notebook: v.open, ...(v.refresh ? { refreshes_every_minutes: v.refresh } : {}), ...(v.dashboard ? { opens_as_dashboard: true } : {}), calculates_when_it_opens: v.calculate && !St.calcRefusal(S.model, host.allows), ...(St.calcRefusal(S.model, host.allows) ? { cannot_calculate_by_itself: St.calcRefusal(S.model, host.allows) } : {}), hidden_for_a_reader: v.hide, now: dash.on() ? "dashboard" : reader() ? "reader view" : "full view" };
     if (n != null) { const b = blocks.find((x) => x.n === Number(n)); if (!b) throw new Error(`no story block ${n}`); return { ...one(b, 4000), ...(b.type === "text" ? { as_written: b.text } : {}) }; }
     if (!blocks.length) return { ...view, text: "This notebook has no story; add_story_block starts one." };
     return { ...view, blocks: blocks.length, story: blocks.slice(offset, offset + limit).map((b) => one(b, 160)), ...(offset + limit < blocks.length ? { more_from_offset: offset + limit } : {}) };
   }
   const handlers = {
-    ...choices.handlers, ...time.handlers, ...map.handlers, ...water.handlers,
+    ...choices.handlers, ...time.handlers, ...map.handlers, ...water.handlers, ...dash.handlers,
     read_story: read,
     add_story_block: (p = {}) => host.changed(St.addStoryBlock(S.model, p)),
     edit_story_block: ({ n, ...p } = {}) => host.changed(St.editStoryBlock(S.model, n, p)),
     delete_story_block: ({ n } = {}) => host.changed(St.deleteStoryBlock(S.model, n)),
-    set_notebook_view: (p = {}) => host.changed({ ...St.setView(S.model, p) }),
+    set_notebook_view: (p = {}) => {
+      const made = p.dashboard && p.dashboard !== "false" ? St.startDashboard(S.model) : 0;
+      return host.changed({ ...St.setView(S.model, { ...p, ...(p.dashboard !== undefined ? { dashboard: p.dashboard !== "false" && !!p.dashboard } : {}) }), ...(made ? { text: `The model had no story; it now has one with ${made} chart(s).` } : {}) });
+    },
     read_questions: ({ n } = {}) => {
       const list = St.questionsOf(S.model), ctx = figures(), one = (q) => ({ n: q.n, question: q.question, answer: St.fillText(q.answer, ctx) });
       if (n == null) return list.length ? { questions: list.map(one) } : { questions: [], text: "The maker wrote no questions; add_question adds one." };
@@ -343,5 +364,5 @@ export function createStoryUI(host) {
   const answer = (q) => { const f = S.model && St.findQuestion(S.model, q); return f && { text: St.fillText(f.answer, figures()), notes: [`Written by the maker of this model.${St.missingIn(f.answer, figures()).length ? " … stands for a figure that appears when the model has run." : ""}`] }; };
   // The tables with the choices of the reader (sliders), for a map or a board next to them; null when there are none.
   const choiceTables = () => (S.model && choices.active() ? choices.tables() : null);
-  return { answer, chosen: time.chosen, choiceTables, followMap: () => map.follow(), mapArea: () => (map.on() ? map.areaOfFigures() : null), calcAlone, hidesAssistant, ranHere, questions: () => (S.model ? St.questionsOf(S.model) : []), applyView, reader, opened, startPage, has: () => !!S.model && St.hasStory(S.model), draw, fill, figures, shownRun, cardHTML, wireCard, forExport, handlers, scenarioFigures: (name, tables) => St.scenarioFigures(S.model, name, tables) };
+  return { refusal: dash.refusal, startDashboard: () => St.startDashboard(S.model), ran: dash.ran, calculated: dash.calculated, refreshBar: dash.barHTML, refreshMinutes: dash.minutes, answer, chosen: time.chosen, choiceTables, followMap: () => map.follow(), mapArea: () => (map.on() ? map.areaOfFigures() : null), calcAlone, hidesAssistant, ranHere, questions: () => (S.model ? St.questionsOf(S.model) : []), applyView, reader, opened, startPage, has: () => !!S.model && St.hasStory(S.model), draw, fill, figures, shownRun, cardHTML, wireCard, forExport, handlers, scenarioFigures: (name, tables) => St.scenarioFigures(S.model, name, tables) };
 }

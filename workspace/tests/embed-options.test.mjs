@@ -34,6 +34,10 @@ assert.ok(!isBlocked("notbad.example.org", ["bad.example.org"]) && !isBlocked("e
 
 assert.deepEqual(["full", "both", "x"].map((view) => readOptions({ view }).options.view), ["full", "both", "reader"]);
 
+assert.deepEqual(["15", "off", "0", "default"].map((refresh) => readOptions({ refresh }).options.refresh), ["15", "off", "off", "default"]);
+assert.equal(readOptions({ refresh: "0.5" }).problems.length, 1);
+assert.deepEqual([readOptions({ refresh: "5", run: "off" }).options.refresh, readOptions({ dashboard: "on", view: "full" }).options.dashboard], ["off", "default"]);
+
 const S = "https://studio.example/app/q-studio.js";
 assert.equal(embedCode({ qs: "m/a.qs" }, S), `<q-studio qs="m/a.qs"></q-studio>\n<script async src="${S}"></script>`, "only what differs is written");
 assert.equal(embedCode({ qs: 'a"b.qs', hide: ["log"], run: "off", height: 500, topbar: undefined }, S).split("\n")[0], '<q-studio qs="a&quot;b.qs" run="off" icon-log="off" height="500"></q-studio>');

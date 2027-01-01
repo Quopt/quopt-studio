@@ -116,8 +116,9 @@ import { createRefresh } from "./refresh-ui.js";
 import { createProposeUI } from "./propose-ui.js";
 import { createNextUI } from "./next-ui.js";
 import { refreshFrom } from "./refresh.js";
+import { maxAge, sourcesOf } from "./auto-refresh.js";
 import { createRepairs } from "./repair-ui.js";
-import { calcRefusal, cellsToSave } from "./story.js";
+import { cellsToSave } from "./story.js";
 import { embed } from "./embed-mode.js";
 import { embedCode, ICONS, PAGES } from "./embed-options.js";
 
@@ -418,12 +419,14 @@ function bootEmbed() {
     openEmpty(true);
     toast("This model could not be opened.");
   }
+  // dashboard="on" for a model without a story: one with its charts, in this page only.
+  if (o.dashboard === "on" && !failed) try { storyUI.startDashboard(); } catch (e) { log("INFO", "model", `No dashboard: ${e.message}.`); }
   S.booting = false;
   S.started = true;
   history.replaceState(null, "", embedStart());
   endStart();
   route();
-  const why = o.run === "auto" ? calcRefusal(S.model) : null;
+  const why = o.run === "auto" ? storyUI.refusal() : null;
   if (why) log("INFO", "run", `Not calculated by itself: ${why}. The visitor starts it.`);
   document.body.classList.toggle("no-run", o.run === "off");
   document.body.classList.toggle("run-by-hand", o.run === "on" || !!why);
@@ -3770,10 +3773,10 @@ const HANDLERS = {
   open_help: ({ topic } = {}) => { const x = openHelp(topic ?? "start"); return { opened: x.id, title: x.title }; },
   // The HTML that shows a model on another website (ADR-0043).
   make_embed_code: ({ address, hide, ...rest } = {}) => {
-    const refused = calcRefusal(S.model), local = Object.values(S.model.data ?? {}).filter((d) => d.source && !/^https:/.test(d.source)).length;
+    const refused = storyUI.refusal({ site: { refresh: "default", ...rest } }), local = Object.values(S.model.data ?? {}).filter((d) => d.source && !/^https:/.test(d.source)).length;
     const code = embedCode({ ...rest, hide: (Array.isArray(hide) ? hide : String(hide ?? "").split(",")).map((x) => String(x).trim().toLowerCase()).filter((x) => x && x !== "assistant"), qs: address || `${S.model.id || "model"}.qs` }, new URL("../q-studio.js", import.meta.url).href);
     return { code, put: "Save the model as .qs, put that file on your website and set qs to its address; paste the code where the model should stand. Several models may stand on one page.", icons: ICONS,
-      notes: [...(rest.run === "auto" && refused ? [`run="auto" does not work for this model: ${refused}; the visitor clicks Run`] : []), ...(rest.run === "off" ? ["with run=\"off\" nothing is calculated, so figures that need a run stay empty"] : []), ...(local ? [`${local} data source(s) are files of this server, not of your website; store them in the model first (embed_data)`] : []), ...(rest.version && rest.version !== "latest" ? ["version works only when the site of the script keeps that version (a site on GitHub Pages, versions.json)"] : []), "Anyone can download the .qs file and all that is in it; hiding is not protection", "There is no assistant on another website"] };
+      notes: [...(rest.run === "auto" && refused ? [`run="auto" does not work for this model: ${refused}; the visitor clicks Run`] : []), ...(Number(rest.refresh) > 0 && !sourcesOf(S.model).live.length ? ["all data are in the model file, so a refresh gives the same figures"] : []), ...(rest.run === "off" ? ["with run=\"off\" nothing is calculated, so figures that need a run stay empty"] : []), ...(local ? [`${local} data source(s) are files of this server, not of your website; store them in the model first (embed_data)`] : []), ...(rest.version && rest.version !== "latest" ? ["version works only when the site of the script keeps that version (a site on GitHub Pages, versions.json)"] : []), "Anyone can download the .qs file and all that is in it; hiding is not protection", "There is no assistant on another website"] };
   },
   read_support: () => ({ ...(S.support ?? supportReport(detectEnv(window))), start: start.report(), requirements: "Help › System requirements (read_help with topic requirements)" }),
   storage_status: async () => {
@@ -6342,7 +6345,7 @@ function statedVersion(url) {
   });
 }
 // The stated version, or that of the local copy when the source does not say it in time.
-async function versionNow(d, cached, ask, quiet, fresh = false) {
+async function versionNow(d, cached, ask, quiet, fresh = false, kept = null) {
   let why = "";
   try {
     const got = await within(ask(), CHECK_MS);
@@ -6354,21 +6357,22 @@ async function versionNow(d, cached, ask, quiet, fresh = false) {
   }
   if (!cached?.stored) return {};
   if (fresh) throw new Error(`data '${d.name}': the source could not be asked for newer figures (${why.replace(/\.$/, "")})`);
+  kept?.(d, why, cached);
   if (!quiet) log("INFO", "data", `'${d.name}' could not be checked for newer figures (${why.replace(/\.$/, "")}); the local copy of ${copyDate(cached)} is used.`);
   return { fingerprint: cached.fingerprint };
 }
 // A second answer of a source, fetched next to the local copy: {file}, {late: true} when it
 // takes too long (it is kept and used by a next run), or {error}. Not tried again within
 // a quarter of an hour after a failure.
-async function newerFile(d, patient = false) { // patient: a person asked for new figures and waits for them
+async function newerFile(d, patient = false, age = SEEN_MS) { // patient: a person asked for new figures and waits for them
   const jobs = (S.newer ??= {}), failed = (S.newerFailed ??= {})[d.url];
-  if (failed && Date.now() - failed.at < SEEN_MS) return { error: failed.error };
+  if (failed && Date.now() - failed.at < Math.min(SEEN_MS, age)) return { error: failed.error };
   const waiting = !!jobs[d.url];
   jobs[d.url] ??= makeFile(d).then(({ file }) => ({ file, at: Date.now() }), (err) => ({ error: err.message, at: Date.now() }));
   const got = await within(jobs[d.url], patient ? SOURCE_IDLE_S * 1000 : waiting ? 50 : REFRESH_MS);
   if (got.late) return { late: true };
   delete jobs[d.url];
-  if (Date.now() - got.value.at > SEEN_MS) return newerFile(d, patient); // an answer nobody used in time is asked for again
+  if (Date.now() - got.value.at > Math.min(SEEN_MS, age)) return newerFile(d, patient, age); // an answer nobody used in time is asked for again
   if (got.value.error) S.newerFailed[d.url] = { at: Date.now(), error: got.value.error.replace(/\.$/, "") };
   return got.value;
 }
@@ -6380,14 +6384,15 @@ async function putFile(d, file, fingerprint, keep) {
 }
 // A source that states no version: its answer is fetched again when the local copy is
 // older than six hours, and the two are compared. The version is the hash of the answer.
-async function versionByContent(d, e, cached, { quiet, keep, fresh = false }) {
+async function versionByContent(d, e, cached, { quiet, keep, fresh = false, age, kept = null }) {
   if (!S.cache || !cached?.stored) return {};
   const sized = !canMake(d.url) && Number.isInteger(e.bytes); // the size counts for a file, not for an answer made on request
   const mine = { fingerprint: cached.fingerprint, ...(sized ? { bytes: cached.bytes } : {}) };
-  if (!fresh && !isOld(cached)) return mine;
-  const got = await newerFile(d, fresh);
+  if (!fresh && !isOld(cached, Date.now(), age)) return mine;
+  const got = await newerFile(d, fresh, age);
   if (!got.file) {
     if (fresh) throw new Error(`data '${d.name}': the source did not give its figures (${got.late ? "it is still answering; try again in a moment" : got.error})`);
+    kept?.(d, got.late ? `${hostOf(d.url)} is still answering` : got.error, cached);
     if (!quiet) log("INFO", "data", `'${d.name}' could not be checked for newer figures (${got.late ? `${hostOf(d.url)} is still answering; a next run uses its answer` : got.error}); the local copy of ${copyDate(cached)} is used.`);
     return mine;
   }
@@ -6423,9 +6428,15 @@ function quietLimit(work, d) {
 // work, also after the example was repaired). It goes into the file on a save or with a real change.
 // own: {data, sets}: other sources than those of the model, asked for anew (refresh a stored table);
 // the references of the model stay as they are, and an old copy is never taken for new figures.
-async function prepareRun(wf, { quiet = false, own = null } = {}) {
+// age: how old (ms) a local copy of a source without a version may be (a model that refreshes itself, ADR-0050).
+// stale: the sources of which an older copy was used, because the source gave no answer.
+async function prepareRun(wf, { quiet = false, own = null, age } = {}) {
   const fromSource = !!own;
-  const files = {}, later = [];
+  const files = {}, later = [], stale = [];
+  const kept = (d, why, entry) => stale.push({ name: d.title || d.name, why: String(why).replace(/\.$/, ""), copy_of: entry ? copyDate(entry) : "" });
+  // A large file without a version is copied again in blocks; the small ones are compared (versionByContent).
+  const expire = async (d, cached) => { if (age === undefined || !isOld(cached, Date.now(), age)) return false; await S.cache.drop(d.url); return true; };
+  let expired = false;
   const fresh = httpDatasetResolver(WORKSPACE.href); // no memory: sees a re-made file
   const sets = own?.sets ?? S.datasets, entries = () => own?.data ?? S.model.data;
   const keep = new Set([...S.datasets, ...(own?.sets ?? [])].filter((d) => d.url).map((d) => d.url));
@@ -6446,26 +6457,28 @@ async function prepareRun(wf, { quiet = false, own = null } = {}) {
       continue;
     }
     let now;
+    expired = false;
     if (d.url) {
       if (canMake(d.url)) delete e.bytes; // an answer made on request has no size to compare
       // A statistical API (SDMX) answers on request: no HEAD, its local copy is its version.
       // A HEAD that the host does not allow (no CORS) falls back on the local copy, or on the GET below.
       const cached = S.cache?.entry(d.url);
       const ask = statedVersion(d.url);
-      if (ask) now = await versionNow(d, cached, ask, quiet, fromSource);
-      else if (isSdmx(d.url) || isPaged(d.url) || isOpenData(d.url) || isMap(d.url)) now = await versionByContent(d, e, cached, { quiet, keep, fresh: fromSource }); // the ECB, OData, paged JSON and some of open-data.js state no version
+      if (ask) now = await versionNow(d, cached, ask, quiet, fromSource, kept);
+      else if (isSdmx(d.url) || isPaged(d.url) || isOpenData(d.url) || isMap(d.url)) now = await versionByContent(d, e, cached, { quiet, keep, fresh: fromSource, age, kept }); // the ECB, OData, paged JSON and some of open-data.js state no version
       else {
         try {
           const r = await fetchSource(d.url, { method: "HEAD" });
           if (!r.ok) throw Object.assign(new Error(`data '${d.name}': ${explainFetch(null, { url: d.url, status: r.status }).message}`), { kind: "http" });
           now = { fingerprint: versionOf(r.headers), bytes: Number(r.headers.get("Content-Length")) };
           if (!Number.isFinite(now.bytes)) delete now.bytes;
-          if (!now.fingerprint && cached?.stored && cached.bytes <= SMALL_BYTES) now = await versionByContent(d, e, cached, { quiet, keep, fresh: fromSource });
+          if (!now.fingerprint && cached?.stored && cached.bytes <= SMALL_BYTES) now = await versionByContent(d, e, cached, { quiet, keep, fresh: fromSource, age, kept });
+          else if (!now.fingerprint && cached?.stored) expired = await expire(d, cached);
         } catch (err) {
           if (err.kind === "http" || err.kind === "not_allowed") throw new Error(`data '${d.name}': ${err.message}`);
           if ((!cached?.stored || fromSource) && err.kind === "offline") throw new Error(`data '${d.name}': ${err.message}`);
           if (!quiet) log("INFO", "data", `'${d.name}': ${hostOf(d.url)} gives no version information to a web page; ${cached?.stored ? "the local copy is used" : "the whole file is fetched"}.`);
-          now = cached?.stored ? (cached.bytes <= SMALL_BYTES || fromSource ? await versionByContent(d, e, cached, { quiet, keep, fresh: fromSource }) : { fingerprint: cached.fingerprint }) : {};
+          now = cached?.stored ? (cached.bytes <= SMALL_BYTES || fromSource ? await versionByContent(d, e, cached, { quiet, keep, fresh: fromSource, age, kept }) : navigator.onLine && (expired = await expire(d, cached)) ? {} : { fingerprint: cached.fingerprint }) : {};
         }
       }
     } else {
@@ -6485,6 +6498,8 @@ async function prepareRun(wf, { quiet = false, own = null } = {}) {
     }
     if (!d.url) continue;
     wf.refs[p].fingerprint = refFingerprint(e);
+    // No version and no copy to compare with: the run must not take the result it has for the same source.
+    if (age !== undefined && !now.fingerprint && (expired || !S.cache)) wf.refs[p].fingerprint += `:asked-${Date.now()}`;
     if (untrusted(d) && !quiet) log("WARN", "data", `Data '${d.name}' comes from ${hostOf(d.url)}, which is not in app/data/trusted_hosts.json.`);
     if (!S.cache) { // no local copies (a model on another website): an answer that this page asks for in its own way or turns into a file goes to the run as it is
       if (canMake(d.url)) {
@@ -6497,13 +6512,14 @@ async function prepareRun(wf, { quiet = false, own = null } = {}) {
     if (entry?.stored && entry.fingerprint !== (e.fingerprint ?? "")) { // old version: replaced only once the new one is here
       if (canMake(d.url) || (e.bytes ?? entry.bytes) <= SMALL_BYTES) {
         say(`fetching the newer figures from ${hostOf(d.url)}`);
-        const got = await newerFile(d, fromSource);
+        const got = await newerFile(d, fromSource, age);
         if (got.file) await putFile(d, got.file, e.fingerprint ?? "", keep);
         else if (fromSource) throw new Error(`data '${d.name}': there are newer figures, but ${got.late ? "they have not arrived yet; try again in a moment" : `they could not be fetched (${got.error})`}`);
         else {
           e.fingerprint = entry.fingerprint;
           if (!canMake(d.url)) e.bytes = entry.bytes;
           wf.refs[p].fingerprint = refFingerprint(e);
+          kept(d, got.late ? "its newer figures have not arrived yet" : got.error, entry);
           log("WARN", "data", `'${d.name}' has newer figures at its source, but ${got.late ? "they have not arrived yet; a next run uses them" : `they could not be fetched (${got.error})`}. This run uses the local copy of ${copyDate(entry)}.`);
         }
       } else await S.cache.drop(d.url);
@@ -6563,7 +6579,7 @@ async function prepareRun(wf, { quiet = false, own = null } = {}) {
   }
   if (changed && !own) dataChanged();
   if (changed && !own && S.dirty) remember(); // unsaved work keeps the version with it
-  return { files, later, keep };
+  return { files, later, keep, stale };
 }
 // After a run that read big sets remotely: copy them in the background.
 function cacheLater(later, keep) {
@@ -6776,7 +6792,9 @@ async function splitRuns(wf, pool, prep) {
     log("INFO", "run", `${s.id}: ${total} runs split over ${parts} workers in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   }
 }
-async function runPipeline(kind, { into = null, auto = false } = {}) {
+// refresh: started by the clock of a model that refreshes itself, or by Refresh now (ADR-0050): it stays in the
+// background, keeps the figures on show when it fails, and its cell takes the place of the one before.
+async function runPipeline(kind, { into = null, auto = false, refresh = false } = {}) {
   if (S.auto && !auto && kind === "model") return S.auto; // the story is calculating as it opened: that is this run
   if (S.running) return;
   if (embed.options?.run === "off") { log("INFO", "run", NO_RUN); return; }
@@ -6790,16 +6808,17 @@ async function runPipeline(kind, { into = null, auto = false } = {}) {
   }
   // A run shows its progress in the notebook: in a work mode without the notebook in view,
   // the notebook sidebar opens (owner, 2026-12-20). Closing it again is remembered as before.
-  if (current() !== "overview" && current() !== "output" && !S.nbOpen && !embed.closed.has("output")) { S.nbOpen = true; route(); }
+  if (!refresh && current() !== "overview" && current() !== "output" && !S.nbOpen && !embed.closed.has("output")) { S.nbOpen = true; route(); }
   await refreshCodeApprovals();
   const srcWf = JSON.stringify(stripPriv(wfOf(kind))); // kept with the run, for ↶ restore (owner, 2026-12-20)
   const wf = runnable(wfOf(kind), S.model, S.baseDir);
   delete wf.__defs;
   S.tab = kind; renderOverviewFlow(); renderDataBlock();
-  const st = S.stepState[kind] = {};
+  const model = S.model, before = S.stepState[kind], st = S.stepState[kind] = {};
   wf.steps.forEach((s) => (st[s.id] = "waiting"));
   S.running = { kind, t0: performance.now() };
   const guard = stoppable();
+  if (refresh) areaFiles.clear();
   use.ran = new Set(); use.usedAt = {}; use.on = true;
   runBusy(true);
   $("run-state").textContent = `running ${kind}…`;
@@ -6811,7 +6830,7 @@ async function runPipeline(kind, { into = null, auto = false } = {}) {
     const pool = await guard(ensurePool());
     prepBar("Preparing the run · checking the data sources");
     const sources = wf.steps.filter((s) => !s.inputs || !Object.keys(s.inputs).length).map((s) => s.id);
-    prep = await guard(prepareRun(wf).catch((err) => { throw Object.assign(err, { expected: true }); })); // a data source the run cannot read: its own message
+    prep = await guard(prepareRun(wf, { age: kind === "model" ? maxAge(storyUI.refreshMinutes()) ?? (refresh ? 0 : undefined) : undefined }).catch((err) => { throw Object.assign(err, { expected: true }); })); // a data source the run cannot read: its own message
     expectRun(kind, wf);
     S.runCompute = true;
     await guard(splitRuns(wf, pool, prep));
@@ -6839,10 +6858,13 @@ async function runPipeline(kind, { into = null, auto = false } = {}) {
   if (prep?.later?.length && !reply.errors) cacheLater(prep.later, prep.keep);
   setActive([]);
   const stopped = !!S.runStop?.signal.aborted;
-  if (!stopped) repairs.note(kind, JSON.parse(srcWf), reply);
+  if (!stopped && !refresh) repairs.note(kind, JSON.parse(srcWf), reply);
+  const fresh = refresh && !stopped && !reply.errors; // its picture changes at once, when everything is calculated: publish below
+  if (kind === "model" && !into && !fresh) storyUI.ran({ fingerprint: reply.fingerprint, error: stopped ? null : reply.errors?.[0], stopped, stale: prep?.stale });
   S.running = null; S.runStop = null; S.runCompute = false;
   runBusy(false);
-  runBar(reply.errors && !stopped ? { text: `Run failed · ${reply.errors[0]}`, pct: 100, error: true } : null);
+  if (refresh && reply.errors) S.stepState[kind] = before; // the figures of the run before stay on show
+  runBar(reply.errors && !stopped && !refresh ? { text: `Run failed · ${reply.errors[0]}`, pct: 100, error: true } : null);
   if (stopped) {
     wf.steps.forEach((s) => (st[s.id] = st[s.id] === "run" ? "waiting" : st[s.id]));
     log("INFO", "run", `${kind} stopped after ${secs.toFixed(1)} s`);
@@ -6853,10 +6875,10 @@ async function runPipeline(kind, { into = null, auto = false } = {}) {
     if (!reply.step) wf.steps.forEach((s) => (st[s.id] = "err"));
     reply.errors.forEach((e) => log("ERROR", kind, e, reply.step ?? ""));
     $("run-state").textContent = `${kind} failed`;
-    announce(`${kind} run failed: ${reply.errors[0]}`);
+    if (!refresh) announce(`${kind} run failed: ${reply.errors[0]}`);
   } else {
     wf.steps.forEach((s) => (st[s.id] = reply.from_cache ? "cache" : "done"));
-    S.results[kind] = reply;
+    if (!fresh) S.results[kind] = reply;
     S.preview = null; S.previewError = null;
     learnColumns(kind, JSON.parse(srcWf), reply);
     if (!reply.from_cache) try { localStorage.setItem("qs.speeds", JSON.stringify(learnRates(speeds(), reply.report?.steps))); } catch { /* storage is full: no speeds kept */ }
@@ -6866,14 +6888,20 @@ async function runPipeline(kind, { into = null, auto = false } = {}) {
     }
     log("INFO", "run", `${kind} finished in ${secs.toFixed(1)} s${reply.from_cache ? " (from cache)" : ""}`);
     $("run-state").textContent = `${kind} done · ${secs.toFixed(1)} s`;
-    if (!into) announce(`${kind === "analysis" ? "Analysis" : "Model"} run finished in ${secs.toFixed(1)} seconds. The result is in the notebook.`);
+    if (!into && !refresh) announce(`${kind === "analysis" ? "Analysis" : "Model"} run finished in ${secs.toFixed(1)} seconds. The result is in the notebook.`);
   }
-  const cell = stopped ? null : addCell(kind, wf, reply, secs, into); // a stopped run leaves no cell
+  const cell = stopped || (refresh && reply.errors) ? null : addCell(kind, wf, reply, secs, into, refresh); // a stopped run leaves no cell
   if (cell) { cell.wf = srcWf; cell.pipeline ??= kind; }
   S.ran = true;
   if (!S.dirty) keepLast(); // a run is no change: no draft, but the next start finds the model
   keepResults();
-  if (!into && kind === "model" && !reply.errors) { await runScenarios(cell); thinkAlong(cell); }
+  if (!into && kind === "model" && !reply.errors) {
+    const all = await runScenarios(cell);
+    if (!refresh) thinkAlong(cell);
+    else if (all && S.model === model && JSON.stringify(stripPriv(wfOf(kind))) === srcWf) publishRefresh(kind, reply, cell, prep?.stale);
+    else S.stepState[kind] = before; // stopped halfway, or the model changed meanwhile: the picture stays as it was
+  }
+  if (kind === "model" && !into) storyUI.calculated();
   refreshFlows();
   renderDataBlock();
   renderMode(current());
@@ -6976,7 +7004,7 @@ function refreshFlows() {
 }
 
 // ------------------------------------------------------------ notebook cells
-function addCell(kind, wf, reply, secs, into = null) {
+function addCell(kind, wf, reply, secs, into = null, refresh = false) {
   const n = chat.nextN();
   const chartSteps = new Set(wf.steps.filter((s) => s.module === "viz.chart" || FILE_STEPS.has(s.module)).map((s) => s.id));
   const files = wf.steps.filter((s) => FILE_STEPS.has(s.module)).map((s) => exportFile(reply, s)).filter(Boolean);
@@ -7024,11 +7052,24 @@ function addCell(kind, wf, reply, secs, into = null) {
     saveNotebook();
     return into;
   }
+  if (refresh) return Object.assign(cell, { refreshed: true }); // publishRefresh puts it in the notebook
   S.cells.unshift(cell);
   saveNotebook();
   renderNotebooks();
   showCell(n);
   return cell;
+}
+// The figures of a refresh take the place of the ones on show in one go, after the last scenario, so there
+// is always a picture (owner, 2027-01-01). All refreshes share one cell: a dashboard that is open all day
+// does not fill the notebook.
+function publishRefresh(kind, reply, cell, stale) {
+  for (const old of S.cells.filter((c) => c.refreshed)) for (const f of old.files ?? []) FILES.delete(`cell${old.n}:${f.step}`);
+  S.cells = [cell, ...S.cells.filter((c) => !c.refreshed)];
+  S.results[kind] = reply;
+  storyUI.ran({ fingerprint: reply.fingerprint, stale });
+  keepResults();
+  saveNotebook();
+  renderNotebooks();
 }
 // A column as a person reads it: its readable name, with the name of the column itself behind it.
 const bothNames = (column, name) => (typeof name === "string" && name ? `${esc(name)}${name.includes(`(${column})`) ? "" : ` <span class="cname mono">${esc(column)}</span>`}` : esc(column));
@@ -9478,7 +9519,7 @@ const scenarioSeries = (charts, tables) => charts.map((ch) => {
 }).filter(Boolean);
 async function runScenarios(base) {
   const names = Object.keys(S.model.scenarios ?? {});
-  if (!names.length || !base?.charts?.length || S.running) return;
+  if (!names.length || !base?.charts?.length || S.running) return true;
   S.running = { kind: "scenarios", t0: performance.now() };
   const guard = stoppable();
   runBusy(true);
@@ -9515,7 +9556,9 @@ async function runScenarios(base) {
   runBusy(false);
   $("run-state").textContent = stopped ? `scenarios stopped (${base.scenarios.length} of ${names.length} done)` : `${names.length} scenario(s) done`;
   if (stopped) log("INFO", "run", `scenarios stopped; ${base.scenarios.length} of ${names.length} done`);
-  saveNotebook(); renderNotebooks(); renderMode(current());
+  saveNotebook(); renderNotebooks();
+  if (!base.refreshed) renderMode(current());
+  return !stopped;
 }
 // ------------------------------------------------------------ the size of charts (owner, 2026-12-22)
 // The parameter chart_size of a chart step: small (side by side, as small multiples are),
@@ -9878,7 +9921,7 @@ function renderOutput() {
   const cells = `<div class="suggest" id="full-suggest"></div><div id="nb-full"></div>`;
   if (!story) {
     v.innerHTML = `<div class="page">${head}
-    ${tools}
+    ${storyUI.refreshBar()}${tools}
     <div class="pb"><div class="col grow1 scrollcol pad16">${cells}</div></div></div>`;
     renderCells($("nb-full"), false);
   } else { // a model with a story (ADR-0039): the story first, the runs and answers under it

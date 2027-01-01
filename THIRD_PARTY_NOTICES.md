@@ -85,7 +85,7 @@ Licence text: [Apache-2.0.txt](licenses/Apache-2.0.txt). Models under a non-comm
 | UNHCR Refugee Data | CC BY 4.0 | UNHCR, <https://www.unhcr.org/refugee-statistics> Terms: <https://www.unhcr.org/terms-use-datasets> |
 | NASA POWER | Public domain (US government) | NASA Langley Research Center, <https://power.larc.nasa.gov> |
 | NOAA NCEI weather stations | Public domain (US government) | NOAA National Centers for Environmental Information, <https://www.ncei.noaa.gov> |
-| USGS earthquake catalogue (also strong earthquakes since 2000 in models/advanced/aftershocks.qs) | Public domain (US government) | U.S. Geological Survey, <https://earthquake.usgs.gov> |
+| USGS earthquake catalogue (also strong earthquakes since 2000 in models/advanced/aftershocks.qs, and the live list that models/advanced/earthquakes-now.qs reads) | Public domain (US government) | U.S. Geological Survey, <https://earthquake.usgs.gov> |
 | US Treasury Fiscal Data | Public domain (US government) | U.S. Treasury, <https://fiscaldata.treasury.gov> |
 | New York Fed reference rates | Free use with the source named | Federal Reserve Bank of New York, <https://www.newyorkfed.org/markets/reference-rates> Terms: <https://www.newyorkfed.org/privacy/termsofuse> |
 | US Bureau of Labor Statistics (also wages in models/advanced/telecom-fraud.qs) | Public domain (US government) | U.S. Bureau of Labor Statistics, <https://www.bls.gov> |

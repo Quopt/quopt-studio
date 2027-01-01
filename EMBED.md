@@ -41,6 +41,8 @@ Everything is on unless you say otherwise.
 | `topbar` | `on`, `off` | The bar at the top. With `off` a narrow strip stays when the visitor may use *Run model* or *Full view*. |
 | `view` | `reader`, `full`, `both` | For a model with a story in its notebook. `reader`: the story as a reader sees it, without what the maker chose to leave out. `full`: everything, with the buttons to change the story. `both`: it opens as `reader`, and the visitor has a button *Full view*. |
 | `run` | `on`, `off`, `auto` | `on`: the visitor may run the model, which also reads fresh data from its sources. `off`: nothing is calculated. `auto`: it runs when it opens. |
+| `refresh` | `default`, `off`, or a number of minutes from 1 to 1440 | After so many minutes the model reads its sources again and calculates. The figures and charts stay in place until the new ones are ready. `default` is what the model itself says. |
+| `dashboard` | `default`, `on`, `off` | `on`: only the charts and the figures of the story. A model without a story shows its charts. `default` is what the model itself says. |
 | `theme` | `auto`, `light`, `dark` | `auto` follows the visitor's computer. |
 | `height` | 200 to 5000 | The height in pixels; 700 when you leave it out. |
 | `title` | text | The name that a screen reader says. Without it: the title of the model. |
@@ -66,10 +68,22 @@ There is no assistant in a model on another website.
 ### About `run`
 
 - With `run="off"`, texts and charts that need a run stay empty: a `.qs` file does not hold the results of the last run.
-- `run="auto"` works when every step is one of the standard types and all data are stored in the model file. A model with Python, SQL or a live source waits for the visitor, who clicks *Run model*.
+- `run="auto"` works when every step is one of the standard types and all data are stored in the model file. A model with Python, SQL or a live source waits for the visitor, who clicks *Run model*. A model that refreshes itself may also use SQL and sources on a host that Quopt Studio trusts.
 - Data from an address on the internet are read by the visitor's browser. The source must allow that, and its host must be one that Quopt Studio trusts.
 - Nothing is kept on the visitor's computer: every run reads a live source again.
 - A file from your computer or from Quopt Studio's own server is not found on your website. Use *Store in the model file* on the Data page first.
+
+### A dashboard that stays up to date
+
+```html
+<q-studio qs="models/earthquakes.qs" run="auto" refresh="5" dashboard="on" sidebar="off" topbar="off"></q-studio>
+```
+
+- The time counts from the end of the calculation, with its scenarios.
+- While it reads and calculates, the old figures and charts stay. When a source does not answer, they stay too, and the line at the top says so.
+- It refreshes only while the page is in view. Back in view, it refreshes at once when the time has passed.
+- With `run="on"` the visitor starts the first calculation, and it refreshes from then on.
+- Every visitor's browser asks the source itself. Choose a number of minutes that fits how often the source has new figures.
 
 ## What your website needs
 

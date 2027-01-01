@@ -123,6 +123,22 @@ You can also type it: "make it bigger", "make this chart smaller", "make the cha
   { id: "ai", title: "Make your model easy for the AI", words: ["model easy for the assistant", "model easy for ai", "model easy for the ai", "model suitable for ai", "model suitable for the ai", "model suitable for the assistant", "model ready for ai", "model ai-friendly", "model ai friendly", "model for the ai", "model for the assistant", "ai-friendly model", "ai friendly model", "help the assistant understand", "help the ai understand", "assistant understand my model", "ai understand my model", "names for the assistant", "chart only mean$"],
     md: (s, extra) => guideText(extra?.modelForAi),
     short: (s, extra) => guideText(extra?.modelForAi).split(/^## /m)[0].trim() },
+  { id: "dashboard", title: "A dashboard that refreshes itself", words: ["refresh itself", "refreshes itself", "refresh by itself", "automatic refresh", "auto refresh", "self-refreshing", "a dashboard work"],
+    md: () => `**Refresh after some minutes.** On the *Model* page, under *For the reader*, fill in *Refresh every … minutes* (1 to 1440). The model then reads its sources again and calculates. The time counts from the end of the calculation, with its scenarios.
+
+**There is always a picture.** The old figures and charts stay until the new ones are ready. When a source does not answer they stay too, and the line at the top says from when they are. That line also has *Refresh now* and *Pause*.
+
+**Dashboard.** Tick *Open as a dashboard* there, or choose *Dashboard* above a story. You see the charts, and the texts with a figure in them. A short text with a figure becomes a tile. *Story* shows everything again. A model without a story gets one with its charts.
+
+**When it waits:** while the page is not in view, while you work in the model, and after a change of the pipeline until you run it again.
+
+**What it does not renew:** tables that are stored in the model file, and files from your computer.
+
+**On a website:** \`refresh="5"\` and \`dashboard="on"\` in the \`<q-studio>\` tag; see *A model on your own website*.
+
+**Or ask the assistant:** "refresh this model every 10 minutes", "show the dashboard", "how fresh are the figures?".
+
+The example *Earthquakes right now* works like this.` },
   { id: "website", title: "A model on your own website", words: ["on my website", "on a website", "on my own website", "another website", "embed", "q-studio tag", "iframe"],
     md: () => `Put the \`.qs\` file on your website and paste two lines in the page:
 
@@ -133,7 +149,7 @@ You can also type it: "make it bigger", "make this chart smaller", "make the cha
 
 **Several models on one page:** one \`<q-studio>\` for each, with its own options. The script line is needed once.
 
-**Choose what a visitor sees** with attributes: \`start="notebook"\`, \`sidebar="off"\`, \`topbar="off"\`, \`view="full"\` (or \`reader\`, or \`both\` with a button), \`icon-log="off"\` (one for every icon), \`run="off"\` or \`run="auto"\`, \`theme="dark"\`, \`height="500"\`. Everything is on unless you say otherwise.
+**Choose what a visitor sees** with attributes: \`start="notebook"\`, \`sidebar="off"\`, \`topbar="off"\`, \`view="full"\` (or \`reader\`, or \`both\` with a button), \`icon-log="off"\` (one for every icon), \`run="off"\` or \`run="auto"\`, \`refresh="5"\` (minutes), \`dashboard="on"\`, \`theme="dark"\`, \`height="500"\`. Everything is on unless you say otherwise.
 
 **Or ask the assistant** for the lines, such as "give me the HTML to show this model on my website, without the pipeline".
 

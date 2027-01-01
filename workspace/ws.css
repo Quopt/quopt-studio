@@ -1728,3 +1728,34 @@ body.no-run [data-act="run"],body.no-run [data-drawchart],body.no-run #sc-run,bo
 .wtbox:fullscreen{display:flex;flex-direction:column;border:0;border-radius:0}
 .wtbox:fullscreen .wtstage{flex:1;height:auto;min-height:0}
 @media (pointer:coarse){.wtbox button{min-height:40px}}
+
+/* A model that refreshes itself, and the dashboard (ADR-0050): dashboard-ui.js. The dashboard is the same story with only its charts and figures. */
+.dashbar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:0 0 16px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:13px;line-height:1.4}
+.dashbar h1{margin:0;font-size:20px;line-height:1.25}
+.dashline{flex:1 1 200px;color:var(--muted);font-variant-numeric:tabular-nums}
+.dashbar.late .dashline{color:var(--err);font-weight:600}
+.dashbtns{display:flex;flex-wrap:wrap;gap:6px}
+#viewcard input[type=number]{width:76px}
+body.dash .topbar,body.dash #rail,body.dash #nbside,body.dash .storycells,body.dash .dashout,body.dash .suggest{display:none}
+body.dash .storycol{padding:12px 16px 24px}
+body.dash .story{max-width:none}
+body.dash .story:not(.withmap,.withwater){display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;align-items:stretch}
+body.dash .story:not(.withmap,.withwater)>*{grid-column:1/-1;margin:0;min-width:0}
+body.dash .story:not(.withmap,.withwater)>.dashchart{grid-column:span 3}
+body.dash .story:not(.withmap,.withwater)>.dashtile{grid-column:span 2}
+body.dash .stblock{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:12px 14px}
+body.dash .stblock h2,body.dash .stblock h3{margin:0 0 4px;font-size:15px}
+body.dash .stblock p:last-child{margin-bottom:0}
+body.dash .dashtile{font-size:14px;color:var(--muted)}
+body.dash .dashtile h2,body.dash .dashtile h3{color:var(--ink)}
+body.dash .dashtile strong:has(.fig){display:block;font-size:30px;line-height:1.2;color:var(--ink)}
+body.dash .charts .secchart.wide,body.dash .dashchart .charts{grid-template-columns:minmax(0,1fr)}
+@media (max-width:1000px){
+  body.dash .story:not(.withmap,.withwater)>.dashchart{grid-column:1/-1}
+  body.dash .story:not(.withmap,.withwater)>.dashtile{grid-column:span 3}
+}
+@media (max-width:560px){
+  body.dash .storycol{padding:8px}
+  body.dash .story:not(.withmap,.withwater)>.dashtile{grid-column:1/-1}
+}
+body.embed.dash .topbar{display:none!important}

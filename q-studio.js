@@ -25,7 +25,7 @@
   const CSS = ":host{display:block;height:700px}:host([hidden]){display:none}iframe{display:block;width:100%;height:100%;border:0}p{font:14px/1.5 system-ui,sans-serif;margin:0;padding:12px}";
 
   class QStudio extends HTMLElement {
-    static observedAttributes = ["qs", "version", "start", "sidebar", "topbar", "view", "run", "theme", "height", "icon-home", "icon-model", "icon-all", "icon-data", "icon-scenarios", "icon-pipeline", "icon-notebook", "icon-log", "icon-run"];
+    static observedAttributes = ["qs", "version", "start", "sidebar", "topbar", "view", "run", "refresh", "dashboard", "theme", "height", "icon-home", "icon-model", "icon-all", "icon-data", "icon-scenarios", "icon-pipeline", "icon-notebook", "icon-log", "icon-run"];
     #frame = null;
     #look = null;
     #planned = false;

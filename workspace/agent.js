@@ -43,7 +43,7 @@ const CONCEPT_TOOLS = {
   variant: ["read_variants", "create_variant", "set_variant_value", "delete_variant"],
   loops: ["read_loops", "why_loops", "why_dominance", "why_loop_score"],
   log: ["read_log", "read_diagnostics", "read_run"],
-  run: ["read_run", "run_model", "stop_run", "list_runs", "read_pipeline"],
+  run: ["read_run", "run_model", "stop_run", "list_runs", "read_pipeline", "read_refresh", "refresh_now", "pause_refresh"],
   column_names: ["read_column_names", "set_column_name", "propose_column_names", "remove_column_name", "refresh_column_names"],
   data: ["find_data", "query_data", "read_dataset", "read_data_rows", "find_data_rows", "ask_analysis", "add_data"],
   cells: ["list_cells", "read_cell", "delete_cell", "read_conversation"],

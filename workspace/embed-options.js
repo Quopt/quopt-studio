@@ -16,11 +16,13 @@
 // Pure functions, tested in tests/embed-options.test.mjs. Used by embed-page.js (the page in
 // the frame) and by the tool make_embed_code.
 
+import { asMinutes, MAX_MINUTES, MIN_MINUTES } from "./auto-refresh.js";
+
 // The icons of the side bar by the name a site owner writes, and the page each opens (MODES in ws.js).
 export const PAGES = { home: "home", model: "model", all: "overview", data: "data", scenarios: "scenarios", pipeline: "pipeline", notebook: "output", log: "log", run: "run" };
 export const ICONS = Object.keys(PAGES);
-const CHOICES = { start: ["default", ...ICONS], sidebar: ["on", "off"], topbar: ["on", "off"], view: ["reader", "full", "both"], run: ["on", "off", "auto"], theme: ["auto", "light", "dark"] };
-export const DEFAULTS = { start: "default", sidebar: "on", topbar: "on", view: "reader", run: "on", theme: "auto" };
+const CHOICES = { start: ["default", ...ICONS], sidebar: ["on", "off"], topbar: ["on", "off"], view: ["reader", "full", "both"], run: ["on", "off", "auto"], dashboard: ["default", "on", "off"], theme: ["auto", "light", "dark"] };
+export const DEFAULTS = { start: "default", sidebar: "on", topbar: "on", view: "reader", run: "on", refresh: "default", dashboard: "default", theme: "auto" };
 export const DEFAULT_HEIGHT = 700;
 export const VERSION = /^(latest|v?\d+(\.\d+){0,3}([-.][0-9a-z]+)*)$/i; // the same as in q-studio.js
 // Attributes that q-studio.js itself reads, and those any HTML element may have.
@@ -38,11 +40,16 @@ export function readOptions(raw = {}) {
       if (!ICONS.includes(icon)) problems.push(`${k} is not known; the icons are ${ICONS.join(", ")}`);
       else if (v === "off") options.hide.push(icon);
       else if (v !== "on") problems.push(`${k}="${v}" is not on or off`);
+    } else if (k === "refresh") {
+      if (["default", "off"].includes(v)) options.refresh = v;
+      else try { options.refresh = String(asMinutes(v) || "off"); } catch { problems.push(`refresh="${v}" is not default, off or a whole number of minutes from ${MIN_MINUTES} to ${MAX_MINUTES}`); }
     } else if (!Object.hasOwn(CHOICES, k)) problems.push(`${k} is not known`);
     else if (!CHOICES[k].includes(v)) problems.push(`${k}="${v}" is not one of ${CHOICES[k].join(", ")}`);
     else options[k] = v;
   }
   if (options.run === "off" && options.start === "run") { options.start = "default"; problems.push(`start="run" does not go with run="off"`); }
+  if (options.dashboard === "on" && options.view === "full") { options.dashboard = "default"; problems.push(`dashboard="on" does not go with view="full"`); }
+  if (options.run === "off" && Number(options.refresh) > 0) { options.refresh = "off"; problems.push(`refresh does not go with run="off"`); }
   return { options, problems };
 }
 

@@ -37,6 +37,7 @@ import { language } from "../locales/index.js";
 import { mapBlockProblem, checkMap, allLayers, asLayers, asMarkers } from "./map-block.js";
 import { waterBlockProblem, newWaterBlock, asPresets } from "./water.js";
 import { typesWith } from "./step-info.js";
+import { minutesOf, asMinutes } from "./auto-refresh.js";
 export const HIDEABLE = ["pipeline", "assistant", "run"];
 export const HIDE_TEXT = { pipeline: "the pipeline", assistant: "the assistant", run: "running the model" };
 export const BLOCK_TYPES = ["text", "chart", "questions", "calculation", "sliders", "map", "water"];
@@ -192,7 +193,7 @@ export const storyLanguage = (model) => language([...storyBlocks(model).map((b) 
 export const hasStory = (model) => storyBlocks(model).length > 0;
 export function viewOf(model) {
   const v = isObj(model?.notebook?.view) ? model.notebook.view : {};
-  return { open: v.open === true, calculate: v.calculate === true, hide: HIDEABLE.filter((h) => Array.isArray(v.hide) && v.hide.includes(h)) };
+  return { open: v.open === true, calculate: v.calculate === true, refresh: minutesOf(v.refresh), dashboard: v.dashboard === true, hide: HIDEABLE.filter((h) => Array.isArray(v.hide) && v.hide.includes(h)) };
 }
 // ------------------------------------------------------------ calculate when the story opens
 // The step types that may run without a click on a model of someone else (owner, 2026-12-24).
@@ -202,6 +203,7 @@ export function viewOf(model) {
 // list of functions, no eval, no attributes, no imports. A new type is added here only after
 // its code was read for this.
 export const CALC_ALONE = typesWith("calculates_by_itself"); // 2026-12-30: read for this. A comparison only runs an earlier step of this list again. A map only fetches its boundaries from the app itself
+const READS_A_SOURCE = typesWith("reads_a_source");
 const ADDRESS = /^(path|paths|url|urls|href|file|files|source|code|sql|query|script)$/i;
 // Why this model may not calculate by itself, or null. Read from the pipeline, the data and the
 // variants themselves; nothing the file says about its own safety counts.
@@ -214,14 +216,17 @@ export function calcRefusal(model, allows = null) {
   if (model.pipeline.refs !== undefined) return "the pipeline names files or addresses";
   const live = (n) => !isObj(data[n]) || !isObj(data[n].embedded) || data[n].source !== undefined;
   const map = !!allows && storyBlocks(model).some((b) => b.type === "map");
+  // A model that refreshes itself reads its sources again, so it may read them when it opens under the same
+  // condition as a map: the person who looks allowed every host (owner, 2027-01-01).
+  const fresh = !!allows && viewOf(model).refresh > 0;
   for (const s of steps) {
-    if (map && s.module === "io.csv_source" && Object.keys(s.params ?? {}).join() === "data" && live(s.params.data)) {
+    if (((map && s.module === "io.csv_source" && Object.keys(s.params ?? {}).join() === "data") || (fresh && READS_A_SOURCE.includes(s.module) && !Object.keys(s.params ?? {}).some((k) => ADDRESS.test(k)))) && live(s.params?.data)) {
       const url = data[s.params.data]?.source;
       if (typeof url !== "string" || !/^https:\/\//.test(url)) return `the data '${s.params.data}' have no https address`;
       if (!allows(url)) return `the source of '${s.params.data}' is not allowed in this browser yet`;
       continue;
     }
-    if (map && s.module === "data.sql" && Object.keys(s.params ?? {}).every((k) => ["query", "aliases"].includes(k))) continue;
+    if ((map || fresh) && s.module === "data.sql" && Object.keys(s.params ?? {}).every((k) => ["query", "aliases"].includes(k))) continue;
     if (!CALC_ALONE.includes(s.module)) return `step '${s.id}' (${s.module}) is not a type that may start by itself`;
     const p = isObj(s.params) ? s.params : {}, odd = Object.keys(p).find((k) => ADDRESS.test(k));
     if (odd) return `step '${s.id}' has the setting '${odd}'`;
@@ -305,6 +310,8 @@ export function checkStory(model) {
       if (nb.view.open !== undefined && typeof nb.view.open !== "boolean") errs.push("notebook.view: open is true or false; it is ignored");
       if (nb.view.calculate !== undefined && typeof nb.view.calculate !== "boolean") errs.push("notebook.view: calculate is true or false; it is ignored");
       if (nb.view.calculate === true && calcRefusal(model, () => true)) errs.push(`notebook.view: calculate does nothing, because ${calcRefusal(model, () => true)}; the reader starts the calculation`);
+      if (nb.view.refresh !== undefined && !minutesOf(nb.view.refresh)) errs.push("notebook.view: refresh is a whole number of minutes from 1 to 1440; it is ignored");
+      if (nb.view.dashboard !== undefined && typeof nb.view.dashboard !== "boolean") errs.push("notebook.view: dashboard is true or false; it is ignored");
       if (nb.view.hide !== undefined && !Array.isArray(nb.view.hide)) errs.push(`notebook.view: hide is a list of ${HIDEABLE.join(", ")}; it is ignored`);
       for (const h of Array.isArray(nb.view.hide) ? nb.view.hide : []) if (!HIDEABLE.includes(h)) errs.push(`notebook.view: hide does not know “${h}” (${HIDEABLE.join(", ")}); it is ignored`);
     }
@@ -398,14 +405,34 @@ export function deleteStoryBlock(model, n) {
   if (!left) delete model.notebook.story;
   return { deleted: brief(gone), blocks: left };
 }
+// The texts of a dashboard: of a text block its headings and the paragraphs that hold a figure, without the
+// title of the story (the bar has it). "" when the block has no figure: then it stays in the story only.
+export function dashText(text) {
+  const parts = String(text ?? "").split(/\n\s*\n/), keep = parts.map((p) => refsIn(p).length > 0);
+  if (!keep.includes(true)) return "";
+  return parts.filter((p, i) => keep[i] || (/^#{2,6} [^\n]*$/.test(p.trim()) && keep[i + 1])).map((p) => p.replace(/^# /, "### ")).join("\n\n");
+}
+// A short text with a figure stands as a tile with the bold figure large.
+export const isTile = (text) => { const t = dashText(text); return !!t && t.replace(/\{\{[^}]*\}\}/g, "00").length <= 180; };
+// A model without a story gets one with the picture of every step that draws one, so that it has a dashboard.
+export function startDashboard(model) {
+  if (hasStory(model)) return 0;
+  const steps = (model.pipeline?.steps ?? []).filter((s) => PICTURES.includes(s.module));
+  if (!steps.length) throw new Error("a dashboard shows the charts, maps and boards of the pipeline and the figures in the story; this model has none yet. Add a chart step first");
+  for (const s of steps) addStoryBlock(model, { type: "chart", step: s.id });
+  return steps.length;
+}
+// refresh: every so many minutes the sources are read again and the model calculates (0: never); dashboard: it opens as a dashboard.
 // open: the model opens in the notebook; calculate: the story calculates when it opens; hide: what a reader does not see.
-export function setView(model, { open, calculate, hide } = {}) {
-  const v = viewOf(model);
+export function setView(model, { open, calculate, hide, refresh, dashboard } = {}) {
+  const v = viewOf(model), was = v.refresh;
+  if (refresh !== undefined) v.refresh = asMinutes(refresh);
   if (calculate !== undefined) {
-    const no = calculate ? calcRefusal(model, () => true) : null; // the hosts are asked of the reader
+    const no = calculate ? calcRefusal(withRefresh(model, v.refresh), () => true) : null; // the hosts are asked of the reader
     if (no) throw new Error(`this model cannot calculate when it opens: ${no}`);
     v.calculate = !!calculate;
-  }
+  } else if (v.calculate && was && !v.refresh && calcRefusal(withRefresh(model, 0), () => true)) v.calculate = false; // it could only because it refreshed
+  if (dashboard !== undefined) v.dashboard = !!dashboard;
   if (open !== undefined) v.open = !!open;
   if (hide !== undefined) {
     const list = Array.isArray(hide) ? hide : String(hide).split(",").map((s) => s.trim()).filter(Boolean), odd = list.filter((h) => !HIDEABLE.includes(h));
@@ -413,9 +440,11 @@ export function setView(model, { open, calculate, hide } = {}) {
     v.hide = HIDEABLE.filter((h) => list.includes(h));
   }
   const kept = { ...(isObj(model.notebook?.view) ? model.notebook.view : {}) };
-  delete kept.open; delete kept.calculate; delete kept.hide;
-  const next = { ...(v.open ? { open: true } : {}), ...(v.calculate ? { calculate: true } : {}), ...(v.hide.length ? { hide: v.hide } : {}), ...kept };
+  delete kept.open; delete kept.calculate; delete kept.hide; delete kept.refresh; delete kept.dashboard;
+  const next = { ...(v.open ? { open: true } : {}), ...(v.calculate ? { calculate: true } : {}), ...(v.refresh ? { refresh: v.refresh } : {}), ...(v.dashboard ? { dashboard: true } : {}), ...(v.hide.length ? { hide: v.hide } : {}), ...kept };
   model.notebook = { ...(model.notebook ?? {}), view: next };
   if (!Object.keys(next).length) delete model.notebook.view;
   return v;
 }
+// The model with another refresh setting, to ask calcRefusal about it before it is set.
+export const withRefresh = (model, refresh) => ({ ...model, notebook: { ...(model.notebook ?? {}), view: { ...(isObj(model.notebook?.view) ? model.notebook.view : {}), refresh } } });

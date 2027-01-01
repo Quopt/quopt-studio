@@ -72,7 +72,7 @@ export function versionRequest(url) {
 }
 
 // Is a copy without a version old enough to ask again? entry: the cache's record.
-export const isOld = (entry, now = Date.now()) => now - Math.max(entry?.storedAt ?? 0, entry?.checkedAt ?? 0) > MAX_AGE_MS;
+export const isOld = (entry, now = Date.now(), age = MAX_AGE_MS) => now - Math.max(entry?.storedAt ?? 0, entry?.checkedAt ?? 0) > age;
 
 // The result of a promise, or {late: true} after ms.
 export function within(promise, ms) {
