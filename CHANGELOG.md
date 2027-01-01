@@ -3,7 +3,7 @@
 
 Each release: its version, its date and what changed for the person using Quopt Studio. The newest comes first. Help › What's new shows this file.
 
-## 1.1.0 (2026-12-31)
+## 1.1.0 (2027-01-01)
 
 - **The Community Edition is now the Open Edition:** the free version has a new address, [open.quopt.com](https://open.quopt.com/). The old address, community.quopt.com, no longer works. If your website shows a model with the script from there, change the address in that line. Work that your browser kept at the old address does not move along; a `.qs` file opens at the new address as before.
 - **`/explain` answers with the assistant:** with a language model loaded, `/explain` and *What does this model do?* now get an answer in its words instead of only the fixed text of the app. Without a language model you still get the app's own text. The ✦ on an error or a line of the log works the same way.
