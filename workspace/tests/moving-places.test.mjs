@@ -35,3 +35,6 @@ assert.ok(Math.abs(even(4) - (even(2) + even(6)) / 2) < 1e-9 && even(2) > 0 && M
 assert.equal(mapPlaces({ ...P, moment: "d", label: "t" }).place, 6);
 assert.equal(mapAt([["x", 1, 1, "", 1, 10, 20, 1], ["x", 2, 1, "", 1, 11, 21, 1], ["x", 3, 1, "", 2, 12, 22, 1]], { ...P, moment: "d" }, 1).length, 2);
 console.log("moving-places: circles at their latitude and longitude ok");
+// The text of the hint: after the label, before the place.
+assert.deepEqual([mapPlaces({ ...P, hint: "h" }).hint, mapPlaces({ ...P, hint: "h" }).place, mapPlaces({ ...P, label: "t", hint: "h" }).place, mapPlaces({ hint: "h" }).place], [4, 5, 6, -1]);
+console.log("moving-places: the hint has its own column ok");

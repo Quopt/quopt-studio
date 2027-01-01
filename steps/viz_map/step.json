@@ -19,7 +19,7 @@
     {
       "name": "map",
       "type": "dataset",
-      "description": "One row per region: its code, value, class number and class label; with a moment, group or label column also those. With latitude and longitude one row per place: also its latitude, its longitude and how many places fall on that spot.",
+      "description": "One row per region: its code, value, class number and class label; with a moment, group, label or hint column also those. With latitude and longitude one row per place: also its latitude, its longitude and how many places fall on that spot.",
       "whole": true
     },
     {
@@ -140,6 +140,11 @@
         "format": "column",
         "description": "A column with a short text to write on the map, at its circle or in its region. A new line in the text starts a new line on the map. Where there is no room only the first word of each line stands there, and the whole text is in the hint."
       },
+      "hint": {
+        "type": "string",
+        "format": "column",
+        "description": "A column with more about each circle or region, such as its date, its source or its coordinates. It stands only in the hint: point at the circle or tap it. A new line in the text starts a new line there."
+      },
       "moment": {
         "type": "string",
         "format": "column",
@@ -210,6 +215,7 @@
       "show": "Show as",
       "group": "Kinds of circles",
       "label": "Text on the map",
+      "hint": "More in the hint",
       "latitude": "Latitude (for places)",
       "longitude": "Longitude (for places)",
       "sizes": "Size of the circles",

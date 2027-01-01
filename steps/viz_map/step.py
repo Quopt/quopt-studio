@@ -30,7 +30,7 @@ a shade means the same all the way. `hold` keeps the last value of a region
 until its next row, so the data only needs the changes; an empty value clears
 the region. A `group` column gives a region several values side by side, drawn
 as circles of their own colour. A `label` column holds a short text that the page
-writes on the map. These columns are added to the output only when they are used.
+writes on the map, a `hint` column one that only the hint of the circle or region shows. These columns are added to the output only when they are used.
 
 With `latitude` and `longitude` every row is a place of its own (owner, 2027-01-01): a circle
 on that spot, and `region` is only its name. These rows are read in blocks. Places that fall on
@@ -111,7 +111,7 @@ async def spots(params, data):
         raise ValueError("level: a map of states or provinces has no places by latitude and longitude yet; use country, or an area of the Netherlands")
     rc, vc = column(data, params.get("region"), "region"), column(data, params.get("value"), "value", numeric=True)
     more = [column(data, params[n], n) for n in ("moment", "group") if params.get(n)]
-    lc = column(data, params["label"], "label") if params.get("label") else None
+    texts = [column(data, params[n], n) if params.get(n) else None for n in ("label", "hint")]
     dx, dy = SPOT[area_of(params)]
     best = {}
     async for b in data:
@@ -143,7 +143,7 @@ async def spots(params, data):
                 old[-1] += n
             else:
                 name = b[rc][row]
-                best[key] = ["" if is_missing(name) else label(name), float(v[i]), *m, None if lc is None or is_missing(b[lc][row]) else label(b[lc][row]), float(y[i]), float(x[i]), n + (old[-1] if old else 0)]
+                best[key] = ["" if is_missing(name) else label(name), float(v[i]), *m, *(None if c is None or is_missing(b[c][row]) else label(b[c][row]) for c in texts), float(y[i]), float(x[i]), n + (old[-1] if old else 0)]
     return sorted(best.values(), key=lambda r: (-r[1], -r[-3], r[-2]))  # as high: from north to south
 
 
@@ -160,12 +160,12 @@ def places(params, data, kept):
     extra = [(n, params[n]) for n in ("moment", "group") if params.get(n)]
     names = [c if n == "moment" and c not in TAKEN else n for n, c in extra]
     which, labels, classes = classed(np.array([r[1] for r in kept]), params)
-    lab = bool(params.get("label"))
+    told = [n for n in ("label", "hint") if params.get(n)]
     rows = []
     for r, j in zip(kept, which):
-        name, v, *m, text, y, x, n = r
-        rows.append([name, v, float(j + 1), labels[j], *m, *([text] if lab else []), y, x, float(n)])
-    return {"map": result([("region", STRING), ("value", NUMBER), ("class", NUMBER), ("class_label", STRING), *[(name, data.schema[c].type) for name, (_, c) in zip(names, extra)], *([("label", STRING)] if lab else []),
+        name, v, *m, text, hint, y, x, n = r
+        rows.append([name, v, float(j + 1), labels[j], *m, *({"label": text, "hint": hint}[k] for k in told), y, x, float(n)])
+    return {"map": result([("region", STRING), ("value", NUMBER), ("class", NUMBER), ("class_label", STRING), *[(name, data.schema[c].type) for name, (_, c) in zip(names, extra)], *((k, STRING) for k in told),
                            ("latitude", NUMBER), ("longitude", NUMBER), ("places", NUMBER)], rows),
             "classes": result([("class", NUMBER), ("lower", NUMBER), ("upper", NUMBER), ("regions", NUMBER)], classes)}
 
@@ -183,7 +183,7 @@ def classed(vals, params):
     return [renum[i] for i in which.tolist()], labels, [[float(j + 1), float(min(members[i])), float(max(members[i])), float(len(members[i]))] for j, i in enumerate(keep)]
 
 
-TAKEN = ("region", "value", "class", "class_label", "group", "label", "latitude", "longitude", "places")
+TAKEN = ("region", "value", "class", "class_label", "group", "label", "hint", "latitude", "longitude", "places")
 
 
 def regions(params, T):
@@ -195,9 +195,9 @@ def regions(params, T):
     if params.get("show", "colours") not in ("colours", "circles"):
         raise ValueError("show must be colours or circles")
     extra = [(n, column(T, params[n], n)) for n in ("moment", "group") if params.get(n)]
-    lc = column(T, params["label"], "label") if params.get("label") else None
+    told = [(n, column(T, params[n], n)) for n in ("label", "hint") if params.get(n)]
     # the moment keeps the name of its column, so a time bar over that column finds it
-    names = [c if n == "moment" and c not in TAKEN[:6] else n for n, c in extra]
+    names = [c if n == "moment" and c not in TAKEN[:7] else n for n, c in extra]
     if params.get("group") and params.get("show", "colours") != "circles":
         raise ValueError("group: only circles can show several values per region; set show to circles")
     x = numbers(T, vc)
@@ -205,7 +205,7 @@ def regions(params, T):
     more = [[None if is_missing(v) else v for v in T[c].tolist()] for _, c in extra]
     clears = bool(params.get("moment"))  # over time an empty value means: nothing here any more
     seen, texts = {}, {}
-    words = [None if is_missing(v) else label(v) for v in T[lc].tolist()] if lc else [None] * len(codes)
+    words = list(zip(*([None if is_missing(v) else label(v) for v in T[c].tolist()] for _, c in told))) if told else [()] * len(codes)
     for c, v, text, *m in zip(codes, x.tolist(), words, *more):
         if c is None or not (np.isfinite(v) or clears and v != v) or clears and m[0] is None:
             continue
@@ -214,8 +214,7 @@ def regions(params, T):
             at = "".join(f", {n} {label(w)}" for (n, _), w in zip(extra, m))
             raise ValueError(f"region: {c}{at} occurs twice; a map needs one value per region{' and ' + ' and '.join(n for n, _ in extra) if extra else ''} (Group and aggregate first)")
         seen[key] = v
-        if lc:
-            texts[key] = text
+        texts[key] = text
     vals = np.array([v for v in seen.values() if v == v])
     if not len(vals):
         raise ValueError(f"value: no region has a number in '{vc}'")
@@ -224,6 +223,6 @@ def regions(params, T):
     rows = []
     for (c, *m), v in seen.items():
         j = next(at) if v == v else None
-        rows.append([c, v, *((float("nan"), None) if j is None else (float(j + 1), labels[j])), *m, *([texts[(c, *m)]] if lc else [])])
-    return {"map": result([("region", STRING), ("value", NUMBER), ("class", NUMBER), ("class_label", STRING), *[(name, T.schema[c].type) for name, (_, c) in zip(names, extra)], *([("label", STRING)] if lc else [])], rows),
+        rows.append([c, v, *((float("nan"), None) if j is None else (float(j + 1), labels[j])), *m, *texts[(c, *m)]])
+    return {"map": result([("region", STRING), ("value", NUMBER), ("class", NUMBER), ("class_label", STRING), *[(name, T.schema[c].type) for name, (_, c) in zip(names, extra)], *((n, STRING) for n, _ in told)], rows),
             "classes": result([("class", NUMBER), ("lower", NUMBER), ("upper", NUMBER), ("regions", NUMBER)], classes)}

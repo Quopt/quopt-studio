@@ -36,6 +36,10 @@ Places that fall on the same spot of the drawing share one circle. It has the hi
 
 A *label* column writes a short text at each circle, or in each region of a map in colours, such as the number and kind of a case. A new line in the text starts a new line on the map. The page looks for a place beside, above or below the circle where the text covers no other circle or text. Without room only the first word of each line is left, so put the most useful word first. When that does not fit either, the map leaves the text out. The whole text is always in the hint: hold the pointer on a circle or tap it. On a narrow screen the map shows no texts, only hints.
 
+### More in the hint
+
+Point at a circle or a region, or tap it, and a hint shows its name and value. A *hint* column adds a text of your own to it, such as the date, the source or the coordinates. A new line in the text starts a new line in the hint. Make the text with a step before the map, such as *SQL query*. Where several places share a circle, the hint is about the one with the highest value.
+
 ### A map over time
 
 With a *moment* column the data has a row per region and moment, and the map follows the time bar of the story. The classes, or the size of the circles, are computed over all moments together, so a colour or size means the same on every day. With *hold* a region keeps its value until its next row: the data then only needs the changes, and an empty value clears the region. Without a time bar the map shows the last moment.
@@ -62,7 +66,7 @@ Twelve provinces with values from 49 to 72, plus one code that does not exist (P
 
 ## How to read the output
 
-The map with its legend. *map*: per region the code, value, class number and class label, with the moment, the group and the label when you use them, and for places also the latitude, the longitude and the number of places on that spot. *classes*: per class the lowest and highest value and the number of regions.
+The map with its legend. *map*: per region the code, value, class number and class label, with the moment, the group, the label and the hint when you use them, and for places also the latitude, the longitude and the number of places on that spot. *classes*: per class the lowest and highest value and the number of regions.
 
 ## Large files
 

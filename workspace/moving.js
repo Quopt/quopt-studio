@@ -22,8 +22,8 @@ export const whenText = (v) => (v === null || v === undefined ? "" : typeof v ==
 export const lastMoment = (rows, i) => { let m = null; for (const r of rows ?? []) if (r[i] !== null && (m === null || later(r[i], m))) m = r[i]; return m; };
 
 // ------------------------------------------------------------ the map
-// Where the columns of the map table are: region, value, class, class_label, then moment, group and label when used.
-export const mapPlaces = (p = {}) => ({ moment: p.moment ? 4 : -1, group: p.group ? (p.moment ? 5 : 4) : -1, label: p.label ? 4 + !!p.moment + !!p.group : -1, place: atPlaces(p) ? 4 + !!p.moment + !!p.group + !!p.label : -1 });
+// Where the columns of the map table are: region, value, class, class_label, then moment, group, label and hint when used.
+export const mapPlaces = (p = {}) => ({ moment: p.moment ? 4 : -1, group: p.group ? (p.moment ? 5 : 4) : -1, label: p.label ? 4 + !!p.moment + !!p.group : -1, hint: p.hint ? 4 + !!p.moment + !!p.group + !!p.label : -1, place: atPlaces(p) ? 4 + !!p.moment + !!p.group + !!p.label + !!p.hint : -1 });
 // With a latitude and a longitude every row is a place of its own: three columns more, latitude, longitude and the number of places on that spot.
 export const atPlaces = (p = {}) => !!(p.latitude && p.longitude);
 // The raw rows that hold at a moment: per region (and group) the last one, or with hold off only those of the moment itself.

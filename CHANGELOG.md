@@ -12,8 +12,8 @@ Each release: its version, its date and what changed for the person using Quopt 
 - **Dashboard:** show the charts and figures of a story as a dashboard, also on the full screen. Any model with charts can have one.
 - **Ask questions on a dashboard:** tick *Show the question field of the assistant on the dashboard* on the *Model* page. The answer appears under the field, and the dashboard stays in place.
 - **On your own website too:** `<q-studio>` has the new options `refresh`, `dashboard` and `ai`. With `ai="on"` a visitor can ask questions about your model. The first question asks the visitor before it downloads a language model.
-- **Circles at their own place on a map:** *Map by region* can draw a circle for each row at its latitude and longitude, on a map of the world, Europe or the Netherlands. A higher value gives a larger circle.
-- **New example, *Earthquakes right now*:** a dashboard with the earthquakes of the last 7 days in the world, read again every 5 minutes. The world map shows where each one was, with a larger circle for a higher magnitude. Made with AI, for educational purposes only.
+- **Circles at their own place on a map:** *Map by region* can draw a circle for each row at its latitude and longitude, on a map of the world, Europe or the Netherlands. A higher value gives a larger circle. With *More in the hint* you choose a column with more about each circle or region, which shows when you point at it or tap it.
+- **New example, *Earthquakes right now*:** a dashboard with the earthquakes of the last 7 days in the world, read again every 5 minutes. The world map shows where each one was, with a larger circle for a higher magnitude. Point at a circle to see when it was, its coordinates and depth, and how many stations measured it. Made with AI, for educational purposes only.
 
 ## 1.1.0 (2027-01-01)
 
