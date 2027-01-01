@@ -168,6 +168,7 @@ export const META = {
   read_publication: tool("Output", "L"), download_publication: tool("Output", "W"),
   read_dashboard: tool("Output", "L"), set_dashboard_filter: tool("Output", "W"), download_dashboard: tool("Output", "W"), download_report: tool("Output", "W"),
   list_examples: tool("Model", "L"), read_model_texts: tool("Model", "L"), edit_model_text: tool("Model", "W"), remember_alias: tool("Model", "W"),
+  zoom_map: tool("Notebook", "U"),
   show_chart_full_size: m("Navigation", "U", { fixed: ALL }), read_assistant_size: tool("App and help", "L"), set_assistant_size: m("App and help", "U"), reload_language_model: m("App and help", "U", { fixed: ALL }), set_load_at_start: m("App and help", "U"), set_background_download: m("App and help", "U"),
   set_main_variable: tool("Runs and results", "W"), read_review: tool("Concepts and relations", "L"), delete_relation: tool("Concepts and relations", "W"),
   list_terms: tool("App and help", "L"), read_term: tool("App and help", "L"), open_term: m("Navigation", "U"),
@@ -236,7 +237,8 @@ const hasNames = (m) => Object.values(m?.data ?? {}).some((d) => d?.column_names
 const hasMap = (m) => Array.isArray(m?.notebook?.story) && m.notebook.story.some((b) => b?.type === "map");
 const hasWater = (m) => Array.isArray(m?.notebook?.story) && m.notebook.story.some((b) => b?.type === "water");
 const refreshes = (m) => m?.notebook?.view?.refresh > 0;
-const NEEDS = { read_refresh: refreshes, refresh_now: refreshes, pause_refresh: refreshes, read_water: hasWater, show_water: hasWater, ...Object.fromEntries(["read_map", "set_map_area", "set_map_layer", "show_map_places", "keep_map_area"].map((id) => [id, hasMap])), prepare_map_overview: (m) => Object.values(m?.data ?? {}).some((d) => d?.map_service), read_column_names: hasData, set_column_name: hasData, propose_column_names: hasData, remove_column_name: hasNames, refresh_column_names: (m) => Object.values(m?.data ?? {}).some((d) => /^https:|\.(sav|zsav|dta)$/i.test(d?.source ?? "")),
+const drawsMap = (m) => !!m?.pipeline?.steps?.some((s) => s.module === "viz.map");
+const NEEDS = { zoom_map: drawsMap, read_refresh: refreshes, refresh_now: refreshes, pause_refresh: refreshes, read_water: hasWater, show_water: hasWater, ...Object.fromEntries(["read_map", "set_map_area", "set_map_layer", "show_map_places", "keep_map_area"].map((id) => [id, hasMap])), prepare_map_overview: (m) => Object.values(m?.data ?? {}).some((d) => d?.map_service), read_column_names: hasData, set_column_name: hasData, propose_column_names: hasData, remove_column_name: hasNames, refresh_column_names: (m) => Object.values(m?.data ?? {}).some((d) => /^https:|\.(sav|zsav|dta)$/i.test(d?.source ?? "")),
   read_question_kind: (m) => hasData(m) && !hasSteps(m), calculate_once: (m) => hasData(m) || hasSteps(m), find_data: (m) => hasData(m) || hasSteps(m), query_data: (m) => hasData(m) || hasSteps(m), compare_row: (m) => hasData(m) || hasSteps(m), query_sql: (m) => hasData(m) || hasSteps(m), check_numbers: (m) => hasData(m) || hasSteps(m), make_embed_code: (m) => hasData(m) || hasSteps(m), add_calculation: (m, now) => !!now?.calculated, read_calculated: (m, now) => !!now?.calculated,
   suggest_next_steps: hasData, add_next_step: hasData, propose_step_settings: hasSteps, read_step_proposal: (m, now) => !!now?.proposal, apply_step_proposal: (m, now) => !!now?.proposal,
   find_repairs: (m, now) => !!now?.mistakes, apply_repair: (m, now) => !!now?.mistakes, propose_code_repair: (m, now) => !!now?.codeStopped };

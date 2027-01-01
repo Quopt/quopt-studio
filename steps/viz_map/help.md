@@ -40,6 +40,17 @@ A *label* column writes a short text at each circle, or in each region of a map 
 
 Point at a circle or a region, or tap it, and a hint shows its name and value. A *hint* column adds a text of your own to it, such as the date, the source or the coordinates. A new line in the text starts a new line in the hint. Make the text with a step before the map, such as *SQL query*. Where several places share a circle, the hint is about the one with the highest value.
 
+### Zoom in
+
+Press **+** on the map to zoom in, **−** to zoom out and **⟲** to see the whole map again. You can also:
+
+- click the map and turn the mouse wheel, or hold Ctrl and turn it;
+- drag a map that is zoomed in to move it;
+- use two fingers on a phone or tablet;
+- use the keys +, −, 0 and the arrows, when a button of the map has the focus.
+
+Circles, lines and texts keep their size on the screen. Circles that lie over each other come apart, and more texts fit. The map goes up to 64 times larger, but its boundaries do not get more detail: they are drawn for the whole map. Zooming changes only the picture, not the figures or the model. A refresh or a new run keeps the part you are looking at. A downloaded notebook or dashboard always has the whole map. You can also ask the assistant to zoom to a country, a region or a word in the hint.
+
 ### A map over time
 
 With a *moment* column the data has a row per region and moment, and the map follows the time bar of the story. The classes, or the size of the circles, are computed over all moments together, so a colour or size means the same on every day. With *hold* a region keeps its value until its next row: the data then only needs the changes, and an empty value clears the region. Without a time bar the map shows the last moment.

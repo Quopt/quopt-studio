@@ -111,6 +111,7 @@ import { createFormulasUI } from "./formulas-ui.js";
 import { EXPLAINED } from "../steps/info.js";
 import * as Moving from "./moving.js";
 import { installHints } from "./hint.js";
+import { createMapZoom, labelsHTML } from "./map-zoom.js";
 import { createChat } from "./chat.js";
 import { createRefresh } from "./refresh-ui.js";
 import { createProposeUI } from "./propose-ui.js";
@@ -3684,6 +3685,7 @@ const HANDLERS = {
     if (!hit) return { error: `no chart of ${variable} on screen; charts: ${[...new Set(all.map((x) => short(x.title)))].slice(0, 20).join(", ")}` };
     return openChartZoom(hit.key);
   },
+  zoom_map: (p) => mapZoom.zoom(p),
   set_chart_size: ({ size, step = null, pipeline = null } = {}) => setChartSize(size, step, pipeline),
   read_assistant_size: () => ({ size: S.size,
     // Per size one line: the language model behind it; may it be chosen here, and if not why; a warning; measured speed. It stands first: the language model reads only the start of a long result.
@@ -10836,6 +10838,7 @@ function mapPanel(s, tables, zoomKey = "", at = s.params?.moment ? storyUI.chose
   }, (e) => { const box = document.getElementById(id); if (box) box.innerHTML = `<div class="errs">${esc(e.message)}</div>`; });
   return `<div class="mapbox" id="${id}"><div class="small muted">Loading the ${level === "country" ? `countries of ${esc(year === "world" ? "the world" : "Europe")}` : level === "state" ? "states or provinces" : `${esc(level)} boundaries of ${esc(year)}`}…</div></div>`;
 }
+const mapZoom = createMapZoom({ esc, model: () => S.model?.title ?? "", say: announce });
 // zoomKey: ⤢ finds the map by this key.
 function mapSvg(s, geo, rows, classes, { at = null, groups = [], zoomKey = "", file = false } = {}) {
   if (Moving.atPlaces(s.params) && !Moving.canPlace(geo)) return `<div class="errs">A map of states or provinces has no places by latitude and longitude. Choose country, or an area of the Netherlands.</div>`;
@@ -10857,9 +10860,8 @@ function mapSvg(s, geo, rows, classes, { at = null, groups = [], zoomKey = "", f
     return `<path d="${g.d}" class="reg ${r && !round ? mapColour(r[0].cls - 1, n) : "none"}"${attr}>${inner}</path>`; }).join("")
     + (geo.frames ?? []).map(([x, y, w, h]) => `<rect class="mapframe" x="${x}" y="${y}" width="${w}" height="${h}"/>`).join("")
     + dots.map((o) => { const [attr, inner] = hint([o.region.name || "no name", points ? `${s.valueName ?? s.params?.value}: ${o.group ? `${o.group}, ` : ""}${short(o.value)}` : told(o), ...(o.places > 1 ? [`and ${compactVal(o.places - 1)} more on this spot, with the same or a lower value`] : []), ...Moving.labelLines(o.label), ...Moving.labelLines(o.hint), ...when]);
-      return `<circle class="mapdot ${kind(o.group)}" cx="${o.x.toFixed(1)}" cy="${o.y.toFixed(1)}" r="${o.r.toFixed(1)}"${attr}>${inner}</circle>`; }).join("")
-    + (s.params?.label ? Moving.mapLabels(round ? dots : geo.regions.filter((g) => val.get(g.code)?.[0].label).map((g) => { const [x, y] = Moving.centreOf(g); return { x, y, label: val.get(g.code)[0].label }; }), { width: geo.width, height: geo.height, size })
-      .map((l) => `<text class="maplabel" text-anchor="${l.anchor}" font-size="${size.toFixed(1)}">${l.lines.map((t, i) => `<tspan x="${l.x.toFixed(1)}" y="${(l.y + (i * 1.15 + 0.35) * size).toFixed(1)}">${esc(t)}</tspan>`).join("")}</text>`).join("") : "");
+      return `<circle class="mapdot ${kind(o.group)}" cx="${o.x.toFixed(1)}" cy="${o.y.toFixed(1)}" r="${o.r.toFixed(1)}"${attr}>${inner}</circle>`; }).join("");
+  const texts = !s.params?.label ? [] : round ? dots : geo.regions.filter((g) => val.get(g.code)?.[0].label).map((g) => { const [x, y] = Moving.centreOf(g); return { x, y, label: val.get(g.code)[0].label }; });
   const matched = (points ? dots.slice() : [...val.values()].flat()).sort((a, b) => b.value - a.value), nameOf = (r) => `${points ? r.region.name || "no name" : find(r.region).name}${r.group ? ` (${r.group})` : ""}`;
   const what = s.valueName ?? s.params?.value ?? "value", lvl = { municipality: "municipality", province: "province", corop: "COROP area", country: "country", state: "state or province" }[geo.level] ?? geo.level;
   const missing = geo.regions.length - val.size, many = dots.reduce((a, o) => a + (o.places ?? 1), 0);
@@ -10870,8 +10872,9 @@ function mapSvg(s, geo, rows, classes, { at = null, groups = [], zoomKey = "", f
   const legend = round ? (groups.length ? groups.map((g) => `<span class="lg"><i class="dot ${kind(g)}"></i>${esc(g)} <span class="muted">(${compactVal(matched.filter((r) => r.group === g).reduce((t, r) => t + r.value, 0))})</span></span>`).join("") : "")
     + (even ? [...new Set([low, ...Charts.ticks(low, top, 4).filter((v) => v > low && v < top), top])].map(sized).join("") : `<span class="lg"><svg class="mapsizes" viewBox="0 0 ${Math.ceil(4 * R)} ${Math.ceil(2 * R)}" aria-hidden="true"><circle cx="${(R / 2).toFixed(1)}" cy="${(1.5 * R).toFixed(1)}" r="${(R / 2 - 1).toFixed(1)}"/><circle cx="${(2.3 * R).toFixed(1)}" cy="${R.toFixed(1)}" r="${(R - 1).toFixed(1)}"/></svg>${esc(`${compactVal(top / 4)} and ${compactVal(top)}`)}</span>`)
     : classes.map((k, i) => `<span class="lg"><i class="${mapColour(i, n)}"></i>${esc(`${compactVal(k.lower)} – ${compactVal(k.upper)}`)} ${timed ? "" : `<span class="muted">(${k.n})</span>`}</span>`).join("");
+  const base = [0, spots?.top ?? 0, geo.width, spots?.height ?? geo.height], attrs = `class="mapsvg${spots ? " places" : ""}"${zoomKey ? ` data-zoomsrc="${esc(zoomKey)}"` : ""} role="img" aria-label="${esc(text)}"`;
   return `${s.params?.title ? `<div class="small"><b>${esc(s.params.title)}</b></div>` : ""}<div class="chtxt"><p>${esc(text)}</p></div>
-    <svg viewBox="0 ${spots?.top ?? 0} ${geo.width} ${spots?.height ?? geo.height}" class="mapsvg${spots ? " places" : ""}"${zoomKey ? ` data-zoomsrc="${esc(zoomKey)}"` : ""} role="img" aria-label="${esc(text)}">${paths}</svg>
+    ${file ? `<svg viewBox="${base.join(" ")}" ${attrs}>${paths}${labelsHTML(texts, { ...geo, size }, 1, esc)}</svg>` : mapZoom.picture(zoomKey || s.id, { geo, base, dots, texts, size, step: s.id, title: s.title || s.params?.title || "" }, attrs, paths)}
     <div class="maplegend small">${legend}${round ? "" : `<span class="lg"><i class="none"></i>no value</span>`}</div>
     ${unknown.length ? `<div class="small warn">Not on the ${esc(geo.level === "country" ? (geo.area === "world" ? "world" : "Europe") : geo.level === "state" ? geo.country : String(geo.year))} map: ${esc(unknown.slice(0, 8).join(", "))}${unknown.length > 8 ? "…" : ""}. ${geo.level === "country" ? "Use ISO codes (NL, NLD) or English names; EU, EA and other aggregates are not countries." : geo.level === "state" ? "Use codes (US-TX or TX) or names." : "Check the year of the boundaries."}</div>` : ""}
     ${s.valueName ? originalsLine({ [s.params.value]: s.valueName }, [s.params.value]) : ""}<div class="small muted">${esc(geo.attribution)}</div>`;
@@ -11000,7 +11003,7 @@ function openChartZoom(key, from = null) {
   const legend = c?.series?.length > 1
     ? `<div class="czlegend small">${c.series.map((s, k) => `<span class="lg"><svg width="26" height="8" aria-hidden="true"><line class="sc${k}" x1="1" x2="25" y1="4" y2="4" stroke-width="2.5" ${SC_DASH[k] ? `stroke-dasharray="${SC_DASH[k]}"` : ""}/></svg>${esc(s.name)}</span>`).join("")}</div>`
     : `<div class="czlegend small"><span class="lg"><i class="${c?.scatter ? "dot" : "line"}"></i>${esc(title)}</span>${c?.xName ? `<span class="muted">against ${esc(c.xName)}</span>` : ""}</div>`;
-  const big = c?.pts?.length ? bigChartSVG(key, c) : (() => { const k = src?.cloneNode(true); if (!k) return ""; k.classList.add("bigclone"); k.removeAttribute("data-chart"); k.classList.remove("chartsvg"); return k.outerHTML; })();
+  const big = c?.pts?.length ? bigChartSVG(key, c) : (() => { const k = src?.cloneNode(true); if (!k) return ""; k.classList.add("bigclone"); k.removeAttribute("data-chart"); k.classList.remove("chartsvg"); return mapZoom.wrap(k); })();
   const text = box?.querySelector(".chtxt")?.outerHTML ?? "";
   const source = (box?.closest(".chcell") ?? box?.parentElement?.parentElement)?.querySelector(".chartsrc")?.outerHTML ?? "";
   let orig = box?.closest(".chcell")?.querySelector(".chartorig") ?? null; // of the charts this one stands with

@@ -82,13 +82,17 @@ export function radiusOf(params, low, high, width) {
 // The degrees at the edges of a drawing: [west, south, east, north] (python/tools/make_geo.py of the workspace).
 const EDGES = { world: [-180, -58, 180, 84], europe: [-25, 34, 45, 72], netherlands: [3.2, 50.7, 7.3, 53.6] };
 export const canPlace = (geo) => geo.level !== "state";
+const edgesOf = (geo) => EDGES[geo.level === "country" ? geo.area : "netherlands"];
+// A latitude and longitude as a point of the drawing, and back: [longitude, latitude].
+export const pointOf = (geo, lat, lon, [w, s, e, n] = edgesOf(geo)) => [((lon - w) / (e - w)) * geo.width, ((n - lat) / (n - s)) * geo.height];
+export const degreesOf = (geo, x, y, [w, s, e, n] = edgesOf(geo)) => [w + (x / geo.width) * (e - w), n - (y / geo.height) * (n - s)];
 // Circles at their latitude and longitude: {dots, outside, top, height}. The world map grows where a circle lies
 // above or below the land that it draws (near Antarctica); on another map such a place is counted as outside.
 export function placed(rows, geo, radius) {
-  const world = geo.area === "world", [w, s, e, n] = EDGES[geo.level === "country" ? geo.area : "netherlands"], dots = [];
+  const world = geo.area === "world", edges = edgesOf(geo), dots = [];
   let outside = 0, top = 0, bottom = geo.height;
   for (const v of rows) {
-    const r = radius(v.value), x = ((v.longitude - w) / (e - w)) * geo.width, y = ((n - v.latitude) / (n - s)) * geo.height;
+    const r = radius(v.value), [x, y] = pointOf(geo, v.latitude, v.longitude, edges);
     if (!(r > 0)) continue;
     if (x < 0 || x > geo.width || (!world && (y < 0 || y > geo.height))) { outside += v.places; continue; }
     top = Math.min(top, y - r - 2); bottom = Math.max(bottom, y + r + 2);

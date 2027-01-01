@@ -102,6 +102,8 @@ Many models have a guided tour: type \`/tour\`.` },
   { id: "charts", title: "Charts and their size", words: ["chart size", "size of a chart", "size of the chart", "full-size chart"],
     md: () => `**See one chart large.** Click **⤢** on the chart, or type "full size". Esc closes it. This changes nothing in the model.
 
+**Zoom in on a map.** Press **+**, **−** or **⟲** (the whole map) on a map of the step *Map by region*. Or click the map and turn the mouse wheel, drag it, or use two fingers. The figures stay the same.
+
 **Make a chart.** Add the step *Draw charts* in *Pipeline*. Choose what you want to show (how something changes, compare groups, parts of a whole, two numbers together, how values are spread), then the chart type, and pick the columns from the list. A date can go straight along the bottom, with one point per day, week, month, quarter or year. Every other setting is still there, under *Look and layout* and the parts below it.
 
 **Change the size on the page.** The size is a setting of the chart step: open *Pipeline*, select the step and choose **chart size**. It is saved with the model, and the charts change at once, without a new run.

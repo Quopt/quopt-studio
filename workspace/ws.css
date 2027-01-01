@@ -1074,9 +1074,24 @@ aside.tour .tour-edit input { flex: 1 1 160px; min-width: 0; }
 
 /* Map by region (viz.map, A17) */
 .mapsvg{width:100%;max-width:520px;height:auto;display:block}
-.mapsvg .reg{stroke:var(--panel);stroke-width:.6;stroke-linejoin:round}
+/* zooming in (map-zoom.js): --z is 1 divided by how many times larger, so lines and circles keep their size on the screen */
+.mapview{position:relative;max-width:520px}
+.mapcard .mapview,.chartzoom .mapview{max-width:none}
+.mapsvg{--z:1;outline:0}
+.mapview .mapsvg.zoomed{cursor:grab;touch-action:none}
+.mapdrag,.mapdrag .mapsvg.zoomed{cursor:grabbing;user-select:none}
+.mapview:has(.mapsvg:focus-visible) .mapzoom{outline:2px solid var(--accent);outline-offset:2px}
+.mapzoom{position:absolute;right:6px;bottom:6px;display:flex;flex-direction:column;gap:4px}
+.mapzoom [data-mapzoom=whole]{order:-1}
+.mapzoom button{width:28px;height:28px;min-height:0;padding:0;font-size:17px;line-height:1;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);opacity:.8}
+.mapzoom button:is(:hover,:focus-visible){opacity:1}
+.mapzoom button:disabled{opacity:.4}
+.mapzoom button[hidden]{display:none}
+@media (pointer:coarse){.mapzoom button{width:40px;height:40px}}
+@media print{.mapzoom{display:none}}
+.mapsvg .reg{stroke:var(--panel);stroke-width:calc(.6px*var(--z));stroke-linejoin:round}
 .mapsvg .reg.none{fill:var(--line2)}
-.mapsvg .reg:hover{stroke:var(--ink);stroke-width:1.5}
+.mapsvg .reg:hover{stroke:var(--ink);stroke-width:calc(1.5px*var(--z))}
 .maplegend{display:flex;flex-wrap:wrap;gap:4px 12px;margin:4px 0}
 .maplegend .lg{display:inline-flex;align-items:center;gap:4px}
 .maplegend i{display:inline-block;width:14px;height:10px;border-radius:2px}
@@ -1630,8 +1645,8 @@ body.no-run [data-act="run"],body.no-run [data-drawchart],body.no-run #sc-run,bo
 @media (prefers-reduced-motion:reduce){.story.mpbusy .fig,.story.mpbusy .st-chart{transition:none}}
 /* Circles on a map (viz.map, show = circles), and the frames of parts that lie far away */
 .mapframe{fill:none;stroke:var(--line);stroke-width:1.5}
-.mapsvg .mapdot{fill:var(--mg);fill-opacity:.82;stroke:var(--panel);stroke-width:1.5}
-.mapsvg .maplabel{fill:var(--ink);stroke:var(--panel);stroke-width:3.5;stroke-linejoin:round;paint-order:stroke;pointer-events:none}
+.mapsvg .mapdot{fill:var(--mg);fill-opacity:.82;stroke:var(--panel);stroke-width:1.5;transform-box:fill-box;transform-origin:center;transform:scale(var(--z))}
+.mapsvg .maplabel{fill:var(--ink);stroke:var(--panel);stroke-width:calc(3.5px*var(--z));stroke-linejoin:round;paint-order:stroke;pointer-events:none}
 @media (max-width:600px){.mapsvg .maplabel{display:none}} /* too small to read there; a tap on a circle says it */
 /* The hint that stays while a film plays (hint.js) */
 .hintbox{position:fixed;inset:auto;margin:0;z-index:1000;max-width:min(340px,calc(100vw - 12px));padding:7px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);box-shadow:0 4px 16px rgba(0,0,0,.18);font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
