@@ -213,6 +213,7 @@ export function readOrder(list, out, question, again = false) {
       if ((col === clock || (edge && !clock && isWhen(col))) && !digits.includes(v)) continue; // the moment itself is added below
       if (!digits.some((d) => d === v || d === -v)) { // a limit nobody asked for, next to one that was asked for, is left out
         if (conds.some((x) => x !== w && x.at.column === col && digits.includes(Number(x.value)))) continue;
+        if (act === "value" && col === c?.column && table.rows === 1 && is === "=") continue; // the figure itself, in a table of one row
         return { fault: `where: the number ${raw} is not in the question` };
       }
       // "After 50 years" of a run that ends at 50 is its last moment: nothing lies beyond it.

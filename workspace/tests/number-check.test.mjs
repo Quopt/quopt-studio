@@ -90,3 +90,9 @@ console.log("number-check tests passed");
   assert.deepEqual(traceNumbers("The highest is in Holland with 925, then Rose in Gelre with 747.", facts).bad, []);
   assert.deepEqual(traceNumbers("Rose in Gelre has 925.", facts).bad, ["925"]);
 }
+{ // a column in thousands that says so by its name only: mean_income_k, "Mean income (k€)" (2027-01-01)
+  const bad = (col, v, text) => onlyKnown(text, knownFacts({ tables: { t: { columns: [col], rows: [[v]] } }, question: "What is the mean income?" })).bad;
+  for (const col of ["mean_income_k", "Mean income (k€)"]) { assert.deepEqual(bad(col, 60.23, "It is 60.23 thousand euros."), []); assert.deepEqual(bad(col, 60.23, "It is 61.23 thousand euros."), ["61.23"]); }
+  assert.ok(bad("mean_income", 60.23, "It is 60.23 thousand euros.").length, "a column that does not say so");
+  assert.ok(bad("week_kind", 60.23, "It is 60.23 thousand euros.").length);
+}

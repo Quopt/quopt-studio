@@ -152,7 +152,7 @@ export function knownFacts({ tables = {}, texts = [], question = "", numbers = [
   say(question, "question");
   for (const v of numbers) if (Number.isFinite(v)) values.push({ v, from: "text" });
   // numbers that stand in thousands or millions, by the words around them
-  const all = [question, ...texts, ...list.flatMap((t) => [t.key, ...t.cols])].join(" "), inUnits = [/(?<!\d)1[.,\s]?000(?!\d)/.test(all) || has("num_thousand", all) ? 1e3 : 0, has("num_million", all) ? 1e6 : 0].filter(Boolean);
+  const all = [question, ...texts, ...list.flatMap((t) => [t.key, ...t.cols])].join(" "), inUnits = [/(?<!\d)1[.,\s]?000(?!\d)/.test(all) || /[\p{L}\d]_k(?![\p{L}\d_])|(?<![\p{L}\d])k\s?[€$£]|[€$£]\s?k(?![\p{L}\d])/iu.test(all) /* mean_income_k, “Mean income (k€)” */ || has("num_thousand", all) ? 1e3 : 0, has("num_million", all) ? 1e6 : 0].filter(Boolean);
   return { values, dates, times, names, tables: list, inUnits, urls: urlsIn([question, ...texts]), question };
 }
 

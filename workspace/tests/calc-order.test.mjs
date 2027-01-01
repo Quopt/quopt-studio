@@ -298,6 +298,7 @@ test("“most” names no thing that the data could lack, and a weighted mean is
   const r = (o, q) => read({ column: "income", ...o }, q, [all, one]);
   assert.match(r({ do: "mean" }, "What is the mean income, weighted by households?").fault, /weighted mean/); assert.match(r({ do: "mean" }, "Wat is het gemiddelde income, gewogen naar huishoudens?").fault, /weighted mean/);
   assert.equal(r({ do: "value", table: 2 }, "What is the mean income, weighted by households?").calc.source, "w");
+  assert.deepEqual(r({ do: "value", table: 2, where: [{ column: "income", is: "=", value: "2.5" }] }, "What is the mean income, weighted by households?").calc.where, [], "the figure itself, in a table of one row, limits nothing");
   for (const q of ["What is the plain average income, not weighted?", "What is the unweighted mean income?", "What is the mean income?"]) assert.ok(r({ do: "mean" }, q).calc, q);
 });
 test("which cell a number of a written answer comes from (owner, 2026-12-25)", () => {
