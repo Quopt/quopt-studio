@@ -1,7 +1,7 @@
 <!-- Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. This list is Quopt's; each part named below keeps its own licence. -->
 # Third-party notices
 
-Quopt Studio is dual licensed (see [LICENSING.md](LICENSING.md)). The parts below are made by others. They keep their own licences and are **not** relicensed by Quopt. The full licence texts are in [licenses/](licenses/). The machine-readable list is [licenses/third_party.json](licenses/third_party.json); `python python/tools/check_licenses.py` checks it against the policy in [ADR-0025](Docs/02-adr/ADR-0025_dependency_license_policy.md).
+Quopt Studio is dual licensed (see [LICENSING.md](LICENSING.md)). The parts below are made by others. They keep their own licences and are **not** relicensed by Quopt. The full licence texts are in [licenses/](licenses/). The machine-readable list is [licenses/third_party.json](licenses/third_party.json). Quopt checks it against its policy for licences: only parts whose licence allows the dual licence.
 
 Pyodide, WebLLM, LiteRT-LM, the model libraries and the language models are not in the source repository. `python app/tools/fetch_vendor.py` downloads them into `vendor/`. Whoever distributes a build that includes `vendor/` must ship this file and the `licenses/` folder with it.
 

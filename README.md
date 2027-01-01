@@ -9,7 +9,7 @@ Will a queue build up at the clinic? How does an epidemic change when people get
 
 It is a workspace for statistics, simulation and data analysis that runs in your browser. There is nothing to install and no account.
 
-- **Start with an example.** There are 128, in fields from physics to finance: the rabbits and foxes of Lotka and Volterra, the World3 model of *The Limits to Growth*, Prussian soldiers killed by horse kicks, the beer game. Take one apart, or make it your own.
+- **Start with an example.** There are more than 130, in fields from physics to finance: the rabbits and foxes of Lotka and Volterra, the World3 model of *The Limits to Growth*, Prussian soldiers killed by horse kicks, the beer game. Take one apart, or make it your own.
 - **Build with blocks, not code.** A model is a row of steps. There are [more than 140 kinds](steps/README.md), from a t-test and a forecast to a survival curve, a map and a discrete-event simulation. Each one explains its theory, with an example and the pitfalls. You can add your own Python too.
 - **Use real figures.** Get public data straight from Eurostat, the OECD, the World Bank, CBS and other institutes, or open your own Excel or CSV file.
 - **Ask why.** An optional AI assistant explains the results and helps you change the model. Its language model runs on your own graphics card.

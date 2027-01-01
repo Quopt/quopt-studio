@@ -13,4 +13,4 @@ An AI agent that is asked to make or change a `.qs` file uses the agent kit: it 
 ## Source
 
 - [quopt-studio](https://github.com/Quopt/quopt-studio): the app
-- [quopt-studio-examples](https://github.com/Quopt/quopt-studio-examples): 128 example models
+- [quopt-studio-examples](https://github.com/Quopt/quopt-studio-examples): more than 130 example models

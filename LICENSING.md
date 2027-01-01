@@ -36,11 +36,11 @@ Files that contain a header with `SPDX-License-Identifier: AGPL-3.0-only OR Lice
 
 **Your own model files and data are yours.** A `.qs` file you make with Quopt Studio, and the data in it, are not covered by this licence just because Quopt Studio made or opened them.
 
-**Third-party components** keep their own licences. They are not relicensed by Quopt. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the texts in [licenses/](licenses/). Only components whose licence allows this dual licence are used; see [ADR-0025](Docs/02-adr/ADR-0025_dependency_license_policy.md).
+**Third-party components** keep their own licences. They are not relicensed by Quopt. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the texts in [licenses/](licenses/). Only components whose licence allows this dual licence are used.
 
 ## Contributions
 
-Contributions are welcome. To keep dual licensing possible, every contributor signs the [Contributor License Agreement](CLA.md). See [CONTRIBUTING.md](CONTRIBUTING.md).
+Contributions are welcome. To keep dual licensing possible, every contributor signs the [Contributor License Agreement](https://github.com/Quopt/quopt-studio-agent-kit/blob/main/CLA.md). It is one agreement for all projects of Quopt.
 
 ## Trademarks
 
