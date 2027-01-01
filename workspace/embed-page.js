@@ -13,7 +13,8 @@
 //
 // The page inside the frame of <q-studio> (embed.html, ADR-0043; owner, 2026-12-26). It
 // 1. keeps nothing and reads nothing of the visitor's own work in Quopt Studio: storage is
-//    replaced before the app starts (on a site of the same domain the browser would share it);
+//    replaced before the app starts (on a site of the same domain the browser would share it).
+//    Only a language model that the visitor agreed to download stays (ai="on");
 // 2. takes the model and its options from the website around it, once;
 // 3. refuses a website that this installation blocks (site.json, embedBlocked);
 // 4. starts the ordinary workspace with the page of workspace.html.
@@ -73,6 +74,7 @@ async function begin() {
   document.body.classList.add("embed", ...[...embed.closed].map((m) => `closed-${m}`));
   document.body.classList.toggle("no-rail", options.sidebar === "off");
   document.body.classList.toggle("no-topbar", options.topbar === "off");
+  document.body.classList.toggle("asks", options.ai === "on");
   const foot = document.createElement("footer");
   foot.id = "embed-foot";
   foot.append(`This model is from ${host}, not from Quopt. Made with `, link("Quopt Studio", new URL("../", location.href).href), " · ", link("source code", String(site?.source || "https://github.com/Quopt/quopt-studio")));

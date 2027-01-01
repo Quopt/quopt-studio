@@ -19,14 +19,15 @@ import { closedPages, DEFAULTS, embedCode, ICONS, isBlocked, readOptions, VERSIO
 assert.deepEqual(readOptions({ qs: "a.qs" }), { options: { ...DEFAULTS, hide: [] }, problems: [] }, "everything is on by default");
 const r = readOptions({ start: "Pipeline", topbar: "off", "icon-log": "off", "icon-data": "on", "data-x": "1", class: "c" });
 assert.deepEqual([r.options.start, r.options.topbar, r.options.hide, r.problems], ["pipeline", "off", ["log"], []]);
-const w = readOptions({ start: "nowhere", run: "maybe", ai: "on", "icon-lgo": "off", colour: "red", "icon-log": "no" });
+const w = readOptions({ start: "nowhere", run: "maybe", ai: "yes", "icon-lgo": "off", colour: "red", "icon-log": "no" });
 assert.equal(w.problems.length, 6, "each mistake is named");
 assert.deepEqual(w.options, { ...DEFAULTS, hide: [] }, "and keeps the default");
 assert.deepEqual(readOptions({ ai: "off", "icon-assistant": "off" }).problems, []);
+assert.deepEqual([readOptions({}).options.ai, readOptions({ ai: "on" }).options.ai, readOptions({ ai: "on" }).problems.length], ["off", "on", 0], "the question field only when the website asks for it");
 assert.equal(readOptions({ start: "run", run: "off" }).options.start, "default");
 assert.deepEqual(readOptions(null).problems, []);
 
-assert.deepEqual([...closedPages()], ["prompt"], "the assistant is always closed");
+assert.deepEqual([...closedPages()], ["prompt"], "the page of the assistant is always closed");
 assert.deepEqual([...closedPages({ hide: ["pipeline", "notebook"], run: "off" })].sort(), ["analysis", "output", "pipeline", "prompt", "run"]);
 
 assert.ok(isBlocked("bad.example.org", ["bad.example.org"]) && isBlocked("WWW.Bad.example.org.", ["bad.example.org"]) && isBlocked("a.b.example", ["*.b.example"]));

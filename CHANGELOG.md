@@ -10,8 +10,10 @@ Each release: its version, its date and what changed for the person using Quopt 
 - **Totals per name in a result table:** the assistant now finds a total such as *How much did the factory's stock and backlog cost it over the whole game?* in the beer game: 786. Before, it gave the cost of one unit, because it could not see which row of the result table belonged to the factory.
 - **A model that refreshes itself:** choose on the *Model* page after how many minutes a model reads its sources again. The time counts from the end of the calculation. The old figures and charts stay until the new ones are ready, and a line at the top says how fresh they are, with *Refresh now* and *Pause*.
 - **Dashboard:** show the charts and figures of a story as a dashboard, also on the full screen. Any model with charts can have one.
-- **Both on your own website:** `<q-studio>` has the new options `refresh` and `dashboard`.
-- **New example, *Earthquakes right now*:** a dashboard with the earthquakes of the last 7 days in the world, read again every 5 minutes. Made with AI, for educational purposes only.
+- **Ask questions on a dashboard:** tick *Show the question field of the assistant on the dashboard* on the *Model* page. The answer appears under the field, and the dashboard stays in place.
+- **On your own website too:** `<q-studio>` has the new options `refresh`, `dashboard` and `ai`. With `ai="on"` a visitor can ask questions about your model. The first question asks the visitor before it downloads a language model.
+- **Circles at their own place on a map:** *Map by region* can draw a circle for each row at its latitude and longitude, on a map of the world, Europe or the Netherlands. A higher value gives a larger circle.
+- **New example, *Earthquakes right now*:** a dashboard with the earthquakes of the last 7 days in the world, read again every 5 minutes. The world map shows where each one was, with a larger circle for a higher magnitude. Made with AI, for educational purposes only.
 
 ## 1.1.0 (2027-01-01)
 

@@ -193,7 +193,7 @@ export const storyLanguage = (model) => language([...storyBlocks(model).map((b) 
 export const hasStory = (model) => storyBlocks(model).length > 0;
 export function viewOf(model) {
   const v = isObj(model?.notebook?.view) ? model.notebook.view : {};
-  return { open: v.open === true, calculate: v.calculate === true, refresh: minutesOf(v.refresh), dashboard: v.dashboard === true, hide: HIDEABLE.filter((h) => Array.isArray(v.hide) && v.hide.includes(h)) };
+  return { open: v.open === true, calculate: v.calculate === true, refresh: minutesOf(v.refresh), dashboard: v.dashboard === true, ask: v.ask === true, hide: HIDEABLE.filter((h) => Array.isArray(v.hide) && v.hide.includes(h)) };
 }
 // ------------------------------------------------------------ calculate when the story opens
 // The step types that may run without a click on a model of someone else (owner, 2026-12-24).
@@ -312,6 +312,7 @@ export function checkStory(model) {
       if (nb.view.calculate === true && calcRefusal(model, () => true)) errs.push(`notebook.view: calculate does nothing, because ${calcRefusal(model, () => true)}; the reader starts the calculation`);
       if (nb.view.refresh !== undefined && !minutesOf(nb.view.refresh)) errs.push("notebook.view: refresh is a whole number of minutes from 1 to 1440; it is ignored");
       if (nb.view.dashboard !== undefined && typeof nb.view.dashboard !== "boolean") errs.push("notebook.view: dashboard is true or false; it is ignored");
+      if (nb.view.ask !== undefined && typeof nb.view.ask !== "boolean") errs.push("notebook.view: ask is true or false; it is ignored");
       if (nb.view.hide !== undefined && !Array.isArray(nb.view.hide)) errs.push(`notebook.view: hide is a list of ${HIDEABLE.join(", ")}; it is ignored`);
       for (const h of Array.isArray(nb.view.hide) ? nb.view.hide : []) if (!HIDEABLE.includes(h)) errs.push(`notebook.view: hide does not know “${h}” (${HIDEABLE.join(", ")}); it is ignored`);
     }
@@ -422,9 +423,10 @@ export function startDashboard(model) {
   for (const s of steps) addStoryBlock(model, { type: "chart", step: s.id });
   return steps.length;
 }
-// refresh: every so many minutes the sources are read again and the model calculates (0: never); dashboard: it opens as a dashboard.
+// refresh: every so many minutes the sources are read again and the model calculates (0: never); dashboard: it opens as a dashboard;
+// ask: the question field of the assistant stands on the dashboard.
 // open: the model opens in the notebook; calculate: the story calculates when it opens; hide: what a reader does not see.
-export function setView(model, { open, calculate, hide, refresh, dashboard } = {}) {
+export function setView(model, { open, calculate, hide, refresh, dashboard, ask } = {}) {
   const v = viewOf(model), was = v.refresh;
   if (refresh !== undefined) v.refresh = asMinutes(refresh);
   if (calculate !== undefined) {
@@ -433,6 +435,7 @@ export function setView(model, { open, calculate, hide, refresh, dashboard } = {
     v.calculate = !!calculate;
   } else if (v.calculate && was && !v.refresh && calcRefusal(withRefresh(model, 0), () => true)) v.calculate = false; // it could only because it refreshed
   if (dashboard !== undefined) v.dashboard = !!dashboard;
+  if (ask !== undefined) v.ask = !!ask;
   if (open !== undefined) v.open = !!open;
   if (hide !== undefined) {
     const list = Array.isArray(hide) ? hide : String(hide).split(",").map((s) => s.trim()).filter(Boolean), odd = list.filter((h) => !HIDEABLE.includes(h));
@@ -440,8 +443,8 @@ export function setView(model, { open, calculate, hide, refresh, dashboard } = {
     v.hide = HIDEABLE.filter((h) => list.includes(h));
   }
   const kept = { ...(isObj(model.notebook?.view) ? model.notebook.view : {}) };
-  delete kept.open; delete kept.calculate; delete kept.hide; delete kept.refresh; delete kept.dashboard;
-  const next = { ...(v.open ? { open: true } : {}), ...(v.calculate ? { calculate: true } : {}), ...(v.refresh ? { refresh: v.refresh } : {}), ...(v.dashboard ? { dashboard: true } : {}), ...(v.hide.length ? { hide: v.hide } : {}), ...kept };
+  delete kept.open; delete kept.calculate; delete kept.hide; delete kept.refresh; delete kept.dashboard; delete kept.ask;
+  const next = { ...(v.open ? { open: true } : {}), ...(v.calculate ? { calculate: true } : {}), ...(v.refresh ? { refresh: v.refresh } : {}), ...(v.dashboard ? { dashboard: true } : {}), ...(v.ask ? { ask: true } : {}), ...(v.hide.length ? { hide: v.hide } : {}), ...kept };
   model.notebook = { ...(model.notebook ?? {}), view: next };
   if (!Object.keys(next).length) delete model.notebook.view;
   return v;

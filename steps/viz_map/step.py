@@ -13,7 +13,7 @@
 #
 """viz.map — classes for a choropleth map; the page draws it on the CBS boundaries.
 
-Kind `combine`. Region codes are made uniform: GM + 4 digits for
+Kind `blocks`. A table of regions is the picture itself and is read whole. Region codes are made uniform: GM + 4 digits for
 municipalities, PV + 2 for provinces, CR + 2 for COROP areas ("363",
 "0363" and "GM0363  " all become GM0363); anything else is kept as a name,
 which the page matches against the region names of the boundary file.
@@ -31,6 +31,11 @@ until its next row, so the data only needs the changes; an empty value clears
 the region. A `group` column gives a region several values side by side, drawn
 as circles of their own colour. A `label` column holds a short text that the page
 writes on the map. These columns are added to the output only when they are used.
+
+With `latitude` and `longitude` every row is a place of its own (owner, 2027-01-01): a circle
+on that spot, and `region` is only its name. These rows are read in blocks. Places that fall on
+the same spot of the map, one unit of its 1,000 wide drawing, become one circle with the highest
+value and a count, so what is kept depends on the size of the map and not on the number of rows.
 """
 import re
 
@@ -39,6 +44,8 @@ import numpy as np
 from qstudio.table import NUMBER, STRING
 from stats_common import column, is_missing, label, numbers, result, table
 
+# Degrees per unit of the drawing, longitude and latitude (python/tools/make_geo.py of the workspace).
+SPOT = {"world": (0.36, 0.36), "europe": (0.07, 0.0431), "netherlands": (0.0041, 0.00251)}
 PREFIX = {"municipality": ("GM", 4), "province": ("PV", 2), "corop": ("CR", 2)}
 
 
@@ -92,8 +99,94 @@ def fmt(x):
     return label(float(round(x, 2 if abs(x) < 100 else 0)))
 
 
-def combine(params, ctx, inputs=None):
-    T = table(inputs, "viz.map")
+def area_of(params):
+    level = params.get("level", "municipality")
+    return params.get("area", "europe") if level == "country" else "netherlands"
+
+
+async def spots(params, data):
+    """The places of all rows, one per spot of the map: the highest value there and how many there are."""
+    lat, lon = column(data, params.get("latitude"), "latitude", numeric=True), column(data, params.get("longitude"), "longitude", numeric=True)
+    if params.get("level", "municipality") == "state":
+        raise ValueError("level: a map of states or provinces has no places by latitude and longitude yet; use country, or an area of the Netherlands")
+    rc, vc = column(data, params.get("region"), "region"), column(data, params.get("value"), "value", numeric=True)
+    more = [column(data, params[n], n) for n in ("moment", "group") if params.get(n)]
+    lc = column(data, params["label"], "label") if params.get("label") else None
+    dx, dy = SPOT[area_of(params)]
+    best = {}
+    async for b in data:
+        v, y, x = numbers(b, vc), numbers(b, lat), numbers(b, lon)
+        ok = np.isfinite(v) & np.isfinite(y) & np.isfinite(x) & (np.abs(y) <= 90) & (np.abs(x) <= 360)
+        at = np.flatnonzero(ok)
+        if not len(at):
+            continue
+        x = (x[at] + 180) % 360 - 180
+        v, y = v[at], y[at]
+        # Within the block first, in numpy; then the best of the block against the best so far.
+        cells = [np.floor(y / dy).astype(np.int64), np.floor(x / dx).astype(np.int64)]
+        for c in more:
+            col = np.asarray(b[c])[at]
+            _, code = np.unique(col if col.dtype.kind == "f" else np.array([label(w) for w in col.tolist()], dtype=object).astype(str), return_inverse=True)
+            cells.append(code.reshape(-1))
+        order = np.lexsort([-v, *cells[::-1]])  # the highest value of every spot first; of two as high the first row
+        keys = np.stack([c[order] for c in cells])
+        first = np.flatnonzero(np.r_[True, (keys[:, 1:] != keys[:, :-1]).any(axis=0)])
+        counts = np.diff(np.r_[first, len(order)])
+        for i, n in zip(order[first].tolist(), counts.tolist()):
+            row = int(at[i])
+            m = [None if is_missing(b[c][row]) else b[c][row] for c in more]
+            if params.get("moment") and m[0] is None:
+                continue
+            key = (int(cells[0][i]), int(cells[1][i]), *m)
+            old = best.get(key)
+            if old and old[1] >= v[i]:
+                old[-1] += n
+            else:
+                name = b[rc][row]
+                best[key] = ["" if is_missing(name) else label(name), float(v[i]), *m, None if lc is None or is_missing(b[lc][row]) else label(b[lc][row]), float(y[i]), float(x[i]), n + (old[-1] if old else 0)]
+    return sorted(best.values(), key=lambda r: (-r[1], -r[-3], r[-2]))  # as high: from north to south
+
+
+async def run(params, ctx, inputs):
+    data = table(inputs, "viz.map")
+    if params.get("latitude") or params.get("longitude"):
+        return places(params, data, await spots(params, data))
+    return regions(params, await data.table())
+
+
+def places(params, data, kept):
+    if not kept:
+        raise ValueError(f"value: no row has a number in '{params['value']}' with a latitude and a longitude")
+    extra = [(n, params[n]) for n in ("moment", "group") if params.get(n)]
+    names = [c if n == "moment" and c not in TAKEN else n for n, c in extra]
+    which, labels, classes = classed(np.array([r[1] for r in kept]), params)
+    lab = bool(params.get("label"))
+    rows = []
+    for r, j in zip(kept, which):
+        name, v, *m, text, y, x, n = r
+        rows.append([name, v, float(j + 1), labels[j], *m, *([text] if lab else []), y, x, float(n)])
+    return {"map": result([("region", STRING), ("value", NUMBER), ("class", NUMBER), ("class_label", STRING), *[(name, data.schema[c].type) for name, (_, c) in zip(names, extra)], *([("label", STRING)] if lab else []),
+                           ("latitude", NUMBER), ("longitude", NUMBER), ("places", NUMBER)], rows),
+            "classes": result([("class", NUMBER), ("lower", NUMBER), ("upper", NUMBER), ("regions", NUMBER)], classes)}
+
+
+def classed(vals, params):
+    """The class of every value: (class numbers from 0, the text per class, the classes table)."""
+    e = edges(vals, params.get("classes", "quantiles"), int(params.get("n_classes", 5)))
+    n = max(1, len(e) - 1)
+    # a value belongs to the first class whose upper bound it does not exceed
+    which = np.minimum(n - 1, np.searchsorted(e[1:], vals, side="left")) if n > 1 else np.zeros(len(vals), dtype=int)
+    members = [vals[which == i] for i in range(n)]
+    keep = [i for i in range(n) if len(members[i])]
+    renum = {i: j for j, i in enumerate(keep)}
+    labels = [f"{fmt(min(members[i]))} – {fmt(max(members[i]))}" if min(members[i]) != max(members[i]) else fmt(float(members[i][0])) for i in keep]
+    return [renum[i] for i in which.tolist()], labels, [[float(j + 1), float(min(members[i])), float(max(members[i])), float(len(members[i]))] for j, i in enumerate(keep)]
+
+
+TAKEN = ("region", "value", "class", "class_label", "group", "label", "latitude", "longitude", "places")
+
+
+def regions(params, T):
     rc = column(T, params.get("region"), "region")
     vc = column(T, params.get("value"), "value", numeric=True)
     level = params.get("level", "municipality")
@@ -104,10 +197,9 @@ def combine(params, ctx, inputs=None):
     extra = [(n, column(T, params[n], n)) for n in ("moment", "group") if params.get(n)]
     lc = column(T, params["label"], "label") if params.get("label") else None
     # the moment keeps the name of its column, so a time bar over that column finds it
-    names = [c if n == "moment" and c not in ("region", "value", "class", "class_label", "group", "label") else n for n, c in extra]
+    names = [c if n == "moment" and c not in TAKEN[:6] else n for n, c in extra]
     if params.get("group") and params.get("show", "colours") != "circles":
         raise ValueError("group: only circles can show several values per region; set show to circles")
-    k = int(params.get("n_classes", 5))
     x = numbers(T, vc)
     codes = [None if is_missing(r) else norm_code(r, level) for r in T[rc].tolist()]
     more = [[None if is_missing(v) else v for v in T[c].tolist()] for _, c in extra]
@@ -127,19 +219,11 @@ def combine(params, ctx, inputs=None):
     vals = np.array([v for v in seen.values() if v == v])
     if not len(vals):
         raise ValueError(f"value: no region has a number in '{vc}'")
-    e = edges(vals, params.get("classes", "quantiles"), k)
-    n = max(1, len(e) - 1)
-    # a value belongs to the first class whose upper bound it does not exceed
-    which = np.minimum(n - 1, np.searchsorted(e[1:], vals, side="left")) if n > 1 else np.zeros(len(vals), dtype=int)
-    members = [vals[which == i] for i in range(n)]
-    keep = [i for i in range(n) if len(members[i])]
-    renum = {i: j for j, i in enumerate(keep)}
-    labels = [f"{fmt(min(members[i]))} – {fmt(max(members[i]))}" if min(members[i]) != max(members[i]) else fmt(float(members[i][0])) for i in keep]
-    at = iter(which.tolist())
+    which, labels, classes = classed(vals, params)
+    at = iter(which)
     rows = []
     for (c, *m), v in seen.items():
-        j = renum[next(at)] if v == v else None
+        j = next(at) if v == v else None
         rows.append([c, v, *((float("nan"), None) if j is None else (float(j + 1), labels[j])), *m, *([texts[(c, *m)]] if lc else [])])
-    classes = [[float(j + 1), float(min(members[i])), float(max(members[i])), float(len(members[i]))] for j, i in enumerate(keep)]
     return {"map": result([("region", STRING), ("value", NUMBER), ("class", NUMBER), ("class_label", STRING), *[(name, T.schema[c].type) for name, (_, c) in zip(names, extra)], *([("label", STRING)] if lc else [])], rows),
             "classes": result([("class", NUMBER), ("lower", NUMBER), ("upper", NUMBER), ("regions", NUMBER)], classes)}

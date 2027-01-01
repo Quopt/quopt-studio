@@ -21,8 +21,8 @@ import { asMinutes, MAX_MINUTES, MIN_MINUTES } from "./auto-refresh.js";
 // The icons of the side bar by the name a site owner writes, and the page each opens (MODES in ws.js).
 export const PAGES = { home: "home", model: "model", all: "overview", data: "data", scenarios: "scenarios", pipeline: "pipeline", notebook: "output", log: "log", run: "run" };
 export const ICONS = Object.keys(PAGES);
-const CHOICES = { start: ["default", ...ICONS], sidebar: ["on", "off"], topbar: ["on", "off"], view: ["reader", "full", "both"], run: ["on", "off", "auto"], dashboard: ["default", "on", "off"], theme: ["auto", "light", "dark"] };
-export const DEFAULTS = { start: "default", sidebar: "on", topbar: "on", view: "reader", run: "on", refresh: "default", dashboard: "default", theme: "auto" };
+const CHOICES = { start: ["default", ...ICONS], sidebar: ["on", "off"], topbar: ["on", "off"], view: ["reader", "full", "both"], run: ["on", "off", "auto"], dashboard: ["default", "on", "off"], ai: ["on", "off"], theme: ["auto", "light", "dark"] };
+export const DEFAULTS = { start: "default", sidebar: "on", topbar: "on", view: "reader", run: "on", refresh: "default", dashboard: "default", ai: "off", theme: "auto" };
 export const DEFAULT_HEIGHT = 700;
 export const VERSION = /^(latest|v?\d+(\.\d+){0,3}([-.][0-9a-z]+)*)$/i; // the same as in q-studio.js
 // Attributes that q-studio.js itself reads, and those any HTML element may have.
@@ -35,7 +35,7 @@ export function readOptions(raw = {}) {
     const k = key.toLowerCase(), v = String(value ?? "").trim().toLowerCase();
     if (ELSEWHERE.test(k)) continue;
     const icon = /^icon-(.+)$/.exec(k)?.[1];
-    if (k === "ai" || icon === "assistant") { if (v !== "off") problems.push(`${k}: a model on another website has no assistant`); continue; }
+    if (icon === "assistant") { if (v !== "off") problems.push(`${k}: the page of the assistant is not on another website; ai="on" shows its question field`); continue; }
     if (icon !== undefined) {
       if (!ICONS.includes(icon)) problems.push(`${k} is not known; the icons are ${ICONS.join(", ")}`);
       else if (v === "off") options.hide.push(icon);
@@ -53,7 +53,7 @@ export function readOptions(raw = {}) {
   return { options, problems };
 }
 
-/** The pages a visitor cannot open: those without an icon, the assistant, and Run when running is off. */
+/** The pages a visitor cannot open: those without an icon, the page of the assistant, and Run when running is off. */
 export function closedPages({ hide = [], run = "on" } = {}) {
   const out = new Set(["prompt", ...hide.map((i) => PAGES[i])]);
   if (run === "off") out.add("run");

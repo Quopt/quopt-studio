@@ -1,7 +1,7 @@
 <!-- Copyright (C) 2026 Quopt IT Services B.V. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial. Dual licensed: AGPL-3.0 or a commercial licence, see LICENSING.md. -->
 # Map by region
 
-*Module `viz.map`. A map by country, by state or province of any country, or by municipality, province or COROP area of the Netherlands: in colours or with circles.*
+*Module `viz.map`. A map by country, by state or province of any country, or by municipality, province or COROP area of the Netherlands: in colours or with circles, or with circles at a latitude and longitude.*
 
 ## What this step does
 
@@ -20,6 +20,17 @@ Large municipalities have more of everything: inhabitants, crimes, cars. A map o
 ### Circles for counts
 
 With *show* = circles every region gets a circle whose area follows its value, so a value four times as large has a circle twice as wide. A circle does not depend on the size of the region, so counts and amounts are fine here. A *group* column puts circles of several kinds side by side in a region, each in its own colour; *group order* sets which kind gets which colour.
+
+### Circles at their own place
+
+With a *latitude* and a *longitude* column every row is a place of its own: an earthquake, a measuring station, a shop. It becomes a circle there, and the *region* column is only its name, shown in the hint. Choose *level* = country with *area* = world or europe, or an area of the Netherlands. The world map grows when a place lies further south or north than the land it draws. On the other maps the text under the map says how many places lie outside it.
+
+*Size of the circles* says how the size follows the value:
+
+- **area**: the area of the circle follows the value. Use it for counts and amounts.
+- **even**: from the lowest to the highest value every step makes the circle the same amount wider. Use it for a scale on which a step has a meaning of its own, such as the magnitude of earthquakes (the scale of Richter and the scales that came after it). One step higher there means ten times as much movement of the ground. The circles do not show that factor of ten; they show the number on the scale.
+
+Places that fall on the same spot of the drawing share one circle. It has the highest value, and the hint says how many more there are. A spot is 0.36 degrees on the world map, which is less than two pixels.
 
 ### Text on the map
 
@@ -51,11 +62,13 @@ Twelve provinces with values from 49 to 72, plus one code that does not exist (P
 
 ## How to read the output
 
-The map with its legend. *map*: per region the code, value, class number and class label, with the moment, the group and the label when you use them. *classes*: per class the lowest and highest value and the number of regions.
+The map with its legend. *map*: per region the code, value, class number and class label, with the moment, the group and the label when you use them, and for places also the latitude, the longitude and the number of places on that spot. *classes*: per class the lowest and highest value and the number of regions.
 
 ## Large files
 
-This step expects a summary table and reads it whole. There is no fixed limit on the number of rows. The table is the picture itself: a row per region, times the kinds and the moments, and all of it goes to the page. Natural breaks take long with many moments; quantiles do not. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
+With a latitude and a longitude the rows are read in blocks. The step keeps one place per spot of the map, so the memory depends on the size of the map and not on the number of rows. Nothing is left out without saying so: the count of places stays in the table and in the text. With a *moment* or *group* column it keeps one per spot, moment and group.
+
+Without them the step expects a summary table and reads it whole. There is no fixed limit on the number of rows. The table is the picture itself: a row per region, times the kinds and the moments, and all of it goes to the page. Natural breaks take long with many moments; quantiles do not. When a table comes from a large file, use *Group and aggregate* first: that step reads in blocks.
 
 ## Pitfalls
 

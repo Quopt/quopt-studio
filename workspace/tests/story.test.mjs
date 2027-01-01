@@ -63,12 +63,12 @@ assert.match(h, /class="fig none"/);
 const model = () => ({ qs_model: "1.0", id: "m", title: "M", version: 1, data: {}, scenarios: { more: { variants: [] } }, analyses: [], pipeline: { id: "p", steps: [{ id: "result", module: "data.sort", params: {} }, { id: "c", module: "viz.chart", params: {} }] } });
 let m = model();
 assert.deepEqual(checkStory(m), []);
-assert.deepEqual(viewOf(m), { open: false, calculate: false, refresh: 0, dashboard: false, hide: [] });
+assert.deepEqual(viewOf(m), { open: false, calculate: false, refresh: 0, dashboard: false, ask: false, hide: [] });
 m.notebook = { view: { open: "yes", hide: ["pipeline", "log"] }, story: [{ type: "text", text: "Hi {{gone.x}} {{result.x | scenario none}} {{bad}}" }, { type: "video" }, { type: "chart", step: "result" }, "x", { type: "chart", step: "c" }] };
 const probs = checkModel(m);
 for (const re of [/open is true or false/, /does not know “log”/, /story 2 has type “video”/, /story 3 shows step 'result', which draws no chart/, /story 4 is not a block/, /names step 'gone'/, /names scenario 'none'/, /\{\{bad\}\} cannot be read/]) assert.ok(probs.some((p) => re.test(p)), `${re} in ${probs.join("; ")}`);
 assert.deepEqual(storyBlocks(m).map((b) => b.n), [1, 5], "wrong blocks are left out, the others keep their number");
-assert.deepEqual(viewOf(m), { open: false, calculate: false, refresh: 0, dashboard: false, hide: ["pipeline"] });
+assert.deepEqual(viewOf(m), { open: false, calculate: false, refresh: 0, dashboard: false, ask: false, hide: ["pipeline"] });
 for (const wrong of [{ view: 3, story: "x" }, { view: { hide: "run" }, story: { a: 1 } }]) { m.notebook = wrong; assert.equal(checkModel(m).length, 2); assert.deepEqual(storyBlocks(m), []); }
 // Opening and saving keeps it, with unknown fields.
 m = model(); m.notebook = { cells: [], view: { open: true, later: 1 }, story: [{ type: "text", text: "a", colour: "x" }] };
@@ -92,8 +92,9 @@ editText(m, "story.1.text", "# New");
 assert.equal(m.notebook.story[0].text, "# New");
 assert.throws(() => editText(m, "story.2.text", "x"), /no text 2/);
 assert.ok(editableTexts(m).some((x) => x.path === "story.1.text"));
-assert.deepEqual(setView(m, { open: true, hide: ["run"] }), { open: true, calculate: false, refresh: 0, dashboard: false, hide: ["run"] });
+assert.deepEqual(setView(m, { open: true, hide: ["run"] }), { open: true, calculate: false, refresh: 0, dashboard: false, ask: false, hide: ["run"] });
 assert.throws(() => setView(m, { hide: ["log"] }), /not log/);
+assert.deepEqual([setView(m, { ask: true }).ask, m.notebook.view.ask, setView(m, { ask: false }).ask, "ask" in m.notebook.view], [true, true, false, false], "the question field on the dashboard");
 setView(m, { open: false, hide: [] });
 assert.equal(m.notebook.view, undefined);
 for (let i = 0; i < 3; i++) deleteStoryBlock(m, 1);

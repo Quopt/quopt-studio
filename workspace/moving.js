@@ -23,15 +23,17 @@ export const lastMoment = (rows, i) => { let m = null; for (const r of rows ?? [
 
 // ------------------------------------------------------------ the map
 // Where the columns of the map table are: region, value, class, class_label, then moment, group and label when used.
-export const mapPlaces = (p = {}) => ({ moment: p.moment ? 4 : -1, group: p.group ? (p.moment ? 5 : 4) : -1, label: p.label ? 4 + !!p.moment + !!p.group : -1 });
+export const mapPlaces = (p = {}) => ({ moment: p.moment ? 4 : -1, group: p.group ? (p.moment ? 5 : 4) : -1, label: p.label ? 4 + !!p.moment + !!p.group : -1, place: atPlaces(p) ? 4 + !!p.moment + !!p.group + !!p.label : -1 });
+// With a latitude and a longitude every row is a place of its own: three columns more, latitude, longitude and the number of places on that spot.
+export const atPlaces = (p = {}) => !!(p.latitude && p.longitude);
 // The raw rows that hold at a moment: per region (and group) the last one, or with hold off only those of the moment itself.
 export function mapAt(rows, params = {}, at = null) {
-  const { moment, group } = mapPlaces(params);
+  const { moment, group, place } = mapPlaces(params);
   if (moment < 0) return rows ?? [];
   const when = at ?? lastMoment(rows, moment), last = new Map();
   for (const r of rows ?? []) {
     if (params.hold === false ? String(r[moment]) !== String(when) : !upTo(r[moment], when)) continue;
-    const k = JSON.stringify([r[0], group < 0 ? null : r[group]]), old = last.get(k);
+    const k = JSON.stringify([place < 0 ? r[0] : `${r[place]},${r[place + 1]}`, group < 0 ? null : r[group]]), old = last.get(k);
     if (!old || !later(old[moment], r[moment])) last.set(k, r);
   }
   return [...last.values()].filter((r) => r[1] !== null);
@@ -58,14 +60,41 @@ export function centreOf(region) {
   return at;
 }
 // Circles per region, side by side when there are more: [{x, y, r, group, value, region}]. The area of a circle follows its value.
-export function circles(regions, max, width) {
-  const R = width * 0.055, out = [];
+export function circles(regions, radius) {
+  const out = [];
   for (const { region, values } of regions) {
-    const [x, y] = centreOf(region), rs = values.filter((v) => v.value > 0).map((v) => ({ ...v, r: Math.max(width * 0.005, R * Math.sqrt(v.value / max)) }));
+    const [x, y] = centreOf(region), rs = values.map((v) => ({ ...v, r: radius(v.value) })).filter((v) => v.r > 0);
     let left = x - rs.reduce((a, v) => a + v.r, 0);
     for (const v of rs) { out.push({ ...v, x: rs.length > 1 ? left + v.r : x, y, region }); left += 2 * v.r; }
   }
   return out.sort((a, b) => b.r - a.r); // small ones on top
+}
+
+// The width of a circle by its value. area: the area follows the value, and nothing or less has no circle. even: from the
+// lowest to the highest value every step adds the same width, for a scale such as the magnitude of earthquakes.
+// full: the largest circle, smallest: the least that can still be seen.
+export function radiusOf(params, low, high, width) {
+  const full = width * (atPlaces(params) ? 0.026 : 0.055), smallest = width * (params.sizes === "even" ? 0.0035 : 0.005);
+  const radius = params.sizes === "even" ? (v) => (high > low ? smallest + ((full - smallest) * (v - low)) / (high - low) : full / 2)
+    : (v) => (v > 0 ? Math.max(smallest, full * Math.sqrt(v / (high > 0 ? high : 1))) : 0);
+  return { radius, full };
+}
+// The degrees at the edges of a drawing: [west, south, east, north] (python/tools/make_geo.py of the workspace).
+const EDGES = { world: [-180, -58, 180, 84], europe: [-25, 34, 45, 72], netherlands: [3.2, 50.7, 7.3, 53.6] };
+export const canPlace = (geo) => geo.level !== "state";
+// Circles at their latitude and longitude: {dots, outside, top, height}. The world map grows where a circle lies
+// above or below the land that it draws (near Antarctica); on another map such a place is counted as outside.
+export function placed(rows, geo, radius) {
+  const world = geo.area === "world", [w, s, e, n] = EDGES[geo.level === "country" ? geo.area : "netherlands"], dots = [];
+  let outside = 0, top = 0, bottom = geo.height;
+  for (const v of rows) {
+    const r = radius(v.value), x = ((v.longitude - w) / (e - w)) * geo.width, y = ((n - v.latitude) / (n - s)) * geo.height;
+    if (!(r > 0)) continue;
+    if (x < 0 || x > geo.width || (!world && (y < 0 || y > geo.height))) { outside += v.places; continue; }
+    top = Math.min(top, y - r - 2); bottom = Math.max(bottom, y + r + 2);
+    dots.push({ ...v, x, y, r, region: { name: v.region } });
+  }
+  return { dots: dots.sort((a, b) => b.r - a.r), outside, top: Math.floor(top), height: Math.ceil(bottom - Math.floor(top)) };
 }
 
 // The texts at the circles (or, without circles, in the regions): [{x, y, anchor, lines}]. y is the middle of the

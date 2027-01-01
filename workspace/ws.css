@@ -1759,3 +1759,11 @@ body.dash .charts .secchart.wide,body.dash .dashchart .charts{grid-template-colu
   body.dash .story:not(.withmap,.withwater)>.dashtile{grid-column:1/-1}
 }
 body.embed.dash .topbar{display:none!important}
+.mapsvg.places .mapdot{fill-opacity:.55;stroke-width:1}
+.mapsvg.places .reg{pointer-events:none;fill:var(--line)}
+/* The question field of the assistant on a dashboard, and on another website without a top bar (ai="on"). */
+body.dash.dash-ask .topbar{display:flex!important}
+body.dash.dash-ask .topbar>:not(.cmdbar){display:none}
+body.dash.dash-ask .cmdbar{margin:0 auto;max-width:900px}
+body.dash .runbar{display:none}
+body.embed.no-topbar.asks .topbar{display:flex}

@@ -4,9 +4,9 @@
   "id": "viz.map",
   "version": "1.0.0",
   "title": "Map by region",
-  "summary": "Colour regions by a value, or draw circles on them.",
-  "description": "A choropleth map of a value per country (Europe or the world, Natural Earth boundaries, public domain) or per municipality, province or COROP area of the Netherlands (CBS boundaries of the chosen year), or per state or province of any country (Natural Earth, public domain), with classes by quantiles, equal intervals or natural breaks. Region codes such as NL, NLD, EL (Eurostat for Greece), GM0363, 0363 US-TX, TX or the region's name are recognised. As colours or as circles that grow with the value; with a moment column the map follows the time bar of a story.",
-  "kind": "combine",
+  "summary": "Colour regions by a value, or draw circles on them or at a place.",
+  "description": "A choropleth map of a value per country (Europe or the world, Natural Earth boundaries, public domain) or per municipality, province or COROP area of the Netherlands (CBS boundaries of the chosen year), or per state or province of any country (Natural Earth, public domain), with classes by quantiles, equal intervals or natural breaks. Region codes such as NL, NLD, EL (Eurostat for Greece), GM0363, 0363 US-TX, TX or the region's name are recognised. As colours or as circles that grow with the value; with a moment column the map follows the time bar of a story. With a latitude and a longitude column every row becomes a circle at its own place on the world map, such as earthquakes, measuring stations or shops.",
+  "kind": "blocks",
   "mergeable": false,
   "origin": "builtin",
   "inputs": [
@@ -19,7 +19,7 @@
     {
       "name": "map",
       "type": "dataset",
-      "description": "One row per region: its code, value, class number and class label; with a moment, group or label column also those.",
+      "description": "One row per region: its code, value, class number and class label; with a moment, group or label column also those. With latitude and longitude one row per place: also its latitude, its longitude and how many places fall on that spot.",
       "whole": true
     },
     {
@@ -34,7 +34,7 @@
       "region": {
         "type": "string",
         "format": "column",
-        "description": "The column with the region code (NL, NLD or EL for a country; US-TX or TX for a state; GM0363, PV27, CR17 or the number for the Netherlands) or its name."
+        "description": "The column with the region code (NL, NLD or EL for a country; US-TX or TX for a state; GM0363, PV27, CR17 or the number for the Netherlands) or its name. With latitude and longitude: the name of the place, for the hint."
       },
       "value": {
         "type": "string",
@@ -116,6 +116,25 @@
         "default": [],
         "description": "circles: the kinds in the order of their colours. Empty: in the order of the data."
       },
+      "latitude": {
+        "type": "string",
+        "format": "column",
+        "description": "The latitude in degrees, north positive. With longitude every row is a circle at its own place instead of in a region. Use level country (area world or europe), or an area of the Netherlands."
+      },
+      "longitude": {
+        "type": "string",
+        "format": "column",
+        "description": "The longitude in degrees, east positive."
+      },
+      "sizes": {
+        "type": "string",
+        "enum": [
+          "area",
+          "even"
+        ],
+        "default": "area",
+        "description": "circles: how the size follows the value. area: the area of the circle, for counts and amounts. even: every step of the value makes the circle the same amount wider, from the lowest to the highest value, for a scale such as the magnitude of earthquakes."
+      },
       "label": {
         "type": "string",
         "format": "column",
@@ -174,7 +193,11 @@
     "state map",
     "us map",
     "map over time",
-    "circles on a map"
+    "circles on a map",
+    "points on a map",
+    "dots on a map",
+    "map with points",
+    "latitude and longitude on a map"
   ],
   "app": {
     "order": 75,
@@ -187,6 +210,9 @@
       "show": "Show as",
       "group": "Kinds of circles",
       "label": "Text on the map",
+      "latitude": "Latitude (for places)",
+      "longitude": "Longitude (for places)",
+      "sizes": "Size of the circles",
       "moment": "Moment (for the time bar)",
       "hold": "Keep a value until the next one"
     },

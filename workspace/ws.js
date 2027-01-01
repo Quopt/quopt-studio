@@ -406,7 +406,7 @@ async function boot() {
   loadPages();
 }
 // A model on another website (embed-page.js, ADR-0043): the file comes from that website, nothing
-// is kept, there is no assistant, and the site owner chose what shows.
+// is kept, the assistant is there only with ai="on", and the site owner chose what shows.
 function bootEmbed() {
   const o = embed.options;
   let failed = "";
@@ -434,6 +434,7 @@ function bootEmbed() {
   else storyUI.calcAlone();
   if (S.auto && current() === "output") storyUI.draw(); // it says that it is calculating
   embed.opened(failed ? null : S.model.title, failed);
+  if (o.ai === "on") refineHardware();
   loadPages();
 }
 // The page it opens with: the owner's choice, else the model's own (Home, or the notebook).
@@ -445,7 +446,7 @@ async function showSupport() {
   S.support = supportReport(await detectEnvAsync(window));
   const r = S.support, line = supportLine(r);
   log(r.level === "full" ? "INFO" : r.level === "limited" ? "WARN" : "ERROR", "browser", line || `${r.browser.label}: everything Quopt Studio needs is there`);
-  if (embed.on && r.level === "limited") return; // the limits are about the assistant and kept work, which are not there
+  if (embed.on && r.level === "limited") return; // the limits are about kept work, which is not there, and the assistant, which says so itself
   const sig = `${r.browser.label}|${r.missing.map((m) => m.feature).join(",")}`;
   if (!line || (r.level === "limited" && localStorage.getItem("qs.support.seen") === sig)) return;
   const box = document.createElement("div");
@@ -1275,7 +1276,7 @@ function clearTries() {
 const recommended = () => SIZES[Math.min(SIZES.indexOf(S.gate?.estimate ?? "XS"), SIZES.indexOf(S.sizeFit ?? "M"))];
 // A graphics card with 1 GB: no language model by itself, only the default prompts and commands
 // (owner, 2026-12-23). A size a person picks is tried as on any computer. The reason, or "".
-const modelOff = () => (S.sizeEst?.noModel && !S.sizeChosen && !keptSize() ? "No language model in this browser: this computer's graphics card has 1 GB of memory, too little to load one by itself. The fixed questions and commands work without it. To try one anyway, choose a size in the assistant's size menu." : "");
+const modelOff = () => S.declined || (S.sizeEst?.noModel && !S.sizeChosen && !keptSize() ? "No language model in this browser: this computer's graphics card has 1 GB of memory, too little to load one by itself. The fixed questions and commands work without it. To try one anyway, choose a size in the assistant's size menu." : "");
 assistant.modelOff = modelOff;
 const modelHere = () => !!assistant.gpuInfo?.ok && !modelOff();
 const recommendedText = () => (S.sizeEst?.noModel ? "no language model" : recommended());
@@ -3069,8 +3070,22 @@ function spelled(x) {
 }
 const closeNames = (x) => (x?.maybe ? ` Names that come close: ${x.maybe.join(", ")}.` : "");
 
+// On another website (ai="on"): the visitor did not ask for a download of gigabytes, so the first question asks
+// before the language model comes in. Without it the app answers what it knows itself.
+async function visitorAgrees() {
+  await assistant.gpu();
+  if (S.agreed || assistant.modelId || !modelHere() || (await weightsCached(globalThis.caches, modelAt(S.size).id).catch(() => false))) return;
+  const text = `To answer, this page can download a language model once (${modelAt(S.size).downloadGB} GB). It then runs on your own computer, and your question stays there.`;
+  announce(text);
+  S.agreed = await new Promise((done) => confirmBar(text, () => done(true), { text: "Download and answer", not: "Answer without it", no: () => done(false) }));
+  if (S.agreed) return;
+  S.declined = "You chose to answer without a language model. Reload the page to choose again.";
+  paintLlm();
+  log("INFO", "assistant", "the visitor chose to answer without a language model");
+}
+
 async function ask(q, obj = null, reply = null) {
-  if (embed.on) { toast("There is no assistant on this website."); return; }
+  if (embed.on && embed.options.ai !== "on") { toast("There is no assistant on this website."); return; }
   const sparked = obj, clicked = !!obj && (!String(q ?? "").trim() || obj.type === "catalogue"); // ✦ itself, not a question typed about the object
   q = String(q ?? "").trim() || (obj ? ASK_DEFAULT[obj.type]?.(obj) ?? "What is this?" : "");
   if (narrow() && !S.nbOpen && current() !== "overview" && current() !== "output") { S.nbOpen = true; route(); } // the answer in view, not only a dot
@@ -3112,6 +3127,8 @@ async function ask(q, obj = null, reply = null) {
     if (doomed.then && !S.readOnly) await ask(doomed.then); // "… and show me the chart": the rest is a question of its own
     return;
   }
+  if (embed.on) await visitorAgrees();
+  if (S.asking) return;
   S.asking = true;
   showBar(barNow); // a quiet load shows its bar from here on
   stopThinking();
@@ -3776,7 +3793,7 @@ const HANDLERS = {
     const refused = storyUI.refusal({ site: { refresh: "default", ...rest } }), local = Object.values(S.model.data ?? {}).filter((d) => d.source && !/^https:/.test(d.source)).length;
     const code = embedCode({ ...rest, hide: (Array.isArray(hide) ? hide : String(hide ?? "").split(",")).map((x) => String(x).trim().toLowerCase()).filter((x) => x && x !== "assistant"), qs: address || `${S.model.id || "model"}.qs` }, new URL("../q-studio.js", import.meta.url).href);
     return { code, put: "Save the model as .qs, put that file on your website and set qs to its address; paste the code where the model should stand. Several models may stand on one page.", icons: ICONS,
-      notes: [...(rest.run === "auto" && refused ? [`run="auto" does not work for this model: ${refused}; the visitor clicks Run`] : []), ...(Number(rest.refresh) > 0 && !sourcesOf(S.model).live.length ? ["all data are in the model file, so a refresh gives the same figures"] : []), ...(rest.run === "off" ? ["with run=\"off\" nothing is calculated, so figures that need a run stay empty"] : []), ...(local ? [`${local} data source(s) are files of this server, not of your website; store them in the model first (embed_data)`] : []), ...(rest.version && rest.version !== "latest" ? ["version works only when the site of the script keeps that version (a site on GitHub Pages, versions.json)"] : []), "Anyone can download the .qs file and all that is in it; hiding is not protection", "There is no assistant on another website"] };
+      notes: [...(rest.run === "auto" && refused ? [`run="auto" does not work for this model: ${refused}; the visitor clicks Run`] : []), ...(Number(rest.refresh) > 0 && !sourcesOf(S.model).live.length ? ["all data are in the model file, so a refresh gives the same figures"] : []), ...(rest.run === "off" ? ["with run=\"off\" nothing is calculated, so figures that need a run stay empty"] : []), ...(local ? [`${local} data source(s) are files of this server, not of your website; store them in the model first (embed_data)`] : []), ...(rest.version && rest.version !== "latest" ? ["version works only when the site of the script keeps that version (a site on GitHub Pages, versions.json)"] : []), "Anyone can download the .qs file and all that is in it; hiding is not protection", rest.ai === "on" ? "With ai=\"on\" the first question asks the visitor before it downloads the language model (gigabytes, once); it runs in the visitor's own browser" : "The assistant does not show; ai=\"on\" shows its question field"] };
   },
   read_support: () => ({ ...(S.support ?? supportReport(detectEnv(window))), start: start.report(), requirements: "Help › System requirements (read_help with topic requirements)" }),
   storage_status: async () => {
@@ -7034,7 +7051,7 @@ function addCell(kind, wf, reply, secs, into = null, refresh = false) {
     // after: how many of the charts above come before it in the pipeline. With moments the cell keeps the last one only; the rest is in the result (pictureNow).
     maps: wf.steps.filter((st) => reply.tables?.[`${st.id}.${{ "viz.map": "map", "viz.kanban": "board" }[st.module]}`]).map((st) => ({ step: st.id, title: (st.module === "viz.kanban" ? st.params?.heading : st.params?.title) || stepLabel(st), origins: drawnOrigins(kind, st, st.params?.value),
       after: wf.steps.slice(0, wf.steps.indexOf(st)).filter((x) => x.module === "viz.chart" && reply.tables?.[`${x.id}.series`]).length,
-      params: Object.fromEntries((st.module === "viz.kanban" ? ["columns", "lanes", "note", "amount", "amount_unit", "moment", "chart_size"] : ["region", "value", "level", "area", "country", "year", "show", "group", "group_order", "label", "moment", "hold", "chart_size"]).filter((k) => st.params?.[k] !== undefined).map((k) => [k, st.params[k]])),
+      params: Object.fromEntries((st.module === "viz.kanban" ? ["columns", "lanes", "note", "amount", "amount_unit", "moment", "chart_size"] : ["region", "value", "level", "area", "country", "year", "show", "group", "group_order", "latitude", "longitude", "sizes", "label", "moment", "hold", "chart_size"]).filter((k) => st.params?.[k] !== undefined).map((k) => [k, st.params[k]])),
       sources: sourcesFor(wfOf(kind) ?? wf, S.model, st.id).filter((x) => x.licence || x.attribution),
       ...(st.module === "viz.kanban" ? Moving.boardLast(reply.tables[`${st.id}.board`], reply.tables[`${st.id}.counts`], st.params)
         : { map: Moving.mapAt(reply.tables[`${st.id}.map`].rows, st.params), classes: reply.tables[`${st.id}.classes`]?.rows ?? [] }) })),
@@ -8142,13 +8159,13 @@ function proposeAnalysis() {
   const msg = `Copy the analysis into the model pipeline? Changed or new: ${[...ch].join(", ") || "none"}. Removed: ${removed.join(", ") || "none"}. The model becomes version ${S.model.version + 1} when you save it.`;
   if (!confirmBar(msg, () => { snapshot("model"); setWf("model", JSON.parse(JSON.stringify(a))); S.model.pipeline.id = m.id; S.model.pipeline.title = m.title; afterEdit("model"); location.hash = "#pipeline"; })) return;
 }
-function confirmBar(msg, yes) {
+function confirmBar(msg, yes, { text = "Copy into model", not = "Cancel", no = () => {} } = {}) {
   const t = $("toast");
-  t.innerHTML = `<span>${esc(msg)}</span><button data-y>Copy into model</button><button data-n>Cancel</button>`;
+  t.innerHTML = `<span>${esc(msg)}</span><button data-y>${esc(text)}</button><button data-n>${esc(not)}</button>`;
   t.hidden = false;
   clearTimeout(toastTimer);
   t.querySelector("[data-y]").onclick = () => { t.hidden = true; yes(); };
-  t.querySelector("[data-n]").onclick = () => { t.hidden = true; };
+  t.querySelector("[data-n]").onclick = () => { t.hidden = true; no(); };
   return true;
 }
 
@@ -9956,6 +9973,7 @@ async function exportNotebook(format) {
 }
 // The list under the command bar: every question with its answer, and the cards of what the assistant asks back (chat.js).
 function goCell(n) {
+  if (storyUI.dashOn()) storyUI.showView("reader"); // a dashboard has no notebook
   if (current() !== "overview" && current() !== "output" && !S.nbOpen) { S.nbOpen = true; route(); }
   renderNotebooks();
   if ([...document.querySelectorAll(`.cell[data-n="${n}"]`)].some((el) => el.offsetParent)) return showCell(n);
@@ -10777,10 +10795,10 @@ const loadGeo = (level, year) => {
 const mapColour = (i, n) => `mc${n < 2 ? 4 : Math.round((i * 8) / (n - 1))}`;
 // A map of a run as facts for the assistant (read_cell).
 function mapFacts(m) {
-  const p = m.params ?? {}, rows = mapRows(m.map, p, m.at).filter((r) => Number.isFinite(r.value)).sort((x, y) => y.value - x.value), few = (l) => l.map((r) => ({ region: r.region, value: r.value, ...(p.group ? { kind: r.group } : {}), ...(r.label ? { text: Moving.labelLines(r.label).join(", ") } : {}) }));
+  const p = m.params ?? {}, rows = mapRows(m.map, p, m.at).filter((r) => Number.isFinite(r.value)).sort((x, y) => y.value - x.value), points = Moving.atPlaces(p), few = (l) => l.map((r) => ({ [points ? "place" : "region"]: r.region, value: r.value, ...(points ? { latitude: r.latitude, longitude: r.longitude } : {}), ...(p.group ? { kind: r.group } : {}), ...(r.label ? { text: Moving.labelLines(r.label).join(", ") } : {}) }));
   const kinds = p.group ? Moving.mapGroups(m.map, p).map((k) => { const l = rows.filter((r) => r.group === k && r.value > 0); return { kind: k, regions: l.length, total: l.reduce((a, r) => a + r.value, 0) }; }) : null;
-  return { step: m.step, title: m.title, value: p.value ?? null, level: p.level ?? "municipality", area: p.level === "country" ? p.area ?? "europe" : p.level === "state" ? p.country ?? "US" : "netherlands", ...(p.show === "circles" ? { shown_as: "circles" } : {}), ...(p.moment ? { moment: m.at ?? Moving.lastMoment(m.map, 4) } : {}),
-    regions: new Set(rows.map((r) => r.region)).size, ...(kinds ? { kinds } : {}), classes: mapClasses(m.classes).map((k) => ({ from: k.lower, to: k.upper, [p.moment ? "values" : "regions"]: k.n })), highest: few(rows.slice(0, 5)), lowest: few(rows.slice(-5).reverse()) };
+  return { step: m.step, title: m.title, value: p.value ?? null, level: p.level ?? "municipality", area: p.level === "country" ? p.area ?? "europe" : p.level === "state" ? p.country ?? "US" : "netherlands", ...(p.show === "circles" || points ? { shown_as: points ? "circles at their latitude and longitude" : "circles" } : {}), ...(p.moment ? { moment: m.at ?? Moving.lastMoment(m.map, 4) } : {}),
+    ...(points ? { places: rows.reduce((a, r) => a + r.places, 0) } : { regions: new Set(rows.map((r) => r.region)).size }), ...(kinds ? { kinds } : {}), classes: mapClasses(m.classes).map((k) => ({ from: k.lower, to: k.upper, [p.moment ? "values" : "regions"]: k.n })), highest: few(rows.slice(0, 5)), lowest: few(rows.slice(-5).reverse()) };
 }
 // A picture of a cell as it stands now: with its whole table when that is here (the run on show, or the
 // one with the choices of the reader), at the moment of the time bar. A cell itself keeps only the last moment.
@@ -10797,7 +10815,7 @@ const boardPicture = (s, tables, at = null) => ({ step: s.id, params: s.params ?
 const boardPanel = (s, tables) => (tables?.[`${s.id}.board`] ? `${s.params?.heading ? `<div class="small"><b>${esc(s.params.heading)}</b></div>` : ""}${boardHTML(boardPicture(s, tables, s.params?.moment ? storyUI.chosen(s.params.moment) : null))}` : `<div class="msg-empty">Run the pipeline to see the board.</div>`);
 const pictureFacts = (c) => { const now = (c.maps ?? []).map((m) => pictureNow(c, m)); return { maps: now.filter((m) => !m.board).map(mapFacts), boards: now.filter((m) => m.board).map((m) => ({ step: m.step, title: m.title, ...Moving.boardFacts(boardOf(m), m.params) })) }; };
 // The rows of the map table that hold at a moment (null: the last one), with their kind when the map has circles per kind.
-const mapRows = (rows, params = {}, at = null) => { const { group: g, label: l } = Moving.mapPlaces(params); return Moving.mapAt(rows, params, at).map((r) => ({ region: r[0], value: r[1], cls: Number(r[2]), label: r[3], group: g < 0 ? "" : String(r[g] ?? ""), label: l < 0 ? "" : String(r[l] ?? "") })); };
+const mapRows = (rows, params = {}, at = null) => { const { group: g, label: l, place: q } = Moving.mapPlaces(params); return Moving.mapAt(rows, params, at).map((r) => ({ region: r[0], value: r[1], cls: Number(r[2]), label: r[3], group: g < 0 ? "" : String(r[g] ?? ""), label: l < 0 ? "" : String(r[l] ?? ""), ...(q < 0 ? {} : { latitude: r[q], longitude: r[q + 1], places: r[q + 2] }) })); };
 const mapClasses = (rows) => (rows ?? []).map((r) => ({ cls: Number(r[0]), lower: r[1], upper: r[2], n: Number(r[3]) }));
 const namedMap = (s, origins) => { const v = s.params?.value, name = v ? originNames(origins, [v])[v] : null; return name ? { ...s, valueName: name } : s; };
 function mapPanel(s, tables, zoomKey = "", at = s.params?.moment ? storyUI.chosen(s.params.moment) : null) {
@@ -10817,36 +10835,40 @@ function mapPanel(s, tables, zoomKey = "", at = s.params?.moment ? storyUI.chose
 }
 // zoomKey: ⤢ finds the map by this key.
 function mapSvg(s, geo, rows, classes, { at = null, groups = [], zoomKey = "", file = false } = {}) {
-  const round = s.params?.show === "circles", timed = !!s.params?.moment;
+  if (Moving.atPlaces(s.params) && !Moving.canPlace(geo)) return `<div class="errs">A map of states or provinces has no places by latitude and longitude. Choose country, or an area of the Netherlands.</div>`;
+  const points = Moving.atPlaces(s.params), round = points || s.params?.show === "circles", timed = !!s.params?.moment;
   // a country is found by its ISO code, its alpha-2 code, its Eurostat code (EL, UK) or a name
   const byCode = new Map(geo.regions.flatMap((g) => [[g.code, g], ...(g.alias ?? []).filter((a) => a.length <= 3).map((a) => [a.toUpperCase(), g])]));
   const byName = new Map(geo.regions.flatMap((g) => [[g.name.toLowerCase(), g], ...(g.alias ?? []).filter((a) => a.length > 3).map((a) => [a.toLowerCase(), g])]));
   const find = (x) => byCode.get(x) ?? byCode.get(String(x).toUpperCase()) ?? byName.get(String(x).toLowerCase());
   const n = Math.max(1, classes.length), val = new Map(), unknown = [];
-  for (const r of rows) { const g = find(r.region); if (g) val.set(g.code, [...(val.get(g.code) ?? []), r]); else if (!unknown.includes(r.region)) unknown.push(r.region); }
+  if (!points) for (const r of rows) { const g = find(r.region); if (g) val.set(g.code, [...(val.get(g.code) ?? []), r]); else if (!unknown.includes(r.region)) unknown.push(r.region); }
   const kind = (g) => (groups.length ? `mg${Math.max(0, groups.indexOf(g)) % 6}` : "mg1"), told = (r) => `${r.group ? `${r.group}: ` : ""}${compactVal(r.value)}`;
-  const dots = round ? Moving.circles(geo.regions.filter((g) => val.has(g.code)).map((g) => ({ region: g, values: val.get(g.code) })), Math.max(...classes.map((k) => k.upper), 0) || 1, geo.width) : [], size = geo.width * 0.0155;
+  const short = (v) => compactVal(v).replace(/(\.\d*?)0+(?=\D*$)/, "$1").replace(/\.(?=\D*$)/, ""); // 6.00 is 6
+  const even = s.params?.sizes === "even", low = classes.length ? Math.min(...classes.map((k) => k.lower)) : 0, top = (classes.length ? Math.max(...classes.map((k) => k.upper), even ? low : 0) : 0) || (even ? 0 : 1), { radius, full: R } = Moving.radiusOf(s.params ?? {}, low, top, geo.width);
+  const spots = points ? Moving.placed(rows, geo, radius) : null;
+  const dots = spots ? spots.dots : round ? Moving.circles(geo.regions.filter((g) => val.has(g.code)).map((g) => ({ region: g, values: val.get(g.code) })), radius) : [], size = geo.width * 0.0155;
   // The hint: of the browser in a file, of the page (hint.js) here, where a film draws the map anew.
   const hint = (lines) => (file ? ["", `<title>${esc(lines.join("\n"))}</title>`] : [` data-hint="${esc(lines.join("\n"))}"`, ""]), when = timed && at !== null ? [`As it was on ${Moving.whenText(at)}`] : [];
-  const paths = geo.regions.map((g) => { const r = val.get(g.code), [attr, inner] = hint([`${g.name}${r ? "" : ": no value"}`, ...(r ?? []).flatMap((x) => [told(x), ...Moving.labelLines(x.label)]), ...(r ? when : [])]);
+  const paths = geo.regions.map((g) => { const r = val.get(g.code), [attr, inner] = hint([`${g.name}${r || points ? "" : ": no value"}`, ...(r ?? []).flatMap((x) => [told(x), ...Moving.labelLines(x.label)]), ...(r ? when : [])]);
     return `<path d="${g.d}" class="reg ${r && !round ? mapColour(r[0].cls - 1, n) : "none"}"${attr}>${inner}</path>`; }).join("")
     + (geo.frames ?? []).map(([x, y, w, h]) => `<rect class="mapframe" x="${x}" y="${y}" width="${w}" height="${h}"/>`).join("")
-    + dots.map((o) => { const [attr, inner] = hint([o.region.name, told(o), ...Moving.labelLines(o.label), ...when]);
+    + dots.map((o) => { const [attr, inner] = hint([o.region.name || "no name", points ? `${s.valueName ?? s.params?.value}: ${o.group ? `${o.group}, ` : ""}${short(o.value)}` : told(o), ...(o.places > 1 ? [`and ${compactVal(o.places - 1)} more on this spot, with the same or a lower value`] : []), ...Moving.labelLines(o.label), ...when]);
       return `<circle class="mapdot ${kind(o.group)}" cx="${o.x.toFixed(1)}" cy="${o.y.toFixed(1)}" r="${o.r.toFixed(1)}"${attr}>${inner}</circle>`; }).join("")
     + (s.params?.label ? Moving.mapLabels(round ? dots : geo.regions.filter((g) => val.get(g.code)?.[0].label).map((g) => { const [x, y] = Moving.centreOf(g); return { x, y, label: val.get(g.code)[0].label }; }), { width: geo.width, height: geo.height, size })
       .map((l) => `<text class="maplabel" text-anchor="${l.anchor}" font-size="${size.toFixed(1)}">${l.lines.map((t, i) => `<tspan x="${l.x.toFixed(1)}" y="${(l.y + (i * 1.15 + 0.35) * size).toFixed(1)}">${esc(t)}</tspan>`).join("")}</text>`).join("") : "");
-  const matched = [...val.values()].flat().sort((a, b) => b.value - a.value), nameOf = (r) => `${find(r.region).name}${r.group ? ` (${r.group})` : ""}`;
+  const matched = (points ? dots.slice() : [...val.values()].flat()).sort((a, b) => b.value - a.value), nameOf = (r) => `${points ? r.region.name || "no name" : find(r.region).name}${r.group ? ` (${r.group})` : ""}`;
   const what = s.valueName ?? s.params?.value ?? "value", lvl = { municipality: "municipality", province: "province", corop: "COROP area", country: "country", state: "state or province" }[geo.level] ?? geo.level;
-  const missing = geo.regions.length - val.size;
-  const text = `Map of ${what} by ${lvl}, ${geo.level === "country" ? `${geo.area === "world" ? "the world" : "Europe"} (Natural Earth)` : geo.level === "state" ? `${geo.country} (Natural Earth)` : `boundaries of ${geo.year}`}${timed && at !== null ? `, ${Moving.whenText(at)}` : ""}: ${round ? (groups.length ? groups.map((g) => { const l = matched.filter((r) => r.group === g && r.value > 0); return `${g}: ${l.length} circle${l.length === 1 ? "" : "s"}, together ${compactVal(l.reduce((t, r) => t + r.value, 0))}`; }).join("; ") : `${matched.filter((r) => r.value > 0).length} circles whose area follows the value`) : `${n} classes, ${classes.map((k) => `${compactVal(k.lower)} to ${compactVal(k.upper)}${timed ? "" : ` (${k.n})`}`).join(", ")}`}. `
+  const missing = geo.regions.length - val.size, many = dots.reduce((a, o) => a + (o.places ?? 1), 0);
+  const text = `Map of ${what} by ${points ? "place" : lvl}, ${geo.level === "country" ? `${geo.area === "world" ? "the world" : "Europe"} (Natural Earth)` : geo.level === "state" ? `${geo.country} (Natural Earth)` : `boundaries of ${geo.year}`}${timed && at !== null ? `, ${Moving.whenText(at)}` : ""}: ${round ? (groups.length ? groups.map((g) => { const l = matched.filter((r) => r.group === g && r.value > 0); return `${g}: ${l.length} circle${l.length === 1 ? "" : "s"}, together ${compactVal(l.reduce((t, r) => t + r.value, 0))}`; }).join("; ") : `${points ? `${compactVal(many)} place${many === 1 ? "" : "s"} in ${dots.length}` : matched.filter((r) => radius(r.value) > 0).length} circles ${even ? `that are wider for a higher value, from ${short(low)} to ${short(top)}` : "whose area follows the value"}`) : `${n} classes, ${classes.map((k) => `${compactVal(k.lower)} to ${compactVal(k.upper)}${timed ? "" : ` (${k.n})`}`).join(", ")}`}. `
     + (matched.length ? `Highest: ${matched.slice(0, 3).map((r) => `${nameOf(r)} ${compactVal(r.value)}`).join(", ")}. ${round ? "" : `Lowest: ${matched.slice(-3).reverse().map((r) => `${nameOf(r)} ${compactVal(r.value)}`).join(", ")}. `}` : "")
-    + (missing && !round ? `${missing} ${missing > 1 ? geo.level === "state" ? "states or provinces" : `${lvl.replace(/y$/, "ie")}s` : lvl} without a value. ` : "") + (unknown.length ? `${unknown.length} region${unknown.length > 1 ? "s" : ""} in the data not on this map: ${unknown.slice(0, 5).join(", ")}${unknown.length > 5 ? "…" : ""}.` : "");
-  const top = Math.max(...classes.map((k) => k.upper), 0) || 1, R = geo.width * 0.055;
+    + (missing && !round ? `${missing} ${missing > 1 ? geo.level === "state" ? "states or provinces" : `${lvl.replace(/y$/, "ie")}s` : lvl} without a value. ` : "") + (unknown.length ? `${unknown.length} region${unknown.length > 1 ? "s" : ""} in the data not on this map: ${unknown.slice(0, 5).join(", ")}${unknown.length > 5 ? "…" : ""}.` : "") + (spots?.outside ? `${compactVal(spots.outside)} place${spots.outside > 1 ? "s lie" : " lies"} outside this map.` : "");
+  const sized = (v) => `<span class="lg"><svg class="mapsizes" viewBox="0 0 ${(2 * radius(v) + 4).toFixed(1)} ${(2 * R + 4).toFixed(1)}" aria-hidden="true"><circle cx="${(radius(v) + 2).toFixed(1)}" cy="${(R + 2).toFixed(1)}" r="${radius(v).toFixed(1)}"/></svg>${esc(short(v))}</span>`;
   const legend = round ? (groups.length ? groups.map((g) => `<span class="lg"><i class="dot ${kind(g)}"></i>${esc(g)} <span class="muted">(${compactVal(matched.filter((r) => r.group === g).reduce((t, r) => t + r.value, 0))})</span></span>`).join("") : "")
-    + `<span class="lg"><svg class="mapsizes" viewBox="0 0 ${Math.ceil(4 * R)} ${Math.ceil(2 * R)}" aria-hidden="true"><circle cx="${(R / 2).toFixed(1)}" cy="${(1.5 * R).toFixed(1)}" r="${(R / 2 - 1).toFixed(1)}"/><circle cx="${(2.3 * R).toFixed(1)}" cy="${R.toFixed(1)}" r="${(R - 1).toFixed(1)}"/></svg>${esc(`${compactVal(top / 4)} and ${compactVal(top)}`)}</span>`
+    + (even ? [...new Set([low, ...Charts.ticks(low, top, 4).filter((v) => v > low && v < top), top])].map(sized).join("") : `<span class="lg"><svg class="mapsizes" viewBox="0 0 ${Math.ceil(4 * R)} ${Math.ceil(2 * R)}" aria-hidden="true"><circle cx="${(R / 2).toFixed(1)}" cy="${(1.5 * R).toFixed(1)}" r="${(R / 2 - 1).toFixed(1)}"/><circle cx="${(2.3 * R).toFixed(1)}" cy="${R.toFixed(1)}" r="${(R - 1).toFixed(1)}"/></svg>${esc(`${compactVal(top / 4)} and ${compactVal(top)}`)}</span>`)
     : classes.map((k, i) => `<span class="lg"><i class="${mapColour(i, n)}"></i>${esc(`${compactVal(k.lower)} – ${compactVal(k.upper)}`)} ${timed ? "" : `<span class="muted">(${k.n})</span>`}</span>`).join("");
   return `${s.params?.title ? `<div class="small"><b>${esc(s.params.title)}</b></div>` : ""}<div class="chtxt"><p>${esc(text)}</p></div>
-    <svg viewBox="0 0 ${geo.width} ${geo.height}" class="mapsvg"${zoomKey ? ` data-zoomsrc="${esc(zoomKey)}"` : ""} role="img" aria-label="${esc(text)}">${paths}</svg>
+    <svg viewBox="0 ${spots?.top ?? 0} ${geo.width} ${spots?.height ?? geo.height}" class="mapsvg${spots ? " places" : ""}"${zoomKey ? ` data-zoomsrc="${esc(zoomKey)}"` : ""} role="img" aria-label="${esc(text)}">${paths}</svg>
     <div class="maplegend small">${legend}${round ? "" : `<span class="lg"><i class="none"></i>no value</span>`}</div>
     ${unknown.length ? `<div class="small warn">Not on the ${esc(geo.level === "country" ? (geo.area === "world" ? "world" : "Europe") : geo.level === "state" ? geo.country : String(geo.year))} map: ${esc(unknown.slice(0, 8).join(", "))}${unknown.length > 8 ? "…" : ""}. ${geo.level === "country" ? "Use ISO codes (NL, NLD) or English names; EU, EA and other aggregates are not countries." : geo.level === "state" ? "Use codes (US-TX or TX) or names." : "Check the year of the boundaries."}</div>` : ""}
     ${s.valueName ? originalsLine({ [s.params.value]: s.valueName }, [s.params.value]) : ""}<div class="small muted">${esc(geo.attribution)}</div>`;

@@ -263,7 +263,7 @@ Many models need no more than these.
 |---|---|---|
 | [Analyse network](net_analyse/help.md) | Find the central points and groups in a network. | `net.analyse` |
 | [Find region for location](geo_locate/help.md) | Find the municipality or province of a point or postcode. | `geo.locate` |
-| [Map by region](viz_map/help.md) | Colour regions by a value, or draw circles on them. | `viz.map` |
+| [Map by region](viz_map/help.md) | Colour regions by a value, or draw circles on them or at a place. | `viz.map` |
 | [Measure distance](geo_distance/help.md) | Measure the distance between points, or to the nearest one. | `geo.distance` |
 
 [Back to the list](#find-a-step-type)

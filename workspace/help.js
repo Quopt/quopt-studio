@@ -130,11 +130,13 @@ You can also type it: "make it bigger", "make this chart smaller", "make the cha
 
 **Dashboard.** Tick *Open as a dashboard* there, or choose *Dashboard* above a story. You see the charts, and the texts with a figure in them. A short text with a figure becomes a tile. *Story* shows everything again. A model without a story gets one with its charts.
 
+**Questions on the dashboard.** Tick *Show the question field of the assistant on the dashboard* on the *Model* page. The answer appears under the field; a table or chart in it stands in the notebook.
+
 **When it waits:** while the page is not in view, while you work in the model, and after a change of the pipeline until you run it again.
 
 **What it does not renew:** tables that are stored in the model file, and files from your computer.
 
-**On a website:** \`refresh="5"\` and \`dashboard="on"\` in the \`<q-studio>\` tag; see *A model on your own website*.
+**On a website:** \`refresh="5"\` \`dashboard="on"\` and \`ai="on"\` (the question field) in the \`<q-studio>\` tag; see *A model on your own website*.
 
 **Or ask the assistant:** "refresh this model every 10 minutes", "show the dashboard", "how fresh are the figures?".
 
@@ -149,11 +151,13 @@ The example *Earthquakes right now* works like this.` },
 
 **Several models on one page:** one \`<q-studio>\` for each, with its own options. The script line is needed once.
 
-**Choose what a visitor sees** with attributes: \`start="notebook"\`, \`sidebar="off"\`, \`topbar="off"\`, \`view="full"\` (or \`reader\`, or \`both\` with a button), \`icon-log="off"\` (one for every icon), \`run="off"\` or \`run="auto"\`, \`refresh="5"\` (minutes), \`dashboard="on"\`, \`theme="dark"\`, \`height="500"\`. Everything is on unless you say otherwise.
+**Choose what a visitor sees** with attributes: \`start="notebook"\`, \`sidebar="off"\`, \`topbar="off"\`, \`view="full"\` (or \`reader\`, or \`both\` with a button), \`icon-log="off"\` (one for every icon), \`run="off"\` or \`run="auto"\`, \`refresh="5"\` (minutes), \`dashboard="on"\`, \`ai="on"\`, \`theme="dark"\`, \`height="500"\`. Everything is on unless you say otherwise, except \`ai\`.
 
 **Or ask the assistant** for the lines, such as "give me the HTML to show this model on my website, without the pipeline".
 
-There is no assistant on another website, and nothing is kept on the visitor's computer. The website needs https, and it must allow the script and the frame. Hiding a page is not protection: anyone can download the file. [Everything about it](EMBED.md) is in EMBED.md.` },
+**Questions of visitors:** with \`ai="on"\` they can ask the assistant about your model. The first question asks them before a language model is downloaded (gigabytes, once). It runs in their own browser.
+
+Nothing else is kept on the visitor's computer. The website needs https, and it must allow the script and the frame. Hiding a page is not protection: anyone can download the file. [Everything about it](EMBED.md) is in EMBED.md.` },
   { id: "keys", title: "Keyboard shortcuts", words: ["keyboard", "shortcut", "hotkey", "screen reader"],
     md: () => `| Keys | What it does |
 |---|---|

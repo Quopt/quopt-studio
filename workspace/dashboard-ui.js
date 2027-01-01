@@ -27,6 +27,8 @@ export function createDashboard(host) {
   const site = () => (host.embed.on ? host.embed.options : null);
   const minutes = (o = site()) => (!S.model ? 0 : o && (o.refresh ?? "default") !== "default" ? (o.refresh === "off" ? 0 : Number(o.refresh) || 0) : viewOf(S.model).refresh);
   const wanted = () => (site() && site().dashboard !== "default" ? site().dashboard === "on" : viewOf(S.model).dashboard);
+  // The question field of the assistant on the dashboard: the maker ticks it; on another website its owner says so (ai="on").
+  const asks = () => (site() ? site().ai === "on" : viewOf(S.model).ask && !viewOf(S.model).hide.includes("assistant"));
   // Why the model may not start without a click, or null. On another website a live source may be read only when
   // its owner asked for run="auto" and the model refreshes; the hosts are then those that Quopt Studio trusts.
   const refusal = ({ site: o = site() } = {}) => calcRefusal(withRefresh(S.model, minutes(o)), !o || (o.run === "auto" && minutes(o)) ? host.allows : null);
@@ -111,13 +113,14 @@ export function createDashboard(host) {
     (document.querySelector(`[data-dash=${yes ? "story" : "open"}]`) ?? document.querySelector(".storycol"))?.focus();
     host.announce(yes ? "Dashboard." : "The whole story.");
   }
-  const applyView = () => document.body.classList.toggle("dash", on());
+  const applyView = () => { const yes = on(); document.body.classList.toggle("dash", yes); document.body.classList.toggle("dash-ask", yes && asks()); };
 
   // ------------------------------------------------------------ the card on the Model page
   function cardHTML() {
     const v = viewOf(S.model), { live, stored, files } = A.sourcesOf(S.model), no = S.model.pipeline?.steps?.length ? "" : "the model has no steps";
     return `<p class="small"><label>Refresh every <input type="number" min="0" max="${A.MAX_MINUTES}" step="1" value="${v.refresh || ""}" placeholder="never" data-view="refresh" aria-describedby="view-refresh-why"${no ? " disabled" : ""}> minutes</label><br><span class="muted" id="view-refresh-why">${live.length ? `Reads ${esc(live.join(", "))} again and calculates, as long as the notebook is open.` : "Every table of this model is in the file itself, so a refresh gives the same figures."}${live.length && (stored.length || files.length) ? ` Not read again: ${esc([...stored, ...files].join(", "))}.` : ""}</span></p>
-      <p class="small"><label><input type="checkbox" data-view="dashboard"${v.dashboard ? " checked" : ""}> Open as a dashboard: only the charts and the figures</label></p>`;
+      <p class="small"><label><input type="checkbox" data-view="dashboard"${v.dashboard ? " checked" : ""}> Open as a dashboard: only the charts and the figures</label></p>
+      <p class="small"><label><input type="checkbox" data-view="ask"${v.ask ? " checked" : ""}> Show the question field of the assistant on the dashboard</label>${v.ask && v.hide.includes("assistant") ? `<br><span class="muted">It does not show now, because the assistant is left out below.</span>` : ""}</p>`;
   }
 
   // ------------------------------------------------------------ tools (AI-first)
@@ -126,7 +129,7 @@ export function createDashboard(host) {
       const m = minutes(), st = state(), i = info(), { live, stored, files } = A.sourcesOf(S.model);
       return { refresh_every_minutes: m || "never", state: { off: "does not refresh by itself", first: "waits for a first run by a person", due: st.held ? `waits: ${st.held}` : "about to refresh" }[st.state] ?? st.state, ...(st.state === "waiting" ? { next_at: A.clock(st.due), next_in_seconds: Math.ceil(st.wait / 1000) } : {}),
         figures_updated_at: i.at ? A.clock(i.at) : i.saved ? `${i.saved}, the run saved with the model` : "not yet", ...(i.same ? { new_figures: "none: the same as the time before" } : {}), ...(i.failed ? { last_refresh_failed: `${A.clock(i.failed.at)}: ${i.failed.why}` } : {}), ...(i.stale?.length ? { not_renewed: i.stale } : {}),
-        read_again: live, ...(stored.length ? { stored_in_the_model: stored } : {}), ...(files.length ? { files_of_this_computer: files } : {}), dashboard_on_show: on(), opens_as_dashboard: wanted(), text: line().text };
+        read_again: live, ...(stored.length ? { stored_in_the_model: stored } : {}), ...(files.length ? { files_of_this_computer: files } : {}), dashboard_on_show: on(), opens_as_dashboard: wanted(), question_field_on_dashboard: asks(), text: line().text };
     },
     refresh_now: async () => { const r = await now(); return r?.text ? r : { ...(run.failed ? { error: `the refresh failed: ${run.failed.why}` } : {}), ...handlers.read_refresh() }; },
     pause_refresh: ({ paused: p = true } = {}) => { if (!minutes()) throw new Error("this model does not refresh by itself; set_notebook_view with refresh (minutes) sets that"); pause(p !== false && p !== "false"); return { paused, text: line().text }; },

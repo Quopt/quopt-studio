@@ -50,7 +50,7 @@ assert.match(calcRefusal(m, () => false), /not allowed in this browser/);
 assert.ok(calcRefusal(m), "not on another website");
 m.pipeline.steps[0].params.path = "https://elsewhere.org/x.csv"; assert.ok(calcRefusal(m, () => true), "an address in a step is refused"); delete m.pipeline.steps[0].params.path;
 m.pipeline.steps.push({ id: "p", module: "code.python", params: { script: "1" } }); assert.ok(calcRefusal(m, () => true), "Python is refused"); m.pipeline.steps.pop();
-setView(m, { refresh: 0 }); assert.deepEqual(viewOf(m), { open: false, calculate: false, refresh: 0, dashboard: true, hide: [] });
+setView(m, { refresh: 0 }); assert.deepEqual(viewOf(m), { open: false, calculate: false, refresh: 0, dashboard: true, ask: false, hide: [] });
 assert.equal(startDashboard(m), 1); assert.equal(startDashboard(m), 0); assert.deepEqual(m.notebook.story, [{ type: "chart", step: "c" }]);
 assert.throws(() => startDashboard({ pipeline: { steps: [] } }), /chart step first/);
 m.notebook.view = { refresh: "5", dashboard: 1 }; assert.equal(checkStory(m).filter((e) => /refresh|dashboard/.test(e)).length, 2);

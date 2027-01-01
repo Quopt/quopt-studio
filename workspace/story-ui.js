@@ -38,8 +38,8 @@ export function createStoryUI(host) {
   function applyView() {
     const on = reader(), hide = S.model ? St.viewOf(S.model).hide : [];
     document.body.classList.toggle("reader", on);
-    const gone = host.embed.on ? ["assistant", ...(host.embed.options.run === "off" ? ["run"] : [])] : []; // on another website
-    for (const h of St.HIDEABLE) document.body.classList.toggle(`hide-${h}`, (on && hide.includes(h)) || gone.includes(h));
+    const gone = host.embed.on ? [...(host.embed.options.ai === "on" ? [] : ["assistant"]), ...(host.embed.options.run === "off" ? ["run"] : [])] : []; // on another website
+    for (const h of St.HIDEABLE) document.body.classList.toggle(`hide-${h}`, (on && hide.includes(h) && !(h === "assistant" && host.embed.on)) || gone.includes(h));
     const b = $("btn-view");
     b.hidden = !special() || !!fixed();
     document.body.classList.toggle("view-both", host.embed.on && !b.hidden);
@@ -299,7 +299,7 @@ export function createStoryUI(host) {
   function wireCard(root) {
     const box = root.querySelector("#viewcard");
     if (!box) return;
-    box.onchange = () => host.change("set_notebook_view", { open: box.querySelector("[data-view=open]").checked, ...(St.calcRefusal(S.model, () => true) ? {} : { calculate: box.querySelector("[data-view=calculate]").checked }), refresh: box.querySelector("[data-view=refresh]").value, dashboard: box.querySelector("[data-view=dashboard]").checked, hide: St.HIDEABLE.filter((h) => box.querySelector(`[data-view=${h}]`).checked) });
+    box.onchange = () => host.change("set_notebook_view", { open: box.querySelector("[data-view=open]").checked, ...(St.calcRefusal(S.model, () => true) ? {} : { calculate: box.querySelector("[data-view=calculate]").checked }), refresh: box.querySelector("[data-view=refresh]").value, dashboard: box.querySelector("[data-view=dashboard]").checked, ask: box.querySelector("[data-view=ask]").checked, hide: St.HIDEABLE.filter((h) => box.querySelector(`[data-view=${h}]`).checked) });
     box.querySelector("#m-story")?.addEventListener("click", async () => { await host.change("add_story_block", { text: `# ${S.model.title}\n\n${S.model.description ?? "Write your story here."}` }); showView("full"); location.hash = "#output"; });
   }
 
@@ -364,5 +364,5 @@ export function createStoryUI(host) {
   const answer = (q) => { const f = S.model && St.findQuestion(S.model, q); return f && { text: St.fillText(f.answer, figures()), notes: [`Written by the maker of this model.${St.missingIn(f.answer, figures()).length ? " … stands for a figure that appears when the model has run." : ""}`] }; };
   // The tables with the choices of the reader (sliders), for a map or a board next to them; null when there are none.
   const choiceTables = () => (S.model && choices.active() ? choices.tables() : null);
-  return { refusal: dash.refusal, startDashboard: () => St.startDashboard(S.model), ran: dash.ran, calculated: dash.calculated, refreshBar: dash.barHTML, refreshMinutes: dash.minutes, answer, chosen: time.chosen, choiceTables, followMap: () => map.follow(), mapArea: () => (map.on() ? map.areaOfFigures() : null), calcAlone, hidesAssistant, ranHere, questions: () => (S.model ? St.questionsOf(S.model) : []), applyView, reader, opened, startPage, has: () => !!S.model && St.hasStory(S.model), draw, fill, figures, shownRun, cardHTML, wireCard, forExport, handlers, scenarioFigures: (name, tables) => St.scenarioFigures(S.model, name, tables) };
+  return { refusal: dash.refusal, startDashboard: () => St.startDashboard(S.model), ran: dash.ran, calculated: dash.calculated, refreshBar: dash.barHTML, refreshMinutes: dash.minutes, answer, chosen: time.chosen, choiceTables, followMap: () => map.follow(), mapArea: () => (map.on() ? map.areaOfFigures() : null), calcAlone, showView, dashOn: dash.on, hidesAssistant, ranHere, questions: () => (S.model ? St.questionsOf(S.model) : []), applyView, reader, opened, startPage, has: () => !!S.model && St.hasStory(S.model), draw, fill, figures, shownRun, cardHTML, wireCard, forExport, handlers, scenarioFigures: (name, tables) => St.scenarioFigures(S.model, name, tables) };
 }

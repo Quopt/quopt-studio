@@ -30,7 +30,7 @@ A model is loaded when the visitor scrolls near it, so a long page still opens q
 
 ## The options
 
-Everything is on unless you say otherwise.
+Everything is on unless you say otherwise, except `ai`.
 
 | Attribute | Values | What it does |
 |---|---|---|
@@ -43,6 +43,7 @@ Everything is on unless you say otherwise.
 | `run` | `on`, `off`, `auto` | `on`: the visitor may run the model, which also reads fresh data from its sources. `off`: nothing is calculated. `auto`: it runs when it opens. |
 | `refresh` | `default`, `off`, or a number of minutes from 1 to 1440 | After so many minutes the model reads its sources again and calculates. The figures and charts stay in place until the new ones are ready. `default` is what the model itself says. |
 | `dashboard` | `default`, `on`, `off` | `on`: only the charts and the figures of the story. A model without a story shows its charts. `default` is what the model itself says. |
+| `ai` | `on`, `off` | `on`: the question field of the assistant, in the top bar or above the dashboard. Off unless you ask for it; see [About `ai`](#about-ai). |
 | `theme` | `auto`, `light`, `dark` | `auto` follows the visitor's computer. |
 | `height` | 200 to 5000 | The height in pixels; 700 when you leave it out. |
 | `title` | text | The name that a screen reader says. Without it: the title of the model. |
@@ -63,7 +64,7 @@ One attribute for each icon of the side bar, `on` or `off`:
 
 An icon that is off also closes its page: a visitor cannot open it by another way in Quopt Studio. This is presentation, not protection. Anyone can download the `.qs` file from your website and read all that is in it.
 
-There is no assistant in a model on another website.
+The separate page of the assistant is never there. With `ai="on"` only its question field is.
 
 ### About `run`
 
@@ -72,6 +73,14 @@ There is no assistant in a model on another website.
 - Data from an address on the internet are read by the visitor's browser. The source must allow that, and its host must be one that Quopt Studio trusts.
 - Nothing is kept on the visitor's computer: every run reads a live source again.
 - A file from your computer or from Quopt Studio's own server is not found on your website. Use *Store in the model file* on the Data page first.
+
+### About `ai`
+
+- With `ai="on"` visitors can ask questions about the model. The answers appear under the field.
+- The language model runs in the visitor's own browser. It is a download of gigabytes, so the first question asks the visitor: *Download and answer* or *Answer without it*. Nothing is downloaded before that.
+- Without a language model, or on a computer that cannot run one, Quopt Studio answers what it knows itself, such as what the model does and the answers that the maker wrote.
+- The browser keeps the downloaded language model for your website, so the next visit does not download it again. Questions and answers are not kept.
+- What the assistant changes in the model is gone when the page closes, just like a change by the visitor.
 
 ### A dashboard that stays up to date
 
@@ -111,7 +120,7 @@ When your page changes an attribute, the model starts again with the new value.
 ## Privacy and safety
 
 - The model runs in a frame from Quopt Studio's own address. It cannot read your page, and your page cannot read the frame.
-- Nothing is kept on the visitor's computer: no cookies, no drafts, no results. What a visitor changes is gone when the page closes, unless they save the file. If the visitor also uses Quopt Studio, that work is not read or changed.
+- Nothing of the visitor is kept on their computer: no cookies, no drafts, no results, no questions. Only a language model stays, when you set `ai="on"` and the visitor agreed to download it. What a visitor changes is gone when the page closes, unless they save the file. If the visitor also uses Quopt Studio, that work is not read or changed.
 - A line under the model names your website as the origin of the model, and links to the source code of Quopt Studio.
 - To load Quopt Studio, the visitor's browser does contact studio.quopt.com, which sees the visitor's IP address, as with any website. Mention this in your own privacy statement.
 
