@@ -39,7 +39,7 @@ export function sourcesOf(model) {
 
 // s: {minutes, now, last, shown, paused, off, running, mayStart, hidden, page, touched, editing}
 //   last      when the last try ended (ms), or when the saved figures came on show
-//   shown     there are figures: of a run here, or of the run saved with the model
+//   shown     there are figures, of a run here or of the run saved with the model, or the model calculates when it opens
 //   mayStart  it ran here with these steps and data, or the model may calculate without a click (calcRefusal)
 // Gives {state, due, wait}: state is off, paused, running, first (a person has to run it once), waiting or due.
 export function refreshState(s) {

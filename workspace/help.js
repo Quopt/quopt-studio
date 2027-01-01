@@ -126,9 +126,9 @@ You can also type it: "make it bigger", "make this chart smaller", "make the cha
   { id: "dashboard", title: "A dashboard that refreshes itself", words: ["refresh itself", "refreshes itself", "refresh by itself", "automatic refresh", "auto refresh", "self-refreshing", "a dashboard work"],
     md: () => `**Refresh after some minutes.** On the *Model* page, under *For the reader*, fill in *Refresh every … minutes* (1 to 1440). The model then reads its sources again and calculates. The time counts from the end of the calculation, with its scenarios.
 
-**There is always a picture.** The old figures and charts stay until the new ones are ready. When a source does not answer they stay too, and the line at the top says from when they are. That line also has *Refresh now* and *Pause*.
+**There is always a picture.** The old figures and charts stay until the new ones are ready. When a source does not answer they stay too, and the model tries again after the same number of minutes. The line at the top says from when they are. That line also has *Refresh now* and *Pause*.
 
-**Dashboard.** Tick *Open as a dashboard* there, or choose *Dashboard* above a story. You see the charts, and the texts with a figure in them. A short text with a figure becomes a tile. *Story* shows everything again. A model without a story gets one with its charts.
+**Dashboard.** Tick *Open as a dashboard* there, or choose *Dashboard* above a story. You see the charts, and the texts with a figure in them. A short text with a figure becomes a tile. *Story* shows everything again, and *Open another model* goes to the examples and your own files. When you start Quopt Studio later without a link to a model, it opens on the *Model* page and not in the dashboard. For a screen that must show the dashboard at once, use the address with \`?model=\` or \`#output\`. A model without a story gets one with its charts.
 
 **Questions on the dashboard.** Tick *Show the question field of the assistant on the dashboard* on the *Model* page. The answer appears under the field; a table or chart in it stands in the notebook.
 

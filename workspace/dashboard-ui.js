@@ -36,11 +36,13 @@ export function createDashboard(host) {
   const noRun = () => host.embed.options?.run === "off";
   // Steps, data and scenarios as they are now: a change of the model stops the clock until a person ran it.
   const mine = () => !!host.ranHere();
-  const mayStart = () => mine() || (!!host.saved() && !refusal());
+  // The maker lets it calculate when it opens: then a first try that failed is tried again too, until someone changes the model.
+  const alone = () => viewOf(S.model).calculate && !S.edited && !refusal();
+  const mayStart = () => mine() || (!!host.saved() && !refusal()) || alone();
   let opened = { model: null, at: null };
   function state(now = Date.now()) {
     if (opened.model !== S.model) opened = { model: S.model, at: now };
-    return A.refreshState({ minutes: minutes(), off: noRun() || !S.started || S.booting, running: !!(S.running || S.auto), paused, now, shown: !!(host.ranHere() || host.saved()), mayStart: !!S.model && mayStart(),
+    return A.refreshState({ minutes: minutes(), off: noRun() || !S.started || S.booting, running: !!(S.running || S.auto), paused, now, shown: !!(host.ranHere() || host.saved()) || (!!S.model && alone()), mayStart: !!S.model && mayStart(),
       last: run.model === S.model ? run.tried : opened.at, hidden: document.hidden, page: host.page() === "output", touched, editing: !!document.querySelector("dialog[open], .edfield") || /^(TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "") || (document.activeElement?.tagName === "INPUT" && document.activeElement.type !== "range" && !!document.activeElement.value) || !!S.asking });
   }
   const info = () => (run.model === S.model ? { at: run.at, same: run.same, failed: run.failed, stale: run.stale } : { saved: (host.ranHere() ?? host.saved())?.cell?.at });
@@ -73,7 +75,7 @@ export function createDashboard(host) {
     const dash = on(), m = minutes();
     if (!m && !dash) return "";
     const l = line(), b = (act, text, title, more = "") => `<button data-dash="${act}" title="${esc(title)}"${more}>${text}</button>`;
-    return `<div class="dashbar${l.warn ? " late" : ""}" role="group" aria-label="${dash ? "Dashboard" : "Refresh"}">${dash ? `<h1>${esc(S.model.title)}</h1>` : ""}<span class="dashline" data-dashline>${esc(l.text)}</span><span class="dashbtns">${noRun() ? "" : b("now", "↻ Refresh now", "Read the sources again and calculate", S.running ? " disabled" : "")}${m && !noRun() ? b("pause", paused ? "▶ Go on" : "❚❚ Pause", paused ? "Refresh by itself again" : "Stop refreshing until you go on", ` aria-pressed="${paused}"`) : ""}${dash && document.fullscreenEnabled ? b("screen", "⛶ Full screen", "Full screen (Esc to leave)") : ""}${dash ? b("story", "Story", "The whole story, with its explanation") : hasStory(S.model) && host.page() === "output" ? b("open", "▦ Dashboard", "Only the charts and the figures") : ""}</span></div>`;
+    return `<div class="dashbar${l.warn ? " late" : ""}" role="group" aria-label="${dash ? "Dashboard" : "Refresh"}">${dash ? `<h1>${esc(S.model.title)}</h1>` : ""}<span class="dashline" data-dashline>${esc(l.text)}</span><span class="dashbtns">${noRun() ? "" : b("now", "↻ Refresh now", "Read the sources again and calculate", S.running ? " disabled" : "")}${m && !noRun() ? b("pause", paused ? "▶ Go on" : "❚❚ Pause", paused ? "Refresh by itself again" : "Stop refreshing until you go on", ` aria-pressed="${paused}"`) : ""}${dash && document.fullscreenEnabled ? b("screen", "⛶ Full screen", "Full screen (Esc to leave)") : ""}${dash ? `${b("story", "Story", "The whole story, with its explanation")}${host.embed.on ? "" : b("model", "📂 Open another model", "To the Model page: the examples and your own files")}` : hasStory(S.model) && host.page() === "output" ? b("open", "▦ Dashboard", "Only the charts and the figures") : ""}</span></div>`;
   }
   // Only what changed: the line every second, the buttons when a run starts or ends.
   function paint() {
@@ -90,6 +92,7 @@ export function createDashboard(host) {
     if (act === "now") now();
     if (act === "pause") { pause(!paused); document.querySelector("[data-dash=pause]")?.focus(); }
     if (act === "open" || act === "story") show(act === "open");
+    if (act === "model") { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); location.hash = "#model"; }
     if (act === "screen") (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch((x) => host.toast(x.message));
   });
   function now() {

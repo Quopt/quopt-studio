@@ -80,8 +80,9 @@ export function createStoryUI(host) {
     S.auto = host.run({ auto: true }).finally(() => { S.auto = null; });
     draw();
   }
-  // The last run of the model, when it stopped with an error and there is no result.
-  const failed = () => { const c = S.cells.find((x) => x.kind === "run" && x.pipeline === "model"); return !shownRun() && c?.errors ? [c.errors].flat()[0] : null; };
+  // The last run of the model, when it stopped with an error and there is no result. Only a run since the model was
+  // opened: an error that the notebook kept from before says nothing about now, and may not stop calcAlone (owner, 2027-01-01).
+  const failed = () => { const c = S.cells.find((x) => x.kind === "run" && x.pipeline === "model"); return !shownRun() && c?.errors && !S.cellsBefore?.has(c) ? [c.errors].flat()[0] : null; };
   const startPage = () => (S.model && (St.viewOf(S.model).open || (dash.wanted() && St.hasStory(S.model))) ? "#output" : "#home");
 
   // ------------------------------------------------------------ the figures
@@ -364,5 +365,5 @@ export function createStoryUI(host) {
   const answer = (q) => { const f = S.model && St.findQuestion(S.model, q); return f && { text: St.fillText(f.answer, figures()), notes: [`Written by the maker of this model.${St.missingIn(f.answer, figures()).length ? " … stands for a figure that appears when the model has run." : ""}`] }; };
   // The tables with the choices of the reader (sliders), for a map or a board next to them; null when there are none.
   const choiceTables = () => (S.model && choices.active() ? choices.tables() : null);
-  return { refusal: dash.refusal, startDashboard: () => St.startDashboard(S.model), ran: dash.ran, calculated: dash.calculated, refreshBar: dash.barHTML, refreshMinutes: dash.minutes, answer, chosen: time.chosen, choiceTables, followMap: () => map.follow(), mapArea: () => (map.on() ? map.areaOfFigures() : null), calcAlone, showView, dashOn: dash.on, hidesAssistant, ranHere, questions: () => (S.model ? St.questionsOf(S.model) : []), applyView, reader, opened, startPage, has: () => !!S.model && St.hasStory(S.model), draw, fill, figures, shownRun, cardHTML, wireCard, forExport, handlers, scenarioFigures: (name, tables) => St.scenarioFigures(S.model, name, tables) };
+  return { refusal: dash.refusal, startDashboard: () => St.startDashboard(S.model), ran: dash.ran, calculated: dash.calculated, refreshBar: dash.barHTML, refreshMinutes: dash.minutes, answer, chosen: time.chosen, choiceTables, followMap: () => map.follow(), mapArea: () => (map.on() ? map.areaOfFigures() : null), calcAlone, showView, dashOn: dash.on, opensAsDashboard: dash.wanted, hidesAssistant, ranHere, questions: () => (S.model ? St.questionsOf(S.model) : []), applyView, reader, opened, startPage, has: () => !!S.model && St.hasStory(S.model), draw, fill, figures, shownRun, cardHTML, wireCard, forExport, handlers, scenarioFigures: (name, tables) => St.scenarioFigures(S.model, name, tables) };
 }

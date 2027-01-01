@@ -395,7 +395,9 @@ async function boot() {
   await refreshDrafts();
   await restoreResults();
   S.started = true; // ready for tools: the model is open and the last results are back
-  if (!location.hash) history.replaceState(null, "", `${location.pathname}${location.search}${storyUI.startPage()}`); // start on Home (A4), or in the notebook when the model says so
+  // The plain address, with a dashboard as the last model: on the Model page, where another one can be chosen (owner, 2027-01-01). A reload keeps its page.
+  const first = !q.get("model") && storyUI.startPage() === "#output" && storyUI.opensAsDashboard() ? "#model" : storyUI.startPage();
+  if (!location.hash) history.replaceState(null, "", `${location.pathname}${location.search}${first}`); // start on Home (A4), or in the notebook when the model says so
   if (q.get("help")) openHelp(q.get("help")); // ?help=privacy: the landing page's links to Help (A26)
   checkVersion();
   endStart();
@@ -519,6 +521,7 @@ function openModelText(text, source, baseDir = "", quiet = false, edited = false
     S.suggest = null; S.cmdCtx = null;
   }
   S.cells = loadNotebook();
+  S.cellsBefore = new WeakSet(S.cells); // from before this model was opened here
   chat.load(!S.booting);
   if (!S.booting) storyUI.opened();
   refreshCodeApprovals().catch(() => {}); // code steps approved on this computer before (A19)
