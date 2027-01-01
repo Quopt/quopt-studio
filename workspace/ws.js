@@ -2005,6 +2005,9 @@ function calcSteps(calc, model = S.model) {
   const above = (id, set = new Set()) => { const s = have.find((x) => x.id === id); if (!s || set.has(id)) return set; set.add(id); for (const v of Object.values(s.inputs ?? {}).flat()) above(String(v).split(".")[0], set); return set; };
   if (source.includes(".")) { const need = above(source.split(".")[0]); return [...have.filter((x) => need.has(x.id)), ...agg(source)]; }
   const reads = have.find((x) => x.params?.data === source && /^io\./.test(x.module));
+  // A step that reads only some columns of the data lacks one that the question needs: it is read too.
+  const only = reads?.params?.columns, lacks = Array.isArray(only) && only.length ? [...new Set([...columns, group, ...where.map((f) => f.column)])].filter((n) => n && !only.includes(n)) : [];
+  if (lacks.length) reads.params = { ...reads.params, columns: [...only, ...lacks] }; // a copy of the step: the model keeps its own
   if (reads) return [reads, ...agg(`${reads.id}.${findDef(S.defs, reads.module, reads.version)?.outputs?.find((o) => o.type === "dataset")?.name ?? "data"}`)];
   const k = model.data[source].embedded ? { module: "io.embedded_source", params: {} } : sourceStepFor(S.datasets.find((x) => x.name === source) ?? { name: source, ...model.data[source] });
   const first = { id: uniqueId(have, source), module: k.module, version: defVersion(k.module), params: { data: source, ...k.params } };
