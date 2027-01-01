@@ -187,7 +187,7 @@ ${Object.keys(MINIMUM).map((b) => `| ${NAMES[b]} | ${MINIMUM[b]} | ${WEBGPU_FROM
 
 - **Memory:** 8 GB or more; large data sets and larger assistant sizes need more.
 - **Screen:** a laptop or desktop screen. On a phone or tablet everything opens and runs, also with *desktop site* on; building a pipeline is easier on a large screen, and very large data or a language model may not fit in its memory.
-- **Assistant:** a GPU with WebGPU; XS needs about 2 GB of GPU memory, L about 6.4 GB.
+- **Assistant:** a GPU with WebGPU; XS needs about 2 GB of GPU memory, M about 7.4 GB.
 - Safari is tested with WebKit, Safari's engine, on Windows, not yet on a real Mac or iPhone.
 
 When the app starts, it checks this browser and says what is missing; ask "read support" for the details.` },

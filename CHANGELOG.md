@@ -6,6 +6,7 @@ Each release: its version, its date and what changed for the person using Quopt 
 ## Not in a release yet
 
 - **Make your model easy for the AI:** *Help* has a new page with tips for people who make a model: how to name steps, tables and columns so that the assistant finds the right figure. You can also ask for it: *How do I make my model easy for the assistant?*
+- **System requirements:** *Help* now names the right sizes of the assistant. The largest is M, which needs about 7.4 GB of GPU memory; size L no longer exists.
 
 ## 1.1.0 (2027-01-01)
 
