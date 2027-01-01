@@ -289,6 +289,17 @@ test("a unit of the figure and a slip in the word for a statistic are not strang
   assert.deepEqual(go("Hoeveel gram is het?", "mean_mass_g"), []); assert.deepEqual(go("How many milligrams of owls?", "level"), ["owls"]);
   assert.deepEqual(go("what is the aveerage level", "level"), []); assert.deepEqual(go("How large is the standard deviation of the level?", "level").filter((w) => /standard|deviation/.test(w)), []);
 });
+test("“most” names no thing that the data could lack, and a weighted mean is not a plain one (2027-01-01)", () => {
+  const t = { id: "t", title: "Penguins", rows: 2, columns: [col("island", ["Biscoe", "Dream"]), col("count", [168, 124])] };
+  const go = (q) => strangeWords(orderList(q, [t]), { source: "t", columns: ["count"], stats: [], where: [], by: "value" }, q);
+  assert.deepEqual(go("Which island has the most penguins?"), []); assert.deepEqual(go("Welk eiland heeft de meeste penguins?").filter((w) => /mee?st/.test(w)), []);
+  assert.deepEqual(go("Which island has the most owls?"), ["owls"]); assert.deepEqual(go("How many forest penguins are there?"), ["forest"]);
+  const all = { id: "nl", title: "The Netherlands", rows: 3, columns: [col("income", [1, 2, 3])] }, one = { id: "w", title: "Country, weighted", rows: 1, columns: [col("income", [2.5])] };
+  const r = (o, q) => read({ column: "income", ...o }, q, [all, one]);
+  assert.match(r({ do: "mean" }, "What is the mean income, weighted by households?").fault, /weighted mean/); assert.match(r({ do: "mean" }, "Wat is het gemiddelde income, gewogen naar huishoudens?").fault, /weighted mean/);
+  assert.equal(r({ do: "value", table: 2 }, "What is the mean income, weighted by households?").calc.source, "w");
+  for (const q of ["What is the plain average income, not weighted?", "What is the unweighted mean income?", "What is the mean income?"]) assert.ok(r({ do: "mean" }, q).calc, q);
+});
 test("which cell a number of a written answer comes from (owner, 2026-12-25)", () => {
   const t = { id: "sim", title: "sim", rows: 3, columns: [col("time", [0, 1, 2]), col("a_first", [5, 3.4567, 1]), col("a_second", [4, 2, 3.4567])], records: { names: ["time", "a_first", "a_second"], rows: [[0, 5, 4], [1, 3.4567, 2], [2, 1, 3.4567]] } };
   const [top, next] = cellsWith(orderList("q", [t]), numbersIn("3.46")[0], "The pressure, a_second at the end, is 3.46.");

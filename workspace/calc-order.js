@@ -309,6 +309,8 @@ export function readOrder(list, out, question, again = false) {
   if (!again && limits.length > filters.length + (per ? 1 : 0)) return { fault: `limits names ${limits.map((x) => `“${cut(x)}”`).join(", ")}, but where has ${filters.length || "no"} condition${filters.length === 1 ? "" : "s"}; add a condition for each, or leave out of limits what limits nothing` };
   // A mean or total nobody asked for is no answer: over the moments of a run it says nothing.
   if (["mean", "sum"].includes(act) && series && !kindColumns(table).length && !namesStatistic(question) && !rx("(?<![\\p{L}\\p{N}]){calc_typical}(?![\\p{L}\\p{N}])", "iu").test(question) && !(per && rankOf(out))) return { fault: `the question does not ask for ${act === "sum" ? "a total" : "an average"}; do is value for one figure as it stands in a table, with where for its row, also when another table holds it` };
+  // "The mean, weighted by households": a mean here counts every row once, so it is another figure (2027-01-01).
+  if (act === "mean" && rx("(?<![\\p{L}\\p{N}]){calc_weighted}(?![\\p{L}\\p{N}])", "iu").test(question) && !inside(parts(c?.column.name), ["weighted"])) return { fault: "the question asks for a weighted mean, and do mean counts every row once; do is value in a table that holds the weighted figure already (its title may say so), or none" };
   // A statistic the question names by its own word is the one to calculate.
   const asked = STATS.filter((k) => rx(`(?<![\\p{L}\\p{N}]){stat_${k}}(?![\\p{L}\\p{N}])`, "iu").test(question));
   if (asked.length === 1 && ["mean", "median", "std", "variance"].includes(asked[0]) && STATS.includes(act) && act !== asked[0] && !(c && inside(parts(c.column.name), [asked[0]]))) return { fault: `the question asks for the ${asked[0]}, not the ${act}` };
@@ -531,7 +533,9 @@ export function strangeWords(list, calc, question, some = parts(question), meant
   const stats = STATS.flatMap((k) => phrases(`stat_${k}`)).map((w) => w.replace(/s\?$/, "")).filter((w) => /^\p{L}{5,}$/u.test(w));
   const c = calc && list.tables.find((t) => t.id === calc.source)?.source.columns.find((x) => x.name === calc.columns[0]), units = c ? unitsOf(c) : [], unit = (w) => units.some((re) => re.test(w));
   const asked = STATS.reduce((s, k) => s.replace(rx(`(?<![\\p{L}\\p{N}]){stat_${k}}(?![\\p{L}\\p{N}])`, "giu"), " "), question); // "standard deviation" is two words
-  return notInData(list, asked, some).filter((w) => !placed.includes(w) && !stats.some((k) => slip(k, w)) && !SMALL().some((k) => slip(k, w)) && !unit(w));
+  // "Which island has the most penguins?": the word says how to choose, and names no thing. Not every word on -est: "forest" is one.
+  const most = phrases("calc_most").filter((w) => /^\p{L}+$/u.test(w));
+  return notInData(list, asked, some).filter((w) => !placed.includes(w) && !most.some((k) => same(k, w)) && !stats.some((k) => slip(k, w)) && !SMALL().some((k) => slip(k, w)) && !unit(w));
 }
 // Where a number that a language model wrote comes from: the cells of the tables that hold it, as an order for that
 // one figure. A column that the answer names comes first.
