@@ -3,6 +3,10 @@
 
 Each release: its version, its date and what changed for the person using Quopt Studio. The newest comes first. Help › What's new shows this file.
 
+## Not in a release yet
+
+- **Make your model easy for the AI:** *Help* has a new page with tips for people who make a model: how to name steps, tables and columns so that the assistant finds the right figure. You can also ask for it: *How do I make my model easy for the assistant?*
+
 ## 1.1.0 (2027-01-01)
 
 - **The Community Edition is now the Open Edition:** the free version has a new address, [open.quopt.com](https://open.quopt.com/). The old address, community.quopt.com, no longer works. If your website shows a model with the script from there, change the address in that line. Work that your browser kept at the old address does not move along; a `.qs` file opens at the new address as before.

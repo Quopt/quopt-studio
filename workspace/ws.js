@@ -242,13 +242,15 @@ S.site = { ...SITE, version: APP_VERSION };
 // A hosted site that names its operator (owner) keeps its empty facts empty ("not filled in yet"): none of SITE's.
 fetch(new URL("site.json", location.href), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && typeof j === "object") Object.assign(S.site, Object.fromEntries(Object.entries(j).filter(([k, v]) => k in SITE && typeof v === typeof SITE[k] && (v !== "" || typeof j.owner === "string")))); }).catch(() => {});
 const modelSources = () => Object.entries(S.model?.data ?? {}).map(([n, d]) => ({ name: n, title: d.title || n, licence: d.licence ?? "", attribution: d.attribution ?? "", terms: termsText(termsOf(d)) }));
-const helpMd = (id) => helpText(id, S.site, { notices: NOTICES, sources: modelSources(), changelog: S.changelog, updatedFrom: S.updatedFrom });
+const helpMd = (id, opts) => helpText(id, S.site, { notices: NOTICES, sources: modelSources(), changelog: S.changelog, modelForAi: S.modelForAi, updatedFrom: S.updatedFrom }, opts);
 // Versions and updates (A34). App files are revalidated on every load (the
 // server sends no-cache), so a new release needs no clearing by hand. When the
 // version differs from the one this browser saw last, the page says so and
 // removes language model files the new release no longer uses.
 S.changelog = "";
 fetch(new URL("CHANGELOG.md", location.href), { cache: "no-cache" }).then((r) => (r.ok ? r.text() : "")).then((x) => { S.changelog = x; }).catch(() => {});
+S.modelForAi = ""; // Help › Make your model easy for the AI
+fetch(new URL("MODEL_FOR_AI.md", location.href), { cache: "no-cache" }).then((r) => (r.ok ? r.text() : "")).then((x) => { S.modelForAi = x; }).catch(() => {});
 async function checkVersion() {
   const prev = localStorage.getItem("qs.version");
   localStorage.setItem("qs.version", APP_VERSION);
@@ -3211,7 +3213,7 @@ async function ask(q, obj = null, reply = null) {
       // Fixed facts about the app: the same short answer in every size, not worded by the language
       // model, which left steps out (size S, owner 2026-12-22).
       if (aboutSize) { Object.assign(c, { text: fixedAnswer("chart_size", q, "chart_size_q"), notes: [fixedAnswer("chart_size_more", q, "chart_size_q")] }); return; }
-      const notes = [`From Help › ${helpT.title}; the Help button opens it.`], text = `${helpPlain(helpMd(helpT.id))}\n\n${notes[0]}`;
+      const notes = [`From Help › ${helpT.title}; the Help button opens it.`], text = `${helpPlain(helpMd(helpT.id, { short: true }))}\n\n${notes[0]}`;
       if (!assistant.modelId) { Object.assign(c, { text, notes }); return; }
       await askTables(c, q, `Help page: ${helpT.title}`, { text, notes });
       return;

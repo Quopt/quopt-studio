@@ -11,7 +11,7 @@ New to Quopt Studio? You do not have to read anything first. [Open the app](http
 |---|---|
 | Learn from a working model | [The examples](https://github.com/Quopt/quopt-studio-examples), or *Open an example* in the app |
 | Find a step, or read the theory behind it | [The step types](steps/README.md) |
-| Get good answers from the AI assistant about my model | [Make your model easy for the AI assistant](MODEL_FOR_AI.md) |
+| Get good answers from the AI assistant about my model | [Make your model easy for the AI assistant](MODEL_FOR_AI.md), also in *Help* in the app |
 | Let an AI agent make the model | [quopt-studio-agent-kit](https://github.com/Quopt/quopt-studio-agent-kit) |
 
 ## I want to share a model

@@ -60,6 +60,10 @@ export function outsideServices(site = {}) {
   ];
 }
 
+/** MODEL_FOR_AI.md as a Help topic: without its title (Help shows one), and a link to a part of the page as plain words. */
+const guideText = (md) => (md ? String(md).replace(/<!--[\s\S]*?-->\n?/g, "").replace(/^# .*\n+/, "").replace(/\[([^\]]+)\]\(#[^)]*\)/g, "$1").trim()
+  : "The guide could not be loaded. It is also on [GitHub](https://github.com/Quopt/quopt-studio/blob/main/MODEL_FOR_AI.md).");
+
 /** The topics: id, title, words a question may use, and a function that writes the Markdown. */
 // The maker of the software; the operator of a website (SITE.owner, site.json) may be someone else.
 const MAKER = "Quopt IT Services B.V.";
@@ -114,6 +118,11 @@ You can also type it: "make it bigger", "make this chart smaller", "make the cha
 **Why some charts are big and others small.** Without a chosen size, the types line, step, area, bar and scatter draw one small chart per column, side by side. The types that put all columns in one chart (lines, column, stacked bar, pie, heatmap, combo and so on) use the full width.
 
 **On a dashboard** the *Make dashboard* step sets the number of columns, and how many columns an item spans.` },
+  // The text is MODEL_FOR_AI.md, the page on GitHub, so there is one guide (owner, 2027-01-01).
+  // short: the start of it, for an answer in the notebook; Help and read_help have all of it.
+  { id: "ai", title: "Make your model easy for the AI", words: ["model easy for the assistant", "model easy for ai", "model easy for the ai", "model suitable for ai", "model suitable for the ai", "model suitable for the assistant", "model ready for ai", "model ai-friendly", "model ai friendly", "model for the ai", "model for the assistant", "ai-friendly model", "ai friendly model", "help the assistant understand", "help the ai understand", "assistant understand my model", "ai understand my model", "names for the assistant", "chart only mean$"],
+    md: (s, extra) => guideText(extra?.modelForAi),
+    short: (s, extra) => guideText(extra?.modelForAi).split(/^## /m)[0].trim() },
   { id: "website", title: "A model on your own website", words: ["on my website", "on a website", "on my own website", "another website", "embed", "q-studio tag", "iframe"],
     md: () => `Put the \`.qs\` file on your website and paste two lines in the page:
 
@@ -259,10 +268,10 @@ export function helpTopicFor(q) {
   return best;
 }
 
-/** A topic's Markdown, with the site facts filled in. */
-export function helpText(id, site, extra) {
+/** A topic's Markdown, with the site facts filled in. short: of a long topic only its start (an answer in the notebook). */
+export function helpText(id, site, extra, { short = false } = {}) {
   const t = topicOf(id);
-  return t ? `# ${t.title}\n\n${t.md(site, extra)}` : null;
+  return t ? `# ${t.title}\n\n${(short && t.short ? t.short : t.md)(site, extra)}` : null;
 }
 
 /** Help Markdown as plain text for a notebook answer: tables become lines, links show their address. */

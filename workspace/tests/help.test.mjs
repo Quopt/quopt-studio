@@ -20,7 +20,7 @@ import { SITE, APP_VERSION } from "../../config.js";
 import { WEB_HOSTS } from "../web-search.js";
 
 const site = { ...SITE, version: APP_VERSION };
-const want = ["about", "start", "edit", "charts", "website", "keys", "faq", "requirements", "privacy", "terms", "imprint", "source", "licences", "changes", "support"];
+const want = ["about", "start", "edit", "charts", "ai", "website", "keys", "faq", "requirements", "privacy", "terms", "imprint", "source", "licences", "changes", "support"];
 assert.deepEqual(TOPICS.map((t) => t.id), want);
 for (const t of TOPICS) assert.ok(helpText(t.id, site, { notices: [{ name: "Pyodide", version: "1", license: "MPL-2.0", source: "https://pyodide.org" }], changelog: "## 0.1.0\n\n- the first public version, with models, statistics, data, a notebook, reports, Help and an assistant" }).length > 120, t.id);
 assert.ok(helpText("about", site).includes(EXPERIMENTAL) && helpText("terms", site).includes(EXPERIMENTAL), "the experimental notice is in About and the terms");
@@ -31,13 +31,19 @@ assert.ok(/Firefox \| 128 \| 141/.test(helpText("requirements", site)), "require
 assert.ok(helpText("licences", site, { notices: [{ name: "Pyodide", version: "1", license: "MPL-2.0", source: "https://pyodide.org" }], sources: [{ title: "Income", licence: "CC-BY-4.0", attribution: "CBS" }] }).includes("Income: CC-BY-4.0, CBS"));
 assert.equal(topicOf("Privacy").id, "privacy");
 assert.ok(/version 1\.0\.0[\s\S]*updated[\s\S]*### 0\.1\.0/.test(helpText("changes", { ...site, version: "1.0.0" }, { changelog: "<!-- c -->\n# Change log\n\nEach release: x\n\n## 0.1.0 — first\n\n- a", updatedFrom: "0.0.9" })), "What's new: the version, the update and the change log");
-const asks = { "What are the system requirements?": "requirements", "Does it run in Safari?": "requirements", "Is my data sent anywhere?": "faq",
+// The guide for a model that suits the assistant: the same text as on GitHub, without links that only work there.
+const guide = readFileSync(new URL("../../MODEL_FOR_AI.md", import.meta.url), "utf8"), ai = helpText("ai", site, { modelForAi: guide }), aiShort = helpText("ai", site, { modelForAi: guide }, { short: true });
+assert.ok(ai.startsWith("# Make your model easy for the AI\n\nThe assistant") && ai.includes("## What names cannot do") && !ai.includes("<!--") && !/\]\((?!https:)/.test(ai), "the whole guide, its links work in the app");
+assert.ok(aiShort.includes("5. Ask your model ten questions") && !aiShort.includes("## ") && aiShort.length < 1500, "an answer in the notebook gives the short part");
+assert.ok(/could not be loaded.*https:/.test(helpText("ai", site, { modelForAi: "" })), "without the file: where it is");
+assert.equal(helpText("faq", site, {}, { short: true }), helpText("faq", site), "a topic without a short part stays whole");
+const asks = { "How do I make my model easy for the assistant?": "ai", "How do I make my model suitable for AI?": "ai", "What does Chart only mean?": "ai", "What are the system requirements?": "requirements", "Does it run in Safari?": "requirements", "Is my data sent anywhere?": "faq",
   "How do I contact support?": "support", "Where is the source code?": "source", "What are the keyboard shortcuts?": "keys", "What about privacy?": "privacy",
   "How do I get started?": "start", "Is there a warranty?": "terms", "Which licence do the included parts have?": "licences", "What's new in this version?": "changes" };
 assert.equal(helpTopicFor("What does it cost?")?.id, "faq"); assert.equal(helpTopicFor("What does it cost to use Quopt Studio?")?.id, "faq");
 assert.equal(helpTopicFor("How much does it cost to hire a boat for 3 hours?"), null, "a question about the data of a model");
 for (const [q, id] of Object.entries(asks)) assert.equal(helpTopicFor(q)?.id, id, q);
-for (const q of ["What is the mean of income?", "Why does the queue grow?", "Run the model", "Which group is highest and lowest?", "Compare the scenarios with the base", "Does the data support the claim?"])
+for (const q of ["What is the mean of income?", "Why does the queue grow?", "Run the model", "Which group is highest and lowest?", "Compare the scenarios with the base", "Does the data support the claim?", "Show the chart only for Utrecht", "Is AI the largest sector?", "What does this model mean for the assistant professors?"])
   assert.equal(helpTopicFor(q), null, q);
 // Privacy names every service the app can ask, and does not promise more than is true (owner, 2026-12-22).
 const privacy = helpText("privacy", { ...site, webSearch: "" });
