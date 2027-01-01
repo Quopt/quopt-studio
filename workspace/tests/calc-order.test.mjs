@@ -301,6 +301,15 @@ test("“most” names no thing that the data could lack, and a weighted mean is
   assert.deepEqual(r({ do: "value", table: 2, where: [{ column: "income", is: "=", value: "2.5" }] }, "What is the mean income, weighted by households?").calc.where, [], "the figure itself, in a table of one row, limits nothing");
   for (const q of ["What is the plain average income, not weighted?", "What is the unweighted mean income?", "What is the mean income?"]) assert.ok(r({ do: "mean" }, q).calc, q);
 });
+test("a total is not steered to a setting with one row (owner, 2027-01-01)", () => {
+  const table = (id, names, rows) => ({ id, title: id, rows: rows.length, records: { names, rows }, columns: names.map((n, j) => col(n, [...new Set(rows.map((r) => r[j]))])) });
+  const firms = table("firms", ["node", "backlog_cost"], [["shop", 1], ["factory", 1]]), chain = table("chain", ["node", "time", "cost"], [["shop", 1, 5], ["shop", 2, 6], ["factory", 1, 700], ["factory", 2, 86]]);
+  const go = (o, q) => read({ table: 2, column: "cost", where: [{ column: "node", is: "=", value: "factory" }], limits: ["factory"], ...o }, q, [firms, chain]);
+  const r = go({ do: "sum" }, "how much did the factory's stock and backlog cost it over the whole game");
+  assert.deepEqual([r.calc?.source, r.calc?.columns, r.calc?.stats], ["chain", ["cost"], ["sum"]], r.fault);
+  assert.match(go({ do: "value" }, "What is the backlog cost of the factory?").fault, /names the column backlog_cost/, "one figure: the setting is meant");
+  assert.match(go({ do: "sum", where: [], limits: [] }, "What is the total backlog cost?").fault, /names the column backlog_cost/, "all firms: there is something to add up");
+});
 test("which cell a number of a written answer comes from (owner, 2026-12-25)", () => {
   const t = { id: "sim", title: "sim", rows: 3, columns: [col("time", [0, 1, 2]), col("a_first", [5, 3.4567, 1]), col("a_second", [4, 2, 3.4567])], records: { names: ["time", "a_first", "a_second"], rows: [[0, 5, 4], [1, 3.4567, 2], [2, 1, 3.4567]] } };
   const [top, next] = cellsWith(orderList("q", [t]), numbersIn("3.46")[0], "The pressure, a_second at the end, is 3.46.");
@@ -378,4 +387,19 @@ test("one row, and the question names none of its figures: all of them", () => {
   assert.deepEqual(all("What is the average working week?", calc, { ...week, rows: 2 }), []);
   assert.deepEqual(all("What is the average working week?", { ...calc, by: "mean", stats: ["mean"] }), ["now", "longer"]);
   assert.deepEqual(all("What is the average working week?", { ...calc, by: "count", stats: ["count"] }), []);
+});
+test("a total that finds one setting points at the figure the question names (owner, 2027-01-01)", () => {
+  const nodes = ["factory", "retailer"], rec = (names, rows) => ({ records: { names, rows } });
+  const firms = { id: "firms.data", title: "Firms", rows: 2, columns: [col("node", nodes), col("holding_cost", [0.5]), col("backlog_cost", [1])], ...rec(["node", "holding_cost", "backlog_cost"], [["factory", 0.5, 1], ["retailer", 0.5, 1]]) };
+  const played = { id: "chain.summary", title: "52 weeks of the beer game", rows: 2, again: [col("supplier", nodes)], columns: [col("cost", [786, 292])], ...rec(["supplier", "cost"], [["factory", 786], ["retailer", 292]]) };
+  const order = (column, per) => ({ do: "sum", table: 1, column, per, limits: ["factory"], where: [{ column: "node", is: "=", value: "factory" }], pick: "none", n: 1, or: "" });
+  const ask = (q, column, per, list = [firms, played]) => readOrder(orderList(q, list), order(column, per), q);
+  const q = "how much did the factory's stock and backlog cost it over the whole game";
+  for (const per of ["node", ""]) assert.match(ask(q, "holding_cost", per).fault, /use cost of table 2 \(“52 weeks of the beer game”, where supplier = factory\)/);
+  const open = { ...played, id: "open.summary", title: "The same chain, when everyone sees the sales" };
+  assert.doesNotMatch(ask(q, "holding_cost", "node", [firms, open, played]).fault, /table 2/); // the title with the words of the question
+  const again = readOrder(orderList(q, [firms, played, { ...open, columns: [col("supplier", nodes), ...open.columns], again: [] }]), { ...order("cost", "supplier"), table: 2, where: [{ column: "supplier", is: "=", value: "factory" }] }, q); // a column that the list leaves out
+  assert.deepEqual([again.calc?.source, again.calc?.columns, again.calc?.where?.[0]?.column], ["chain.summary", ["cost"], "supplier"], again.fault);
+  assert.equal(ask("what is the total holding cost of the factory", "holding_cost", "").fault, undefined); // named in full
+  assert.equal(ask(q, "holding_cost", "", [firms]).fault, undefined); // no other table to point at
 });

@@ -134,7 +134,7 @@ export function readOrder(list, out, question, again = false) {
   const inTable = (t, n) => t.cols.find((c) => c.name === n) ?? t.cols.find((c) => text(c.name).trim() === text(n).trim() || (c.label && text(c.label).trim() === text(n).trim())) ?? (/\S = \S/.test(n) ? inTable(t, n.split(" = ")[0].trim()) : null); // “population = Population [million]”: the name with its label, as the list shows them
   const at = (n, home = said) => { // first in the table of the column that is calculated
     if (!named(n)) return null;
-    for (const t of new Set([home, said])) { const here = t && inTable(t, named(n)); if (here) return { table: t, column: here }; }
+    for (const t of new Set([home, said])) { const here = t && (inTable(t, named(n)) ?? (t.source.again ?? []).find((x) => !x.number && text(x.name).trim() === text(named(n)).trim())); if (here) return { table: t, column: here }; }
     const all = list.tables.map((t) => ({ table: t, column: inTable(t, named(n)) })).filter((x) => x.column);
     return all.length === 1 ? all[0] : null;
   };
@@ -256,15 +256,23 @@ export function readOrder(list, out, question, again = false) {
     // Not when that name is a row here ("the mean for likes_puzzles", one row per item), or says which row it is.
     if (c.column.number && act !== "count" && !(plainName(c.column.name) && filters.some((f) => typeof f.value === "string" && inside(q, parts(f.value))))) for (const t of list.tables) {
       const x = t !== table && t.cols.find((y) => y.number && y.name !== c.column.name && parts(y.name).length > 1 && !plainName(y.name) && inside(q, parts(y.name)) && !filters.some((f) => typeof f.value === "string" && parts(f.value).join(" ") === parts(y.name).join(" ")) && !table.source.columns.some((z) => z.name === y.name) && !(plainName(c.column.name) && inside(describes(table, filters).flatMap(parts), parts(y.name))) && !(inside(q, mine) && mine.length >= parts(y.name).length));
-      if (x) return { fault: `the question names the column ${x.name}, which stands in table ${t.no}, not ${c.column.name}; use table ${t.no}` };
+      if (x && !(act === "sum" && inside(q, mine) && nothingToAdd(t, filters))) return { fault: `the question names the column ${x.name}, which stands in table ${t.no}, not ${c.column.name}; use table ${t.no}` };
     }
+  }
+  // A total that finds one row has nothing to add up (a setting per link of a chain). When the question does not name that
+  // column in full, and another table with the same rows has the part it does name (cost, next to holding_cost), that is meant.
+  if (c?.column.number && act === "sum" && (!per || filters.some((f) => f.is === "=" && f.column === per.column.name)) && filters.length && !inside(q, parts(c.column.name)) && nothingToAdd(table, filters)) {
+    const row = (t, f) => [...t.source.columns, ...(t.source.again ?? [])].find((y) => !y.number && f.is === "=" && y.values?.includes(f.value)); // the same firm, also when that column has another name there
+    const x = list.tables.filter((t) => t !== table && filters.every((f) => row(t, f))).flatMap((t) => t.source.columns.filter((y) => y.number && parts(y.name).every((w) => parts(c.column.name).includes(w)) && inside(q, parts(y.name))).map((y) => ({ t, name: y.name, near: parts(t.title).filter((w) => w.length > 3 && q.includes(w)).length })));
+    const at = x.filter((y) => y.name === x[0].name), best = Math.max(...at.map((y) => y.near)); // the table whose title has most words of the question
+    if (at.length) return { fault: `${c.column.name} is one figure in table ${table.no}, so there is nothing to add up; the question names the column ${x[0].name}: use ${x[0].name} of ${at.filter((y) => y.near === best).map(({ t }) => `table ${t.no} (“${cut(t.title, 70)}”, where ${filters.map((f) => `${row(t, f).name} = ${cut(f.value)}`).join(" and ")})`).join(" or ")}` };
   }
   // A name of the question that this table does not hold, while another table with the same column does.
   const names = new Set([...String(question).matchAll(/(?<=[\p{L}\p{N},]\s+)\p{Lu}[\p{L}]{2,}/gu)].map((m) => text(m[0]).trim()));
   if (c) for (const t of list.tables) {
     if (t === table || !t.source.columns.some((x) => x.name === c.column.name)) continue;
     const has = (y) => t.source.columns.find((x) => !x.number && (x.values ?? []).some((v) => text(v).trim() === y || (names.has(y) && inside(parts(v), [y]))));
-    const word = q.find((y) => y.length > 2 && has(y) && !means(y, table) && !table.source.columns.some((x) => !x.number && (x.values ?? []).some((v) => inside(parts(v), [y]))));
+    const word = q.find((y) => y.length > 2 && has(y) && !means(y, table) && ![...table.source.columns, ...(table.source.again ?? [])].some((x) => !x.number && (x.values ?? []).some((v) => inside(parts(v), [y]))));
     if (word) return { fault: `the question names “${word}”, which stands in table ${t.no} (column ${has(word).name}) and not in table ${table.no}; use table ${t.no}` };
   }
   // Figures and names of the question that the order leaves out would give the figure of something else.
@@ -332,6 +340,14 @@ export function readOrder(list, out, question, again = false) {
   const also = twice ? { ...calc, where: filters.map((f) => (f.column === clock.name ? { ...f, value: moment } : f)) } : null;
   return { calc, loose, ...(also ? { also } : {}), or: or && c && or.table === table && or.column !== c.column && or.column.number === c.column.number && !conds.some((w) => w.at === or) && or !== per ? or.column.name : null };
 }
+// "What did the factory's stock and backlog cost over the whole game": a total of cost, over every week. The setting
+// backlog_cost has one row for the factory, so there is nothing to add up, and it is not what is asked (owner, 2027-01-01).
+const nothingToAdd = (t, filters) => {
+  const { names, rows } = t.source.records ?? {};
+  if (t.rows === 1) return true;
+  if (!rows || !filters.length || !filters.every((f) => f.is === "=")) return false;
+  return rows.filter((r) => filters.every((f) => (names.includes(f.column) ? r[names.indexOf(f.column)] === f.value : typeof f.value === "string" && r.includes(f.value)))).length === 1; // the same name in a column that is called otherwise here
+};
 // Amounts that can be added up per group: whole numbers from 0, more than one row per group, and no moments under the groups.
 const addsUp = (t, col, by) => { const v = (col.values ?? []).filter((x) => x !== null); return v.length > 1 && v.every((x) => Number.isInteger(x) && x >= 0) && (by.values ?? []).length < (t.rows ?? 0) && !t.source.columns.some((x) => x.number && x !== by && isWhen(x)); };
 // Two columns with the same figure in every row ("living" and "survivors" of a life table): it does not matter which is meant.

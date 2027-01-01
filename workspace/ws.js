@@ -1953,13 +1953,15 @@ function orderSources() {
     const e = S.model.data?.[t.id]?.embedded, res = t.id.includes(".") ? S.results.model?.tables?.[t.id] : null, rows = e?.rows ?? res?.rows ?? null;
     const known = rows ? null : S.datasets.find((x) => x.name === t.id)?.columns, n = e ? e.rows.length : res?.num_rows ?? S.datasets.find((x) => x.name === t.id)?.rows ?? null;
     const names = rows ? (e ? e.columns.map((x) => (typeof x === "string" ? x : x.name)) : res.schema.map((f) => f.name)) : null;
-    return { ...t, rows: n, ...(rows && rows.length <= MANY ? { records: { names, rows } } : {}), columns: t.columns.flatMap((c) => {
+    const again = []; // columns of a result that an earlier table has too: not in the list, but a condition may name them
+    return { ...t, rows: n, ...(rows && rows.length <= MANY ? { records: { names, rows } } : {}), again, columns: t.columns.flatMap((c) => {
       const k = known?.find((x) => x.name === c.name), j = names?.indexOf(c.name) ?? -1;
       const values = rows ? [...new Set(rows.slice(0, MANY).map((r) => r[j]))] : k?.values ?? (typeof k?.min === "number" ? [k.min, k.max] : []);
       const same = rows ? `${c.name}|${rows.length}|${rows[0]?.[j]}|${rows.at(-1)?.[j]}` : null; // the same column in the data and in a result of it
-      if (same && t.id.includes(".") && seen.has(same)) return [];
+      const col = { ...c, label: titles?.[c.name] ?? named[c.name] ?? k?.title ?? "", values, all: rows ? rows.length <= MANY && (n ?? rows.length) <= rows.length : !!k?.values && !/first/.test(String(S.model.data?.[t.id]?.columns_from ?? "")) };
+      if (same && t.id.includes(".") && seen.has(same)) { again.push(col); return []; }
       if (same) seen.add(same);
-      return [{ ...c, label: titles?.[c.name] ?? named[c.name] ?? k?.title ?? "", values, all: rows ? rows.length <= MANY && (n ?? rows.length) <= rows.length : !!k?.values && !/first/.test(String(S.model.data?.[t.id]?.columns_from ?? "")) }];
+      return [col];
     }) };
   };
   return [...data, ...results].map(full).filter((t) => t.columns.length);
