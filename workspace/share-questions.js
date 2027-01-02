@@ -19,6 +19,8 @@
 import { backOf, wordsOf } from "./chat.js";
 
 export const SHARE_KEY = "qs.share"; // "1" on, "0" no thanks, absent: not chosen yet
+/** The server refuses a question without it (deployments/nginx/questions.js). No secret: it only stops senders that are not the app. */
+export const LOGGED_BY = "Logged by Quopt Studio. (c) 2027 Quopt IT Services B.V. Only the Quopt Studio app may send questions to this server; any other sending is unauthorised.";
 export const SHARE_ASK = "Help improve the assistant? If you share your questions about the examples, we use them to test and train it. Questions about your own models and data are never sent.";
 
 /** The path of an example of this site ("models/penguins.qs") from where the open model came from, or null. */
@@ -61,7 +63,7 @@ export function createSharing({ S, offered, fileHash, languageModel, log, url = 
       const id = newId(), base = { id, model: at.model, version: S.site.version, languageModel: c.cost ? languageModel(c.cost.size) : null, changed: !!(S.edited || S.dirty) };
       c.shared = id;
       const made = shareable(c, base); // now: the cell can change later
-      fileHash(at.model).catch(() => "").then((h) => send(new URL(url, location.href), { method: "POST", keepalive: true, credentials: "omit", headers: { "Content-Type": "application/json" }, body: JSON.stringify(h ? { ...made, model_sha256: h } : made) }))
+      fileHash(at.model).catch(() => "").then((h) => send(new URL(url, location.href), { method: "POST", keepalive: true, credentials: "omit", headers: { "Content-Type": "application/json", "X-Logged-By": LOGGED_BY }, body: JSON.stringify(h ? { ...made, model_sha256: h } : made) }))
         .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); log("INFO", "assistant", `question shared to improve the assistant (code ${id})`); })
         .catch((e) => { delete c.shared; log("INFO", "assistant", `the question was not shared: ${e.message}`); });
     }
