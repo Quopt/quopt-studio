@@ -5,6 +5,7 @@ Each release: its version, its date and what changed for the person using Quopt 
 
 ## Not in a release yet
 
+- **Share your questions, if you want to:** on a site that offers it you can choose to share your questions about the examples, with the answers. We use them to test and train the assistant. It is off until you turn it on in *Settings › Share questions*. Questions about your own models, your own data or an example you changed are never sent. *Help › Privacy* says what is sent and how long it is kept.
 - **Make your model easy for the AI:** *Help* has a new page with tips for people who make a model: how to name steps, tables and columns so that the assistant finds the right figure. You can also ask for it: *How do I make my model easy for the assistant?*
 - **System requirements:** *Help* now names the right sizes of the assistant. The largest is M, which needs about 7.4 GB of GPU memory; size L no longer exists.
 - **Totals per name in a result table:** the assistant now finds a total such as *How much did the factory's stock and backlog cost it over the whole game?* in the beer game: 786. Before, it gave the cost of one unit, because it could not see which row of the result table belonged to the factory.

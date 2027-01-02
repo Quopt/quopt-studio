@@ -132,5 +132,6 @@ export const SITE = {
   // environment through site.json (owner, 2026-12-20).
   webSearch: "",
   weights: "", // "huggingface": the language models come from there, not from this server
+  shareQuestions: false, // visitors may choose to share their questions about the examples with the operator (ADR-0051); the server must take them
   host: "", // "github": the site is on GitHub Pages, which keeps its own logs
 };

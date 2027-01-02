@@ -18,7 +18,7 @@ It is a workspace for statistics, simulation and data analysis that runs in your
 
 A model is one `.qs` file, so you can save it, share it and open it again.
 
-**What others can see:** the files you open and the results stay in your browser. The website you load Quopt Studio from sees your IP address, and so do the institutes whose data you use. They can also receive your search words. *Help › Privacy* in the app has the details.
+**What others can see:** the files you open and the results stay in your browser. The website you load Quopt Studio from sees your IP address, and so do the institutes whose data you use. They can also receive your search words. On a site that offers it, you can choose to share your questions about the examples; that is off until you turn it on. *Help › Privacy* in the app has the details.
 
 **Quopt Studio is experimental.** Results can be wrong, so check every number that matters against another source.
 

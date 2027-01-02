@@ -31,6 +31,16 @@ export const EXPERIMENTAL = "Quopt Studio is experimental software. Results can 
 const NAMES = { chrome: "Chrome", edge: "Edge", firefox: "Firefox", safari: "Safari" };
 const missing = (v, what) => (v ? v : `(${what}: not filled in yet)`);
 
+// Only on a site that takes them (ADR-0051).
+const SHARED = (s) => `
+**Questions you choose to share.** Off until you turn it on, in *Settings › Share questions* or when the app asks you once. It works only while an example of this site is open that you did not change. Questions about your own models, your own data or an example you changed are never sent.
+
+- **What is sent:** your question, the answer in words, the name and version of the example, the size and name of the language model, the version of the app, and how long the answer took and how many tokens it had. We keep the date, but not the time, your name or your IP address. Do not type personal data in a question.
+- **What we do with it:** ${missing(s.owner, "operator")} uses the questions to test and train the assistant. An AI service, Claude by Anthropic, reads them for us and picks the useful ones. We remove questions in which we find personal data.
+- **How long:** our web server deletes a question after we have collected it, and after 30 days at the latest. Useful questions stay in a private archive at GitHub for as long as we test and train with them.
+- **Your choice:** we use the questions only with your consent. You can stop at any time in *Settings › Share questions*; from then on nothing is sent. Each shared answer shows a code. Send that code to the address below and we remove the question.
+`;
+
 /** Every outside service the app itself can ask, for Help › Privacy: {name, host, sent}.
  *  The statistical offices come from their registries (sdmx.js, jsonstat.js), so an office
  *  added there is listed by itself. A service with a module of its own gets a line here;
@@ -173,7 +183,7 @@ Nothing else is kept on the visitor's computer. The website needs https, and it 
 
 *Settings › Text mode* turns every chart into text and tables for screen readers.` },
   { id: "faq", title: "Questions and answers", words: ["faq", "is my data", "my data sent", "offline", "does it cost$", "does it cost to use", "is it free$", "is it free to use"],
-    md: () => `**Is my data sent anywhere?** No. Data you load stays in your browser and is computed there. Public statistics are fetched straight from the statistical office. Services your browser contacts see your IP address, and a search sends them your search words. See *Privacy*.
+    md: (s) => `**Is my data sent anywhere?** No. Data you load stays in your browser and is computed there. Public statistics are fetched straight from the statistical office. Services your browser contacts see your IP address, and a search sends them your search words.${s.shareQuestions ? " Questions about the examples of this site are sent to us only if you turn on *Settings › Share questions*." : ""} See *Privacy*.
 
 **Does it work offline?** After the first start, models and data that are already loaded keep working; fetching new public data needs a connection.
 
@@ -213,7 +223,7 @@ ${Object.keys(MINIMUM).map((b) => `| ${NAMES[b]} | ${MINIMUM[b]} | ${WEBGPU_FROM
 - Safari is tested with WebKit, Safari's engine, on Windows, not yet on a real Mac or iPhone.
 
 When the app starts, it checks this browser and says what is missing; ask "read support" for the details.` },
-  { id: "privacy", title: "Privacy", words: ["privacy", "gdpr", "personal data", "cookie", "tracking", "ip address", "server log"],
+  { id: "privacy", title: "Privacy", words: ["privacy", "gdpr", "personal data", "cookie", "tracking", "ip address", "server log", "share my questions", "questions shared", "sharing questions", "sharing of questions"],
     md: (s) => `**Your data stays in your browser.** Files you open, the data you load and everything computed from it stay on your computer. Quopt Studio has no account, no analytics and no tracking cookies.
 
 **What is stored on your computer.** Settings, unsaved work, the last results, your questions to the assistant with their answers and downloaded public data are kept in your browser's storage (localStorage and the origin private file system) so you can continue later. You can remove them with your browser's *Clear site data*. If you add a data host in Settings, its name is also kept in a cookie (\`qs_hosts\`) that goes to this website with each request${s.host === "github" ? ". GitHub receives it, and nothing on this site uses it there." : ", so that the server can allow your browser to contact that host."}
@@ -222,7 +232,7 @@ When the app starts, it checks this browser and says what is missing; ask "read 
 
 - **Web search** is off until you turn it on in Settings. When it is on, the assistant may send search words to the web search services in the list below. In Settings you can switch each of them off.
 - **Searching for a table** at some statistical offices sends the search words to that office, also when web search is off.
-
+${s.shareQuestions ? SHARED(s) : ""}
 **The services the app can ask.** Your browser asks them directly, so each one sees your IP address, as with any website. A statistical office is asked when you look for or add its data, or run a model that uses it.
 
 | Service | Address | What is sent |
@@ -238,7 +248,7 @@ A model, or you, can also name a data source at another web address. Your browse
     md: (s) => `1. **Who and what.** These terms apply to the use of Quopt Studio on this website, offered by ${missing(s.owner, "operator")} ("we"). By using it you accept them. If you use it for an organisation, you accept them for that organisation.
 2. **Licence of the software.** The software is licensed under the GNU Affero General Public License 3.0 or, if you have one, a commercial licence; see *Source code*. Those licences govern the software itself. These terms govern the use of this website and do not limit the rights the AGPL gives you.
 3. **Lawful use.** You may use Quopt Studio for any lawful purpose. You are responsible for the files, data and models you open, and for having the right to use them.
-4. **Your data and personal data (GDPR).** Quopt Studio runs in your own browser. Files you open, data you enter and everything computed from them are processed on your computer and are not sent to us. We have no access to them and do not use them for any purpose of our own. For that data we are therefore neither controller nor processor under the General Data Protection Regulation (GDPR, in Dutch AVG), and no data processing agreement with us is needed. You, or the organisation you work for, decide which data you use and why, and are responsible for using personal data lawfully. That includes what you send to others: a data source you add, search words, a model file you share, or an AI service you use next to Quopt Studio. This does not cover two things. For visits to this website we are the controller of the limited data described in *Privacy*. And if you send us personal data, for example with a support question, we do process it. Please do not send personal data; if it cannot be avoided, contact us first so that we can make a data processing agreement.
+4. **Your data and personal data (GDPR).** Quopt Studio runs in your own browser. Files you open, data you enter and everything computed from them are processed on your computer and are not sent to us. We have no access to them and do not use them for any purpose of our own. For that data we are therefore neither controller nor processor under the General Data Protection Regulation (GDPR, in Dutch AVG), and no data processing agreement with us is needed. You, or the organisation you work for, decide which data you use and why, and are responsible for using personal data lawfully. That includes what you send to others: a data source you add, search words, a model file you share, or an AI service you use next to Quopt Studio. This does not cover two things. For visits to this website we are the controller of the limited data described in *Privacy*${s.shareQuestions ? ", and of the questions about our examples that you choose to share" : ""}. And if you send us personal data, for example with a support question, we do process it. Please do not send personal data; if it cannot be avoided, contact us first so that we can make a data processing agreement.
 5. **Experimental, no warranty.** ${EXPERIMENTAL} Quopt Studio, its example models, its language model and every result are provided "as is" and "as available", without any warranty, express or implied, including fitness for a particular purpose, correctness, completeness, availability and freedom from errors. Answers of the assistant are made by a language model and can be wrong. You are responsible for checking every result before you rely on it or share it.
 6. **Liability.** To the fullest extent the law allows, ${missing(s.owner, "operator")} is not liable for any damage that follows from using or not being able to use Quopt Studio or its results, including direct, indirect and consequential damage, lost profit, lost data and fines. Where liability cannot be excluded, it is limited to the amount you paid us for the use in question, or to zero if you paid nothing. This does not limit liability for intent or gross negligence where the law forbids that.
 7. **Data from others.** Public data keep their own licence (often CC BY 4.0). Charts, exports, reports and notebooks name the source and licence; keep that attribution when you share them.

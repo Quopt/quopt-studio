@@ -69,6 +69,9 @@
         <span class="small muted" id="websources-lbl">Off by default. When on, the search words of a question may go to these sources, and every answer that used them says so.</span>
         <ul class="websources" id="websources" aria-labelledby="websources-lbl"></ul>
         <span class="small" id="websearch-msg" role="status"></span></div>
+      <div class="setrow" id="set-sharing" hidden><span class="setlbl">Share questions</span><label><input type="checkbox" id="set-share"> Share my questions to improve the assistant</label>
+        <span class="small muted">Off by default. Only questions about the examples of this site that you did not change, with the answer. Never your own models or data. Do not type personal data in a shared question. <button data-help="privacy">What is sent</button></span>
+        <span class="small" id="share-msg" role="status"></span></div>
       <div class="setrow"><span class="setlbl">Data sources</span><details id="set-datasources"><summary id="datasources-sum">Data sources</summary>
         <span class="small muted" id="datasources-lbl">Where Quopt Studio may look for data. A source that is off is not asked for anything; a model that uses it runs on the copy on this computer.</span>
         <ul class="websources" id="datasources" aria-labelledby="datasources-lbl"></ul></details>

@@ -188,7 +188,7 @@ export const META = {
   open_add_data: m("Navigation", "U"), open_model: m("Model", "W", { note: "throws the open model away; only the person opens another model" }),
   read_diagnostics: tool("App and help", "L"), reload_step_types: tool("App and help", "R"), list_drafts: tool("App and help", "L"), open_draft: m("App and help", "W"), discard_draft: m("App and help", "W"), read_tabs: tool("App and help", "L"), take_over_editing: m("App and help", "W", { note: "moves editing from another tab; the person chooses Edit here" }), use_assistant_here: m("App and help", "W", { note: "takes the assistant from another tab; the person chooses Use it here" }),
   read_version: tool("App and help", "L"), list_help: tool("App and help", "L"), read_help: tool("App and help", "L"), open_help: m("Navigation", "U"),
-  read_support: tool("App and help", "L"), storage_status: tool("App and help", "L"), find_steps: tool("Pipeline and steps", "L"),
+  read_support: tool("App and help", "L"), storage_status: tool("App and help", "L"), read_question_sharing: m("App and help", "L", { via: "read_help" }), set_question_sharing: m("App and help", "U", { note: "consent of the person; never offered to the language model" }), find_steps: tool("Pipeline and steps", "L"),
   list_modules: tool("Pipeline and steps", "L"), explain_step_result: tool("Pipeline and steps", "L"), read_step: tool("Pipeline and steps", "L"),
   debug_code: tool("Pipeline and steps", "R"),
   find_repairs: tool("Pipeline and steps", "L"), apply_repair: tool("Pipeline and steps", "W"), propose_code_repair: tool("Pipeline and steps", "U", { note: "changes nothing: the person uses the proposal in the step pane and then approves the code" }),

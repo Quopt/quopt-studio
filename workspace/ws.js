@@ -48,6 +48,7 @@ import { webSources, findWebSource, wikiUrl, wikiResults, customUrl, customResul
 import { TERM_PAGES, termMatcher, linkTerms, termExplanation } from "./terms.js";
 import { normCell } from "../llm/legacy-0.1.js";
 import { noCost, costOf, costText, costDetail } from "./answer-cost.js";
+import { createSharing, SHARE_ASK } from "./share-questions.js";
 import { createPool } from "../editor/pool.js";
 import { latestDefs, findDef, addStep, removeStep, moveStep, defaultParams, uniqueId, renameStep } from "../editor/model.js";
 import { explainPipeline, contributionStep, predictionStep, spreadStep, SPREAD_MODULES, scenarioSpread, toolTable, importanceText } from "./explain-tools.js";
@@ -242,7 +243,7 @@ async function fetchText(path) {
 // Help and the legal pages (A28, A35). The site facts may be overridden by site.json next to the page (A26).
 S.site = { ...SITE, version: APP_VERSION };
 // A hosted site that names its operator (owner) keeps its empty facts empty ("not filled in yet"): none of SITE's.
-fetch(new URL("site.json", location.href), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && typeof j === "object") Object.assign(S.site, Object.fromEntries(Object.entries(j).filter(([k, v]) => k in SITE && typeof v === typeof SITE[k] && (v !== "" || typeof j.owner === "string")))); }).catch(() => {});
+fetch(new URL("site.json", location.href), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && typeof j === "object") Object.assign(S.site, Object.fromEntries(Object.entries(j).filter(([k, v]) => k in SITE && typeof v === typeof SITE[k] && (v !== "" || typeof j.owner === "string")))); paintSharing(); }).catch(() => {});
 const modelSources = () => Object.entries(S.model?.data ?? {}).map(([n, d]) => ({ name: n, title: d.title || n, licence: d.licence ?? "", attribution: d.attribution ?? "", terms: termsText(termsOf(d)) }));
 const helpMd = (id, opts) => helpText(id, S.site, { notices: NOTICES, sources: modelSources(), changelog: S.changelog, modelForAi: S.modelForAi, updatedFrom: S.updatedFrom }, opts);
 // Versions and updates (A34). App files are revalidated on every load (the
@@ -803,13 +804,17 @@ async function checkSources() {
 
 // ------------------------------------------------------------ notebook (belongs to the user, ADR-0019)
 const chat = createChat({ S, esc, log: (...a) => log(...a), ask: (...a) => ask(...a), goCell: (n) => goCell(n) });
+// Questions the person chooses to share, about an unchanged example only (ADR-0051).
+const fileHashes = new Map();
+const sharing = createSharing({ S, offered: () => S.site.shareQuestions === true && !embed.on, log: (...a) => log(...a), languageModel: (z) => modelAt(z)?.id ?? null,
+  fileHash: async (path) => { if (!fileHashes.has(path)) fileHashes.set(path, await sha256Hex(await fetchText(path))); return fileHashes.get(path); } });
 const nbKey = () => `qs.notebook.${S.model?.id}`;
 function loadNotebook() {
   // Cells saved before A6c carry the old answer fields; normCell reads them (ADR-0035).
   try { const t = localStorage.getItem(nbKey()); if (t) return JSON.parse(t).map(normCell).map(cellToKeep); } catch { /* */ }
   return JSON.parse(JSON.stringify(S.model?.notebook?.cells ?? [])).map(normCell).map(cellToKeep);
 }
-function saveNotebook() { chat.settle(); try { localStorage.setItem(nbKey(), JSON.stringify(S.cells.slice(0, 40))); } catch { /* */ } }
+function saveNotebook() { sharing.settle(); chat.settle(); try { localStorage.setItem(nbKey(), JSON.stringify(S.cells.slice(0, 40))); } catch { /* */ } }
 
 // ------------------------------------------------------------ routing
 const current = () => { const m = (location.hash || "#").slice(1) || "overview"; const p = MODES.includes(m) ? m : "overview"; return embed.on ? embedPage(p) : p; };
@@ -1542,6 +1547,8 @@ async function assistantOpened() {
 }
 $("cmd").addEventListener("pointerdown", () => assistantOpened());
 $("cmd").addEventListener("input", () => assistantOpened());
+$("set-share").onchange = (e) => { $("share-msg").textContent = setSharing(e.target.checked).text; };
+paintSharing();
 $("set-websearch").checked = webOn();
 $("set-websearch").onchange = (e) => { setWebSearch(e.target.checked); renderHostSettings(); $("websearch-msg").textContent = e.target.checked ? "On. Reload the page once to use it." : "Off."; };
 $("set-autoload").checked = autoLoadOn();
@@ -1594,6 +1601,8 @@ function askCellHTML(c, compactView) {
     ${c.calc && !S.readOnly ? `<button class="small" data-addcalc="${c.n}" title="Add this calculation to the model pipeline as a step">+ Add as a step</button>` : ""}
     ${c.read ? `<p class="small muted tip">${esc(c.read)}</p>` : ""}
     ${c.tip ? `<p class="small muted tip">${esc(c.tip)}</p>` : ""}
+    ${c.shared ? `<p class="small muted tip">Shared to improve the assistant · code ${esc(c.shared)}</p>` : ""}
+    ${!c.status && c === S.lastAsk && sharing.asks() ? `<div class="small muted shareask" role="group" aria-label="Share your questions"><p>${esc(SHARE_ASK)} <button class="small" data-help="privacy">What is sent</button></p><button data-share="1">Share my questions</button> <button data-share="0">No thanks</button></div>` : ""}
     ${more.length ? `<details class="more"><summary class="small">Details</summary>${more.join("")}</details>` : ""}`;
 }
 // All places that show the notebook: the overview block, the sidebar in a work
@@ -1649,6 +1658,7 @@ function newAskCell(question, object, reply = null) { // reply: it answers what 
   S.cells.unshift(c);
   S.lastAsk = c;
   chat.begin(c, reply);
+  sharing.begin(c, !(object && question === ASK_DEFAULT[object.type]?.(object)));
   renderNotebooks();
   showCell(n);
   return c;
@@ -4744,6 +4754,8 @@ const AGENT_HANDLERS = {
     return webNote(customResults(await webFetch(url, webHostOf(url)), query), webHostOf(url));
   },
   set_web_search: ({ on = true } = {}) => setWebSearch(!!on),
+  set_question_sharing: ({ on } = {}) => { if (typeof on !== "boolean") throw new Error("say on: true or false"); return setSharing(on); },
+  read_question_sharing: () => sharing.state(),
   set_web_source: ({ source, on = true } = {}) => setWebSource(source, !!on),
   set_data_source: ({ source, on = true } = {}) => setDataSource(source, !!on),
   read_data_terms: ({ name, source } = {}) => {
@@ -4982,6 +4994,15 @@ function renderDataSources() {
   el.querySelectorAll("[data-datasource]").forEach((b) => (b.onchange = () => { $("datasources-msg").textContent = setDataSource(b.dataset.datasource, b.checked).text; if (current() === "data") renderData(); }));
   if (at) el.querySelector(`[data-datasource="${at}"]`)?.focus(); // a render must not lose the keyboard focus
 }
+// ---- questions that the person chooses to share (ADR-0051; share-questions.js)
+function setSharing(on) {
+  if (on && !sharing.state().offered) return sharing.state();
+  sharing.set(on);
+  paintSharing(); renderNotebooks();
+  log("INFO", "assistant", `sharing questions about the examples ${on ? "on" : "off"}`);
+  return sharing.state();
+}
+function paintSharing() { $("set-sharing").hidden = !sharing.state().offered; $("set-share").checked = sharing.on(); }
 function setWebSearch(on) {
   try { localStorage.setItem("qs.websearch", on ? "1" : "0"); } catch { /* private mode */ }
   for (const h of webHosts()) { if (on) S.hosts.add(h); else if (S.hosts.added().includes(h)) S.hosts.remove(h); }
@@ -5801,6 +5822,8 @@ function chartInPipeline(variable) {
 document.addEventListener("click", (ev) => {
   const g = ev.target.closest?.("[data-goto]");
   if (g) { ev.preventDefault(); gotoObject(S.cells.find((c) => String(c.n) === g.dataset.goto)?.object); return; }
+  const sh = ev.target.closest?.("[data-share]");
+  if (sh) { ev.preventDefault(); toast(setSharing(sh.dataset.share === "1").text); return; }
   const ac = ev.target.closest?.("[data-addcalc]");
   if (ac) { ev.preventDefault(); QS_API.do("add_calculation", { cell: Number(ac.dataset.addcalc) }, { origin: "user" }).catch((e) => { log("ERROR", "editor", String(e?.message ?? e)); toast(String(e?.message ?? e)); }); return; }
   const sc = ev.target.closest?.("[data-showchart]");
